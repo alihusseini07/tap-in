@@ -43,12 +43,12 @@ The skill has to get the hooks' `session_id`, the server URL from the plugin set
   - Open: does the script see `CLAUDE_PLUGIN_OPTION_*` (the server URL)? `CLAUDE_PLUGIN_DATA` already wasn't set for it in #1.
   - If the session id is missing, the script refuses and says so; it never guesses.
 - **B. The UserPromptSubmit hook does it.** The hook already has `session_id` on stdin and the plugin settings in its environment, so it needs nothing new.
-  - When the host's prompt is `/tap-in:collaborate` (or plain `/collaborate`), the hook starts sharing itself. It shows the link with a `systemMessage`, and adds it as `additionalContext` so Claude can repeat it.
+  - When the host's prompt starts with `/tap-in:collaborate`, the hook starts sharing itself. Plain `/collaborate` typed interactively reaches the hook as `/tap-in:collaborate` (Stage 1). It shows the link with a `systemMessage`, and adds it as `additionalContext` so Claude can repeat it.
   - The skill body then only tells Claude to repeat the link.
   - Claude can't trigger this, since only a prompt the host submits fires UserPromptSubmit. That's on top of `disable-model-invocation`.
   - Open: does UserPromptSubmit fire for a plugin skill's slash command, and what prompt text does it see in each case: plain `/collaborate` picked from the autocomplete, the full name, and in `-p`?
 
-**Leaning B if it works.** It needs one code path and no approval prompt, and the settings reach it the documented way. A stays the fallback.
+**B, the UserPromptSubmit hook** (Stage 1; Ali, Dec 8). It needs one code path and no permission rules, and the settings reach it the documented way. A works too, with `allowed-tools` and an unquoted command, and stays the fallback.
 
 ### Where "sharing is on" lives
 
@@ -61,7 +61,9 @@ The skill has to get the hooks' `session_id`, the server URL from the plugin set
   - its folder name differs between `--plugin-dir` and an installed copy.
 - **`TAP_IN_HOME` overrides the folder**, so tests never touch the real home folder.
 - **Session ids are checked** before they're used in a file name (UUID shape only), so a crafted id can't write outside the folder.
-- **After `/clear`, Claude Code gives the session a new id**, so sharing stops quietly for the new id. That fails closed, which is the safe direction for privacy.
+- **After `/clear`, Claude Code gives the session a new id**, so the new conversation isn't shared. The old share is stopped too (Ali, Dec 8, after Stage 1):
+  - the flag file stores `CLAUDE_PID`, which is the same before and after `/clear`;
+  - SessionStart with `source: "clear"` stops every share whose flag has the same `CLAUDE_PID`, as on resume.
 - **A resumed session doesn't keep sharing** (Ali, Dec 8; may change later). Stage 1 checks whether `--resume` keeps the same `session_id`. If it does, SessionStart (`source: "resume"`) finds the old flag and stops sharing:
   - it deletes the flag;
   - it asks the server to stop (revoke the links, end the session), so old links don't stay open;
@@ -71,7 +73,7 @@ The skill has to get the hooks' `session_id`, the server URL from the plugin set
 
 ### Reminder while sharing (Ali, Dec 8)
 
-While sharing is on, every UserPromptSubmit shows a one-line `systemMessage`, for example "Tap In: sharing this session · <link> · stop with /tap-in:stop-sharing". It's read from the local flag file, so it makes no network call. Stage 1 checks how it looks in the terminal. If UserPromptSubmit's `systemMessage` turns out not to display, I'll stop and check with you.
+While sharing is on, every UserPromptSubmit shows a one-line `systemMessage`, for example `Tap In: sharing this session · <link> · stop with /tap-in:stop-sharing`. It's read from the local flag file, so it makes no network call. Stage 1 checks how it looks in the terminal. If UserPromptSubmit's `systemMessage` turns out not to display, I'll stop and check with you.
 
 ### Database: two server-only SQL functions
 
@@ -157,6 +159,40 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Write the results into `docs/claude-code-integration.md`.** They replace "How `/collaborate` could create the link (proposed for #4)" and answer #1's two interactive open points.
 - **Verify:** each question has an observed answer in the doc, and the A/B pick is written into this plan.
 
+**Stage 1 results (Dec 8, Claude Code 2.1.340):** done. Full write-up in `docs/claude-code-integration.md`, "How `/collaborate` starts sharing". Runs were in `-p` and interactive, through a pseudo-terminal, in auto and manual permission modes.
+
+1. **UserPromptSubmit fires for the skill's slash command**, before the skill runs.
+   - Plain `/collaborate` picked from the autocomplete arrives as `"/tap-in:collaborate"`, as does the full name.
+   - In `-p`, plain `/collaborate` arrives as `"/collaborate"`, but the skill doesn't run. So the hook matches only `/tap-in:collaborate` (and `/tap-in:stop-sharing`).
+   - The hook's `additionalContext` reached Claude, which repeated the link.
+2. **A skill's `` !`…` `` script:**
+   - **Without `allowed-tools`, it fails with no approval prompt,** in manual mode and `-p`. It ran in auto mode.
+   - **With `allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/…:*)` and an unquoted command, it runs with no prompt.** A quoted command failed.
+   - `${CLAUDE_PLUGIN_ROOT}` and `${user_config.*}` are substituted in the skill text before the check.
+3. **The script's environment:**
+   - has `CLAUDE_CODE_SESSION_ID`;
+   - has no `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` or `CLAUDE_PLUGIN_OPTION_*`.
+   - Hooks get `CLAUDE_PLUGIN_OPTION_SERVER_URL` once the setting has a value.
+4. **`systemMessage` shows** as `⎿ UserPromptSubmit says: …` and `⎿ SessionStart:startup says: …`. So the reminder on each prompt and the resume message will both be visible.
+   - When a skill's `!` command fails, the hook's `systemMessage` for that prompt isn't shown.
+5. **Session ids:** `--resume` and `--continue` keep the same `session_id`, with SessionStart `source: "resume"`. `/clear` gives a new one, with `source: "clear"`.
+   - So "a resumed session stops sharing" is needed, and works as planned.
+   - After `/clear`, sharing stops for the new id. Its old links stay live until the host stops sharing, which can't be done from the new id.
+
+**Pick: B**, the UserPromptSubmit hook (Ali, Dec 8).
+
+**Deviation:** `/clear` leaves the old session's links live. **Ali (Dec 8): stop it, like resume,** using `CLAUDE_PID` as below.
+
+- SessionStart after `/clear` gets only the new id. Its fields are `session_id`, `transcript_path`, `cwd`, `source` and a few more, but not the previous id.
+- So nothing in the plan stops the old share. The flag for the old id just sits there, and its links stay open.
+- **Chosen:** store the Claude Code process id (`CLAUDE_PID`, in every hook's environment, undocumented) in the flag file. On SessionStart with `source: "clear"`, stop every share whose flag has the same `CLAUDE_PID`:
+  - delete the flag;
+  - send one stop call;
+  - show "Tap In stopped sharing because the conversation was cleared."
+
+  It's the same rule as resume.
+- **Or leave it:** the old links stay open until the server-side session is stopped some other way.
+
 ### Stage 2: Server side (migration + Edge Function)
 
 - **Goal:** the server can start and stop sharing and receive events, all checked without the plugin.
@@ -197,6 +233,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - a session id with `../` is refused, and no file is written;
   - while sharing: UserPromptSubmit prints the reminder `systemMessage` and makes no request for it;
   - SessionStart with `source: "resume"` and an old flag: deletes the flag, sends one stop request, and shows the "stopped sharing" message. Other SessionStarts with no flag send nothing.
+  - SessionStart with `source: "clear"`: stops the shares whose flag has the same `CLAUDE_PID` (one stop request each) and leaves other processes' flags alone.
 - **Verify:** `npm test` (and `npm test -w plugin` on Node 20), `npm run typecheck`, `npm run validate:plugin`.
 
 ### Stage 4: End to end, and docs
