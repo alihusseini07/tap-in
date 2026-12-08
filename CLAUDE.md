@@ -121,7 +121,7 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
+To check locally before pushing, run the commands above. The Supabase tests (`supabase test db`, the realtime check) aren't in CI yet, so run those locally when `supabase/` changes. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
 
 ## Docs
 
