@@ -81,6 +81,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Gates the audit runs:** `npm test`, `npm run typecheck` and `npm run lint` should pass unchanged, since no code changes. `node_modules` is already installed in this worktree.
   - **Ali runs `/pr-architecture-review`** once as a smoke test (manual step 2). Expected result: "No findings."
 
+**Stage 2 results (Dec 8):** done. Both skills were run on the branch with Stage 1 committed (`9b61d95`).
+
+- **Interactive check (manual step 1):** done. Typing `/pr` or `/pre` in a session shows both skills in the autocomplete.
+- **`/pre-pr-audit`:** nothing blocks the PR. It reported on every section:
+  - **PASS:** product invariants, tests, type and lint hygiene, file size and scope, context artifacts, and diff sanity.
+  - **N/A:** the client↔backend contract and dependencies.
+  - **Gates:**
+    - `npm test`: plugin 13/13, web 3/3.
+    - `npm run typecheck`, `npm run lint` and `npm run build`: clean.
+    - `npm run validate:plugin`: passes. It warns that `plugin.json` has no `author`; that was there before this branch.
+    - With no CI config yet (#31), the `CLAUDE.md` commands were the gates, as expected.
+  - **Context artifacts:** both skill files are byte-identical to subkonshis. The audit's one item to finish was this results section, which is now written.
+- **`/pr-architecture-review`:** no findings. The branch has no PR yet, so the review printed its result rather than posting it.
+- **No fixes were needed.** The only change in this stage is this results section.
+- **Follow-up, outside #34:** the missing `author` in `plugin.json` could get its own small issue if it's wanted.
+
 ## Tests first
 
 No code, so no unit tests. The proof is:
