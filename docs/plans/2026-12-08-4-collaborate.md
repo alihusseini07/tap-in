@@ -216,6 +216,40 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `stop` revokes the links;
     - the function's log lines hold no token or content.
 
+**Stage 2 results (Dec 8):** done.
+
+- **Migration `20261208222756_collaborate.sql`** (made with `supabase migration new`):
+  - `start_sharing` and `stop_sharing` run with the caller's rights (no `security definer`), since only `service_role` calls them.
+  - `start_sharing` locks the session row before checking for a link.
+- **pgTAP:** `collaborate.test.sql` has 36 checks, and `supabase test db` passes 117 of 117 with `access.test.sql`. Covered:
+  - anon and signed-in browsers can't call either function;
+  - first start, a start while live (same token, one link), and a stop that revokes the `/s/` and `/d/` links and ends the session;
+  - after the stop, viewers from either link can't read, steer, answer or re-join;
+  - a restart makes a new link while the old ones stay revoked, and keeps `project`;
+  - stopping an unknown session returns 0 and creates nothing;
+  - a blank id is refused.
+- **Types:** `database.types.ts` was regenerated; only the two functions were added.
+- **Edge Function**, checked with curl against `supabase functions serve` and a made-up session id:
+  - an event before start: `{}`, and nothing logged;
+  - start: returns a URL, and `project` `/Users/fake-user/code/demo-app` was stored as `demo-app`;
+  - start again: the same URL, `reused: true`;
+  - an event while live: logged;
+  - stop: `links_revoked: 1`;
+  - an event after stop: ignored;
+  - restart: a new URL;
+  - stopping an unknown session: 0;
+  - bad id, action, event name or body: 400; GET: 405.
+  - **10 starts at once for a new session:** one link, and every call got the same URL.
+  - **The function's log lines** hold only row ids, event names and counts. A grep for the tokens, Claude's session id and the fake path found nothing.
+- **Other checks:**
+  - `npm run typecheck`, `npm run lint` and `npm test` (plugin 13/13, web 3/3) pass.
+  - gitleaks found nothing in the changed folders. Its only hits were the local stack's own keys in `supabase/.temp/`, which is gitignored.
+- **Differences from the plan:**
+  - `start` returns `{url, reused}`, not just `{url}`.
+  - `stop` logs only the count of revoked links, since there's no session row id to hand.
+- **Also passed:** `npm run build` and `npm run validate:plugin` (strict).
+- **Not type-checked:** the Edge Function's TypeScript. There's no Deno on this laptop, and no CI job for it; the edge runtime strips types without checking them. It ran correctly in every case above.
+
 ### Stage 3: Plugin
 
 - **Goal:** the plugin turns sharing on and off, and forwards envelopes only while sharing.
@@ -242,7 +276,8 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Changes:** docs only.
   - **CLAUDE.md:** status line, repo layout (the new skill, the flag folder) and the key behaviours wording.
   - **`docs/claude-code-integration.md`:** the final `/collaborate` flow.
-  - **`docs/plan.md`:** only if a decision changed it.
+  - **`docs/plan.md`:** record Ali's #4 decisions (no plugin secret, `/tap-in:stop-sharing`, a reminder on every prompt, resume and `/clear` stop sharing). It still says how the plugin proves itself "is decided in #4".
+  - **Before the end-to-end check:** `supabase db reset`. Stage 2's curl runs left two fake sessions in the local database.
 - **Verify, with `claude --plugin-dir plugin` and the local stack:**
   1. Run a session without `/collaborate`, with a tool call or two. `supabase functions serve` logs nothing, and the `sessions` table is empty.
   2. Run `/collaborate`. The host sees the link, the `sessions` and `links` rows exist, and opening the link reaches the `/s/` page. The page itself is still the #2 placeholder; #13 builds it.

@@ -210,6 +210,14 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"start_sharing":
+{ Args: { "p_claude_session_id": string,"p_project"?: string }; Returns: {
+              "reused": boolean,"session_id": string,"token": string
+            }[]
+                           },
+"stop_sharing":
+{ Args: { "p_claude_session_id": string }; Returns: number
+                           },
 "valid_options":
 { Args: { "p_options": Json }; Returns: boolean
                            },
