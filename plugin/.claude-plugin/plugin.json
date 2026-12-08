@@ -4,5 +4,13 @@
   "description": "Multiplayer for Claude Code: share this session with /collaborate and send decisions to the right teammate.",
   "author": { "name": "Ali Husseini" },
   "repository": "https://github.com/alihusseini07/tap-in",
-  "keywords": ["collaboration", "team", "hooks"]
+  "keywords": ["collaboration", "team", "hooks"],
+  "userConfig": {
+    "server_url": {
+      "type": "string",
+      "title": "Tap In server URL",
+      "description": "The Tap In Edge Function that receives this plugin's events. Leave the default to use a local Supabase stack.",
+      "default": "http://127.0.0.1:54321/functions/v1/hook"
+    }
+  }
 }

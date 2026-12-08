@@ -10,7 +10,12 @@ The tables in Supabase that the plugin, the live session page and the decision b
 | **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
 | **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
 
-- **The plugin never holds a Supabase key.** It sends its events to the Edge Function, which writes them. How the plugin proves itself to the function is decided in #4.
+- **The plugin never holds a Supabase key.** It sends its events to the Edge Function (`supabase/functions/hook/`), which writes them.
+- **The plugin needs no secret either** (Ali, Dec 8, #4). The function runs with `auth: 'none'`, and Claude's `session_id` is the proof:
+  - it's random;
+  - only the host's plugin has it;
+  - browsers can never read it (`sessions.claude_session_id` is hidden by a column grant).
+  - Accepted risk: anyone who finds the function URL can create junk sessions for made-up ids, but can't reach anyone's session. Keep the id out of anything viewers can read, such as a transcript path in `steps.detail` (#5, #21).
 - **Browsers can't write to any table directly.** Every insert or update by a browser fails with a permission error (`42501`).
 
 ## How a teammate gets in (no login)
@@ -132,6 +137,26 @@ Each runs with the owner's rights and checks the caller itself.
 | `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
+## Server-only functions (#4)
+
+The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`).
+
+| Function | Does |
+| --- | --- |
+| `start_sharing(p_claude_session_id, p_project)` | `/collaborate`. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
+| `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, and a resumed or cleared session. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
+
+**Ending a session needs no extra check in `send_steer` or `answer_decision`** (#3's carry-over). Stopping revokes every link, and both functions need a live link, so viewers can no longer steer or answer.
+
+**The Edge Function's actions** (POST, JSON body):
+
+- `start`: `{action, session_id, project}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`.
+- `stop`: `{action, session_id}` returns `{links_revoked}`.
+- `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?}` returns `{}`. Events for a session that isn't live are ignored. In #4 nothing is written; #5 writes `steps`.
+- `project` is cut down to the folder name.
+- Bad input gets `400 {"error": "bad request"}`.
+- Logs hold row ids, event names and counts only, never the token, Claude's session id or content.
+
 ## Delivering answers and steers exactly once (#10, #14)
 
 The Edge Function claims pending rows with one `UPDATE … RETURNING`. That's a single atomic statement, so two hooks at the same moment can't both deliver the same row:
@@ -164,7 +189,7 @@ returning *;
 
 | Issue | Uses |
 | --- | --- |
-| #4 `/collaborate` | creates a `sessions` row and a session `links` row, then prints `/s/<token>` |
+| #4 `/collaborate` | `start_sharing` (a `sessions` row and a session `links` row, then the `/s/<token>` link) and `stop_sharing` (revokes every link, ends the session) |
 | #5 log steps | `steps`: insert on PreToolUse, update on PostToolUse by `tool_use_id` |
 | #8 `ask_teammate` | `decisions` (brief fields, `tool_use_id`), plus a decision `links` row for `/d/<token>` |
 | #9 brief page | `join_session` with the decision token, then reads `decisions` |

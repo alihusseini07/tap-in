@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); no product features yet.
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing and forwards event envelopes (#4, local stack only); steps aren't logged yet (#5).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -25,7 +25,11 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - For each event, the script reads the event on stdin, redacts secrets, adds transcript context, POSTs to a Supabase Edge Function, and prints the reply back to Claude Code.
     - It fails open: if anything goes wrong, it prints nothing and exits 0.
     - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
-  - **`/collaborate` slash command:** turns sharing on for this session and prints the link.
+  - **`/collaborate` slash command:** turns sharing on for this session and prints the link. **`/tap-in:stop-sharing`** turns it off and revokes every link (#4).
+    - **The UserPromptSubmit hook does the work.** It sees the host's `/tap-in:collaborate` or `/tap-in:stop-sharing` prompt before the skill runs. The skill only has Claude repeat the hook's result (#4, Stage 1).
+    - **Sharing on is a local file per session:** `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides it in tests). Without it, a hook makes no network call.
+    - **While sharing,** every prompt shows a one-line reminder with the link.
+    - **A resumed session stops sharing;** so does a cleared one (`/clear`), found by `CLAUDE_PID` (Ali, Dec 8). Claude Code doesn't show SessionStart messages on resume, so the next prompt says sharing stopped (a one-time note in `~/.claude/tap-in/notices/`).
   - **A small MCP server exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (e.g. `/ask-teammate`) so the host can send a decision by hand.
   - **Plugin commands and tools carry the plugin's name:**
     - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can never start sharing by itself.
@@ -34,6 +38,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
   - Only the Edge Function writes, with the secret key. The plugin never holds a Supabase key.
+  - **The plugin sends no secret either.** The function runs with `auth: 'none'`, and Claude's `session_id` is the proof (Ali, Dec 8, #4). Keep that id out of anything viewers can read.
   - Teammates never log in: the page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
   - Browsers write only through `answer_decision` and `send_steer`. Details: `docs/data-model.md`.
 - **Web app:** the live session page (opened from the `/collaborate` link) and the decision brief page, on one data model.
@@ -43,6 +48,10 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Key behaviours (don't break these)
 
 - **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
+  - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
+  - Until redaction lands (#6), a shared session sends only an envelope per event: session id, event name, `tool_use_id`, `tool_name`. `/tap-in:collaborate` also sends the project's folder name (never the full path).
+- **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
+  - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
 - **Viewers see each action while it's happening.**
   - PreToolUse posts "started: reading X"; PostToolUse posts "finished", with a short result.
   - Show the concrete action (file, URL, search, command), not spinner text.
@@ -84,15 +93,15 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the five hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `skills/collaborate/` — `/collaborate`.
+  - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules (`supabase test db`).
+  - `tests/database/` — pgTAP tests of the access rules and of starting and stopping sharing (`supabase test db`).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link.
-  - `functions/hook/` — Edge Function that receives hook events.
+  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
 - `docs/` — plan and reference docs.

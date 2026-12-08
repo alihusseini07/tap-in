@@ -29,7 +29,16 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 
 - **A decision link opens the whole session.** The brief still shows only what the decision needs, but the teammate can open the live session from it and steer the host's Claude for more context.
 - **Teammates never log in.** The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined only through it, so stopping sharing revokes every link for the session.
-- **Only our Edge Function writes to the database.** Browsers answer and steer through two narrow functions. A plugin password was too much for #3; how the plugin proves itself is decided in #4.
+- **Only our Edge Function writes to the database.** Browsers answer and steer through two narrow functions. A plugin password was too much for #3; #4 decided the plugin sends no secret (below).
+
+**Also decided Dec 8 (Ali, during #4):**
+
+- **The plugin sends no secret.** Claude's random `session_id` is the proof. Accepted risk: anyone who finds the function URL can create junk sessions, but can't reach anyone's session.
+- **The UserPromptSubmit hook starts and stops sharing.** It sees the host's `/tap-in:collaborate` before the skill runs. Claude can't trigger it, and no permission rules are needed.
+- **`/tap-in:stop-sharing` stops sharing:** it revokes every link and ends the session.
+- **While sharing, every prompt shows a one-line reminder** with the link.
+- **A resumed or cleared session stops sharing.** The host runs `/collaborate` again to share it. This may change later.
+- **#4 stays on the local Supabase stack.** The hosted project comes with #32.
 
 ## The idea
 
@@ -108,7 +117,8 @@ Ask 3–5 Labs engineers/designers/leads:
   - **MCP server** for `ask_teammate`.
   - **Distributed** as a plugin marketplace from a GitHub repo. Hosts need Node.
   - What each hook does:
-    - SessionStart: note the session locally. Nothing is sent until `/collaborate`.
+    - SessionStart: nothing, unless a shared session was resumed or cleared; then its share stops. Nothing is sent until `/collaborate`.
+    - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
     - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.

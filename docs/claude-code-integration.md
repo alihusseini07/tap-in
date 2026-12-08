@@ -15,10 +15,10 @@ The docs change often, so re-check a detail before building on it. Sources:
 
 "Tested" means we saw it happen in the spike. "Undocumented" means we saw it but the docs don't promise it.
 
-All spike runs were non-interactive (`claude -p`). Two things are still to confirm in a normal interactive session (#4):
+The #1 spike runs were non-interactive (`claude -p`). #4's Stage 1 (Dec 8, Claude Code 2.1.340) added interactive runs, driven through a pseudo-terminal, in both auto and manual permission modes.
 
-- how a hook's `systemMessage` looks in the terminal;
-- the settings prompt that appears when the plugin is enabled.
+- **Answered: how a hook's `systemMessage` looks.** It shows as its own line under the prompt, labelled with the event: `⎿ UserPromptSubmit says: …` and `⎿ SessionStart:startup says: …` (or `SessionStart:clear`, `SessionStart:resume`).
+- **Still open: the settings prompt when the plugin is enabled.** `--plugin-dir` didn't show one for a setting with a default. Check it when the hosted `server_url` arrives (#32).
 
 ## How hooks run (decision from #1)
 
@@ -94,13 +94,15 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Note the session locally. No link yet; the link comes from `/collaborate`. |
+| SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
 | UserPromptSubmit | Log the host's prompts. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
 | PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
 | Stop | Post Claude's reply (`last_assistant_message`). If answers or steers are queued, keep Claude working. |
 
 Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
+
+**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
 
 **Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
 
@@ -157,26 +159,80 @@ During development, load the plugin straight from its folder with `claude --plug
   - Hook matchers and permission rules must use this full name.
 - **A skill can insert shell output into its prompt** with `` !`command` ``, written after a space. It ran before Claude saw the prompt (tested).
 
-### How `/collaborate` could create the link (proposed for #4)
+### How `/collaborate` starts sharing (tested in #4, Stage 1)
 
-Only the session-id part of this was tested. `skills/collaborate/SKILL.md` would run `` !`${CLAUDE_PLUGIN_ROOT}/scripts/collaborate.sh` ``. That script would:
+#4 tested two ways for `/collaborate` to start sharing, on a throwaway copy of the plugin (Claude Code 2.1.340, `-p` and interactive, auto and manual permission modes):
 
-1. turn sharing on;
-2. create the session in Supabase;
-3. print the link, which then becomes part of what Claude shows the host.
+- **A.** The skill runs a script with `` !`…` ``.
+- **B.** The UserPromptSubmit hook sees the host's `/collaborate` prompt and starts sharing itself.
 
-What the test showed:
+**B is the pick** (Ali, Dec 8):
 
-- **The script can tell which session it's in.** It sees `CLAUDE_CODE_SESSION_ID` (undocumented), equal to the hooks' `session_id`.
-- **The plugin data folder isn't passed to it.** `CLAUDE_PLUGIN_DATA` wasn't set in the script's environment, so it has to find the folder another way.
-- **Environment variables can't be written straight into the command.** The permission check refuses them ("A variable in braces in this command can't be checked before it runs"), so the command calls a script.
-- **In a `-p` run (#1) it only worked with explicit permission:** `Skill(tap-in-test:collaborate)` and the script both had to be allowed. With that, both `/collaborate` and `/tap-in-test:collaborate` worked.
-  - That was a test skill without `disable-model-invocation`. #2 couldn't reproduce plain `/collaborate` in `-p` (see "Everything gets the plugin's name in front"). Use `/tap-in:collaborate` in `-p` runs.
-  - Check in #4 what an interactive host sees the first time (probably a one-off approval).
-  - Check whether `allowed-tools` in the skill frontmatter avoids that approval.
-- **Open for #4: where the "sharing is on" flag lives.** Every hook has to check it, and so does the `/collaborate` script, which can't see `CLAUDE_PLUGIN_DATA`. Options:
-  - a fixed path such as `~/.claude/plugins/data/tap-in-<marketplace>/`, keyed by session id;
-  - asking the server, which costs a round trip on every hook.
+- it uses only documented inputs: `session_id` on stdin, and settings as `CLAUDE_PLUGIN_OPTION_*`;
+- it needs no permission rules;
+- its `systemMessage` shows the link to the host directly, whatever Claude then says.
+
+**What UserPromptSubmit sees (B):**
+
+- **It fires for a plugin skill's slash command,** before the skill runs. `prompt` is the command as resolved:
+  - interactive, typing plain `/collaborate` and picking it from the autocomplete: `prompt` is `"/tap-in:collaborate"`;
+  - interactive or `-p` with the full name: `"/tap-in:collaborate"`;
+  - `-p` with plain `/collaborate`: `"/collaborate"`. But the skill doesn't run there (#2), and Claude only sees text.
+- **So the hook acts only on `/tap-in:<command>`** at the start of the prompt (arguments allowed), never on plain names. Otherwise a `-p` prompt starting `/collaborate` would start sharing without the skill.
+- **Claude can't trigger it.** UserPromptSubmit fires only for prompts the host submits, on top of the skill's `disable-model-invocation`.
+- **Its `additionalContext` reaches Claude with the skill's prompt,** so the skill body can tell Claude to repeat the link.
+  - Tested: Claude repeated a link given only through the hook's context.
+
+**What a skill's `` !`…` `` script gets (A, the fallback):**
+
+- **Approval:**
+  - **Without `allowed-tools`, the command fails outright,** in `-p` and in an interactive session in manual (default) mode: "Shell command permission check failed … This command requires approval". **No approval prompt is shown.**
+    - In auto mode, the same skill ran.
+    - When the skill fails like this, the UserPromptSubmit hook has already run for it, but its `systemMessage` isn't shown.
+  - **With `allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/scripts/<script>:*)`** and the command **unquoted** (`` !`${CLAUDE_PLUGIN_ROOT}/scripts/<script> …` ``), it ran with no prompt in `-p` and in manual mode.
+    - `allowed-tools: Bash(*collab.sh*)` and plain `Bash` also worked.
+    - A quoted command (`"${CLAUDE_PLUGIN_ROOT}/…"`) failed even with `Bash(*/scripts/collab.sh:*)` allowed.
+    - So a plugin path with a space in it would break this.
+- **`${CLAUDE_PLUGIN_ROOT}` is substituted in the skill text** before the permission check. The error message shows the full path.
+- **`${user_config.KEY}` is substituted too:** in the skill text and inside the `` !`…` `` command, with the value from settings.
+- **The script's environment:**
+  - has `CLAUDE_CODE_SESSION_ID` (undocumented), equal to the hooks' `session_id`;
+  - doesn't have `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` or any `CLAUDE_PLUGIN_OPTION_*`.
+- **Hooks do get `CLAUDE_PLUGIN_OPTION_SERVER_URL`** once the setting has a value (here from `--settings` with `pluginConfigs`). With only a `default`, they don't (#1).
+
+**Session ids (tested):**
+
+- **`--resume <id>` and `--continue` keep the same `session_id`.** SessionStart's `source` is `"resume"` for both.
+- **`/clear` starts a new `session_id`,** with SessionStart `source: "clear"`. That SessionStart isn't told the previous id. Its keys were `session_id`, `transcript_path`, `cwd`, `scratchpad_dir`, `hook_event_name` and `source`. `CLAUDE_PID` (undocumented) is in every hook's environment, and is the same before and after `/clear`, since it's the same process.
+
+**SessionStart's `systemMessage` isn't shown on resume (tested in #4, Stage 4).**
+
+- With `claude --continue` in an interactive session, SessionStart ran with `source: "resume"`, but its `systemMessage` never appeared.
+- The screen showed only the replayed transcript, including the earlier `SessionStart:startup says: …` line.
+- `startup` and `clear` messages do show.
+- So a hook that acts on resume can't tell the host at that moment.
+
+**The final flow in #4:**
+
+- **`/tap-in:collaborate`:** UserPromptSubmit calls the Edge Function's `start`, writes the share file, and shows the link as a `systemMessage` and as `additionalContext`. The skill has Claude repeat it.
+  - If the server is unreachable: "did not start", or, if already shared, the stored link.
+- **While shared:**
+  - each hook POSTs an envelope (`session_id`, `hook_event_name`, `tool_use_id`, `tool_name`) with a 3 s timeout;
+  - every prompt shows the reminder.
+- **`/tap-in:stop-sharing`:**
+  - marks the share `stop_pending` (nothing more is sent), calls `stop`, and deletes the file once the server confirms;
+  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop;
+  - stops run in parallel, 6 s each.
+- **SessionStart:**
+  - `resume` stops this session's share. Its message is also saved as a one-time note that the next prompt shows, since the resume message itself isn't displayed;
+  - `clear` stops shares with the same `CLAUDE_PID`;
+  - `compact` keeps sharing (same conversation);
+  - `startup` does nothing.
+
+**Where "sharing is on" lives:**
+
+- **A local file per session**, `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides the folder), so a hook can check it without a network call.
+- **Not `CLAUDE_PLUGIN_DATA`:** that folder's name differs between `--plugin-dir` and an installed copy.
 
 ### Settings and secrets
 

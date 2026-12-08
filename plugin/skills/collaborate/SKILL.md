@@ -3,8 +3,12 @@ description: Share this Claude Code session with teammates (Tap In). Starts shar
 disable-model-invocation: true
 ---
 
-Tap In is installed, but sharing isn't built yet, so nothing has been shared and no link exists.
+Tap In's hook handled this command before you saw it. Its result is in your context as a line that starts with "Tap In".
 
-Reply to the host with exactly this line and nothing else:
+Reply to the host with that result in one or two short sentences, and do nothing else:
 
-Tap In is installed. Sharing isn't available yet, so nothing from this session has been shared.
+- If sharing started, give the link exactly as written, and say they can stop with /tap-in:stop-sharing.
+- If it didn't start, say so and why, as the result says.
+- If there's no Tap In result in your context, reply: "Tap In didn't respond, so sharing did not start. Nothing from this session was shared."
+
+Never write a link that isn't in the Tap In result.
