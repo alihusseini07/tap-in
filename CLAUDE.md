@@ -130,12 +130,14 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
   - The Claude Code CLI is a root devDependency pinned to an exact version, so `npm run validate:plugin` uses the same `claude` locally and in CI, whatever version you have installed globally.
 - **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
+  - It skips merge commits, so a key added only while resolving a conflict isn't scanned. The full-history command below catches it.
+  - GitHub's push protection let an all-`x` fake key through (#31), so don't count on it for keys like that.
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
 - **`supabase`:** `supabase db start` (database only; applies `migrations/`), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
+To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included).
 
 ## Docs
 
