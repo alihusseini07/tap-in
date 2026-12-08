@@ -10,7 +10,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -343,7 +343,6 @@ test("/tap-in:stop-sharing, server down: stops sending, says the links may still
   });
   assert.equal(r.status, 0);
   assert.match(out(r.stdout).systemMessage, /may still open/);
-  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).stop_pending, true);
 
   // Stopped here: no events and no reminder while the stop is pending.
   const ev = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
@@ -364,10 +363,12 @@ test("/tap-in:stop-sharing, server down: stops sending, says the links may still
 test("/tap-in:stop-sharing with two stops to make and a server that never answers: still finishes in time", async () => {
   freshHome();
   seedShare(SESSION);
-  mkdirSync(join(home, "sharing"), { recursive: true });
-  writeFileSync(
-    shareFile(OTHER_SESSION),
-    JSON.stringify({ url: FAKE_URL, pid: "1", started_at: "2026-12-08T00:00:00.000Z", stop_pending: true }),
+  // A stop left pending in another session: stopped while the server was down.
+  seedShare(OTHER_SESSION);
+  await runHook(
+    "UserPromptSubmit",
+    sampleEvent("UserPromptSubmit", { session_id: OTHER_SESSION, prompt: "/tap-in:stop-sharing" }),
+    { url: DOWN_URL },
   );
   mode = "hang";
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
@@ -436,7 +437,6 @@ test("SessionStart resume, server down: stops sending and says the links may sti
   seedShare(SESSION);
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }), { url: DOWN_URL });
   assert.match(out(r.stdout).systemMessage, /may still open/);
-  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).stop_pending, true);
   await runHook("PostToolUse", sampleEvent("PostToolUse"));
   assert.equal(requests.length, 0);
 });

@@ -23,7 +23,7 @@
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -64,9 +64,14 @@ function readStdin() {
   });
 }
 
-/** Where "this session is shared" files live. TAP_IN_HOME is for tests. */
+/** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
+function tapInDir() {
+  return process.env.TAP_IN_HOME || join(homedir(), ".claude", "tap-in");
+}
+
+/** Where "this session is shared" files live. */
 function sharingDir() {
-  return join(process.env.TAP_IN_HOME || join(homedir(), ".claude", "tap-in"), "sharing");
+  return join(tapInDir(), "sharing");
 }
 
 /** Only UUID-shaped ids are used, so an id can never point outside the folder. */
@@ -262,12 +267,12 @@ async function sessionStart(sessionId, event) {
 
 /** A one-time message for the host, shown with the session's next prompt. */
 function noticePath(/** @type {string} */ sessionId) {
-  return join(sharingDir(), "..", "notices", `${sessionId}.txt`);
+  return join(tapInDir(), "notices", `${sessionId}.txt`);
 }
 
 function writeNotice(/** @type {string} */ sessionId, /** @type {string} */ message) {
   try {
-    mkdirSync(join(sharingDir(), "..", "notices"), { recursive: true, mode: 0o700 });
+    mkdirSync(dirname(noticePath(sessionId)), { recursive: true, mode: 0o700 });
     writeFileSync(noticePath(sessionId), message, { mode: 0o600 });
   } catch {
     // Only a message: losing it must not stop the hook.
