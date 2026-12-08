@@ -1,0 +1,118 @@
+# Tap In: plan
+
+Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon Dec 14 · updated Dec 8 after Tovi's feedback.
+
+## Tovi's feedback (Dec 7)
+
+- When a session is sent to a designer / team lead / architect: what do they see, and how do they get context?
+- Find a good way to give them a digest of the context for the informed decision they're supposed to make. What should be summarized and highlighted for that person?
+- How do you minimize the friction to understand the info and respond?
+- What happens when Claude asks someone else and you're deadlocked waiting for a response?
+- Focus on the first use case.
+- Get input from other Labs people.
+
+**What changed (decided Dec 8):** two core features, one shared foundation.
+
+- **Decision hand-off (main focus, ~2/3 of effort):** Claude (or the host) sends one decision to the right teammate as a short brief they can act on in under a minute; the session doesn't stall while they answer.
+- **Live session (core, kept lean, ~1/3):** teammates open the session to watch it live, steer, approve and answer Claude's questions. It's also where a reviewer lands from "open live session".
+- Both sit on the same session log, hooks and answer channel, so the live session adds little on top.
+
+## The idea
+
+A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.
+
+Pitch: *"Pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live."*
+
+## The decision brief (what the reviewer sees)
+
+Written by Claude at the moment it asks (it has the full context), checked against the session log.
+
+1. **The ask, in one line, and why you:** "Approve the database design for sign-up (you own the data model)."
+2. **Options (2–3):** one line of trade-off each, plus Claude's recommendation and why.
+3. **What it affects:** areas/files touched; how hard it is to undo (easy / hard).
+4. **Only the context needed:** the task's goal, decisions already made in the session (with who made them), constraints. Nothing else.
+5. **Evidence, folded:** the relevant snippet (schema, diff, screenshot) and Claude's own reasoning from the transcript.
+6. **Respond:** tap an option, approve / reject, or add a note. "Open live session" for more.
+7. **Status line:** "Claude is continuing other work; answer by 3:00 pm" or "Claude is waiting on this."
+
+Friction rules: reaches them where they are (Slack DM or a link), readable on a phone in under a minute, no login beyond the link, one tap to answer, no need to read the transcript.
+
+## The live session (core, lean)
+
+- **Must have:** live timeline of steps, steer box, approve/deny for gated actions, Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
+- **Later:** take over a step, comments on steps, branching.
+
+## Avoiding deadlock while waiting
+
+1. **Don't block by default.** `ask_teammate` returns at once: "Sent to Maya. Don't make this decision yourself; continue with work that doesn't depend on it." Her answer arrives later through the PostToolUse reply (`additionalContext`), the same path as steers.
+2. **If nothing else can proceed:** Claude says so and stops. The Stop hook can wait a few minutes for an answer; otherwise the host is notified when it arrives and resumes.
+3. **Deadline + fallback, set by the host:** after N minutes, go with Claude's recommendation marked *provisional, reviewer can overturn*, or escalate to a backup person.
+4. **Only hard-to-undo actions truly wait** (e.g. running a migration): a PreToolUse gate, within the hook timeout (default 600 s).
+
+## Building the brief (cheap → rich)
+
+- **Catch-up card (no AI):** original request, Claude's task list, decisions so far with names, files changed.
+- **Claude's reasoning:** hooks receive `transcript_path`; the plugin reads Claude's last few messages locally and attaches them. The transcript is written asynchronously and can lag, so take the last few turns.
+- **Claude-written brief:** `ask_teammate(role, question, options, recommendation, context)`, an MCP tool bundled in the plugin. The host can trigger it with a slash command (e.g. `/ask-lead`).
+- **Stretch:** a separate model summarizes the log and answers the reviewer's questions without touching the session (needs an API key: OpenRouter or a free Gemini key).
+
+## Use cases
+
+**Primary (build + demo): team input on a live build.** A developer's Claude session hits a design or architecture decision; the right teammate gets a brief and answers; Claude continues. High-stakes version: incident response, where the team lead and service owner steer the on-call engineer's agent and approve any restart or rollback.
+
+"Where this could go" (pitch only):
+
+- **Agent ops desk:** many unattended agents (overnight jobs, dependency upgrades, test fixes) report to one shared inbox of decision briefs; whoever is on duty answers and that agent continues.
+- **Live audience mode:** one agent, a whole room. The audience joins by QR code and votes on Claude's questions (workshops, Foundry sessions, demo days).
+
+## Labs input to gather (this week)
+
+Ask 3–5 Labs engineers/designers/leads:
+
+- When did you last need a teammate's call mid-build? How did you ask, and how long did it take?
+- Show a mock brief: can you decide from this in under a minute? What's missing, what's noise?
+- Where would you want it: Slack DM, a link, email?
+- As the asker: would you rather Claude wait, carry on, or go with its recommendation after a deadline?
+- What would make you never use this?
+
+## How it works
+
+- **Claude Code is the agent** (host's own Claude plan, no API credits). We build only the team layer.
+- **Plugin:** HTTP hooks → Supabase Edge Function, plus a small MCP server for `ask_teammate`, plus a slash command.
+  - SessionStart: create session, share link
+  - UserPromptSubmit: log host prompts
+  - PostToolUse: post each step; reply returns answers and steers as `additionalContext`
+  - PreToolUse: gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`)
+  - Stop: if answers or steers are queued, keep Claude working
+- **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime.
+- **Web app:** decision brief page + live session page, sharing one data model.
+- **Notifications:** link first; Slack DM if time allows.
+
+Details: `claude-code-integration.md`.
+
+## Rules / constraints
+
+- Teammates never use anyone's Claude login; they only send text to our app.
+- Privacy: the host switches sharing on; secrets are redacted before anything leaves the laptop. A brief shows only what that decision needs.
+- The host's laptop must stay awake; only the host runs the agent.
+
+## Schedule (4 days + weekend buffer)
+
+| Day | Goal | Feature |
+| --- | --- | --- |
+| Tue Dec 8 | Plugin → Supabase session log; `ask_teammate` writes a decision record. Mock brief to 2–3 Labs people. | Foundation + hand-off |
+| Wed Dec 9 | Decision brief page (phone-friendly), one-tap answer delivered back to Claude. | Hand-off |
+| Thu Dec 10 | Live session page: timeline, steer, presence; approvals and Claude's questions answerable from the page (same answer channel). | Live session |
+| Fri Dec 11 | Non-blocking waiting, deadline + provisional fallback, catch-up card + transcript reasoning. Demo task picked; Labs feedback round 2. | Hand-off |
+| Sat–Sun Dec 12–13 (buffer) | Catch-up first. Then, in order: Slack DM delivery, polish, backup recording, pitch slides. Freeze features Sunday afternoon. | Polish |
+| Mon Dec 14 | Showcase. | |
+
+Rule for the buffer: it's for finishing and polishing what's planned, not for new features, so Monday's demo is rehearsed and stable.
+
+## Stretch goals (in order)
+
+1. **Role routing:** each teammate has a specialty; decisions go to the right person automatically (design → designer, data model → architect). Low–medium effort.
+2. **Audience vote mode:** many people vote on Claude's questions from their phones; the most popular answer wins. Low effort once question cards work; rehearse before demoing live.
+3. **AI summary + reviewer Q&A:** a separate model summarizes the session log and answers the reviewer's questions without touching the Claude session. Needs its own API key.
+4. **Take over a step; comments on steps.** Takeover is medium effort (edited work must get back into Claude's context); comments are low.
+5. **Branching:** rewind to an earlier step and try another path. High effort; pitch-only this week.
