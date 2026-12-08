@@ -1,0 +1,17 @@
+{
+  "name": "tap-in",
+  "private": true,
+  "description": "Multiplayer for Claude Code. See CLAUDE.md.",
+  "workspaces": [
+    "plugin"
+  ],
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "validate:plugin": "claude plugin validate plugin && claude plugin validate ."
+  },
+  "devDependencies": {
+    "@types/node": "^20.19.43",
+    "typescript": "^7.0.2"
+  }
+}
