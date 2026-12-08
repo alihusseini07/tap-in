@@ -45,7 +45,8 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Working agreement (Ali)
 
 - **Never commit or push without Ali's explicit go-ahead.** Ali makes most commits and pushes. When a chunk of work is ready, stop, summarise what changed, and suggest a commit message; don't run `git commit` or `git push` until Ali says so. The same goes for branches, PRs, tags and anything else on GitHub.
-- **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the GitHub Project for `alihusseini07/tap-in`. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
+- **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the "Tap In" GitHub Project (https://github.com/users/alihusseini07/projects/2), one milestone per schedule day. Columns: Backlog → Ready → In progress → In review → Done. Move an issue to In progress when starting it and In review when it's ready for Ali; only Ali moves it to Done. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
+- **Plan first, in a plan doc.** Before coding an issue, agree on the approach and write a plan doc to `docs/plans/YYYY-MM-DD-<issue#>-<feature>.md`, starting from `docs/plans/TEMPLATE.md`. Keep it current: if a stage changes the plan, update the doc. The plan doc is committed with the work.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 
 ## Repo layout
@@ -63,5 +64,6 @@ Commands for build, test and run: to be added once the stack is set up.
 
 - `docs/plan.md` — the product plan: Tovi's feedback, decision brief design, deadlock handling, schedule, stretch goals, use cases.
 - `docs/claude-code-integration.md` — Claude Code hooks, plugins and question answering: what we rely on, with sources.
+- `docs/plans/` — one plan doc per issue (`YYYY-MM-DD-<issue#>-<feature>.md`, from `TEMPLATE.md`).
 
 Keep the docs current: when a decision changes the plan, update `docs/plan.md` in the same change.
