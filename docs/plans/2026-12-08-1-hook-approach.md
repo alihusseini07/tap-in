@@ -90,6 +90,30 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **No Node:** run a session with `node` hidden from the hook's PATH. Confirm the host sees a clear "Node is needed" message and the session carries on.
   - Results are written into the integration doc, including a "Distributing the plugin" section.
 
+**Stage 1 results (Dec 8):** done. Everything is written into `docs/claude-code-integration.md`. In short:
+
+- **The preliminary findings held**, and the exact quotes were checked against the raw doc pages.
+- **HTTP hooks:**
+  - An HTTP SessionStart hook is skipped without telling anyone; only the debug log mentions it, and `claude plugin validate` misses it.
+  - An HTTP PostToolUse hook sent the full raw tool output to our server.
+- **The command-hook approach worked end to end:**
+  - additionalContext reached Claude from SessionStart, UserPromptSubmit and PostToolUse;
+  - both `/tap-in-test:ask-lead` and plain `/ask-lead` worked;
+  - the MCP tool name matched the documented form;
+  - each hook costs about 33 ms.
+- **Session id (answers the open question):**
+  - The MCP server gets `CLAUDE_CODE_SESSION_ID` (undocumented).
+  - Each tool call carries an id that matches PostToolUse's `tool_use_id` (also undocumented).
+  - Plan for #8: use both, rather than the file fallback.
+- **New gotcha:** a plugin setting's `default` reaches the MCP server but not hooks. A hook that uses `${user_config.*}` in `args` fails with "option isn't set". The hook script reads the `CLAUDE_PLUGIN_OPTION_*` variables itself, with its own fallback.
+- **Distribution:**
+  - Installing from a private GitHub repo worked with the existing `gh` login and no prompt.
+  - Hooks ran from the installed copy.
+  - The no-Node message showed and the session carried on, but it showed on every hook, so the real plugin shows it only at SessionStart.
+- **Cleanup:**
+  - Done: the local install, marketplace entry and test data were removed.
+  - Not done: deleting the GitHub repo `tap-in-plugin-test` needs the `delete_repo` permission, so it's left for Ali.
+
 ### Stage 2: Record the decision
 
 - **Goal:** the decision Ali confirms after Stage 1 is written everywhere the docs describe the architecture.
@@ -125,5 +149,5 @@ None. The throwaway plugin runs locally with no accounts or keys. Stage 1 starts
 
 - ~~All command hooks via one Node script, or a mix?~~ Ali: all command hooks, pending Stage 1.
 - ~~Is the throwaway-plugin test in scope?~~ Ali: yes, plus the install-from-GitHub and no-Node checks.
-- How should `ask_teammate` learn the session id? (Stage 1 investigates.)
-- Can a host install the plugin from a private GitHub repo? (Stage 1 checks.)
+- ~~How should `ask_teammate` learn the session id?~~ Stage 1: `CLAUDE_CODE_SESSION_ID` plus the tool-call id, confirmed by the PostToolUse hook.
+- ~~Can a host install the plugin from a private GitHub repo?~~ Stage 1: yes, using their existing git login.

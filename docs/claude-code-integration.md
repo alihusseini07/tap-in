@@ -1,18 +1,93 @@
 # Claude Code integration notes
 
-What Tap In relies on from Claude Code, collected while planning (Dec 7–8, 2026). Check the hooks reference before building on any detail: it changes. Source: https://code.claude.com/docs/en/hooks
+What Tap In relies on from Claude Code. Collected while planning (Dec 7–8, 2026) and checked in the #1 spike (Dec 8) against the docs and a throwaway plugin running on Claude Code 2.1.339.
 
-## Plugins and hooks
+The docs change often, so re-check a detail before building on it. Sources:
 
-- A plugin defines hooks in `hooks/hooks.json`. When the plugin is enabled, its hooks merge with the user's and project's hooks. Admins can restrict hooks with `allowManagedHooksOnly`.
-- **HTTP hooks:** `type: "http"` POSTs the event's JSON to a URL. Headers can use environment variables, but only those listed in `allowedEnvVars` (use this for the session/plugin secret, never hard-code it).
-- To verify before building: how a plugin bundles an MCP server (for `ask_teammate`) and a slash command. Check the plugins docs.
+| Short name | Page |
+| --- | --- |
+| hooks | https://code.claude.com/docs/en/hooks |
+| manifest | https://code.claude.com/docs/en/plugins/manifest-reference |
+| install | https://code.claude.com/docs/en/plugins/install |
+| publish | https://code.claude.com/docs/en/plugins/publish |
+| mcp | https://code.claude.com/docs/en/mcp |
+| skills | https://code.claude.com/docs/en/skills |
+
+"Tested" means we saw it happen in the spike. "Undocumented" means we saw it but the docs don't promise it.
+
+All spike runs were non-interactive (`claude -p`). Two things are still to confirm in a normal interactive session (#4):
+
+- how a hook's `systemMessage` looks in the terminal;
+- the settings prompt that appears when the plugin is enabled.
+
+## How hooks run (decision from #1)
+
+**Every Tap In hook is a local command hook that runs one small Node script.** We use no HTTP hooks.
+
+For each event, the script:
+
+1. reads the event JSON on stdin;
+2. redacts secrets;
+3. adds what only the laptop can see, such as the last few turns from `transcript_path`;
+4. POSTs the result to our Supabase Edge Function;
+5. prints the Edge Function's reply (`additionalContext`, `permissionDecision` and so on) to stdout, where Claude Code applies it.
+
+### Why not HTTP hooks
+
+- **SessionStart can't be an HTTP hook.**
+  - hooks, SessionStart: "Only `type: "command"` and `type: "mcp_tool"` hooks are supported."
+  - `mcp_tool` hooks are skipped at launch too, so a command hook is the only option.
+  - Tested: Claude Code skipped our HTTP SessionStart hook without telling the user. Only the debug log showed it: "Skipping HTTP hook … HTTP hooks are not supported for SessionStart". `claude plugin validate` doesn't catch this.
+- **HTTP hooks can't redact.**
+  - hooks: "Claude Code sends the hook's JSON input as the POST request body". Only header values can be filled in (`allowedEnvVars`).
+  - Tested: an HTTP PostToolUse hook delivered the full raw event to our listener, including `tool_input` and `tool_response`. That would break the rule that secrets are redacted on the laptop first.
+- **A mix of the two gains nothing.** Every event we use carries content:
+  - UserPromptSubmit: `prompt`;
+  - PreToolUse and PostToolUse: `tool_input`, plus `tool_response` after the tool runs;
+  - Stop: `last_assistant_message`.
+
+  Only SessionStart carries no content, and it can't be HTTP anyway.
+- **We lose nothing by switching.** The reply format is the same either way. hooks: an HTTP "2xx with a JSON object body [is] parsed using the same JSON output schema as command hooks."
+
+### Command hook contract (hooks)
+
+- **Input:** the event JSON on stdin.
+- **Exit 0:** "Exit 0 means success, and is the intended exit code when you print JSON for structured control." Stdout counts as JSON "only when you print one JSON object … with nothing around it but whitespace."
+- **Exit 2:** "Blocking error. Your stderr is the reason."
+- **Any other exit code:** a non-blocking error, and the action goes ahead. "On most events, when a hook fails or times out, Claude Code still carries out the action."
+- **Plain-text stdout** on SessionStart and UserPromptSubmit is added to Claude's context.
+- **`systemMessage`** in the JSON shows a message to the user.
+- **Plugin paths:** `${CLAUDE_PLUGIN_ROOT}` (the installed plugin folder) and `${CLAUDE_PLUGIN_DATA}` (a data folder that survives updates). Both are also exported as environment variables.
+- **Exec form** (`command` plus `args`) runs with no shell, so paths with spaces are safe.
+- **Background hooks:** `async: true` runs the hook in the background, "which means the hook can't block or rewrite the result". Only useful for pure logging.
+
+### Cost, timeouts and failing open
+
+- **Cost (tested):**
+  - Starting the wrapper and Node takes about 33 ms per call (median of 20; slowest 44 ms).
+  - In a real session the debug log shows 39–155 ms per hook including the spawn. 155 ms was the very first SessionStart.
+  - Our own code takes 1–2 ms. The network round trip to Supabase will add to this.
+- **Timeouts:** the default is 600 s, but only 30 s on UserPromptSubmit. When a hook times out, its output is discarded and the action goes ahead. Give every Tap In hook an explicit short `timeout`, except the PreToolUse approval gate, which waits on purpose.
+- **Fail open:** if Supabase is unreachable, the script prints nothing and exits 0, so Tap In never blocks the host's session. hooks: non-2xx responses, connection failures and timeouts are all non-blocking.
 
 ## Input every hook receives
 
-`session_id`, `prompt_id`, `transcript_path`, `cwd`, `permission_mode`, `effort`, `hook_event_name` (plus `agent_id` / `agent_type` inside subagents). Command hooks get these on stdin; HTTP hooks get them as the POST body.
+`session_id`, `transcript_path`, `cwd`, `hook_event_name`. Most events also include `prompt_id`, `permission_mode` and `effort`. Inside subagents there are also `agent_id` and `agent_type`.
 
-- `transcript_path` points to the conversation JSON on the host's machine. It's written asynchronously and can lag, so it may not include the current turn's latest messages when a hook fires. Read the last few turns, not just the newest line. Only a command hook (running locally) can read it; an HTTP hook can't.
+Extra fields we saw per event (tested):
+
+| Event | Extra fields |
+| --- | --- |
+| SessionStart | `source` |
+| UserPromptSubmit | `prompt` |
+| PostToolUse | `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `duration_ms`, and `mcp_server` for MCP tools |
+| Stop | `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons` |
+
+**`transcript_path`** points to the conversation log on the host's laptop. Our command hook can read it.
+
+- It's written in the background and can lag. In a fresh session the file didn't exist yet at SessionStart or at the first UserPromptSubmit; it did by the first PostToolUse.
+- So read the last few turns, not just the newest line, and expect the file to be missing early on.
+- For the turn that just finished, Stop's `last_assistant_message` is more reliable (hooks).
 
 ## Hooks we use
 
@@ -24,14 +99,92 @@ What Tap In relies on from Claude Code, collected while planning (Dec 7–8, 202
 | PostToolUse | Post each step; return pending answers and steers as `additionalContext`. |
 | Stop | If answers or steers are queued, keep Claude working. |
 
+## Plugin bundling
+
+### Layout (manifest; tested with `claude plugin validate` and a real session)
+
+```
+tap-in/                         plugin root
+  .claude-plugin/plugin.json    manifest; only "name" is required
+  .claude-plugin/marketplace.json   lets people install it from this repo (see Distributing)
+  hooks/hooks.json              hook config
+  .mcp.json                     MCP server config (or "mcpServers" inline in plugin.json)
+  skills/ask-lead/SKILL.md      slash command (skills/ is preferred over commands/)
+  scripts/                      hook script, MCP server
+```
+
+During development, load the plugin straight from its folder with `claude --plugin-dir <path>`, and check it with `claude plugin validate <path>`.
+
+### Everything gets the plugin's name in front (tested)
+
+- **The slash command** runs as `/tap-in:ask-lead`. Plain `/ask-lead` also works, unless another command already uses that name (skills).
+- **The MCP tool** is called `mcp__plugin_<plugin>_<server>__<tool>` (mcp).
+  - For a plugin `tap-in` with a server `tapin`, that's `mcp__plugin_tap-in_tapin__ask_teammate`.
+  - Hook matchers and permission rules must use this full name.
+- **A skill can insert shell output into its prompt** with `` !`command` ``. It ran before Claude saw the prompt (tested). This is useful for `/ask-lead`.
+
+### Settings and secrets
+
+- **Plugin settings (`userConfig`, manifest):** declare them in `plugin.json`, and Claude Code asks the host for the values when the plugin is enabled.
+  - `sensitive: true` "masks input and stores the value in secure storage instead of `settings.json`".
+  - Hooks get the values as `CLAUDE_PLUGIN_OPTION_<KEY>` environment variables, or as `${user_config.KEY}` in exec-form `args`.
+  - The MCP config gets `${user_config.KEY}`.
+  - At install time, values can be passed with `claude plugin install … --config KEY=VALUE`.
+- **Gotcha (tested): a setting's `default` doesn't reach hooks.**
+  - The MCP server received the default value.
+  - But a hook whose `args` used `${user_config.server_url}` failed to run: "Plugin option "server_url" isn't set".
+  - `CLAUDE_PLUGIN_OPTION_SERVER_URL` wasn't set either.
+  - So hooks never put `${user_config.*}` in `args`. The script reads `CLAUDE_PLUGIN_OPTION_*` itself, uses its own fallback, and if a needed value is missing it does nothing (fail open).
+- **`.mcp.json`** also expands `${VAR}` and `${VAR:-default}` in a stdio server's `command`, `args` and `env` (mcp).
+
+### How `ask_teammate` knows which session it's in
+
+The hooks get `session_id` on stdin. The docs don't say how an MCP server would learn it; they only mention `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`. We tested what the server actually gets:
+
+- **`CLAUDE_CODE_SESSION_ID`** (undocumented): present in the MCP server's environment and equal to the hooks' `session_id`.
+- **The tool-call id** (undocumented): every tool call's `_meta` carries `"claudecode/toolUseId"`, and it matches `tool_use_id` in the PostToolUse hook for that same call (both ids compared directly in a rerun).
+
+Plan for #8:
+
+1. `ask_teammate` tags the decision with `CLAUDE_CODE_SESSION_ID` if it's present, and always stores the tool-call id.
+2. The PostToolUse hook for `ask_teammate` (which has both `session_id` and `tool_use_id`) confirms the link on the server.
+
+This keeps working if the environment variable disappears in a later version, or if the session id changes while the MCP server keeps running (for example after `/clear`).
+
+We're avoiding the fallback of having SessionStart write the id to a file in `${CLAUDE_PLUGIN_DATA}`: two sessions running at once would overwrite each other.
+
+## Distributing the plugin to others at AXL (tested)
+
+- **Teammates who answer decisions install nothing.** They just open the link.
+- **Hosts install from a GitHub repo** that has `.claude-plugin/marketplace.json` listing the plugin (publish):
+  1. `/plugin marketplace add alihusseini07/tap-in` (or `claude plugin marketplace add …` in a terminal)
+  2. `/plugin install tap-in@<marketplace-name>`, then choose a scope: just me, everyone in this repo, or just me in this repo.
+  3. Restart or start a new session.
+- **A private repo works.** install: Claude Code "clones it with the git credentials already on your machine and never prompts".
+  - Tested: a private repo installed straight away using the existing `gh` login.
+  - Anyone without access to the repo can't install it.
+- **The scripts ship with the plugin.**
+  - Installed hooks ran from `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`.
+  - Data went to `~/.claude/plugins/data/<plugin>-<marketplace>/`.
+- **Node is required on the host's laptop.**
+  - A small `sh` wrapper checks for `node` first. If it's missing, the wrapper prints a `systemMessage` telling the host how to install it, then exits 0 so the session carries on.
+  - Tested with Node removed from PATH: the message appeared, and the session finished normally without Tap In.
+  - In the spike the message showed on every hook. The real plugin should show it once, at SessionStart only. SessionStart is allowed to show a `systemMessage`; the hooks docs list the events that discard it, and SessionStart isn't one of them.
+  - Keep the hook script to one file with no npm dependencies, so there's no install step.
+  - Note: the MCP server also needs Node.
+- **Company-managed machines:** when a plugin is enabled, its hooks merge with the user's and the project's. But an admin can set `allowManagedHooksOnly` (hooks) so that only hooks the admin approves can run. If any AXL laptops are managed that way, Tap In's hooks would need adding to the approved set.
+- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. Add our Supabase host there (#2).
+
 ## Sending text back to Claude: `additionalContext`
 
-Inside `hookSpecificOutput`; added to Claude's context as a system reminder.
+Goes inside `hookSpecificOutput`, and is added to Claude's context as a system reminder.
 
 - SessionStart: at the start of the conversation. UserPromptSubmit: alongside the prompt.
 - PreToolUse and PostToolUse: next to the tool result.
 - Stop: at the end of the turn, and the conversation continues.
 - Capped at 10,000 characters per field.
+
+Tested: SessionStart, UserPromptSubmit and PostToolUse context all reached Claude, including PostToolUse after an MCP tool call.
 
 ```json
 {
@@ -42,18 +195,29 @@ Inside `hookSpecificOutput`; added to Claude's context as a system reminder.
 }
 ```
 
-Other controls: top-level `decision: "block"` + `reason` (UserPromptSubmit, PostToolUse, Stop and others). On Stop, exit code 2 keeps Claude working instead of stopping.
+Other controls:
+
+- A top-level `decision: "block"` plus `reason` works on UserPromptSubmit, PostToolUse, Stop and others.
+- On Stop, exit code 2 keeps Claude working instead of stopping.
 
 ## Approvals: PreToolUse `permissionDecision`
 
-Inside `hookSpecificOutput`: `allow`, `deny`, `ask` or `defer`, plus `permissionDecisionReason`. Matchers filter on tool name (a plain name, a `|` list or a regex).
+Goes inside `hookSpecificOutput`:
+
+- the decision: `allow`, `deny`, `ask` or `defer`;
+- `permissionDecisionReason`.
+
+Matchers filter on tool name: a plain name, a `|` list or a regex.
 
 ## Answering Claude's questions (`AskUserQuestion`)
 
 A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
 
-- Return `permissionDecision: "allow"` **and** `updatedInput`. "allow" alone is not enough for this tool.
-- `updatedInput` replaces the whole input: echo back the original `questions` array and add `answers`, keyed by question text, value = the chosen option's label. Multi-select: labels joined with commas.
+- Return `permissionDecision: "allow"` **and** `updatedInput`. "allow" alone isn't enough for this tool.
+- `updatedInput` replaces the whole input. Echo back the original `questions` array and add `answers`:
+  - keyed by the question text;
+  - the value is the chosen option's label;
+  - for multi-select, labels joined with commas.
 
 ```json
 {
@@ -83,15 +247,21 @@ A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
 
 ## Timeouts
 
-- Default 600 s for `command`, `http` and `mcp_tool` hooks; 30 s for `prompt` hooks; 60 s for `agent` hooks.
+- Defaults: 600 s for `command`, `http` and `mcp_tool` hooks; 30 s for `prompt` hooks; 60 s for `agent` hooks.
 - Lowered to 30 s for UserPromptSubmit.
+- `onFailure: "block"` (v2.1.295+) makes a hook's failure block the action. We don't want that for logging hooks.
 - So any "wait for a teammate" inside a hook must finish well inside these limits, with a fallback.
 
-## Other hook types (not used yet)
+## Other hook types (not used)
 
+- `http`: see "Why not HTTP hooks" above.
+- `mcp_tool`: calls a tool on a connected MCP server. Skipped at SessionStart launch.
 - `prompt`: sends a prompt to a Claude model for a single-turn decision returned as JSON.
-- `agent`: spawns a subagent with tools like Read, Grep and Glob before deciding. Experimental.
+- `agent`: starts a subagent with tools like Read, Grep and Glob before deciding. Experimental.
 
 ## Usage and terms
 
-- Teammates must never sign in with anyone's Claude account. Third-party developers may not offer claude.ai login or route requests through Free, Pro or Max credentials for their users. Tap In's design keeps the host on their own Claude Code; teammates only send text to our app. Source: https://code.claude.com/docs/en/legal-and-compliance
+- Teammates must never sign in with anyone's Claude account.
+- Third-party developers may not offer claude.ai login or route requests through Free, Pro or Max credentials for their users.
+- Tap In keeps the host on their own Claude Code; teammates only send text to our app.
+- Source: https://code.claude.com/docs/en/legal-and-compliance
