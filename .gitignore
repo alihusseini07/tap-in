@@ -20,6 +20,9 @@ npm-debug.log*
 !.vscode/extensions.json
 .idea/
 
+# Claude Code per-user settings (shared skills in .claude/skills/ are committed)
+.claude/settings.local.json
+
 # Vercel (#32)
 .vercel/
 

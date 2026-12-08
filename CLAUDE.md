@@ -65,10 +65,14 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the "Tap In" GitHub Project (https://github.com/users/alihusseini07/projects/2), one milestone per schedule day. Columns: Backlog → Ready → In progress → In review → Done. Move an issue to In progress when starting it and In review when it's ready for Ali; only Ali moves it to Done. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
 - **One branch and one PR per issue.** Branch off `main` as `<type>/<short-slug>`, where type is `spike`, `feat`, `fix`, `docs` or `chore` (e.g. `spike/hook-approach`, `feat/brief-page`); no issue number in the branch name (the PR's `Closes #<n>` links it); never commit to `main` directly. The PR body says `Closes #<n>` and includes the plan doc; Ali opens and merges PRs.
 - **Plan first, in a plan doc.** Before coding an issue, agree on the approach and write a plan doc to `docs/plans/YYYY-MM-DD-<issue#>-<feature>.md`, starting from `docs/plans/TEMPLATE.md`. Keep it current: if a stage changes the plan, update the doc. The plan doc is committed with the work.
+- **Review before every PR.** Before opening a PR, Ali runs `/pre-pr-audit` (mechanical checks; any failure is fixed first) and `/pr-architecture-review` (complexity the change doesn't need). Claude doesn't start either skill on its own; when an issue's work is ready, it suggests that Ali run them.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 
 ## Repo layout
 
+- `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). Copied unchanged from subkonshis (#34).
+  - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
+  - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest.
