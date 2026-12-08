@@ -220,7 +220,11 @@ We're avoiding the fallback of having SessionStart write the id to a file in `${
   - Anyone without access to the repo can't install it.
 - **The plugin can sit in a subfolder (tested in #2).** Adding the repo folder as a marketplace and installing `tap-in@tap-in` worked, and the cached copy held only `plugin/`'s contents.
   - A local-folder marketplace runs the hooks from the folder itself.
-  - Installing from GitHub with the `./plugin` source still needs a check once it's on `main`.
+  - **Installing from GitHub works too (tested in #2, from the pushed branch):** `claude plugin marketplace add "alihusseini07/tap-in#chore/scaffold"` (`#<ref>` picks a branch), then `claude plugin install tap-in@tap-in`.
+    - The hooks ran from the cached copy, `~/.claude/plugins/cache/tap-in/tap-in/0.1.0/`.
+    - `hook.sh` kept its executable bit through git.
+    - `/tap-in:collaborate` replied.
+  - So a branch can be installed for testing before it's merged.
 - **The scripts ship with the plugin.**
   - Installed hooks ran from `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`.
   - Data went to `~/.claude/plugins/data/<plugin>-<marketplace>/`.
