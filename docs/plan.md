@@ -28,7 +28,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 **Also decided Dec 8 (Ali, during #3):**
 
 - **A decision link opens the whole session.** The brief still shows only what the decision needs, but the teammate can open the live session from it and steer the host's Claude for more context.
-- **Teammates never log in.** The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined with it.
+- **Teammates never log in.** The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined only through it, so stopping sharing revokes every link for the session.
 - **Only our Edge Function writes to the database.** Browsers answer and steer through two narrow functions. A plugin password was too much for #3; how the plugin proves itself is decided in #4.
 
 ## The idea

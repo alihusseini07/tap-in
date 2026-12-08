@@ -120,7 +120,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 - **`viewers`:**
   - columns: `session_id`, `user_id`, `link_token` (a link they joined with), `display_name`, `joined_at`;
   - one row per browser per link. A browser keeps access while any of its links is live, so a teammate who opened both the session link and a decision link keeps watching if either one is revoked;
-  - joining again sets the browser's name on all its rows for that session.
+  - joining again with a name sets it on all the browser's rows for that session; joining again without one keeps the earlier name.
 
 ## Functions browsers call
 
@@ -128,7 +128,7 @@ Each runs with the owner's rights and checks the caller itself.
 
 | Function | Does | Errors |
 | --- | --- | --- |
-| `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name becomes "Guest" | `28000` not signed in; `P0002` invalid or revoked link |
+| `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
 | `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject` |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty or over 2,000 characters |
 
@@ -150,7 +150,11 @@ returning *;
 ## Realtime
 
 - **Watched tables:** `sessions`, `steps`, `decisions` and `steers` are in the `supabase_realtime` publication. `links` and `viewers` are not.
-- **What each browser receives:** every change, filtered by the same RLS as reads. Join first, then subscribe; a later join or revoke takes effect on the same subscription.
+- **What each browser receives:** every insert and update, filtered by the same RLS as reads. Join first, then subscribe; a later join or revoke takes effect on the same subscription.
+- **Delete events skip RLS.** Supabase doesn't apply RLS to `DELETE` events, so every subscribed browser receives them, with or without a link (found by the #3 pre-PR audit).
+  - They carry only the deleted row's primary key (`old = {"id": …}`), which grants nothing: both browser functions check the caller.
+  - **Never set `replica identity full`** on these tables. That would put the whole old row into delete events, and send it to everyone.
+  - Nothing deletes rows yet. When something does (data retention, ending a session), the pages (#13) must ignore delete events for ids they don't already hold.
 - **Subscribe first, then load the rows, and reload on reconnect.** Don't rely on never missing an event.
   - Right after `supabase db reset`, the first subscriber to table changes received nothing (seen twice in #3), while every later subscriber was fine.
   - The cause isn't known.

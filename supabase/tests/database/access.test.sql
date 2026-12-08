@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(73);
+select plan(75);
 
 -- ---------------------------------------------------------------------------
 -- Schema
@@ -200,6 +200,10 @@ select results_eq(
 );
 select lives_ok($$select * from public.join_session('fake-session-token-a', 'Maya')$$,
   'joining twice is fine');
+select lives_ok($$select * from public.join_session('fake-session-token-a', '  ')$$,
+  'joining again without a name is fine');
+select is((select display_name from public.viewers), 'Maya',
+  'joining again without a name keeps the name');
 
 select results_eq('select id from public.sessions',
   $$values ('00000000-0000-4000-8000-00000000a001'::uuid)$$,

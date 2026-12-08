@@ -206,7 +206,8 @@ create policy "viewers read their own rows" on public.viewers
 -- ---------------------------------------------------------------------------
 
 -- Join a session with the token from a /s/ or /d/ link. Returns the session,
--- and for a /d/ link the decision the page should open.
+-- and for a /d/ link the decision the page should open. A blank name keeps
+-- the browser's name from an earlier join, or is "Guest" on a first join.
 create function public.join_session(p_token text, p_display_name text default null)
 returns table (session_id uuid, decision_id uuid)
 language plpgsql volatile security definer set search_path = ''
@@ -215,7 +216,7 @@ as $$
 declare
   v_uid uuid := auth.uid();
   v_link public.links;
-  v_name text := left(coalesce(nullif(btrim(p_display_name), ''), 'Guest'), 60);
+  v_name text := left(nullif(btrim(p_display_name), ''), 60);
 begin
   if v_uid is null then
     raise exception 'sign in first' using errcode = '28000';
@@ -225,6 +226,13 @@ begin
    where l.token = p_token and l.revoked_at is null;
   if not found then
     raise exception 'this link is invalid or has been turned off' using errcode = 'P0002';
+  end if;
+
+  if v_name is null then
+    select v.display_name into v_name from public.viewers v
+     where v.session_id = v_link.session_id and v.user_id = v_uid
+     limit 1;
+    v_name := coalesce(v_name, 'Guest');
   end if;
 
   insert into public.viewers (session_id, user_id, link_token, display_name)
