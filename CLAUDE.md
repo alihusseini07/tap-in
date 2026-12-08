@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: just started, nothing built yet.
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); no product features yet.
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -28,7 +28,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **`/collaborate` slash command:** turns sharing on for this session and prints the link.
   - **A small MCP server exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (e.g. `/ask-teammate`) so the host can send a decision by hand.
   - **Plugin commands and tools carry the plugin's name:**
-    - commands: `/tap-in:collaborate` (plain `/collaborate` also works if no other command uses the name; tested);
+    - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can never start sharing by itself.
     - tools: `mcp__plugin_tap-in_<server>__ask_teammate`.
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
@@ -69,14 +69,41 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 ## Repo layout
 
-Planned, not created yet. Update this section as code lands.
+- `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
+- `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
+  - `.claude-plugin/plugin.json` — manifest.
+  - `hooks/hooks.json` — the five hooks, each running `scripts/hook.sh <Event>`.
+  - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
+  - `scripts/hook.mjs` — the one hook script. Fails open.
+  - `skills/collaborate/` — `/collaborate`.
+  - `test/` — `node --test` tests.
+  - The MCP server (#8) will be one more plain-JS file with no SDK.
+- `supabase/` — Supabase CLI project: `config.toml`, `migrations/` (from #3), `functions/hook/` (Edge Function that receives hook events).
+- `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
+- `docs/` — plan and reference docs.
+- Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
-- `plugin/` — Claude Code plugin (hooks config, MCP server, slash command)
-- `supabase/` — migrations, Edge Functions
-- `web/` — web app (brief page, live session page)
-- `docs/` — plan and reference docs
+## Commands
 
-Commands for build, test and run: to be added once the stack is set up.
+Run from the repo root. Development needs Node 22.22+, 24.15+ or 26+ (for Vitest, React Router and jsdom), the Supabase CLI, and Docker (for the local Supabase stack). Hosts only need Node 20+ for the plugin; its tests pass on Node 20 and 26.
+
+```sh
+npm install                  # install everything (workspaces)
+npm test                     # plugin (node --test) + web (Vitest)
+npm run typecheck            # plugin (tsc --checkJs) + web (tsc -b)
+npm run lint                 # web (oxlint)
+npm run build                # web production build to web/dist
+npm run dev:web              # web dev server at http://localhost:5173
+npm run validate:plugin      # claude plugin validate, for the plugin and the marketplace
+
+supabase start               # local Supabase stack (Docker); `supabase status` prints URLs and local keys
+supabase functions serve     # Edge Functions at http://127.0.0.1:54321/functions/v1/<name>
+supabase stop                # stop the local stack
+
+claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder
+```
+
+For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a host would: `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.
 
 ## Docs
 

@@ -2,9 +2,12 @@
 // The hook script's contract while sharing is off (#2): read the event,
 // print nothing, exit 0. Also: fail open on bad input, and the sh wrapper's
 // "Node is missing" message shows at SessionStart only.
-import { test } from "node:test";
+import { after, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const hookMjs = fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
@@ -74,8 +77,14 @@ test("wrapper with Node available: runs the script (no output)", () => {
   assert.equal(r.stdout, "");
 });
 
-// PATH without node: only system dirs (node lives in Homebrew / nvm / etc).
-const noNodeEnv = { PATH: "/usr/bin:/bin" };
+// PATH without node: a temp folder holding only `cat` (which the wrapper
+// uses to drain stdin). Works even where node is in /usr/bin.
+const noNodeDir = mkdtempSync(join(tmpdir(), "tap-in-no-node-"));
+const catPath = ["/bin/cat", "/usr/bin/cat"].find((p) => existsSync(p));
+if (!catPath) throw new Error("no cat binary found");
+symlinkSync(catPath, join(noNodeDir, "cat"));
+after(() => rmSync(noNodeDir, { recursive: true, force: true }));
+const noNodeEnv = { PATH: noNodeDir };
 
 test("wrapper without Node, SessionStart: shows one systemMessage, exits 0", () => {
   const r = run("/bin/sh", [hookSh, "SessionStart"], sampleEvent("SessionStart"), noNodeEnv);
