@@ -74,7 +74,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`) |
 | `role`, `assignee` | who it's for ("designer", "Maya") |
 | `question` | the ask, in one line |
-| `options` | JSON array of `{label, tradeoff}`, at most 5. Empty for a plain approve or reject. |
+| `options` | JSON array of `{label, tradeoff}`, at most 5. Every option needs a string `label` of 1–200 characters (the most `answer` holds), checked by `valid_options()`. Empty for a plain approve or reject. |
 | `recommendation`, `recommendation_reason` | Claude's pick and why |
 | `brief` | JSON object for the rest of the brief (shape below) |
 | `blocking` | is Claude waiting on this? Drives the status line. |
@@ -129,8 +129,8 @@ Each runs with the owner's rights and checks the caller itself.
 | Function | Does | Errors |
 | --- | --- | --- |
 | `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
-| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject` |
-| `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty or over 2,000 characters |
+| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
+| `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
 ## Delivering answers and steers exactly once (#10, #14)
 
@@ -190,3 +190,13 @@ All test data is fake.
 1. Turn on anonymous sign-ins (see above).
 2. `supabase link --project-ref <ref>`, then `supabase db push`.
 3. Create migrations with `supabase migration new <name>`, never by hand. Another AXL repo (palladium) had two branches pick the same hand-written version.
+
+## Rules for later migrations
+
+- **Supabase gives browsers full access to every new table and function by default.** A new table is readable and writable by `anon` and `authenticated` until a migration says otherwise. A new function is callable by both.
+- So every migration that adds one must, as #3's does:
+  - turn on row-level security for each new table;
+  - `revoke all … from anon, authenticated`, then grant back only what browsers need;
+  - `revoke execute … from public, anon` on each new function, and grant it to `authenticated` only if browsers call it;
+  - add pgTAP tests showing a browser with no link can't read or write it.
+- Never set `replica identity full` on a watched table (see Realtime above).

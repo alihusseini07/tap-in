@@ -52,6 +52,21 @@ create table public.steps (
 
 create index steps_session_id_idx on public.steps (session_id, id);
 
+-- Options are a JSON array of at most 5 objects, each with a string label of
+-- 1 to 200 characters (decisions.answer holds a label, and is capped at 200).
+create function public.valid_options(p_options jsonb) returns boolean
+language sql immutable set search_path = ''
+as $$
+  select case
+    when jsonb_typeof(p_options) <> 'array' or jsonb_array_length(p_options) > 5 then false
+    else coalesce((
+      select bool_and(coalesce(jsonb_typeof(o->'label') = 'string'
+                               and char_length(o->>'label') between 1 and 200, false))
+        from jsonb_array_elements(p_options) o
+    ), true)
+  end
+$$;
+
 -- One row per decision brief.
 create table public.decisions (
   id uuid primary key default gen_random_uuid(),
@@ -63,8 +78,7 @@ create table public.decisions (
   assignee text check (char_length(assignee) <= 100),  -- "Maya"
   question text not null check (char_length(question) between 1 and 500),
   -- [{label, tradeoff}]; empty for a plain approve / reject.
-  options jsonb not null default '[]'
-    check (jsonb_typeof(options) = 'array' and jsonb_array_length(options) <= 5),
+  options jsonb not null default '[]' check (public.valid_options(options)),
   recommendation text check (char_length(recommendation) <= 200),
   recommendation_reason text check (char_length(recommendation_reason) <= 2000),
   -- The rest of the brief, display only: why_you, affects, undo, context,
@@ -149,6 +163,7 @@ grant select on public.steps, public.decisions, public.steers, public.viewers
   to authenticated;
 
 revoke execute on function public.new_link_token() from public, anon, authenticated;
+revoke execute on function public.valid_options(jsonb) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- Row-level security
@@ -311,7 +326,7 @@ begin
   end if;
 
   insert into public.steers (session_id, body, author_name, author_user)
-  values (p_session_id, btrim(p_body), v_name, v_uid)
+  values (p_session_id, coalesce(btrim(p_body), ''), v_name, v_uid)
   returning * into v_steer;
 
   return v_steer;

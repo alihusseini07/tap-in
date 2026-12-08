@@ -213,6 +213,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"valid_options":
+{ Args: { "p_options": Json }; Returns: boolean
+                           },
 "viewer_name":
 { Args: { "p_session_id": string }; Returns: string
                            }

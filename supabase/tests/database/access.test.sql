@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(75);
+select plan(78);
 
 -- ---------------------------------------------------------------------------
 -- Schema
@@ -120,6 +120,21 @@ select throws_ok(
     values ('00000000-0000-4000-8000-00000000a001', 'tool', 'toolu_fake_1', 'Read', 'dup', 'running')$$,
   '23505', null,
   'a tool_use_id appears once per session'
+);
+
+-- answer is capped at 200 characters, so a longer label could never be picked.
+select throws_ok(
+  format($$insert into public.decisions (session_id, source, question, options)
+           values ('00000000-0000-4000-8000-00000000a001', 'claude', 'Long label?', %L)$$,
+         jsonb_build_array(jsonb_build_object('label', repeat('x', 201)))),
+  '23514', null,
+  'an option label over 200 characters is rejected'
+);
+select throws_ok(
+  $$insert into public.decisions (session_id, source, question, options)
+    values ('00000000-0000-4000-8000-00000000a001', 'claude', 'No label?', '[{"tradeoff": "none"}]')$$,
+  '23514', null,
+  'every option needs a label'
 );
 
 -- ---------------------------------------------------------------------------
@@ -288,6 +303,9 @@ select lives_ok(
 select throws_ok(
   $$select * from public.send_steer('00000000-0000-4000-8000-00000000a001', '   ')$$,
   '23514', null, 'send_steer: an empty steer is rejected');
+select throws_ok(
+  $$select * from public.send_steer('00000000-0000-4000-8000-00000000a001', null)$$,
+  '23514', null, 'send_steer: a missing steer is rejected the same way');
 select throws_ok(
   format('select * from public.send_steer(%L, %L)', '00000000-0000-4000-8000-00000000a001', repeat('x', 2001)),
   '23514', null, 'send_steer: a 2,001-character steer is rejected');
