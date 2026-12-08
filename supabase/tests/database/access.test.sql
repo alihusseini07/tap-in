@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(72);
+select plan(73);
 
 -- ---------------------------------------------------------------------------
 -- Schema
@@ -288,6 +288,11 @@ select throws_ok(
   format('select * from public.send_steer(%L, %L)', '00000000-0000-4000-8000-00000000a001', repeat('x', 2001)),
   '23514', null, 'send_steer: a 2,001-character steer is rejected');
 
+-- Priya also opens the session link, so she now holds two links (see the
+-- revocation section).
+select lives_ok($$select * from public.join_session('fake-session-token-a', '')$$,
+  'a viewer can join with a second link');
+
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -344,7 +349,7 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 
 select is((select count(*)::int from public.steps), 2,
-  'revoking one link leaves viewers of another live link alone');
+  'revoking one link leaves a viewer''s other live link working (Priya joined with both)');
 
 reset role;
 

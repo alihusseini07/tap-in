@@ -47,16 +47,20 @@ function must(result, what) {
 
 /**
  * A fake teammate's browser: signs in anonymously, optionally joins with a
- * link token, and records every Realtime change it receives.
+ * link token, and records every Realtime change it receives. It's added to
+ * `browsers` as soon as it signs in, so a failure later still cleans it up.
  */
-async function openBrowser(name, keys, token) {
+async function openBrowser(name, keys, token, browsers) {
   const client = createClient(keys.url, keys.publishable, NO_SESSION);
   const { session, user } = must(await client.auth.signInAnonymously(), `${name}: sign in`);
+  /** @type {{ table: string, type: string, row: Record<string, unknown> }[]} */
+  const events = [];
+  const browser = { name, client, userId: user.id, events };
+  browsers.push(browser);
+
   await client.realtime.setAuth(session.access_token);
   if (token) must(await client.rpc("join_session", { p_token: token, p_display_name: name }), `${name}: join`);
 
-  /** @type {{ table: string, type: string, row: Record<string, unknown> }[]} */
-  const events = [];
   const channel = client.channel(`check-${name}`);
   for (const table of ["sessions", "steps", "decisions", "steers"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, (change) => {
@@ -75,7 +79,7 @@ async function openBrowser(name, keys, token) {
       }
     });
   });
-  return { name, client, userId: user.id, events };
+  return browser;
 }
 
 async function main() {
@@ -143,11 +147,10 @@ async function main() {
     });
 
     // --- Four fake browsers subscribe --------------------------------------
-    const maya = await openBrowser("maya-session-link", keys, sessionLinkA);
-    const priya = await openBrowser("priya-decision-link", keys, decisionLinkA);
-    const eve = await openBrowser("eve-no-link", keys, null);
-    const omar = await openBrowser("omar-other-session", keys, sessionLinkB);
-    browsers.push(maya, priya, eve, omar);
+    const maya = await openBrowser("maya-session-link", keys, sessionLinkA, browsers);
+    const priya = await openBrowser("priya-decision-link", keys, decisionLinkA, browsers);
+    const eve = await openBrowser("eve-no-link", keys, null, browsers);
+    const omar = await openBrowser("omar-other-session", keys, sessionLinkB, browsers);
     await sleep(1000); // let the subscriptions settle on the server
 
     // --- The server writes, as the hooks will -----------------------------

@@ -120,16 +120,17 @@ create table public.links (
     references public.decisions (id, session_id) on delete cascade
 );
 
--- Who has joined which session through a link. Written only by join_session().
--- Access lasts only while the link they joined with isn't revoked, so the host
--- can stop sharing by revoking it.
+-- Who has joined which session through which link. Written only by
+-- join_session(). One row per link a browser used; access lasts while any of
+-- them isn't revoked, so revoking a link cuts off everyone who joined only
+-- through it.
 create table public.viewers (
   session_id uuid not null references public.sessions (id) on delete cascade,
   user_id uuid not null references auth.users (id) on delete cascade,
   link_token text not null references public.links (token) on delete cascade,
   display_name text not null check (char_length(display_name) between 1 and 60),
   joined_at timestamptz not null default now(),
-  primary key (session_id, user_id)
+  primary key (session_id, user_id, link_token)
 );
 
 create index viewers_user_id_idx on public.viewers (user_id);
@@ -160,7 +161,7 @@ alter table public.steers enable row level security;
 alter table public.links enable row level security;  -- no policies: server only
 alter table public.viewers enable row level security;
 
--- The signed-in browser's name in this session, if it joined through a link
+-- The signed-in browser's name in this session, if it joined through any link
 -- that is still live; null otherwise. security definer so the policies don't
 -- go through viewers' and links' own RLS.
 create function public.viewer_name(p_session_id uuid) returns text
@@ -172,6 +173,7 @@ as $$
    where v.session_id = p_session_id
      and v.user_id = (select auth.uid())
      and l.revoked_at is null
+   limit 1
 $$;
 
 -- Has the signed-in browser joined this session through a live link?
@@ -227,8 +229,11 @@ begin
 
   insert into public.viewers (session_id, user_id, link_token, display_name)
   values (v_link.session_id, v_uid, v_link.token, v_name)
-  on conflict (session_id, user_id)
-  do update set link_token = excluded.link_token, display_name = excluded.display_name;
+  on conflict (session_id, user_id, link_token) do nothing;
+
+  -- One name per browser per session, whichever link it came through.
+  update public.viewers v set display_name = v_name
+   where v.session_id = v_link.session_id and v.user_id = v_uid;
 
   return query select v_link.session_id, v_link.decision_id;
 end;
