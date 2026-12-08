@@ -216,8 +216,8 @@ async function stopSharing(/** @type {string} */ sessionId) {
   if (targets.length === 0) {
     return tell("UserPromptSubmit", "Tap In isn't sharing this session, so there was nothing to stop.");
   }
-  let confirmed = true;
-  for (const id of targets) confirmed = (await stopShare(id)) && confirmed;
+  // In parallel, so a slow server can't push the hook past its 10 s timeout.
+  const confirmed = (await Promise.all(targets.map(stopShare))).every(Boolean);
   return tell(
     "UserPromptSubmit",
     confirmed
@@ -237,18 +237,18 @@ async function stopSharing(/** @type {string} */ sessionId) {
 async function sessionStart(sessionId, event) {
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
-    return tell(
-      "SessionStart",
-      confirmed
-        ? "Tap In stopped sharing this session when it was resumed. Run /tap-in:collaborate to share it again."
-        : `Tap In stopped sending from this session when it was resumed, ${LINKS_MAY_STILL_OPEN}`,
-    );
+    const message = confirmed
+      ? "Tap In stopped sharing this session when it was resumed. Run /tap-in:collaborate to share it again."
+      : `Tap In stopped sending from this session when it was resumed, ${LINKS_MAY_STILL_OPEN}`;
+    // Claude Code doesn't show SessionStart's systemMessage on resume (#4,
+    // Stage 4), so the next prompt shows it too.
+    writeNotice(sessionId, message);
+    return tell("SessionStart", message);
   }
   if (event.source === "clear" && process.env.CLAUDE_PID) {
     const ids = storedShareIds().filter((id) => id !== sessionId && liveShare(id)?.pid === process.env.CLAUDE_PID);
     if (ids.length === 0) return null;
-    let confirmed = true;
-    for (const id of ids) confirmed = (await stopShare(id)) && confirmed;
+    const confirmed = (await Promise.all(ids.map(stopShare))).every(Boolean);
     return tell(
       "SessionStart",
       confirmed
@@ -257,6 +257,31 @@ async function sessionStart(sessionId, event) {
     );
   }
   return null;
+}
+
+/** A one-time message for the host, shown with the session's next prompt. */
+function noticePath(/** @type {string} */ sessionId) {
+  return join(sharingDir(), "..", "notices", `${sessionId}.txt`);
+}
+
+function writeNotice(/** @type {string} */ sessionId, /** @type {string} */ message) {
+  try {
+    mkdirSync(join(sharingDir(), "..", "notices"), { recursive: true, mode: 0o700 });
+    writeFileSync(noticePath(sessionId), message, { mode: 0o600 });
+  } catch {
+    // Only a message: losing it must not stop the hook.
+  }
+}
+
+/** Read and delete the session's notice. @returns {string | null} */
+function takeNotice(/** @type {string} */ sessionId) {
+  try {
+    const message = readFileSync(noticePath(sessionId), "utf8");
+    rmSync(noticePath(sessionId), { force: true });
+    return message;
+  } catch {
+    return null;
+  }
 }
 
 /** @returns {string[]} */
@@ -283,11 +308,39 @@ async function handle(name, event) {
     if (output) return output;
   }
 
-  if (name === "UserPromptSubmit" && typeof event.prompt === "string") {
+  if (name === "UserPromptSubmit") {
+    const notice = takeNotice(sessionId);
+    const output = await promptOutput(sessionId, event);
+    if (!notice) return output;
+    /** @type {{ systemMessage?: string }} */
+    const merged = output ?? {};
+    return { ...merged, systemMessage: merged.systemMessage ? `${notice}\n${merged.systemMessage}` : notice };
+  }
+
+  return eventOutput(sessionId, name, event);
+}
+
+/**
+ * UserPromptSubmit: the two commands, or a normal prompt.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+async function promptOutput(sessionId, event) {
+  if (typeof event.prompt === "string") {
     if (COLLABORATE.test(event.prompt)) return startSharing(sessionId, event);
     if (STOP_SHARING.test(event.prompt)) return stopSharing(sessionId);
   }
+  return eventOutput(sessionId, "UserPromptSubmit", event);
+}
 
+/**
+ * Any event: send the envelope if shared; on a prompt, show the reminder.
+ * @param {string} sessionId
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ * @returns {Promise<object | null>}
+ */
+async function eventOutput(sessionId, name, event) {
   // Not shared (or stopped): nothing leaves the laptop.
   const share = liveShare(sessionId);
   if (!share) return null;

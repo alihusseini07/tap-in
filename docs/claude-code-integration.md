@@ -94,13 +94,15 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Note the session locally. No link yet; the link comes from `/collaborate`. |
+| SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
 | UserPromptSubmit | Log the host's prompts. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
 | PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
 | Stop | Post Claude's reply (`last_assistant_message`). If answers or steers are queued, keep Claude working. |
 
 Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
+
+**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
 
 **Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
 
@@ -202,6 +204,30 @@ During development, load the plugin straight from its folder with `claude --plug
 
 - **`--resume <id>` and `--continue` keep the same `session_id`.** SessionStart's `source` is `"resume"` for both.
 - **`/clear` starts a new `session_id`,** with SessionStart `source: "clear"`. That SessionStart isn't told the previous id. Its keys were `session_id`, `transcript_path`, `cwd`, `scratchpad_dir`, `hook_event_name` and `source`. `CLAUDE_PID` (undocumented) is in every hook's environment, and is the same before and after `/clear`, since it's the same process.
+
+**SessionStart's `systemMessage` isn't shown on resume (tested in #4, Stage 4).**
+
+- With `claude --continue` in an interactive session, SessionStart ran with `source: "resume"`, but its `systemMessage` never appeared.
+- The screen showed only the replayed transcript, including the earlier `SessionStart:startup says: …` line.
+- `startup` and `clear` messages do show.
+- So a hook that acts on resume can't tell the host at that moment.
+
+**The final flow in #4:**
+
+- **`/tap-in:collaborate`:** UserPromptSubmit calls the Edge Function's `start`, writes the share file, and shows the link as a `systemMessage` and as `additionalContext`. The skill has Claude repeat it.
+  - If the server is unreachable: "did not start", or, if already shared, the stored link.
+- **While shared:**
+  - each hook POSTs an envelope (`session_id`, `hook_event_name`, `tool_use_id`, `tool_name`) with a 3 s timeout;
+  - every prompt shows the reminder.
+- **`/tap-in:stop-sharing`:**
+  - marks the share `stop_pending` (nothing more is sent), calls `stop`, and deletes the file once the server confirms;
+  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop;
+  - stops run in parallel, 6 s each.
+- **SessionStart:**
+  - `resume` stops this session's share. Its message is also saved as a one-time note that the next prompt shows, since the resume message itself isn't displayed;
+  - `clear` stops shares with the same `CLAUDE_PID`;
+  - `compact` keeps sharing (same conversation);
+  - `startup` does nothing.
 
 **Where "sharing is on" lives:**
 

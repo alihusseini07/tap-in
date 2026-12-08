@@ -337,6 +337,56 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   4. Run `/tap-in:stop-sharing`. The links are revoked, the session is `ended`, and later tool calls log nothing.
   5. The secret scan passes locally (gitleaks command in CLAUDE.md).
 
+**Stage 4 results (Dec 8):** done.
+
+**End to end:** a real interactive `claude --plugin-dir plugin` session (Claude Code 2.1.340, auto mode, driven through a pseudo-terminal) in a fresh folder holding a fake `notes.txt`. It ran against the local stack after `supabase db reset`, with `supabase functions serve` running. The database and the function's log were checked after each step.
+
+1. **Before `/collaborate`:** a prompt that read `notes.txt`. `sessions` was empty, and the function logged nothing. No share file.
+2. **Plain `/collaborate`, picked from the autocomplete:**
+   - the host saw `UserPromptSubmit says: Tap In is sharing this session … http://localhost:5173/s/<token> · Stop with /tap-in:stop-sharing`, and Claude repeated the same link;
+   - one `live` session (`project = e2e`) with one live link;
+   - the function logged `start`;
+   - the share file held the link, `CLAUDE_PID` and when sharing started.
+3. **A prompt that read `notes.txt` again:**
+   - the reminder showed under the prompt;
+   - the function logged `UserPromptSubmit`, `PreToolUse`, `PostToolUse` and `Stop` for that session (plus the `Stop` that ended the `/collaborate` turn).
+4. **`/tap-in:stop-sharing`:**
+   - the host saw "Tap In stopped sharing…";
+   - the session was `ended` with 0 live links;
+   - the function logged `stop` with 1 link revoked;
+   - the share file was gone.
+5. **Another prompt that read the file:** the function logged nothing more.
+6. **The `/s/<token>` link** returned 200 from `npm run dev:web` (still #2's placeholder page; #13 builds it). The dev server was stopped afterwards.
+
+**Docs:**
+
+- **CLAUDE.md:** status line, how `/collaborate` and `/tap-in:stop-sharing` work, the no-secret rule, key behaviours (the resume/clear exception, envelopes only, stopping revokes everything, a pending stop), and the repo layout.
+- **Integration doc:** the hook table's SessionStart row, and a pointer to the `/collaborate` section.
+- **`plan.md`:** a "decided during #4" list, and "How it works".
+
+**Final checks:**
+
+- `npm test` (plugin 39/39, web 3/3), `typecheck`, `lint`, `build` and `validate:plugin` pass;
+- `supabase test db`: 117/117;
+- `npm run db:types` leaves the types unchanged;
+- gitleaks finds nothing in the branch's commits (`origin/main..HEAD`) or in the changed files.
+
+**Stage 4, after review (Dec 8):**
+
+- **"Sends nothing" is now proved by request counts, not only by action lines.** The edge runtime logs `serving the request` for every request, ignored ones included (checked with a curl event for an unknown session). Over the e2e run there were 7 requests and 7 action lines (start, Stop, UserPromptSubmit, PreToolUse, PostToolUse, Stop, stop). So steps 1 and 5 sent zero requests.
+- **Node 20:** the plugin tests pass 40/40 in Docker (`node:20`, v20.20.2).
+- **Stops now run in parallel** in `/tap-in:stop-sharing` and on `/clear`. One after another, two stops to a hanging server could exceed the 10 s hook timeout. A test covers it (40 plugin tests).
+- **`/clear` with the real plugin:** "Tap In stopped sharing because the conversation was cleared" showed; the session was `ended` with its link revoked; the share file was gone.
+- **Resume with the real plugin** (`/collaborate`, quit, `claude --continue`):
+  - the share was stopped: session `ended`, link revoked, `stop` logged, file gone;
+  - **but the host saw no message.** Claude Code doesn't show SessionStart's `systemMessage` on resume. The spike plugin showed the same: only the replayed startup message appeared.
+  - **Ali (Dec 8): tell the host on the next prompt.**
+    - SessionStart now also writes a one-time note (`~/.claude/tap-in/notices/<session_id>.txt`), which the next UserPromptSubmit shows and deletes.
+    - Two tests cover it, for 42 plugin tests: the note shows once and sends nothing, and it's combined with `/tap-in:collaborate`'s own message.
+    - Re-run with the real plugin (`/collaborate`, quit, `--continue`, then a prompt): the prompt showed "Tap In stopped sharing this session when it was resumed…", the session was `ended`, and the note was deleted.
+- **Follow-up (Ali, Dec 8): quitting Claude Code should end the session.** That's out of scope for #4; a follow-up issue is drafted for Ali.
+- **Integration doc:** the final flow, plus the resume-message finding.
+
 ## Manual steps for Ali
 
 None: #4 stays on the local stack (Ali, Dec 8). If driving an interactive session through `tmux` doesn't work in Stage 1, I'll ask you to run 2–3 short checks in a terminal, with exact steps.

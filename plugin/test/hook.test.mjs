@@ -359,6 +359,21 @@ test("/tap-in:stop-sharing, server down: stops sending, says the links may still
   assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
+test("/tap-in:stop-sharing with two stops to make and a server that never answers: still finishes in time", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "sharing"), { recursive: true });
+  writeFileSync(
+    shareFile(OTHER_SESSION),
+    JSON.stringify({ url: FAKE_URL, pid: "1", started_at: "2026-12-08T00:00:00.000Z", stop_pending: true }),
+  );
+  mode = "hang";
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
+  assert.equal(requests.length, 2);
+  assert.ok(r.ms < 8000, `took ${r.ms} ms; the hook's timeout is 10 s`);
+  assert.match(out(r.stdout).systemMessage, /may still open/);
+});
+
 test("/tap-in:collaborate while shared, server down: keeps sharing and shows the stored link", async () => {
   freshHome();
   seedShare(SESSION);
@@ -386,6 +401,32 @@ test("SessionStart resume of a shared session: stops it and tells the host", asy
   );
   assert.match(out(r.stdout).systemMessage, /stopped sharing this session when it was resumed/);
   assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("after a resume stopped sharing, the next prompt tells the host once (resume messages aren't shown)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
+  requests = [];
+
+  const first = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  const o = out(first.stdout);
+  assert.match(o.systemMessage, /stopped sharing this session when it was resumed/);
+  assert.equal(o.hookSpecificOutput, undefined);
+  assert.equal(requests.length, 0, "not shared any more, so nothing is sent");
+
+  const second = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  assert.equal(second.stdout, "", "the notice shows only once");
+});
+
+test("the resume notice comes along with /tap-in:collaborate's own message", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /when it was resumed[\s\S]*is sharing this session/);
+  assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
 });
 
 test("SessionStart resume, server down: stops sending and says the links may still open", async () => {
