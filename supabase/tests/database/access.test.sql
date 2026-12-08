@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(78);
+select plan(81);
 
 -- ---------------------------------------------------------------------------
 -- Schema
@@ -150,6 +150,12 @@ select throws_ok('select id from public.decisions', '42501', null, 'anon: cannot
 select throws_ok('select token from public.links', '42501', null, 'anon: cannot read links');
 select throws_ok($$select * from public.join_session('fake-session-token-a', 'Anon')$$, '42501', null,
   'anon: cannot call join_session without signing in');
+select throws_ok(
+  $$select * from public.answer_decision('00000000-0000-4000-8000-0000000da001', 'One-step', null)$$,
+  '42501', null, 'anon: cannot call answer_decision without signing in');
+select throws_ok(
+  $$select * from public.send_steer('00000000-0000-4000-8000-00000000a001', 'Hello')$$,
+  '42501', null, 'anon: cannot call send_steer without signing in');
 
 reset role;
 
@@ -285,7 +291,9 @@ select results_eq(
 select is((select count(*)::int from public.steps), 2, 'decision-link viewer: sees the session''s steps');
 select is((select count(*)::int from public.decisions), 2, 'decision-link viewer: sees the session''s decisions');
 select is((select count(*)::int from public.steers), 2, 'decision-link viewer: sees the session''s steers');
-select is((select display_name from public.viewers), 'Guest', 'a blank name joins as Guest');
+select is(
+  (select display_name from public.viewers where user_id = '00000000-0000-4000-8000-00000000aa02'),
+  'Guest', 'a blank name joins as Guest');
 
 select throws_ok(
   $$select * from public.answer_decision('00000000-0000-4000-8000-0000000da001', 'Banana', null)$$,
@@ -314,6 +322,11 @@ select throws_ok(
 -- revocation section).
 select lives_ok($$select * from public.join_session('fake-session-token-a', '')$$,
   'a viewer can join with a second link');
+-- Maya's row for this session exists by now, so this really tests the rule.
+select results_eq(
+  $$select count(*)::int, bool_and(user_id = '00000000-0000-4000-8000-00000000aa02') from public.viewers$$,
+  $$values (2, true)$$,
+  'a browser sees only its own viewer rows (Priya: her two links, not Maya''s)');
 
 reset role;
 

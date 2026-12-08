@@ -134,6 +134,9 @@ create table public.links (
     references public.decisions (id, session_id) on delete cascade
 );
 
+-- For revoking every link of a session, and cascading deletes.
+create index links_session_id_idx on public.links (session_id);
+
 -- Who has joined which session through which link. Written only by
 -- join_session(). One row per link a browser used; access lasts while any of
 -- them isn't revoked, so revoking a link cuts off everyone who joined only
@@ -148,6 +151,7 @@ create table public.viewers (
 );
 
 create index viewers_user_id_idx on public.viewers (user_id);
+create index viewers_link_token_idx on public.viewers (link_token);  -- cascading link deletes
 
 -- ---------------------------------------------------------------------------
 -- Privileges. Supabase grants everything on new public tables to anon and
