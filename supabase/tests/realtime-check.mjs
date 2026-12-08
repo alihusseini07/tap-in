@@ -1,0 +1,243 @@
+// Realtime access check (#3): live updates reach only browsers that joined
+// with a link. pgTAP (`supabase test db`) covers reads and writes; it can't
+// open a Realtime subscription, so this script does, against the local stack.
+//
+// Run from the repo root, with the local stack up (`supabase start`):
+//
+//   node supabase/tests/realtime-check.mjs
+//
+// It creates two fake sessions, signs in four anonymous fake browsers, writes
+// a few rows as the server, checks who received what, then deletes everything
+// it created. Exit code 0 means every check passed.
+//
+// Note: each run uses 4 anonymous sign-ins. Supabase limits those per IP
+// address (`[auth.rate_limit] anonymous_users` in supabase/config.toml).
+
+import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { createClient } from "@supabase/supabase-js";
+
+/** How long to wait for events after the writes (ms). */
+const SETTLE_MS = 4000;
+
+const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false } };
+
+function localKeys() {
+  const status = JSON.parse(
+    execFileSync("supabase", ["status", "-o", "json"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }),
+  );
+  const url = status.API_URL;
+  // This script writes and deletes rows: refuse anything but the local stack.
+  if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) {
+    throw new Error(`refusing to run against ${url}: local stack only`);
+  }
+  return { url, publishable: status.PUBLISHABLE_KEY, secret: status.SECRET_KEY };
+}
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** @param {{ error: unknown, data?: any }} result */
+function must(result, what) {
+  if (result.error) throw new Error(`${what}: ${JSON.stringify(result.error)}`);
+  return result.data;
+}
+
+/**
+ * A fake teammate's browser: signs in anonymously, optionally joins with a
+ * link token, and records every Realtime change it receives. It's added to
+ * `browsers` as soon as it signs in, so a failure later still cleans it up.
+ */
+async function openBrowser(name, keys, token, browsers) {
+  const client = createClient(keys.url, keys.publishable, NO_SESSION);
+  const { session, user } = must(await client.auth.signInAnonymously(), `${name}: sign in`);
+  /** @type {{ table: string, type: string, row: Record<string, unknown> }[]} */
+  const events = [];
+  const browser = { name, client, userId: user.id, events };
+  browsers.push(browser);
+
+  await client.realtime.setAuth(session.access_token);
+  if (token) must(await client.rpc("join_session", { p_token: token, p_display_name: name }), `${name}: join`);
+
+  const channel = client.channel(`check-${name}`);
+  for (const table of ["sessions", "steps", "decisions", "steers"]) {
+    channel.on("postgres_changes", { event: "*", schema: "public", table }, (change) => {
+      events.push({ table, type: change.eventType, row: change.new });
+    });
+  }
+  await new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${name}: subscribe timed out`)), 10000);
+    channel.subscribe((status, err) => {
+      if (status === "SUBSCRIBED") {
+        clearTimeout(timer);
+        resolve(undefined);
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        clearTimeout(timer);
+        reject(new Error(`${name}: ${status} ${err?.message ?? ""}`));
+      }
+    });
+  });
+  return browser;
+}
+
+async function main() {
+  const keys = localKeys();
+  const server = createClient(keys.url, keys.secret, NO_SESSION);
+  const run = randomUUID().slice(0, 8);
+  const browsers = [];
+  /** @type {string[]} */
+  const sessionIds = [];
+
+  try {
+    // --- The server sets up two fake sessions with links --------------------
+    const created = must(
+      await server
+        .from("sessions")
+        .insert([
+          { claude_session_id: `fake-realtime-check-${run}-a`, title: "Fake session A", host_name: "Test Host" },
+          { claude_session_id: `fake-realtime-check-${run}-b`, title: "Fake session B", host_name: "Other Host" },
+        ])
+        .select("id, title"),
+      "insert sessions",
+    );
+    const a = created.find((s) => s.title === "Fake session A");
+    const b = created.find((s) => s.title === "Fake session B");
+    sessionIds.push(a.id, b.id);
+
+    const decision = must(
+      await server
+        .from("decisions")
+        .insert({ session_id: a.id, source: "claude", question: "Fake decision for the link?" })
+        .select("id")
+        .single(),
+      "insert decision",
+    );
+    const links = must(
+      await server
+        .from("links")
+        .insert([
+          { session_id: a.id },
+          { session_id: a.id, decision_id: decision.id },
+          { session_id: b.id },
+        ])
+        .select("token, session_id, decision_id"),
+      "insert links",
+    );
+    const sessionLinkA = links.find((l) => l.session_id === a.id && !l.decision_id).token;
+    const decisionLinkA = links.find((l) => l.decision_id === decision.id).token;
+    const sessionLinkB = links.find((l) => l.session_id === b.id).token;
+
+    // --- Warm-up ---------------------------------------------------------------
+    // Right after `supabase db reset`, the first postgres_changes subscriber
+    // received nothing (seen twice in #3; every later subscriber was fine). A
+    // throwaway server-side subscription takes that hit instead of a browser.
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 10000);
+      server
+        .channel("check-warm-up")
+        .on("postgres_changes", { event: "*", schema: "public", table: "steps" }, () => {})
+        .subscribe((status) => {
+          if (status === "SUBSCRIBED") {
+            clearTimeout(timer);
+            resolve(undefined);
+          }
+        });
+    });
+
+    // --- Four fake browsers subscribe --------------------------------------
+    const maya = await openBrowser("maya-session-link", keys, sessionLinkA, browsers);
+    const priya = await openBrowser("priya-decision-link", keys, decisionLinkA, browsers);
+    const eve = await openBrowser("eve-no-link", keys, null, browsers);
+    const omar = await openBrowser("omar-other-session", keys, sessionLinkB, browsers);
+    await sleep(1000); // let the subscriptions settle on the server
+
+    // --- The server writes, as the hooks will -----------------------------
+    const step = must(
+      await server
+        .from("steps")
+        .insert({ session_id: a.id, kind: "tool", tool_use_id: `toolu_fake_${run}`, tool_name: "Read", summary: "Reading src/signup.tsx", status: "running" })
+        .select("id")
+        .single(),
+      "insert step A",
+    );
+    must(await server.from("steps").update({ status: "done", duration_ms: 12 }).eq("id", step.id), "update step A");
+    must(
+      await server.from("decisions").insert({ session_id: a.id, source: "claude", question: "One-step or two-step sign-up?" }),
+      "insert decision A",
+    );
+    must(await server.from("sessions").update({ title: "Fake session A, renamed" }).eq("id", a.id), "update session A");
+    must(
+      await server.from("steps").insert({ session_id: b.id, kind: "prompt", summary: "A prompt in session B" }),
+      "insert step B",
+    );
+
+    await sleep(SETTLE_MS);
+
+    // --- Who received what --------------------------------------------------
+    const results = [];
+    const check = (label, ok) => results.push({ label, ok });
+    const got = (browser, table, type, sessionId) =>
+      browser.events.some((e) => e.table === table && e.type === type && (e.row.session_id ?? e.row.id) === sessionId);
+    const anyFrom = (browser, sessionId) =>
+      browser.events.some((e) => (e.row.session_id ?? e.row.id) === sessionId);
+
+    for (const viewer of [maya, priya]) {
+      check(`${viewer.name}: gets the new step`, got(viewer, "steps", "INSERT", a.id));
+      check(`${viewer.name}: gets the step's update to done`, viewer.events.some((e) => e.table === "steps" && e.type === "UPDATE" && e.row.status === "done"));
+      check(`${viewer.name}: gets the new decision`, got(viewer, "decisions", "INSERT", a.id));
+      check(`${viewer.name}: gets the session's update`, got(viewer, "sessions", "UPDATE", a.id));
+      check(
+        `${viewer.name}: never sees claude_session_id`,
+        viewer.events.every((e) => !("claude_session_id" in e.row)),
+      );
+      check(`${viewer.name}: gets nothing from session B`, !anyFrom(viewer, b.id));
+    }
+    check(`${eve.name}: gets nothing at all`, eve.events.length === 0);
+    check(`${omar.name}: gets session B's step`, got(omar, "steps", "INSERT", b.id));
+    check(`${omar.name}: gets nothing from session A`, !anyFrom(omar, a.id));
+
+    // --- Phase 2: join and revoke on live subscriptions --------------------
+    // Eve joins now, on the subscription she already has. If she then gets
+    // events, her silence above was the rules at work, not a dead connection.
+    // The host revokes Maya's link: she should stop getting events at once.
+    must(await eve.client.rpc("join_session", { p_token: decisionLinkA, p_display_name: eve.name }), "eve: join");
+    must(await server.from("links").update({ revoked_at: new Date().toISOString() }).eq("token", sessionLinkA), "revoke Maya's link");
+    const late = must(
+      await server
+        .from("steps")
+        .insert({ session_id: a.id, kind: "notice", summary: "A step after the revoke" })
+        .select("id")
+        .single(),
+      "insert late step A",
+    );
+    await sleep(SETTLE_MS);
+
+    const gotLate = (browser) => browser.events.some((e) => e.table === "steps" && e.row.id === late.id);
+    check(`${eve.name}: gets steps once she joins (same subscription)`, gotLate(eve));
+    check(`${maya.name}: gets nothing once her link is revoked`, !gotLate(maya));
+    check(`${priya.name}: still gets steps (her link is live)`, gotLate(priya));
+
+    for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
+    const failed = results.filter((r) => !r.ok).length;
+    console.log(failed ? `\n${failed} of ${results.length} checks failed` : `\nAll ${results.length} checks passed`);
+    if (failed) {
+      for (const browser of browsers) console.log(`${browser.name} received:`, JSON.stringify(browser.events.map((e) => `${e.table} ${e.type}`)));
+    }
+    process.exitCode = failed ? 1 : 0;
+  } finally {
+    // --- Clean up everything this run created ------------------------------
+    await server.removeAllChannels();
+    for (const browser of browsers) {
+      await browser.client.removeAllChannels();
+      await server.auth.admin.deleteUser(browser.userId);
+    }
+    if (sessionIds.length) await server.from("sessions").delete().in("id", sessionIds);
+  }
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

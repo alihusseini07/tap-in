@@ -1,0 +1,202 @@
+# Data model
+
+The tables in Supabase that the plugin, the live session page and the decision brief page share, plus who can read and write them. Built in #3; the schema is `supabase/migrations/20261208191018_init_schema.sql`, the plan is `docs/plans/2026-12-08-3-schema.md`.
+
+## Who reads and writes
+
+| Who | How they connect | Can read | Can write |
+| --- | --- | --- | --- |
+| **The server** (our Edge Function) | the Supabase secret key, kept in the function's environment | everything | everything (RLS doesn't apply) |
+| **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
+| **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
+
+- **The plugin never holds a Supabase key.** It sends its events to the Edge Function, which writes them. How the plugin proves itself to the function is decided in #4.
+- **Browsers can't write to any table directly.** Every insert or update by a browser fails with a permission error (`42501`).
+
+## How a teammate gets in (no login)
+
+Realtime only shows a browser the rows its row-level security (RLS) allows, and RLS only knows the browser's Supabase user. So a link has to become a user that RLS can check:
+
+1. The page signs the browser in anonymously: `supabase.auth.signInAnonymously()`. There's no form and nothing to type, and the browser gets its own user id.
+2. The page calls `join_session(token, display_name)` with the token from its link. This records a row in `viewers`: this user may see this session.
+3. RLS on every table checks for that row, and Realtime applies the same RLS, so the browser receives only what its link allows.
+
+**Both kinds of link open the whole session** (Ali, Dec 8). The teammate decides with the session's context, can watch it live, and can steer the host's Claude for more context.
+
+- **`/s/<token>`** opens the live session.
+- **`/d/<token>`** opens one decision's brief. `join_session` returns that decision's id so the page knows which one to show.
+
+**Revoking a link cuts off everyone who joined only through it.** Once the server sets `links.revoked_at`, nobody can join with that link. Everyone who joined only with it stops seeing the session at once, live updates included. Anyone who also joined through another live link keeps access. So **stopping sharing means revoking every link for the session** (#4).
+
+**Anonymous sign-ins must be on:**
+
+- **Locally:** `enable_anonymous_sign_ins = true` in `supabase/config.toml`. Restart the stack after changing it (`supabase stop`, then `supabase start`); `supabase db reset` doesn't reload auth settings.
+- **Hosted project:** Authentication → Sign In / Providers → "Allow anonymous sign-ins".
+- **Rate limit:** Supabase limits anonymous sign-ins per IP address (30 an hour locally; `[auth.rate_limit] anonymous_users`). Raise it on the hosted project before the demo, since a room on one Wi-Fi network shares an IP.
+
+## Tables
+
+All are in `public`, with RLS on. Timestamps are `timestamptz`. The migration has every check constraint. Types for the web app are in `web/src/lib/database.types.ts`; regenerate them with `npm run db:types`.
+
+### `sessions`: one row per shared Claude Code session
+
+| Column | Notes |
+| --- | --- |
+| `id` | uuid |
+| `claude_session_id` | the hooks' `session_id`; unique. **Hidden from browsers** by a column grant. |
+| `title`, `host_name`, `project` | optional. `project` is the folder name only, never the full path. |
+| `status` | `live` or `ended` |
+| `created_at`, `ended_at` | |
+
+Browsers must name the columns they want, for example `select('id, title, host_name, project, status, created_at, ended_at')`. `select('*')` fails, because it includes the hidden column. The generated types still list `claude_session_id`, because they describe the table rather than the browser's view of it.
+
+### `steps`: the live timeline
+
+| Column | Notes |
+| --- | --- |
+| `id` | bigint identity; also the display order |
+| `session_id` | |
+| `kind` | `prompt` (host), `tool`, `reply` (Claude) or `notice` |
+| `tool_use_id` | unique per session. PreToolUse inserts a tool step as `running`; PostToolUse updates the same row. |
+| `tool_name`, `agent_id` | `agent_id` is set inside subagents |
+| `summary` | the plain line, e.g. "Reading `src/signup.tsx`" (1–500 characters) |
+| `detail` | a short result, the prompt or the reply; redacted on the laptop (#6) |
+| `status` | `running`, `done` or `failed`, for tool steps |
+| `started_at`, `finished_at`, `duration_ms` | |
+
+### `decisions`: one row per decision brief
+
+| Column | Notes |
+| --- | --- |
+| `id` | uuid |
+| `session_id` | required. `ask_teammate` (#8) has to find its session when it creates the decision. |
+| `tool_use_id` | the `ask_teammate` call's id; unique |
+| `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`) |
+| `role`, `assignee` | who it's for ("designer", "Maya") |
+| `question` | the ask, in one line |
+| `options` | JSON array of `{label, tradeoff}`, at most 5. Every option needs a string `label` of 1–200 characters (the most `answer` holds), checked by `valid_options()`. Empty for a plain approve or reject. |
+| `recommendation`, `recommendation_reason` | Claude's pick and why |
+| `brief` | JSON object for the rest of the brief (shape below) |
+| `blocking` | is Claude waiting on this? Drives the status line. |
+| `status` | `open`, `answered`, `provisional`, `escalated` or `cancelled` |
+| `deadline`, `fallback` | #19. `fallback` is `recommend` or `escalate`. |
+| `answer`, `note` | an option's label, or `approve` / `reject`, plus an optional note. `approve` and `reject` are accepted even when there are options; there, `approve` means "go with Claude's recommendation". |
+| `answered_by`, `answered_by_user`, `answered_at` | display name, browser user id, time |
+| `delivered_at` | when the answer was returned to Claude; null means not yet |
+
+**`brief` shape** (display only; the page renders it):
+
+```json
+{
+  "why_you": "You own the data model.",
+  "affects": ["db/schema.sql", "api/users.ts"],
+  "undo": "easy",
+  "context": {
+    "goal": "Add sign-up",
+    "decisions_so_far": [{"what": "Use email and password", "by": "Ali"}],
+    "constraints": ["Ship by Friday"]
+  },
+  "evidence": [{"title": "Proposed table", "body": "create table users (...)"}]
+}
+```
+
+`undo` is `easy` or `hard`. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do.
+
+### `steers`: notes from viewers to Claude
+
+| Column | Notes |
+| --- | --- |
+| `id` | bigint identity |
+| `session_id` | |
+| `body` | 1–2,000 characters, trimmed |
+| `author_name`, `author_user` | display name, browser user id |
+| `created_at`, `delivered_at` | |
+
+### `links` and `viewers`: access (never readable by browsers, except a browser's own `viewers` rows)
+
+- **`links`:**
+  - columns: `token` (primary key; 128 random bits, 22 URL-safe characters, generated by the database), `session_id`, `decision_id` (set for a `/d/` link), `created_at`, `revoked_at`;
+  - a decision link must point at a decision in the same session.
+- **`viewers`:**
+  - columns: `session_id`, `user_id`, `link_token` (a link they joined with), `display_name`, `joined_at`;
+  - one row per browser per link. A browser keeps access while any of its links is live, so a teammate who opened both the session link and a decision link keeps watching if either one is revoked;
+  - joining again with a name sets it on all the browser's rows for that session; joining again without one keeps the earlier name.
+
+## Functions browsers call
+
+Each runs with the owner's rights and checks the caller itself.
+
+| Function | Does | Errors |
+| --- | --- | --- |
+| `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
+| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
+| `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
+
+## Delivering answers and steers exactly once (#10, #14)
+
+The Edge Function claims pending rows with one `UPDATE … RETURNING`. That's a single atomic statement, so two hooks at the same moment can't both deliver the same row:
+
+```sql
+update public.steers set delivered_at = now()
+ where session_id = $1 and delivered_at is null
+returning *;
+
+update public.decisions set delivered_at = now()
+ where session_id = $1 and delivered_at is null
+   and status in ('answered', 'provisional')
+returning *;
+```
+
+## Realtime
+
+- **Watched tables:** `sessions`, `steps`, `decisions` and `steers` are in the `supabase_realtime` publication. `links` and `viewers` are not.
+- **What each browser receives:** every insert and update, filtered by the same RLS as reads. Join first, then subscribe; a later join or revoke takes effect on the same subscription.
+- **Delete events skip RLS.** Supabase doesn't apply RLS to `DELETE` events, so every subscribed browser receives them, with or without a link (found by the #3 pre-PR audit).
+  - They carry only the deleted row's primary key (`old = {"id": …}`), which grants nothing: both browser functions check the caller.
+  - **Never set `replica identity full`** on these tables. That would put the whole old row into delete events, and send it to everyone.
+  - Nothing deletes rows yet. When something does (data retention, ending a session), the pages (#13) must ignore delete events for ids they don't already hold.
+- **Subscribe first, then load the rows, and reload on reconnect.** Don't rely on never missing an event.
+  - Right after `supabase db reset`, the first subscriber to table changes received nothing (seen twice in #3), while every later subscriber was fine.
+  - The cause isn't known.
+- **Presence (#15)** uses Realtime Presence, not a table.
+
+## Who uses what
+
+| Issue | Uses |
+| --- | --- |
+| #4 `/collaborate` | creates a `sessions` row and a session `links` row, then prints `/s/<token>` |
+| #5 log steps | `steps`: insert on PreToolUse, update on PostToolUse by `tool_use_id` |
+| #8 `ask_teammate` | `decisions` (brief fields, `tool_use_id`), plus a decision `links` row for `/d/<token>` |
+| #9 brief page | `join_session` with the decision token, then reads `decisions` |
+| #10 one-tap answer | `answer_decision`; the Edge Function claims `delivered_at` |
+| #13 live page | `join_session` with the session token; Realtime on `steps`, `decisions` and `steers` |
+| #14 steer box | `send_steer`; delivered like #10 |
+| #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
+
+Storage for approvals (#16) and question cards (#17) is decided when those issues are built (Ali, Dec 8).
+
+## Testing
+
+| Command | Checks |
+| --- | --- |
+| `supabase db reset` | the migrations apply to a fresh local database |
+| `supabase test db` | the access rules: pgTAP tests in `supabase/tests/database/` |
+| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link. Local stack only; uses 4 anonymous sign-ins per run, and cleans up after itself. |
+
+All test data is fake.
+
+## Hosted project
+
+1. Turn on anonymous sign-ins (see above).
+2. `supabase link --project-ref <ref>`, then `supabase db push`.
+3. Create migrations with `supabase migration new <name>`, never by hand. Another AXL repo (palladium) had two branches pick the same hand-written version.
+
+## Rules for later migrations
+
+- **Supabase gives browsers full access to every new table and function by default.** A new table is readable and writable by `anon` and `authenticated` until a migration says otherwise. A new function is callable by both.
+- So every migration that adds one must, as #3's does:
+  - turn on row-level security for each new table;
+  - `revoke all … from anon, authenticated`, then grant back only what browsers need;
+  - `revoke execute … from public, anon` on each new function, and grant it to `authenticated` only if browsers call it;
+  - add pgTAP tests showing a browser with no link can't read or write it.
+- Never set `replica identity full` on a watched table (see Realtime above).
