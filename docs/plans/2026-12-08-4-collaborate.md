@@ -22,7 +22,7 @@
    - while sharing: shows the same link, and creates no new rows;
    - after stopping: shares the same session again with a new link. The old links stay revoked.
 4. **Privacy holds:**
-   - In #4 the hooks send only an envelope: session id, event name, and `tool_use_id` / `tool_name` where present.
+   - In #4 the hooks send only an envelope: session id, event name, and `tool_use_id` / `tool_name` where present. `/tap-in:collaborate` also sends the project's folder name, never the full path.
    - Prompts, tool input and output, Claude's replies and `transcript_path` are not sent until redaction exists (#5, #6).
    - The Edge Function logs ids and event names only, never the link token or content.
 5. **Fails open:** if the server is unreachable or slow, every hook exits 0 within a few seconds, well inside its 10 s timeout. The host's session carries on.
@@ -248,7 +248,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `start` returns `{url, reused}`, not just `{url}`.
   - `stop` logs only the count of revoked links, since there's no session row id to hand.
 - **Also passed:** `npm run build` and `npm run validate:plugin` (strict).
-- **Not type-checked:** the Edge Function's TypeScript. There's no Deno on this laptop, and no CI job for it; the edge runtime strips types without checking them. It ran correctly in every case above.
+- **Not type-checked:** the Edge Function's TypeScript. There's no Deno on this laptop, and no CI job for it; the edge runtime strips types without checking them. It ran correctly in every case above. Follow-up: [#42](https://github.com/alihusseini07/tap-in/issues/42) adds `deno check` to CI.
 
 ### Stage 3: Plugin
 
@@ -328,7 +328,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Changes:** docs only.
   - **CLAUDE.md:** status line, repo layout (the new skill, the flag folder) and the key behaviours wording.
   - **`docs/claude-code-integration.md`:** the final `/collaborate` flow.
-  - **`docs/plan.md`:** record Ali's #4 decisions (no plugin secret, `/tap-in:stop-sharing`, a reminder on every prompt, resume and `/clear` stop sharing). It still says how the plugin proves itself "is decided in #4".
+  - **`docs/plan.md`:** record Ali's #4 decisions (no plugin secret, `/tap-in:stop-sharing`, a reminder on every prompt, resume and `/clear` stop sharing). Its "how the plugin proves itself is decided in #4" line was updated too.
   - **Before the end-to-end check:** `supabase db reset`. Stage 2's curl runs left two fake sessions in the local database.
 - **Verify, with `claude --plugin-dir plugin` and the local stack:**
   1. Run a session without `/collaborate`, with a tool call or two. `supabase functions serve` logs nothing, and the `sessions` table is empty.
@@ -384,7 +384,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - SessionStart now also writes a one-time note (`~/.claude/tap-in/notices/<session_id>.txt`), which the next UserPromptSubmit shows and deletes.
     - Two tests cover it, for 42 plugin tests: the note shows once and sends nothing, and it's combined with `/tap-in:collaborate`'s own message.
     - Re-run with the real plugin (`/collaborate`, quit, `--continue`, then a prompt): the prompt showed "Tap In stopped sharing this session when it was resumed…", the session was `ended`, and the note was deleted.
-- **Follow-up (Ali, Dec 8): quitting Claude Code should end the session.** That's out of scope for #4; a follow-up issue is drafted for Ali.
+- **Follow-up (Ali, Dec 8): quitting Claude Code should end the session.** That's out of scope for #4, and is now [#43](https://github.com/alihusseini07/tap-in/issues/43).
 - **Integration doc:** the final flow, plus the resume-message finding.
 
 ## Manual steps for Ali
@@ -396,7 +396,7 @@ None: #4 stays on the local stack (Ali, Dec 8). If driving an interactive sessio
 - **Writing `steps`** (#5): in #4 the function only logs that events arrived.
 - **Redaction** (#6). That's why #4 sends no content at all.
 - **The `/s/` page itself** (#13). Deploying the web app (#32).
-- **Ending the session when Claude Code exits** (a SessionEnd hook): not planned. A resumed session stops sharing at its next start instead.
+- **Ending the session when Claude Code exits** (a SessionEnd hook): left for #43 (Ali, Dec 8). Until then, a resumed session stops sharing at its next start.
 - **The hosted Supabase project**, `network.hosts` and the plugin's default hosted `server_url`: these come with #32.
 - **Host name and title** on the session.
 

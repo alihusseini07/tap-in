@@ -16,6 +16,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
+// TAP_IN_HOOK_UNDER_TEST runs these tests against another copy of the script,
+// e.g. the committed one, to check that new tests fail before a change.
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const hookSh = fileURLToPath(new URL("../scripts/hook.sh", import.meta.url));
 

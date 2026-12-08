@@ -49,7 +49,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
-  - Until redaction lands (#6), a shared session sends only an envelope per event: session id, event name, `tool_use_id`, `tool_name`.
+  - Until redaction lands (#6), a shared session sends only an envelope per event: session id, event name, `tool_use_id`, `tool_name`. `/tap-in:collaborate` also sends the project's folder name (never the full path).
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
 - **Viewers see each action while it's happening.**

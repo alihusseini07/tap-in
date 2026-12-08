@@ -14,8 +14,9 @@
 //   /tap-in:stop-sharing. UserPromptSubmit sees the command before the skill
 //   runs, and only for prompts the host submits, so Claude can't start it.
 // - Until redaction exists (#6), only an envelope is sent: session id, event
-//   name, tool_use_id and tool_name. Never prompts, tool input or output,
-//   replies, paths or the transcript.
+//   name, tool_use_id and tool_name. /tap-in:collaborate also sends the
+//   project's folder name (never the full path). Never prompts, tool input or
+//   output, replies, paths or the transcript.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
