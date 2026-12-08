@@ -57,6 +57,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
 - Privacy: sharing is off until the host runs `/collaborate`. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs.
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
+- Tests build fake keys at runtime (e.g. `'sk-ant-api03-' + 'x'.repeat(93) + 'AA'`), never as one literal. CI's secret scan has no allowlist, so a key-shaped literal anywhere fails the PR, and a real key pasted into a test is still caught (#31).
 - The host's laptop must stay awake; only the host runs the agent.
 
 ## Working agreement (Ali)
@@ -73,6 +74,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). Copied unchanged from subkonshis (#34).
   - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
+- `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest.
@@ -98,7 +100,7 @@ npm run typecheck            # plugin (tsc --checkJs) + web (tsc -b)
 npm run lint                 # web (oxlint)
 npm run build                # web production build to web/dist
 npm run dev:web              # web dev server at http://localhost:5173
-npm run validate:plugin      # claude plugin validate, for the plugin and the marketplace
+npm run validate:plugin      # claude plugin validate --strict, for the plugin and the marketplace
 
 supabase start               # local Supabase stack (Docker); `supabase status` prints URLs and local keys
 supabase functions serve     # Edge Functions at http://127.0.0.1:54321/functions/v1/<name>
@@ -108,6 +110,18 @@ claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this 
 ```
 
 For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a host would: `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.
+
+**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` become required to merge once branch protection on `main` is set (#31, manual step 4).
+
+- **`plugin-validate`:** `npm run validate:plugin`, with the Claude Code CLI pinned in the workflow (no login needed).
+  - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
+  - To bump the CLI, change the version in `ci.yml` and run `npm run validate:plugin` locally first.
+- **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
+- **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
+- **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
+- **`actionlint`:** lints the workflow files. PRs only.
+
+To check locally before pushing, run the commands above. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
 
 ## Docs
 
