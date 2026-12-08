@@ -7,6 +7,9 @@ name: CI
 #   secret-scan     -> gitleaks over the new commits (the PR's, or the push's).
 #   test            -> npm: lint, typecheck, test (plugin + web), web build.
 #   plugin-node20   -> the plugin tests on Node 20, the minimum hosts need.
+#   supabase        -> migrations on a fresh local database, the pgTAP access
+#                      tests, and the generated web types match the migrations.
+#                      The Realtime check needs the full stack, so it stays local.
 #   actionlint      -> the workflow files themselves (PRs only).
 #
 # The same commands run locally from the repo root: see CLAUDE.md "Commands".
@@ -97,6 +100,29 @@ jobs:
       # The plugin has no dependencies, so no npm ci.
       - name: Plugin tests on Node 20
         run: npm test -w plugin
+
+  supabase:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      # Pinned to the CLI the repo's types were generated with: another version
+      # can format `gen types` output differently and fail the drift check.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.0
+      # Database only (no auth, API or Realtime services); applies supabase/migrations/.
+      - name: Start the local database
+        run: supabase db start
+      - name: Access-rule tests (pgTAP)
+        run: supabase test db
+      - name: Generated types match the migrations
+        run: |
+          npm run db:types
+          git diff --exit-code -- web/src/lib/database.types.ts || {
+            echo "::error file=web/src/lib/database.types.ts::Out of date with supabase/migrations/. Run 'npm run db:types' against a reset local database and commit it."
+            exit 1
+          }
 
   actionlint:
     if: ${{ github.event_name == 'pull_request' }}

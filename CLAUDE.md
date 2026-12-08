@@ -132,9 +132,10 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
 - **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
+- **`supabase`:** `supabase db start` (database only; applies `migrations/`), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. The Supabase tests (`supabase test db`, the realtime check) aren't in CI yet, so run those locally when `supabase/` changes. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
+To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"`.
 
 ## Docs
 
