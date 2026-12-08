@@ -79,6 +79,7 @@ Extra fields we saw per event (tested):
 | Event | Extra fields |
 | --- | --- |
 | SessionStart | `source` |
+| PreToolUse | `tool_name`, `tool_input`, `tool_use_id` |
 | UserPromptSubmit | `prompt` |
 | PostToolUse | `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `duration_ms`, and `mcp_server` for MCP tools |
 | Stop | `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons` |
@@ -93,11 +94,31 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Create the session; show the host a share link. |
+| SessionStart | Note the session locally. No link yet; the link comes from `/collaborate`. |
 | UserPromptSubmit | Log the host's prompts. Timeout is lowered to 30 s here. |
-| PreToolUse | Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
-| PostToolUse | Post each step; return pending answers and steers as `additionalContext`. |
-| Stop | If answers or steers are queued, keep Claude working. |
+| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
+| PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
+| Stop | Post Claude's reply (`last_assistant_message`). If answers or steers are queued, keep Claude working. |
+
+Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
+
+**Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
+
+- "Reading `src/signup.tsx`" (Read, `file_path`)
+- "Searching the web for 'OAuth PKCE'" (WebSearch, `query`)
+- "Fetching https://…" (WebFetch, `url`)
+- "Editing `api/users.ts`" (Edit or Write, `file_path`)
+- "Running `npm test`" (Bash, `command`)
+
+PostToolUse then marks it done.
+
+What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's text while it's still being written. Hooks don't receive them. Claude's own messages show up later, from the transcript or Stop's `last_assistant_message`.
+
+**Steers arrive after the current step.** A steer is delivered as `additionalContext` on the next PostToolUse (or Stop). That's usually within seconds while Claude is working, but it can't interrupt a step that's already running.
+
+**Tested:** a PreToolUse hook logged "started" for `sleep 3` about 3.1 s before PostToolUse logged "finished", and the command ran normally. Bash's `tool_input` also includes a plain-English `description` (for example "Wait three seconds"), which is good for showing to viewers.
+
+**Limit:** Claude's own text only appears once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
 
 ## Plugin bundling
 
@@ -109,7 +130,8 @@ tap-in/                         plugin root
   .claude-plugin/marketplace.json   lets people install it from this repo (see Distributing)
   hooks/hooks.json              hook config
   .mcp.json                     MCP server config (or "mcpServers" inline in plugin.json)
-  skills/ask-lead/SKILL.md      slash command (skills/ is preferred over commands/)
+  skills/collaborate/SKILL.md   /collaborate: start sharing, print the link
+  skills/ask-teammate/SKILL.md  /ask-teammate: host sends a decision by hand (skills/ is preferred over commands/)
   scripts/                      hook script, MCP server
 ```
 
@@ -117,11 +139,31 @@ During development, load the plugin straight from its folder with `claude --plug
 
 ### Everything gets the plugin's name in front (tested)
 
-- **The slash command** runs as `/tap-in:ask-lead`. Plain `/ask-lead` also works, unless another command already uses that name (skills).
+- **Slash commands** run as `/tap-in:collaborate` and `/tap-in:ask-teammate`. The plain names (`/collaborate`) also work, unless another command already uses them (skills). Tested with the stub names `/tap-in-test:ask-lead` and `/ask-lead`.
 - **The MCP tool** is called `mcp__plugin_<plugin>_<server>__<tool>` (mcp).
   - For a plugin `tap-in` with a server `tapin`, that's `mcp__plugin_tap-in_tapin__ask_teammate`.
   - Hook matchers and permission rules must use this full name.
-- **A skill can insert shell output into its prompt** with `` !`command` ``. It ran before Claude saw the prompt (tested). This is useful for `/ask-lead`.
+- **A skill can insert shell output into its prompt** with `` !`command` ``, written after a space. It ran before Claude saw the prompt (tested).
+
+### How `/collaborate` could create the link (proposed for #4)
+
+Only the session-id part of this was tested. `skills/collaborate/SKILL.md` would run `` !`${CLAUDE_PLUGIN_ROOT}/scripts/collaborate.sh` ``. That script would:
+
+1. turn sharing on;
+2. create the session in Supabase;
+3. print the link, which then becomes part of what Claude shows the host.
+
+What the test showed:
+
+- **The script can tell which session it's in.** It sees `CLAUDE_CODE_SESSION_ID` (undocumented), equal to the hooks' `session_id`.
+- **The plugin data folder isn't passed to it.** `CLAUDE_PLUGIN_DATA` wasn't set in the script's environment, so it has to find the folder another way.
+- **Environment variables can't be written straight into the command.** The permission check refuses them ("A variable in braces in this command can't be checked before it runs"), so the command calls a script.
+- **In a `-p` run it only worked with explicit permission:** `Skill(tap-in-test:collaborate)` and the script both had to be allowed. With that, both `/collaborate` and `/tap-in-test:collaborate` worked.
+  - Check in #4 what an interactive host sees the first time (probably a one-off approval).
+  - Check whether `allowed-tools` in the skill frontmatter avoids that approval.
+- **Open for #4: where the "sharing is on" flag lives.** Every hook has to check it, and so does the `/collaborate` script, which can't see `CLAUDE_PLUGIN_DATA`. Options:
+  - a fixed path such as `~/.claude/plugins/data/tap-in-<marketplace>/`, keyed by session id;
+  - asking the server, which costs a round trip on every hook.
 
 ### Settings and secrets
 

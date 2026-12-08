@@ -128,6 +128,48 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `grep -ri "http hook"` across docs and CLAUDE.md finds only the "why not" explanation.
   - The issue's "done when" is re-read line by line.
 
+**Change of scope (Ali, Dec 8, before Stage 2):**
+
+- **`/collaborate` is the base, built first.** It turns sharing on and prints the link; decision hand-off builds on top.
+- The host's hand-off command is `/ask-teammate` (or similar), not `/ask-lead`.
+- The live view must show each concrete action while it happens (reading a file, searching, editing), not spinner text, so people can steer during the work.
+
+So Stage 2 also records these in CLAUDE.md, `plan.md` (including a reordered schedule) and the integration doc.
+
+**Extra tests:**
+
+- **A slash command's script can see the session id** (`CLAUDE_CODE_SESSION_ID`), so `/collaborate` can create the link by itself.
+  - Plain `/collaborate` works too, once the skill and its script have permission.
+  - Still open for #4: where the "sharing is on" flag lives, and what an interactive host sees the first time.
+- **A PreToolUse hook logs "started" before the tool runs.** For `sleep 3` it came about 3.1 s before "finished", so viewers see actions while they happen.
+
+**Not changed:** steers are still delivered on PostToolUse/Stop. The schedule keeps approvals and question cards in the live-session day (now Wed).
+
+**Issue changes** are drafted for Ali to review, not applied:
+
+- #4 and #7 merge into a `/collaborate` issue;
+- #11 is renamed to `/ask-teammate`;
+- #5 and #13 get the "show each action as it happens" requirement;
+- the milestones are reordered.
+
+**Stage 2 results (Dec 8):** done.
+
+- **CLAUDE.md:**
+  - What we're building: `/collaborate` as the base, with live actions.
+  - Architecture: command hooks, slash commands, settings, distribution.
+  - Key behaviours: nothing sent before `/collaborate`; actions shown live; when steers arrive; timeouts.
+  - Rules: the privacy line.
+- **`plan.md`:**
+  - the Dec 8 decisions;
+  - the live session must-haves;
+  - "How it works";
+  - the schedule reordered so the base comes first.
+- **Integration doc:**
+  - the hook table;
+  - how actions are shown live;
+  - the plugin layout;
+  - how `/collaborate` could create the link (proposed; session-id part tested).
+
 ## Tests first
 
 This is a docs spike, so there are no automated tests. The proof is Stage 1's throwaway-plugin run against the real Claude Code, with results written into the integration doc.
@@ -143,7 +185,7 @@ None. The throwaway plugin runs locally with no accounts or keys. Stage 1 starts
 - Editing other issues. Knock-on changes get flagged instead:
   - #4: SessionStart must be a command hook.
   - #8: the tool's full name, and how it gets the session id.
-  - #11: the command is `/tap-in:ask-lead`.
+  - #11: the command is `/tap-in:ask-teammate` (renamed from `/ask-lead`, Dec 8).
 
 ## Open questions
 
