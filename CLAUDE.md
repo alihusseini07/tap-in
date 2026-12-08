@@ -94,7 +94,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 Run from the repo root. Development needs Node 22.22+, 24.15+ or 26+ (for Vitest, React Router and jsdom), the Supabase CLI, and Docker (for the local Supabase stack). Hosts only need Node 20+ for the plugin; its tests pass on Node 20 and 26.
 
 ```sh
-npm install                  # install everything (workspaces)
+npm install                  # install everything (workspaces), including the pinned Claude Code CLI (~400 MB)
 npm test                     # plugin (node --test) + web (Vitest)
 npm run typecheck            # plugin (tsc --checkJs) + web (tsc -b)
 npm run lint                 # web (oxlint)
@@ -113,9 +113,9 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
 
 **CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` become required to merge once branch protection on `main` is set (#31, manual step 4).
 
-- **`plugin-validate`:** `npm run validate:plugin`, with the Claude Code CLI pinned in the workflow (no login needed).
+- **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed).
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
-  - To bump the CLI, change the version in `ci.yml` and run `npm run validate:plugin` locally first.
+  - The Claude Code CLI is a root devDependency pinned to an exact version, so `npm run validate:plugin` uses the same `claude` locally and in CI, whatever version you have installed globally.
 - **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.

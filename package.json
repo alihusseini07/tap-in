@@ -15,6 +15,7 @@
     "lint": "npm run lint -w web"
   },
   "devDependencies": {
+    "@anthropic-ai/claude-code": "2.1.337",
     "@types/node": "^20.19.43",
     "typescript": "^7.0.2"
   }

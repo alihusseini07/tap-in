@@ -36,11 +36,12 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      # Pinned so a new validator warning can't fail unrelated PRs. To bump it,
-      # change the version here and run `npm run validate:plugin` locally first.
-      # No login is needed for validate.
-      - name: Install the Claude Code CLI
-        run: npm install -g @anthropic-ai/claude-code@2.1.337
+          cache: npm
+      # The Claude Code CLI is a root devDependency pinned to an exact version,
+      # so this job and `npm run validate:plugin` locally use the same validator,
+      # and a new validator warning can't fail unrelated PRs. No login needed.
+      - name: Install dependencies (includes the pinned Claude Code CLI)
+        run: npm ci
       - name: Validate the plugin and the marketplace
         run: npm run validate:plugin
 
