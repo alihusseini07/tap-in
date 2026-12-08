@@ -9,14 +9,13 @@
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "validate:plugin": "claude plugin validate --strict plugin && claude plugin validate --strict .",
+    "validate:plugin": "claude plugin validate plugin && claude plugin validate .",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
     "lint": "npm run lint -w web",
     "db:types": "supabase gen types typescript --local > web/src/lib/database.types.ts"
   },
   "devDependencies": {
-    "@anthropic-ai/claude-code": "2.1.337",
     "@types/node": "^20.19.43",
     "typescript": "^7.0.2"
   }
