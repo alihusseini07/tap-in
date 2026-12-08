@@ -42,6 +42,12 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - The host's laptop must stay awake; only the host runs the agent.
 
+## Working agreement (Ali)
+
+- **Never commit or push without Ali's explicit go-ahead.** Ali makes most commits and pushes. When a chunk of work is ready, stop, summarise what changed, and suggest a commit message; don't run `git commit` or `git push` until Ali says so. The same goes for branches, PRs, tags and anything else on GitHub.
+- **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the GitHub Project for `alihusseini07/tap-in`. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
+- If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
+
 ## Repo layout
 
 Planned, not created yet. Update this section as code lands.
