@@ -95,7 +95,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Context artifacts:** both skill files are byte-identical to subkonshis. The audit's one item to finish was this results section, which is now written.
 - **`/pr-architecture-review`:** no findings. The branch has no PR yet, so the review printed its result rather than posting it.
 - **No fixes were needed.** The only change in this stage is this results section.
-- **Follow-up, outside #34:** the missing `author` in `plugin.json` could get its own small issue if it's wanted.
+- **Added to this PR: the missing `author` in `plugin.json`.**
+  - It was outside #34, but Ali chose to fix it here rather than open an issue for one line.
+  - `plugin.json` now has `"author": { "name": "Ali Husseini" }`, the same value as the marketplace `owner`, with no email.
+  - `npm run validate:plugin` no longer shows the warning.
 
 ## Tests first
 
