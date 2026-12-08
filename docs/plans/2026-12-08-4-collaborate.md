@@ -270,6 +270,58 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - SessionStart with `source: "clear"`: stops the shares whose flag has the same `CLAUDE_PID` (one stop request each) and leaves other processes' flags alone.
 - **Verify:** `npm test` (and `npm test -w plugin` on Node 20), `npm run typecheck`, `npm run validate:plugin`.
 
+**Stage 3 results (Dec 8):** done.
+
+- **`plugin/scripts/hook.mjs`:**
+  - **Not shared:** with no share file for the session, a hook returns before any network call.
+  - **Commands:** `/tap-in:collaborate` and `/tap-in:stop-sharing` are matched only at the start of a host prompt. Plain names don't count.
+  - **Share file:** written as mode 0600 in `~/.claude/tap-in/sharing/` (`TAP_IN_HOME` overrides the folder), holding the link, `CLAUDE_PID` and when sharing started.
+  - **While shared:** each event sends an envelope built from an allowed list (`session_id`, `hook_event_name`, `tool_use_id`, `tool_name`).
+  - **Timeouts:** 3 s for events and 6 s for start and stop, against the hooks' 10 s limit.
+  - **SessionStart:**
+    - `resume` stops its own share;
+    - `clear` stops shares with the same `CLAUDE_PID`;
+    - `compact` keeps sharing, since it's the same conversation. This case wasn't in the plan.
+- **Skills:**
+  - `collaborate/SKILL.md` and the new `stop-sharing/SKILL.md` tell Claude to repeat the hook's result and never invent a link.
+  - If the hook gave no result, Claude says sharing didn't start (or didn't stop).
+- **`plugin.json`:** `userConfig.server_url`, with the local stack as its default. The script has the same fallback, since a default doesn't reach hooks.
+- **Fixes after review** (found before reporting):
+  - **A stop the server didn't confirm couldn't be retried.** The share file was deleted first, so `/tap-in:stop-sharing` then said "isn't sharing". Now:
+    - a stop marks the file `stop_pending` (nothing more is sent), and deletes it only once the server confirms;
+    - `/tap-in:stop-sharing` retries every pending stop, including ones left by `/clear` under the old session id.
+  - **Resume and `/clear` claimed "stopped sharing"** even when the server was down. They now say the links may still open, and how to turn them off.
+  - **Re-running `/tap-in:collaborate` while shared, with the server down,** said "nothing was shared". It now shows the stored link and keeps sharing.
+- **Tests:** `plugin/test/hook.test.mjs` has 39 tests (36 before the fixes), with a `node:http` listener as the Edge Function and a temp `TAP_IN_HOME`.
+  - **Deviation from "tests first":** the tests were written right after the script, not before. To check they test something, I ran them against the committed (no-op) hook: 16 failed, and the 20 that passed are the "sends nothing" cases the old script also meets. Against the new script: 39/39, after the fixes.
+  - **Covered:**
+    - zero requests for all five events while not shared;
+    - plain `/collaborate` and a mid-prompt `/tap-in:collaborate` don't start sharing;
+    - a non-UUID session id writes nothing;
+    - start: the request body, the 0600 file, the link in both messages; also with arguments, server down, server error, and a server that never answers (gives up in under 8 s);
+    - while shared: an envelope only. The fake prompt, tool input and output, reply and paths appear in no request body;
+    - while shared: a prompt gets the reminder, for the host only (no `additionalContext`);
+    - a hanging server: an event gives up in under 4.5 s;
+    - stop: normal, then nothing more sent; when not shared (sends nothing); server down (stop pending, no events or reminder, then a retry turns the links off);
+    - `/tap-in:collaborate` while shared with the server down keeps the stored link;
+    - resume of a shared session (server up and down), and of one that wasn't;
+    - `/clear` with the server down, then `/tap-in:stop-sharing` in the new conversation, retries the old stop;
+    - compact keeps sharing;
+    - `/clear` stops only the same process's shares;
+    - bad JSON and empty stdin;
+    - the sh wrapper, with and without Node.
+- **Checks:**
+  - `npm test` (plugin 39/39, web 3/3), `npm run typecheck`, `npm run lint` and `npm run validate:plugin` (strict) pass.
+  - gitleaks finds nothing in `plugin/` or `docs/`.
+  - **Known cost:** while the server hangs, each event waits up to 3 s, so one tool call (PreToolUse plus PostToolUse) can take about 6 s longer. When it's down (connection refused), the wait is milliseconds.
+  - **Node 20 not run locally:** downloading Node 20 here was blocked. CI's `plugin-node20` job covers it. The script uses nothing newer than Node 18 (`fetch`, `AbortSignal.timeout`).
+- **Smoke test** of the real script against the local Edge Function (not Claude Code; that's Stage 4):
+  - an event before `/collaborate`: no request;
+  - `/collaborate`: link shown;
+  - an event and a prompt: logged by the function, and the reminder shown;
+  - `/tap-in:stop-sharing`: links revoked and the session `ended`;
+  - an event after the stop: no request.
+
 ### Stage 4: End to end, and docs
 
 - **Goal:** the issue's "done when", seen in a real session.

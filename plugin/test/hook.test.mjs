@@ -1,78 +1,498 @@
 // @ts-check
-// The hook script's contract while sharing is off (#2): read the event,
-// print nothing, exit 0. Also: fail open on bad input, and the sh wrapper's
-// "Node is missing" message shows at SessionStart only.
-import { after, test } from "node:test";
+// The hook script (#2, #4): nothing is sent until /tap-in:collaborate; then
+// only an envelope per event; start, stop, the reminder, and stopping on
+// resume or /clear. Also: fail open, and the sh wrapper's "Node is missing"
+// message shows at SessionStart only.
+//
+// A local HTTP listener stands in for the Edge Function and records every
+// request. TAP_IN_HOME points at a temp folder, so the real home folder is
+// never touched. All data is fake.
+import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const hookMjs = fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
+const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const hookSh = fileURLToPath(new URL("../scripts/hook.sh", import.meta.url));
 
 const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"];
+const SESSION = "00000000-0000-4000-8000-000000000001";
+const OTHER_SESSION = "00000000-0000-4000-8000-000000000002";
+const NEW_SESSION = "00000000-0000-4000-8000-000000000003";
+const FAKE_URL = "http://localhost:5173/s/fake-share-token-0001";
 
-/** Fake events, shaped like Claude Code's (no real data). */
-function sampleEvent(/** @type {string} */ name) {
+// Content that must never leave the laptop in #4.
+const SECRET_PROMPT = "Add a sign-up form (fake prompt text)";
+const SECRET_INPUT = "src/fake-secret-path.tsx";
+const SECRET_OUTPUT = "fake tool output that must stay local";
+const SECRET_REPLY = "fake reply that must stay local";
+
+/** Fake events, shaped like Claude Code's. */
+function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) {
   /** @type {Record<string, unknown>} */
   const base = {
-    session_id: "00000000-0000-4000-8000-000000000000",
-    transcript_path: "/tmp/tap-in-test/transcript.jsonl",
-    cwd: "/tmp/tap-in-test",
+    session_id: SESSION,
+    transcript_path: `/tmp/tap-in-test/${SESSION}.jsonl`,
+    cwd: "/tmp/tap-in-test/fake-user/demo-app",
     hook_event_name: name,
   };
-  const extra = {
+  const perEvent = {
     SessionStart: { source: "startup" },
-    UserPromptSubmit: { prompt: "Add a sign-up form" },
-    PreToolUse: { tool_name: "Read", tool_input: { file_path: "src/signup.tsx" }, tool_use_id: "toolu_test" },
+    UserPromptSubmit: { prompt: SECRET_PROMPT },
+    PreToolUse: { tool_name: "Read", tool_input: { file_path: SECRET_INPUT }, tool_use_id: "toolu_test" },
     PostToolUse: {
       tool_name: "Read",
-      tool_input: { file_path: "src/signup.tsx" },
-      tool_response: { content: "export {}" },
+      tool_input: { file_path: SECRET_INPUT },
+      tool_response: { content: SECRET_OUTPUT },
       tool_use_id: "toolu_test",
     },
-    Stop: { stop_hook_active: false, last_assistant_message: "Done." },
+    Stop: { stop_hook_active: false, last_assistant_message: SECRET_REPLY },
   }[name];
-  return JSON.stringify({ ...base, ...extra });
+  return JSON.stringify({ ...base, ...perEvent, ...extra });
 }
+
+// ---------------------------------------------------------------------------
+// The fake Edge Function
+// ---------------------------------------------------------------------------
+
+/** @type {{ body: Record<string, unknown> }[]} */
+let requests = [];
+/** "ok" answers like the real function; "error" returns 500; "hang" never answers. */
+let mode = "ok";
+const server = createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    requests.push({ body: JSON.parse(raw) });
+    if (mode === "hang") return;
+    if (mode === "error") {
+      res.writeHead(500, { "content-type": "application/json" }).end('{"error":"server error"}');
+      return;
+    }
+    const body = requests.at(-1)?.body ?? {};
+    const reply =
+      body.action === "start" ? { url: FAKE_URL, reused: false } : body.action === "stop" ? { links_revoked: 1 } : {};
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+  });
+});
+let serverUrl = "";
+before(async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undefined)));
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("no port");
+  serverUrl = `http://127.0.0.1:${addr.port}/functions/v1/hook`;
+});
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+// A port with nothing listening, for "server down".
+const DOWN_URL = "http://127.0.0.1:9/functions/v1/hook";
+
+let home = "";
+afterEach(() => {
+  requests = [];
+  mode = "ok";
+  if (home) rmSync(home, { recursive: true, force: true });
+  home = "";
+});
+
+/** A fresh TAP_IN_HOME for one test. */
+function freshHome() {
+  home = mkdtempSync(join(tmpdir(), "tap-in-home-"));
+  return home;
+}
+const shareFile = (/** @type {string} */ id) => join(home, "sharing", `${id}.json`);
+
+/** Pretend /collaborate already ran for `id` in Claude Code process `pid`. */
+function seedShare(/** @type {string} */ id, pid = "4242") {
+  mkdirSync(join(home, "sharing"), { recursive: true });
+  writeFileSync(shareFile(id), JSON.stringify({ url: FAKE_URL, pid, started_at: "2026-12-08T00:00:00.000Z" }));
+}
+
+/**
+ * Run the hook script asynchronously (the fake server runs in this process).
+ * @param {string} name
+ * @param {string} input
+ * @param {{ url?: string, pid?: string }} [opts]
+ */
+function runHook(name, input, { url = serverUrl, pid = "4242" } = {}) {
+  return new Promise((resolve) => {
+    const started = Date.now();
+    const env = {
+      ...process.env,
+      TAP_IN_HOME: home || freshHome(),
+      CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
+      CLAUDE_PID: pid,
+    };
+    const child = spawn(process.execPath, [hookMjs, name], { env });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (c) => (stdout += c));
+    child.stderr.on("data", (c) => (stderr += c));
+    const killer = setTimeout(() => child.kill("SIGKILL"), 15000);
+    child.on("close", (status) => {
+      clearTimeout(killer);
+      resolve({ status, stdout, stderr, ms: Date.now() - started });
+    });
+    child.stdin.end(input);
+  }).then((r) => /** @type {{ status: number, stdout: string, stderr: string, ms: number }} */ (r));
+}
+
+const out = (/** @type {string} */ stdout) => JSON.parse(stdout);
+
+// ---------------------------------------------------------------------------
+// Sharing off: nothing is sent
+// ---------------------------------------------------------------------------
+
+for (const name of EVENTS) {
+  test(`${name}, not shared: sends nothing, prints nothing, exits 0`, async () => {
+    freshHome();
+    const r = await runHook(name, sampleEvent(name));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.equal(requests.length, 0);
+  });
+}
+
+test("plain /collaborate (not resolved, e.g. in -p) does not start sharing", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/collaborate" }));
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("/tap-in:collaborate in the middle of a prompt does not start sharing", async () => {
+  freshHome();
+  const r = await runHook(
+    "UserPromptSubmit",
+    sampleEvent("UserPromptSubmit", { prompt: "what does /tap-in:collaborate do?" }),
+  );
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+});
+
+test("a session id that isn't a UUID is ignored: no request, no file", async () => {
+  freshHome();
+  const r = await runHook(
+    "UserPromptSubmit",
+    sampleEvent("UserPromptSubmit", { session_id: "../../evil", prompt: "/tap-in:collaborate" }),
+  );
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(join(home, "sharing")), false);
+});
+
+// ---------------------------------------------------------------------------
+// /tap-in:collaborate
+// ---------------------------------------------------------------------------
+
+test("/tap-in:collaborate: asks the server, stores the share (0600), shows the link", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "start", session_id: SESSION, project: "demo-app" }],
+  );
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, new RegExp(FAKE_URL));
+  assert.match(o.systemMessage, /\/tap-in:stop-sharing/);
+  assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
+  assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.equal(statSync(shareFile(SESSION)).mode & 0o777, 0o600);
+});
+
+test("/tap-in:collaborate with arguments still starts sharing", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate now" }));
+  assert.equal(requests[0]?.body.action, "start");
+  assert.equal(existsSync(shareFile(SESSION)), true);
+});
+
+test("/tap-in:collaborate, server down: says sharing did not start, stores nothing", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), {
+    url: DOWN_URL,
+  });
+  assert.equal(r.status, 0);
+  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("/tap-in:collaborate, server error: says sharing did not start, stores nothing", async () => {
+  freshHome();
+  mode = "error";
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("/tap-in:collaborate, server never answers: gives up in time, stores nothing", async () => {
+  freshHome();
+  mode = "hang";
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.equal(r.status, 0);
+  assert.ok(r.ms < 8000, `took ${r.ms} ms; the hook's timeout is 10 s`);
+  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+// ---------------------------------------------------------------------------
+// While shared: an envelope only, plus the reminder
+// ---------------------------------------------------------------------------
+
+for (const name of ["PreToolUse", "PostToolUse", "Stop"]) {
+  test(`${name}, shared: sends only the envelope, prints nothing`, async () => {
+    freshHome();
+    seedShare(SESSION);
+    const r = await runHook(name, sampleEvent(name));
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(r.stdout, "");
+    assert.equal(requests.length, 1);
+    const expected = { action: "event", session_id: SESSION, hook_event_name: name };
+    if (name !== "Stop") Object.assign(expected, { tool_use_id: "toolu_test", tool_name: "Read" });
+    assert.deepEqual(requests[0]?.body, expected);
+  });
+}
+
+test("UserPromptSubmit, shared: envelope without the prompt, and the reminder for the host", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  assert.deepEqual(requests[0]?.body, { action: "event", session_id: SESSION, hook_event_name: "UserPromptSubmit" });
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /sharing this session/);
+  assert.match(o.systemMessage, new RegExp(FAKE_URL));
+  assert.equal(o.hookSpecificOutput, undefined, "the reminder is for the host, not Claude");
+});
+
+test("shared: no request body ever holds prompts, tool input or output, replies or paths", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const name of EVENTS) await runHook(name, sampleEvent(name, { source: "compact" }));
+  const all = JSON.stringify(requests.map((q) => q.body));
+  for (const secret of [SECRET_PROMPT, SECRET_INPUT, SECRET_OUTPUT, SECRET_REPLY, "/tmp/tap-in-test"]) {
+    assert.equal(all.includes(secret), false, `request bodies include ${secret}`);
+  }
+  assert.equal(requests.length, EVENTS.length);
+});
+
+test("shared, server never answers: an event gives up in about 3 s, exits 0", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mode = "hang";
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < 4500, `took ${r.ms} ms`);
+});
+
+test("shared, server down: an event exits 0 quickly", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse"), { url: DOWN_URL });
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < 2000, `took ${r.ms} ms`);
+});
+
+// ---------------------------------------------------------------------------
+// /tap-in:stop-sharing
+// ---------------------------------------------------------------------------
+
+test("/tap-in:stop-sharing: deletes the share, turns the links off, then sends nothing more", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /stopped sharing/);
+  assert.match(o.hookSpecificOutput.additionalContext, /stopped sharing/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+
+  requests = [];
+  await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(requests.length, 0);
+});
+
+test("/tap-in:stop-sharing, not shared: says so, sends nothing", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
+  assert.match(out(r.stdout).systemMessage, /isn't sharing/);
+  assert.equal(requests.length, 0);
+});
+
+test("/tap-in:stop-sharing, server down: stops sending, says the links may still open, and a retry turns them off", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }), {
+    url: DOWN_URL,
+  });
+  assert.equal(r.status, 0);
+  assert.match(out(r.stdout).systemMessage, /may still open/);
+  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).stop_pending, true);
+
+  // Stopped here: no events and no reminder while the stop is pending.
+  const ev = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  assert.equal(ev.stdout, "");
+  await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(requests.length, 0);
+
+  // The retry reaches the server and clears the pending stop.
+  const retry = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  assert.match(out(retry.stdout).systemMessage, /stopped sharing/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("/tap-in:collaborate while shared, server down: keeps sharing and shows the stored link", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), {
+    url: DOWN_URL,
+  });
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /already sharing/);
+  assert.match(o.systemMessage, new RegExp(FAKE_URL));
+  assert.doesNotMatch(o.systemMessage, /did not start/);
+  assert.equal(existsSync(shareFile(SESSION)), true);
+});
+
+// ---------------------------------------------------------------------------
+// Resume and /clear stop sharing (Ali, Dec 8)
+// ---------------------------------------------------------------------------
+
+test("SessionStart resume of a shared session: stops it and tells the host", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  assert.match(out(r.stdout).systemMessage, /stopped sharing this session when it was resumed/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("SessionStart resume, server down: stops sending and says the links may still open", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }), { url: DOWN_URL });
+  assert.match(out(r.stdout).systemMessage, /may still open/);
+  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).stop_pending, true);
+  await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(requests.length, 0);
+});
+
+test("SessionStart clear, server down: /tap-in:stop-sharing in the new conversation retries the old stop", async () => {
+  freshHome();
+  seedShare(SESSION, "1111");
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    url: DOWN_URL,
+    pid: "1111",
+  });
+  assert.match(out(r.stdout).systemMessage, /may still open/);
+
+  await runHook(
+    "UserPromptSubmit",
+    sampleEvent("UserPromptSubmit", { session_id: NEW_SESSION, prompt: "/tap-in:stop-sharing" }),
+    { pid: "1111" },
+  );
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("SessionStart resume of a session that wasn't shared: sends nothing", async () => {
+  freshHome();
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+});
+
+test("SessionStart compact keeps sharing (same conversation)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "compact" }));
+  assert.equal(r.stdout, "");
+  assert.deepEqual(requests[0]?.body, { action: "event", session_id: SESSION, hook_event_name: "SessionStart" });
+  assert.equal(existsSync(shareFile(SESSION)), true);
+});
+
+test("SessionStart clear: stops shares from the same Claude Code process only", async () => {
+  freshHome();
+  seedShare(SESSION, "1111"); // this process, before /clear
+  seedShare(OTHER_SESSION, "2222"); // another Claude Code window
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    pid: "1111",
+  });
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  assert.match(out(r.stdout).systemMessage, /conversation was cleared/);
+  assert.deepEqual(readdirSync(join(home, "sharing")), [`${OTHER_SESSION}.json`]);
+});
+
+test("SessionStart clear with nothing shared: sends nothing", async () => {
+  freshHome();
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }));
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// Fail open, and the sh wrapper
+// ---------------------------------------------------------------------------
+
+test("bad JSON on stdin: prints nothing and exits 0 (fails open)", async () => {
+  freshHome();
+  const r = await runHook("PostToolUse", "{not json");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+});
+
+test("empty stdin: exits 0 quickly", async () => {
+  freshHome();
+  const r = await runHook("Stop", "");
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < 1000, `took ${r.ms} ms`);
+});
 
 /**
  * @param {string} cmd
  * @param {string[]} args
  * @param {string | undefined} input
- * @param {NodeJS.ProcessEnv} [env]
+ * @param {NodeJS.ProcessEnv} env
  */
-function run(cmd, args, input, env = process.env) {
+function runSync(cmd, args, input, env) {
   return spawnSync(cmd, args, { input, env, encoding: "utf8", timeout: 5000 });
 }
 
-for (const name of EVENTS) {
-  test(`${name}: prints nothing and exits 0 while sharing is off`, () => {
-    const r = run(process.execPath, [hookMjs, name], sampleEvent(name));
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, "");
-  });
-}
-
-test("bad JSON on stdin: prints nothing and exits 0 (fails open)", () => {
-  const r = run(process.execPath, [hookMjs, "PostToolUse"], "{not json");
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "");
-});
-
-test("empty stdin: exits 0 quickly", () => {
-  const started = Date.now();
-  const r = run(process.execPath, [hookMjs, "Stop"], "");
-  assert.equal(r.status, 0, r.stderr);
-  assert.equal(r.stdout, "");
-  assert.ok(Date.now() - started < 1000, "took over a second");
-});
-
 test("wrapper with Node available: runs the script (no output)", () => {
-  const r = run("/bin/sh", [hookSh, "SessionStart"], sampleEvent("SessionStart"));
+  const h = freshHome();
+  const r = runSync("/bin/sh", [hookSh, "SessionStart"], sampleEvent("SessionStart"), {
+    ...process.env,
+    TAP_IN_HOME: h,
+    CLAUDE_PLUGIN_OPTION_SERVER_URL: DOWN_URL,
+  });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(r.stdout, "");
 });
@@ -87,15 +507,15 @@ after(() => rmSync(noNodeDir, { recursive: true, force: true }));
 const noNodeEnv = { PATH: noNodeDir };
 
 test("wrapper without Node, SessionStart: shows one systemMessage, exits 0", () => {
-  const r = run("/bin/sh", [hookSh, "SessionStart"], sampleEvent("SessionStart"), noNodeEnv);
+  const r = runSync("/bin/sh", [hookSh, "SessionStart"], sampleEvent("SessionStart"), noNodeEnv);
   assert.equal(r.status, 0, r.stderr);
-  const out = JSON.parse(r.stdout);
-  assert.match(out.systemMessage, /Tap In needs Node\.js/);
+  const o = JSON.parse(r.stdout);
+  assert.match(o.systemMessage, /Tap In needs Node\.js/);
 });
 
 for (const name of EVENTS.filter((e) => e !== "SessionStart")) {
   test(`wrapper without Node, ${name}: silent, exits 0`, () => {
-    const r = run("/bin/sh", [hookSh, name], sampleEvent(name), noNodeEnv);
+    const r = runSync("/bin/sh", [hookSh, name], sampleEvent(name), noNodeEnv);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, "");
   });

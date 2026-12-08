@@ -5,15 +5,45 @@
 // Contract with Claude Code: event JSON on stdin; exit 0; stdout is either
 // empty or a single JSON object for Claude Code to apply.
 //
-// Rules (CLAUDE.md):
-// - Nothing is sent until the host runs /collaborate. Sharing doesn't exist
-//   yet (#4), so for now every event is read and ignored.
-// - Fail open: on any error, print nothing and exit 0. Tap In must never
-//   block or break the host's session.
+// Rules (CLAUDE.md; plan: docs/plans/2026-12-08-4-collaborate.md):
+// - Nothing is sent until the host runs /collaborate. Sharing is a local file
+//   per session (sharingDir()); without it a hook returns before any network
+//   call. The only exception: when a session that was shared is resumed or
+//   cleared, its share is stopped on the server (session id only).
+// - The host starts and stops sharing by typing /tap-in:collaborate or
+//   /tap-in:stop-sharing. UserPromptSubmit sees the command before the skill
+//   runs, and only for prompts the host submits, so Claude can't start it.
+// - Until redaction exists (#6), only an envelope is sent: session id, event
+//   name, tool_use_id and tool_name. Never prompts, tool input or output,
+//   replies, paths or the transcript.
+// - Fail open: on any error, print nothing (or a short message) and exit 0.
+//   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
+/** Longest an event POST may take. Hooks time out at 10 s (hooks.json). */
+const EVENT_TIMEOUT_MS = 3000;
+/** Longest starting or stopping may take (the first call can be a cold start). */
+const COMMAND_TIMEOUT_MS = 6000;
+
+/** The local stack's function, used until the host sets server_url (#32 sets a hosted default). */
+const DEFAULT_SERVER_URL = "http://127.0.0.1:54321/functions/v1/hook";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
+const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
+
+/**
+ * What's stored while a session is shared. `stop_pending` means sharing was
+ * stopped here but the server hasn't confirmed the links are off yet: nothing
+ * more is sent, and /tap-in:stop-sharing retries it.
+ * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean }} Share
+ */
 
 /** @returns {Promise<string>} */
 function readStdin() {
@@ -33,13 +63,241 @@ function readStdin() {
   });
 }
 
+/** Where "this session is shared" files live. TAP_IN_HOME is for tests. */
+function sharingDir() {
+  return join(process.env.TAP_IN_HOME || join(homedir(), ".claude", "tap-in"), "sharing");
+}
+
+/** Only UUID-shaped ids are used, so an id can never point outside the folder. */
+function sharePath(/** @type {string} */ sessionId) {
+  return join(sharingDir(), `${sessionId}.json`);
+}
+
+/** The stored share, live or stop-pending. @returns {Share | null} */
+function readShare(/** @type {string} */ sessionId) {
+  try {
+    return JSON.parse(readFileSync(sharePath(sessionId), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** The share only if it's live: events are sent and the reminder shows. */
+function liveShare(/** @type {string} */ sessionId) {
+  const share = readShare(sessionId);
+  return share && !share.stop_pending ? share : null;
+}
+
+/** Session ids with a stored share, live or stop-pending. */
+function storedShareIds() {
+  return safeReaddir(sharingDir())
+    .map((file) => file.replace(/\.json$/, ""))
+    .filter((id) => UUID.test(id));
+}
+
+function writeShare(/** @type {string} */ sessionId, /** @type {Share} */ share) {
+  mkdirSync(sharingDir(), { recursive: true, mode: 0o700 });
+  writeFileSync(sharePath(sessionId), JSON.stringify(share), { mode: 0o600 });
+}
+
+function deleteShare(/** @type {string} */ sessionId) {
+  rmSync(sharePath(sessionId), { force: true });
+}
+
+/**
+ * POST one request to the Edge Function. Returns its JSON reply, or null if
+ * the server is unreachable, slow, or says no.
+ * @param {Record<string, unknown>} body
+ * @param {number} timeoutMs
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+async function post(body, timeoutMs) {
+  try {
+    const res = await fetch(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL || DEFAULT_SERVER_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const reply = await res.json();
+    return reply !== null && typeof reply === "object" ? reply : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The only event data that leaves the laptop in #4. Built from an allowed
+ * list, so a new event field stays local until someone chooses to send it.
+ * @param {string} sessionId
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ */
+function envelope(sessionId, name, event) {
+  /** @type {Record<string, unknown>} */
+  const body = { action: "event", session_id: sessionId, hook_event_name: name };
+  for (const key of ["tool_use_id", "tool_name"]) {
+    const value = event[key];
+    if (typeof value === "string" && value.length <= 200) body[key] = value;
+  }
+  return body;
+}
+
+/**
+ * Stop a share: mark it stop-pending first (so nothing more is sent, even if
+ * the server is down), then turn the links off on the server. Only a
+ * confirmed stop deletes the file; otherwise it stays pending for a retry.
+ * @returns {Promise<boolean>} whether the server confirmed
+ */
+async function stopShare(/** @type {string} */ sessionId) {
+  const share = readShare(sessionId);
+  if (share && !share.stop_pending) writeShare(sessionId, { ...share, stop_pending: true });
+  const reply = await post({ action: "stop", session_id: sessionId }, COMMAND_TIMEOUT_MS);
+  if (reply === null) return false;
+  deleteShare(sessionId);
+  return true;
+}
+
+const LINKS_MAY_STILL_OPEN =
+  "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
+
+/**
+ * A message for the host, plus the same news for Claude, so the skill can
+ * repeat it. For other events, the message only.
+ * @param {string} name
+ * @param {string} message
+ */
+function tell(name, message) {
+  if (name !== "UserPromptSubmit") return { systemMessage: message };
+  return {
+    systemMessage: message,
+    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: message },
+  };
+}
+
+/**
+ * /tap-in:collaborate: start sharing (or show the link if already sharing).
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+async function startSharing(sessionId, event) {
+  const project = typeof event.cwd === "string" ? basename(event.cwd) : undefined;
+  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
+  const url = reply?.url;
+  if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
+    // Already sharing: the server is unreachable now, but the share stands.
+    const share = liveShare(sessionId);
+    if (share) {
+      return tell(
+        "UserPromptSubmit",
+        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now.)`,
+      );
+    }
+    return tell(
+      "UserPromptSubmit",
+      "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
+    );
+  }
+  writeShare(sessionId, { url, pid: process.env.CLAUDE_PID || null, started_at: new Date().toISOString() });
+  return tell(
+    "UserPromptSubmit",
+    `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Stop with /tap-in:stop-sharing`,
+  );
+}
+
+/**
+ * /tap-in:stop-sharing: stop this session's share, and retry every stop the
+ * server hasn't confirmed yet (including ones left by resume or /clear,
+ * whose session ids differ from this one).
+ */
+async function stopSharing(/** @type {string} */ sessionId) {
+  const targets = storedShareIds().filter((id) => id === sessionId || readShare(id)?.stop_pending);
+  if (targets.length === 0) {
+    return tell("UserPromptSubmit", "Tap In isn't sharing this session, so there was nothing to stop.");
+  }
+  let confirmed = true;
+  for (const id of targets) confirmed = (await stopShare(id)) && confirmed;
+  return tell(
+    "UserPromptSubmit",
+    confirmed
+      ? "Tap In stopped sharing. Its links no longer open, and nothing more is sent."
+      : `Tap In stopped sending from this session, ${LINKS_MAY_STILL_OPEN}`,
+  );
+}
+
+/**
+ * SessionStart: a resumed or cleared session stops sharing (Ali, Dec 8).
+ * - resume (also --continue) keeps the session id, so its own share is found;
+ * - /clear gives a new id, so shares from the same Claude Code process
+ *   (CLAUDE_PID) are found instead.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+async function sessionStart(sessionId, event) {
+  if (event.source === "resume" && liveShare(sessionId)) {
+    const confirmed = await stopShare(sessionId);
+    return tell(
+      "SessionStart",
+      confirmed
+        ? "Tap In stopped sharing this session when it was resumed. Run /tap-in:collaborate to share it again."
+        : `Tap In stopped sending from this session when it was resumed, ${LINKS_MAY_STILL_OPEN}`,
+    );
+  }
+  if (event.source === "clear" && process.env.CLAUDE_PID) {
+    const ids = storedShareIds().filter((id) => id !== sessionId && liveShare(id)?.pid === process.env.CLAUDE_PID);
+    if (ids.length === 0) return null;
+    let confirmed = true;
+    for (const id of ids) confirmed = (await stopShare(id)) && confirmed;
+    return tell(
+      "SessionStart",
+      confirmed
+        ? "Tap In stopped sharing because the conversation was cleared. Run /tap-in:collaborate to share the new one."
+        : `Tap In stopped sending because the conversation was cleared, ${LINKS_MAY_STILL_OPEN}`,
+    );
+  }
+  return null;
+}
+
+/** @returns {string[]} */
+function safeReaddir(/** @type {string} */ dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
 /**
  * Decide what to tell Claude Code for one event.
- * @param {Record<string, unknown>} _event the parsed hook event
+ * @param {string} name the hook event, from hooks.json
+ * @param {Record<string, unknown>} event the parsed hook event
  * @returns {Promise<object | null>} JSON to print, or null to print nothing
  */
-async function handle(_event) {
-  // Sharing is off until /collaborate (#4), so there's nothing to do yet.
+async function handle(name, event) {
+  const sessionId = event.session_id;
+  if (typeof sessionId !== "string" || !UUID.test(sessionId)) return null;
+
+  if (name === "SessionStart") {
+    const output = await sessionStart(sessionId, event);
+    if (output) return output;
+  }
+
+  if (name === "UserPromptSubmit" && typeof event.prompt === "string") {
+    if (COLLABORATE.test(event.prompt)) return startSharing(sessionId, event);
+    if (STOP_SHARING.test(event.prompt)) return stopSharing(sessionId);
+  }
+
+  // Not shared (or stopped): nothing leaves the laptop.
+  const share = liveShare(sessionId);
+  if (!share) return null;
+
+  await post(envelope(sessionId, name, event), EVENT_TIMEOUT_MS);
+
+  // A reminder on every prompt while sharing (Ali, Dec 8). Host only.
+  if (name === "UserPromptSubmit") {
+    return { systemMessage: `Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing` };
+  }
   return null;
 }
 
@@ -48,7 +306,7 @@ async function main() {
     const raw = await readStdin();
     const event = JSON.parse(raw);
     if (event === null || typeof event !== "object") return;
-    const output = await handle(event);
+    const output = await handle(process.argv[2] ?? "", event);
     if (output) process.stdout.write(JSON.stringify(output));
   } catch {
     // Fail open: print nothing.
