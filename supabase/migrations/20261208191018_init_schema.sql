@@ -114,18 +114,13 @@ create table public.steers (
 
 create index steers_pending_idx on public.steers (session_id) where delivered_at is null;
 
--- A random, URL-safe link token: 128 bits, 22 characters.
-create function public.new_link_token() returns text
-language sql volatile set search_path = ''
-as $$
-  select translate(encode(extensions.gen_random_bytes(16), 'base64'), '+/=', '-_')
-$$;
-
 -- Share links. /s/<token> (decision_id null) or /d/<token> (opens that
 -- decision). Either grants the whole session (Ali, Dec 8). No browser can
 -- read this table.
 create table public.links (
-  token text primary key default public.new_link_token(),
+  -- A random, URL-safe token: 128 bits, 22 characters.
+  token text primary key
+    default translate(encode(extensions.gen_random_bytes(16), 'base64'), '+/=', '-_'),
   session_id uuid not null references public.sessions (id) on delete cascade,
   decision_id uuid,
   created_at timestamptz not null default now(),
@@ -166,7 +161,6 @@ grant select (id, title, host_name, project, status, created_at, ended_at)
 grant select on public.steps, public.decisions, public.steers, public.viewers
   to authenticated;
 
-revoke execute on function public.new_link_token() from public, anon, authenticated;
 revoke execute on function public.valid_options(jsonb) from public, anon, authenticated;
 
 -- ---------------------------------------------------------------------------

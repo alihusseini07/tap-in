@@ -194,9 +194,6 @@ isOneToOne: false
               "decision_id": string,"session_id": string
             }[]
                            },
-"new_link_token":
-{ Args: Record<PropertyKey, never>; Returns: string
-                           },
 "send_steer":
 { Args: { "p_body": string,"p_session_id": string }; Returns: {
               "author_name": string,
