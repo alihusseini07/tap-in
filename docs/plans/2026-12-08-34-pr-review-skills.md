@@ -56,6 +56,20 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - plain `/pre-pr-audit` in `-p` resolves as a command. This is checked, not assumed: the #2 finding about plain names not resolving in `-p` was for a namespaced plugin skill, not a project skill.
   - Ali's interactive check (manual step 1).
 
+**Stage 1 results (Dec 8):** done.
+
+- **Copied unchanged:**
+  - Both files were taken from subkonshis `origin/main` (`46c1a7d4`). Since #65 (`d8468485`), no commit has touched them.
+  - `diff` against `origin/main` prints nothing for either file.
+  - The MIT credit line is in place.
+- **The skills load in a fresh session.** The init message of a new `claude -p` run started in this worktree lists both `pre-pr-audit` and `pr-architecture-review`, under `slash_commands` and under `skills`.
+  - They're listed by their plain names. Unlike the plugin's `/tap-in:collaborate` (#2), they have no namespace, so the plain `/pre-pr-audit` is what gets registered.
+- **`.gitignore`:** `git check-ignore` confirms `.claude/settings.local.json` is ignored.
+- **`CLAUDE.md`:**
+  - a "Review before every PR" bullet under "Working agreement";
+  - a `.claude/skills/` entry under "Repo layout".
+- **Deviation: no `-p` run of `/pre-pr-audit`.** The plan had one, to check that the plain name works in `-p`. It was dropped because Ali runs both skills (decision 1), and a `-p` run would have run the whole audit. The init message's `slash_commands` list shows the plain name is registered instead. Ali's own run in Stage 2 is the real test.
+
 ### Stage 2: Run both skills on this branch
 
 - **Goal:** the issue's "Done when": `/pre-pr-audit` runs on this branch and reports pass or fail for each section. Ali also runs `/pr-architecture-review` as a smoke test.
