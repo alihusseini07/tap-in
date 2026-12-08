@@ -6,10 +6,12 @@ Tap In is multiplayer for Claude Code: a team layer that lets the right teammate
 
 ## What we're building
 
-Two core features on one shared foundation:
+**The base: `/collaborate`.** The host types `/collaborate` in their Claude Code session. Tap In starts sharing that session and prints a link. Anyone who opens the link sees what Claude is doing as it does it, and can steer it. Nothing leaves the laptop before `/collaborate`.
 
-1. **Decision hand-off (main focus, ~2/3 of effort).** When a decision belongs to someone else (designer, architect, team lead), Claude or the host sends it to them as a short **decision brief**. They answer with one tap; Claude picks the answer up and keeps going. The session must not stall while they decide.
-2. **Live session (core, kept lean).** Anyone with the link sees the session's steps live, can steer it with a note, approve or deny gated actions, answer Claude's multiple-choice questions, and see who else is watching.
+Two core features build on that base:
+
+1. **Decision hand-off (main focus, ~2/3 of effort).** When a decision belongs to someone else (designer, architect, team lead), Claude (via the `ask_teammate` tool) or the host (via a slash command such as `/ask-teammate`) sends it to them as a short **decision brief**. They answer with one tap; Claude picks the answer up and keeps going. The session must not stall while they decide.
+2. **Live session (core, kept lean).** Anyone with the link sees each concrete action live, while it's happening ("Reading `src/signup.tsx`", "Searching the web for …", "Editing `api/users.ts`"), not just status words like "Hullabalooing". They can steer it with a note, approve or deny gated actions, answer Claude's multiple-choice questions, and see who else is watching.
 
 Primary use case for the demo: a developer building a feature with Claude Code hits a design or architecture decision; the right teammate gets a brief and answers; Claude continues.
 
@@ -19,26 +21,41 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
 
 - **Claude Code is the agent.** It runs on the host's laptop under the host's own Claude plan. We do not build an agent or call model APIs for the core features.
 - **Tap In plugin (Claude Code plugin):**
-  - HTTP hooks posting to a Supabase Edge Function: SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop.
-  - A small MCP server exposing `ask_teammate(...)`, which creates a decision and returns immediately.
-  - A slash command so the host can send a decision by hand.
+  - **Local command hooks, one small Node script** (decided in #1): SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop.
+    - For each event, the script reads the event on stdin, redacts secrets, adds transcript context, POSTs to a Supabase Edge Function, and prints the reply back to Claude Code.
+    - It fails open: if anything goes wrong, it prints nothing and exits 0.
+    - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
+  - **`/collaborate` slash command:** turns sharing on for this session and prints the link.
+  - **A small MCP server exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (e.g. `/ask-teammate`) so the host can send a decision by hand.
+  - **Plugin commands and tools carry the plugin's name:**
+    - commands: `/tap-in:collaborate` (plain `/collaborate` also works if no other command uses the name; tested);
+    - tools: `mcp__plugin_tap-in_<server>__ask_teammate`.
+  - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
+  - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
-- **Web app:** the decision brief page (primary) and the live session page, on one data model.
+- **Web app:** the live session page (opened from the `/collaborate` link) and the decision brief page, on one data model.
 
 How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-code-integration.md`.
 
 ## Key behaviours (don't break these)
 
-- **Answers and steers reach Claude only at a hook.** They're returned as `additionalContext` from the next PostToolUse (or Stop) hook. They can't interrupt Claude mid-thought.
+- **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
+- **Viewers see each action while it's happening.**
+  - PreToolUse posts "started: reading X"; PostToolUse posts "finished", with a short result.
+  - Show the concrete action (file, URL, search, command), not spinner text.
+- **Answers and steers reach Claude only at a hook.**
+  - They're returned as `additionalContext` from the next PostToolUse (or Stop) hook.
+  - In practice that's within seconds, after the current step.
+  - They can't interrupt Claude mid-step or mid-thought.
 - **Asking a teammate is non-blocking by default.** `ask_teammate` returns at once, telling Claude not to make that decision itself and to continue with independent work.
-- **Only hard-to-undo actions truly wait,** via a PreToolUse gate. Hooks time out (HTTP hooks default to 600 s), so every wait needs a limit, a fallback and a clear message.
+- **Only hard-to-undo actions truly wait,** via a PreToolUse gate. Hooks time out (command hooks default to 600 s; UserPromptSubmit 30 s), so every wait needs a limit, a fallback and a clear message.
 - **Deadline fallback:** after the host's deadline, go with Claude's recommendation marked provisional (the reviewer can overturn it), or escalate.
 - **If nobody answers a question card in time,** return no decision so the normal terminal prompt appears for the host.
 
 ## Rules
 
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
-- Privacy: sharing is off until the host turns it on. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs.
+- Privacy: sharing is off until the host runs `/collaborate`. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs.
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - The host's laptop must stay awake; only the host runs the agent.
 
@@ -46,7 +63,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Never commit or push without Ali's explicit go-ahead.** Ali makes most commits and pushes. When a chunk of work is ready, stop, summarise what changed, and suggest a commit message; don't run `git commit` or `git push` until Ali says so. The same goes for branches, PRs, tags and anything else on GitHub.
 - **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the "Tap In" GitHub Project (https://github.com/users/alihusseini07/projects/2), one milestone per schedule day. Columns: Backlog → Ready → In progress → In review → Done. Move an issue to In progress when starting it and In review when it's ready for Ali; only Ali moves it to Done. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
-- **One branch and one PR per issue.** Branch off `main` as `<issue#>-<short-slug>` (e.g. `1-hook-approach`); never commit to `main` directly. The PR body says `Closes #<n>` and includes the plan doc; Ali opens and merges PRs.
+- **One branch and one PR per issue.** Branch off `main` as `<type>/<short-slug>`, where type is `spike`, `feat`, `fix`, `docs` or `chore` (e.g. `spike/hook-approach`, `feat/brief-page`); no issue number in the branch name (the PR's `Closes #<n>` links it); never commit to `main` directly. The PR body says `Closes #<n>` and includes the plan doc; Ali opens and merges PRs.
 - **Plan first, in a plan doc.** Before coding an issue, agree on the approach and write a plan doc to `docs/plans/YYYY-MM-DD-<issue#>-<feature>.md`, starting from `docs/plans/TEMPLATE.md`. Keep it current: if a stage changes the plan, update the doc. The plan doc is committed with the work.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 

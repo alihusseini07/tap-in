@@ -17,9 +17,17 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **Live session (core, kept lean, ~1/3):** teammates open the session to watch it live, steer, approve and answer Claude's questions. It's also where a reviewer lands from "open live session".
 - Both sit on the same session log, hooks and answer channel, so the live session adds little on top.
 
+**Also decided Dec 8 (Ali, during #1):**
+
+- **`/collaborate` is the base, built first.**
+  - The host types `/collaborate`; Tap In starts sharing the session and prints a link; anyone who opens it watches live and can steer.
+  - Decision hand-off (still the main focus) builds on top. The host's command for it is `/ask-teammate` or similar, not `/ask-lead`.
+- **The live view shows real actions as they happen.** For example "Reading `src/signup.tsx`", "Searching the web for 'OAuth PKCE'" or "Editing `api/users.ts`", not status words like "Hullabalooing". That way people can steer while Claude works, not after it's done.
+- **Hooks are local command hooks running one Node script, not HTTP hooks** (#1 spike; details in `claude-code-integration.md`).
+
 ## The idea
 
-A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.
+A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop and types `/collaborate` to get a share link. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.
 
 Pitch: *"Pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live."*
 
@@ -39,7 +47,14 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 
 ## The live session (core, lean)
 
-- **Must have:** live timeline of steps, steer box, approve/deny for gated actions, Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
+- **Must have:**
+  - **Live timeline of concrete actions, shown while they happen:**
+    - each tool call appears when it starts (PreToolUse) as a plain line: reading a file, searching, fetching a page, editing a file, running a command;
+    - it's marked done, with a short result, when it finishes (PostToolUse);
+    - plus the host's prompts and Claude's replies.
+  - **Steer box:** a note reaches Claude after its current step, usually within seconds.
+  - **Limit:** Claude's own text shows up only once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
+  - The rest: approve/deny for gated actions, Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
 - **Later:** take over a step, comments on steps, branching.
 
 ## Avoiding deadlock while waiting
@@ -53,7 +68,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 
 - **Catch-up card (no AI):** original request, Claude's task list, decisions so far with names, files changed.
 - **Claude's reasoning:** hooks receive `transcript_path`; the plugin reads Claude's last few messages locally and attaches them. The transcript is written asynchronously and can lag, so take the last few turns.
-- **Claude-written brief:** `ask_teammate(role, question, options, recommendation, context)`, an MCP tool bundled in the plugin. The host can trigger it with a slash command (e.g. `/ask-lead`).
+- **Claude-written brief:** `ask_teammate(role, question, options, recommendation, context)`, an MCP tool bundled in the plugin. The host can trigger it with a slash command (e.g. `/ask-teammate`).
 - **Stretch:** a separate model summarizes the log and answers the reviewer's questions without touching the session (needs an API key: OpenRouter or a free Gemini key).
 
 ## Use cases
@@ -78,14 +93,22 @@ Ask 3–5 Labs engineers/designers/leads:
 ## How it works
 
 - **Claude Code is the agent** (host's own Claude plan, no API credits). We build only the team layer.
-- **Plugin:** HTTP hooks → Supabase Edge Function, plus a small MCP server for `ask_teammate`, plus a slash command.
-  - SessionStart: create session, share link
-  - UserPromptSubmit: log host prompts
-  - PostToolUse: post each step; reply returns answers and steers as `additionalContext`
-  - PreToolUse: gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`)
-  - Stop: if answers or steers are queued, keep Claude working
+- **Plugin:**
+  - **Hooks:** local command hooks that all run one small Node script.
+    - For each event, the script redacts secrets on the laptop, POSTs to a Supabase Edge Function, and passes the reply back to Claude Code.
+    - It fails open, so Tap In never blocks the session.
+    - Each hook costs about 33 ms.
+  - **Slash commands:** `/collaborate` (start sharing, print the link) and `/ask-teammate` (send a decision by hand).
+  - **MCP server** for `ask_teammate`.
+  - **Distributed** as a plugin marketplace from a GitHub repo. Hosts need Node.
+  - What each hook does:
+    - SessionStart: note the session locally. Nothing is sent until `/collaborate`.
+    - UserPromptSubmit: log host prompts.
+    - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
+    - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
+    - Stop: post Claude's reply; if answers or steers are queued, keep Claude working.
 - **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime.
-- **Web app:** decision brief page + live session page, sharing one data model.
+- **Web app:** live session page (from the `/collaborate` link) + decision brief page, sharing one data model.
 - **Notifications:** link first; Slack DM if time allows.
 
 Details: `claude-code-integration.md`.
@@ -93,16 +116,18 @@ Details: `claude-code-integration.md`.
 ## Rules / constraints
 
 - Teammates never use anyone's Claude login; they only send text to our app.
-- Privacy: the host switches sharing on; secrets are redacted before anything leaves the laptop. A brief shows only what that decision needs.
+- Privacy: nothing is shared until the host runs `/collaborate`; secrets are redacted before anything leaves the laptop. A brief shows only what that decision needs.
 - The host's laptop must stay awake; only the host runs the agent.
 
 ## Schedule (4 days + weekend buffer)
 
+Reordered Dec 8 so that `/collaborate` comes first.
+
 | Day | Goal | Feature |
 | --- | --- | --- |
-| Tue Dec 8 | Plugin → Supabase session log; `ask_teammate` writes a decision record. Mock brief to 2–3 Labs people. | Foundation + hand-off |
-| Wed Dec 9 | Decision brief page (phone-friendly), one-tap answer delivered back to Claude. | Hand-off |
-| Thu Dec 10 | Live session page: timeline, steer, presence; approvals and Claude's questions answerable from the page (same answer channel). | Live session |
+| Tue Dec 8 | Hook approach decided (#1, done). Scaffold, schema. `/collaborate` creates the session and prints the link; actions are posted, redacted, as they start and finish. | Base |
+| Wed Dec 9 | Live session page: actions appear live as they happen, steer box, presence; approvals and Claude's questions answerable from the page (same answer channel). Mock brief to 2–3 Labs people. | Base |
+| Thu Dec 10 | Decision hand-off: `ask_teammate`, brief page (phone-friendly), one-tap answer delivered back to Claude, `/ask-teammate`. | Hand-off |
 | Fri Dec 11 | Non-blocking waiting, deadline + provisional fallback, catch-up card + transcript reasoning. Demo task picked; Labs feedback round 2. | Hand-off |
 | Sat–Sun Dec 12–13 (buffer) | Catch-up first. Then, in order: Slack DM delivery, polish, backup recording, pitch slides. Freeze features Sunday afternoon. | Polish |
 | Mon Dec 14 | Showcase. | |
