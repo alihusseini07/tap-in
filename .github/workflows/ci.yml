@@ -83,7 +83,7 @@ jobs:
         run: npm run lint
       - name: Type-check
         run: npm run typecheck
-      # Plugin (node --test, including #6's redaction tests) and web (Vitest).
+      # Plugin (node --test; #6's redaction tests too, once they land) and web (Vitest).
       - name: Tests
         run: npm test
       - name: Build the web app
