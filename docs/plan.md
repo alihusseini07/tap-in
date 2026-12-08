@@ -110,6 +110,10 @@ Ask 3–5 Labs engineers/designers/leads:
 - **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime.
 - **Web app:** live session page (from the `/collaborate` link) + decision brief page, sharing one data model.
 - **Notifications:** link first; Slack DM if time allows.
+- **Stack (#2, Dec 8):**
+  - **Plugin:** plain JavaScript with no npm dependencies and no build step, because installed plugins run as cloned. Hosts need Node 20+. The MCP server follows the same rule: a small hand-written stdio server, no SDK.
+  - **Web:** Vite + React + TypeScript with Tailwind v4, a static app hosted on Vercel (#32).
+  - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno).
 
 Details: `claude-code-integration.md`.
 

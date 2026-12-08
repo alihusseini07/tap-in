@@ -1,0 +1,10 @@
+{
+  "name": "@tap-in/plugin",
+  "private": true,
+  "type": "module",
+  "description": "Tap In Claude Code plugin. Runs as-is when installed: no dependencies, no build step.",
+  "scripts": {
+    "test": "node --test",
+    "typecheck": "tsc -p ."
+  }
+}

@@ -124,22 +124,34 @@ What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's t
 
 ### Layout (manifest; tested with `claude plugin validate` and a real session)
 
+The plugin lives in a subfolder of the repo, and the repo root is the marketplace (#2):
+
 ```
-tap-in/                         plugin root
-  .claude-plugin/plugin.json    manifest; only "name" is required
-  .claude-plugin/marketplace.json   lets people install it from this repo (see Distributing)
-  hooks/hooks.json              hook config
-  .mcp.json                     MCP server config (or "mcpServers" inline in plugin.json)
-  skills/collaborate/SKILL.md   /collaborate: start sharing, print the link
-  skills/ask-teammate/SKILL.md  /ask-teammate: host sends a decision by hand (skills/ is preferred over commands/)
-  scripts/                      hook script, MCP server
+.claude-plugin/marketplace.json   marketplace "tap-in"; its one plugin has source "./plugin"
+plugin/                           plugin root (what hosts install)
+  .claude-plugin/plugin.json      manifest; only "name" is required
+  hooks/hooks.json                hook config: every event runs scripts/hook.sh <Event>
+  .mcp.json                       MCP server config (#8; or "mcpServers" inline in plugin.json)
+  skills/collaborate/SKILL.md     /collaborate: start sharing, print the link
+  skills/ask-teammate/SKILL.md    /ask-teammate (#11): host sends a decision by hand (skills/ is preferred over commands/)
+  scripts/                        hook.sh, hook.mjs, and the MCP server (#8)
 ```
 
-During development, load the plugin straight from its folder with `claude --plugin-dir <path>`, and check it with `claude plugin validate <path>`.
+During development, load the plugin straight from its folder with `claude --plugin-dir plugin`, and check it with `npm run validate:plugin` (`claude plugin validate` on `plugin` and on the repo root).
+
+**No install step (#2).** Claude Code copies the plugin and runs it as is; nothing runs `npm install` or a build. So everything in `plugin/` is plain JavaScript with no npm dependencies.
+
+- The MCP server (#8) follows the same rule. MCP over stdio is a few JSON-RPC methods (`initialize`, `tools/list`, `tools/call`, `ping`), so we write those by hand instead of shipping the SDK.
+- The alternative, bundling the SDK into a committed file with esbuild, would need a check that the bundle is up to date.
 
 ### Everything gets the plugin's name in front (tested)
 
-- **Slash commands** run as `/tap-in:collaborate` and `/tap-in:ask-teammate`. The plain names (`/collaborate`) also work, unless another command already uses them (skills). Tested with the stub names `/tap-in-test:ask-lead` and `/ask-lead`.
+- **Slash commands** run as `/tap-in:collaborate` and `/tap-in:ask-teammate`.
+  - **Interactive session (tested in #2):** typing plain `/collaborate` shows `/tap-in:collaborate` in the autocomplete, and Enter runs it.
+  - **`-p` runs (tested in #2):** plain `/collaborate` isn't resolved as a command, so only the full name `/tap-in:collaborate` works.
+    - Claude sees the plain name as text. On a copy without `disable-model-invocation`, even with `Skill(tap-in:collaborate)` allowed, it asked before running the skill, because the skill publishes the session.
+    - The real skill sets `disable-model-invocation: true`, so Claude can never start sharing on its own; only the host can.
+    - This supersedes #1's "the plain names also work", which came from `-p` runs on a test skill without the flag.
 - **The MCP tool** is called `mcp__plugin_<plugin>_<server>__<tool>` (mcp).
   - For a plugin `tap-in` with a server `tapin`, that's `mcp__plugin_tap-in_tapin__ask_teammate`.
   - Hook matchers and permission rules must use this full name.
@@ -158,7 +170,8 @@ What the test showed:
 - **The script can tell which session it's in.** It sees `CLAUDE_CODE_SESSION_ID` (undocumented), equal to the hooks' `session_id`.
 - **The plugin data folder isn't passed to it.** `CLAUDE_PLUGIN_DATA` wasn't set in the script's environment, so it has to find the folder another way.
 - **Environment variables can't be written straight into the command.** The permission check refuses them ("A variable in braces in this command can't be checked before it runs"), so the command calls a script.
-- **In a `-p` run it only worked with explicit permission:** `Skill(tap-in-test:collaborate)` and the script both had to be allowed. With that, both `/collaborate` and `/tap-in-test:collaborate` worked.
+- **In a `-p` run (#1) it only worked with explicit permission:** `Skill(tap-in-test:collaborate)` and the script both had to be allowed. With that, both `/collaborate` and `/tap-in-test:collaborate` worked.
+  - That was a test skill without `disable-model-invocation`. #2 couldn't reproduce plain `/collaborate` in `-p` (see "Everything gets the plugin's name in front"). Use `/tap-in:collaborate` in `-p` runs.
   - Check in #4 what an interactive host sees the first time (probably a one-off approval).
   - Check whether `allowed-tools` in the skill frontmatter avoids that approval.
 - **Open for #4: where the "sharing is on" flag lives.** Every hook has to check it, and so does the `/collaborate` script, which can't see `CLAUDE_PLUGIN_DATA`. Options:
@@ -200,11 +213,18 @@ We're avoiding the fallback of having SessionStart write the id to a file in `${
 - **Teammates who answer decisions install nothing.** They just open the link.
 - **Hosts install from a GitHub repo** that has `.claude-plugin/marketplace.json` listing the plugin (publish):
   1. `/plugin marketplace add alihusseini07/tap-in` (or `claude plugin marketplace add …` in a terminal)
-  2. `/plugin install tap-in@<marketplace-name>`, then choose a scope: just me, everyone in this repo, or just me in this repo.
+  2. `/plugin install tap-in@tap-in` (plugin `tap-in` from marketplace `tap-in`), then choose a scope: just me, everyone in this repo, or just me in this repo.
   3. Restart or start a new session.
 - **A private repo works.** install: Claude Code "clones it with the git credentials already on your machine and never prompts".
   - Tested: a private repo installed straight away using the existing `gh` login.
   - Anyone without access to the repo can't install it.
+- **The plugin can sit in a subfolder (tested in #2).** Adding the repo folder as a marketplace and installing `tap-in@tap-in` worked, and the cached copy held only `plugin/`'s contents.
+  - A local-folder marketplace runs the hooks from the folder itself.
+  - **Installing from GitHub works too (tested in #2, from the pushed branch):** `claude plugin marketplace add "alihusseini07/tap-in#chore/scaffold"` (`#<ref>` picks a branch), then `claude plugin install tap-in@tap-in`.
+    - The hooks ran from the cached copy, `~/.claude/plugins/cache/tap-in/tap-in/0.1.0/`.
+    - `hook.sh` kept its executable bit through git.
+    - `/tap-in:collaborate` replied.
+  - So a branch can be installed for testing before it's merged.
 - **The scripts ship with the plugin.**
   - Installed hooks ran from `~/.claude/plugins/cache/<marketplace>/<plugin>/<version>/`.
   - Data went to `~/.claude/plugins/data/<plugin>-<marketplace>/`.
@@ -215,7 +235,7 @@ We're avoiding the fallback of having SessionStart write the id to a file in `${
   - Keep the hook script to one file with no npm dependencies, so there's no install step.
   - Note: the MCP server also needs Node.
 - **Company-managed machines:** when a plugin is enabled, its hooks merge with the user's and the project's. But an admin can set `allowManagedHooksOnly` (hooks) so that only hooks the admin approves can run. If any AXL laptops are managed that way, Tap In's hooks would need adding to the approved set.
-- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. Add our Supabase host there (#2).
+- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. Add our Supabase host there in #4, the first issue that points the plugin at a hosted project. It wasn't added in #2 because no hosted project existed yet.
 
 ## Sending text back to Claude: `additionalContext`
 

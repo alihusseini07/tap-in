@@ -1,0 +1,12 @@
+{
+  "name": "tap-in",
+  "owner": { "name": "Ali Husseini" },
+  "description": "Tap In: multiplayer for Claude Code.",
+  "plugins": [
+    {
+      "name": "tap-in",
+      "source": "./plugin",
+      "description": "Share a Claude Code session with /collaborate and send decisions to the right teammate."
+    }
+  ]
+}
