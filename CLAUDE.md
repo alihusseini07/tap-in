@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); no product features yet.
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); no product features yet.
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -33,6 +33,9 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
+  - Only the Edge Function writes, with the secret key. The plugin never holds a Supabase key.
+  - Teammates never log in: the page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
+  - Browsers write only through `answer_decision` and `send_steer`. Details: `docs/data-model.md`.
 - **Web app:** the live session page (opened from the `/collaborate` link) and the decision brief page, on one data model.
 
 How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-code-integration.md`.
@@ -55,7 +58,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Rules
 
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
-- Privacy: sharing is off until the host runs `/collaborate`. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs.
+- Privacy: sharing is off until the host runs `/collaborate`. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - The host's laptop must stay awake; only the host runs the agent.
 
@@ -82,8 +85,14 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `skills/collaborate/` — `/collaborate`.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.
-- `supabase/` — Supabase CLI project: `config.toml`, `migrations/` (from #3), `functions/hook/` (Edge Function that receives hook events).
+- `supabase/` — Supabase CLI project.
+  - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
+  - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
+  - `tests/database/` — pgTAP tests of the access rules (`supabase test db`).
+  - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link.
+  - `functions/hook/` — Edge Function that receives hook events.
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
+  - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -103,6 +112,10 @@ npm run validate:plugin      # claude plugin validate, for the plugin and the ma
 supabase start               # local Supabase stack (Docker); `supabase status` prints URLs and local keys
 supabase functions serve     # Edge Functions at http://127.0.0.1:54321/functions/v1/<name>
 supabase stop                # stop the local stack
+supabase db reset            # rebuild the local database from migrations/
+supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
+node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link (local; 4 anonymous sign-ins per run)
+npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 
 claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder
 ```
@@ -113,6 +126,7 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
 
 - `docs/plan.md` — the product plan: Tovi's feedback, decision brief design, deadlock handling, schedule, stretch goals, use cases.
 - `docs/claude-code-integration.md` — Claude Code hooks, plugins and question answering: what we rely on, with sources.
+- `docs/data-model.md` — the Supabase tables, who can read and write them, the link flow, exactly-once delivery and Realtime notes.
 - `docs/plans/` — one plan doc per issue (`YYYY-MM-DD-<issue#>-<feature>.md`, from `TEMPLATE.md`).
 
 Keep the docs current: when a decision changes the plan, update `docs/plan.md` in the same change.

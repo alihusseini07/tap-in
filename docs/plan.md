@@ -25,6 +25,12 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **The live view shows real actions as they happen.** For example "Reading `src/signup.tsx`", "Searching the web for 'OAuth PKCE'" or "Editing `api/users.ts`", not status words like "Hullabalooing". That way people can steer while Claude works, not after it's done.
 - **Hooks are local command hooks running one Node script, not HTTP hooks** (#1 spike; details in `claude-code-integration.md`).
 
+**Also decided Dec 8 (Ali, during #3):**
+
+- **A decision link opens the whole session.** The brief still shows only what the decision needs, but the teammate can open the live session from it and steer the host's Claude for more context.
+- **Teammates never log in.** The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined only through it, so stopping sharing revokes every link for the session.
+- **Only our Edge Function writes to the database.** Browsers answer and steer through two narrow functions. A plugin password was too much for #3; how the plugin proves itself is decided in #4.
+
 ## The idea
 
 A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop and types `/collaborate` to get a share link. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.
@@ -40,7 +46,7 @@ Written by Claude at the moment it asks (it has the full context), checked again
 3. **What it affects:** areas/files touched; how hard it is to undo (easy / hard).
 4. **Only the context needed:** the task's goal, decisions already made in the session (with who made them), constraints. Nothing else.
 5. **Evidence, folded:** the relevant snippet (schema, diff, screenshot) and Claude's own reasoning from the transcript.
-6. **Respond:** tap an option, approve / reject, or add a note. "Open live session" for more.
+6. **Respond:** tap an option, approve / reject, or add a note. "Open live session" for more: the brief's link opens the whole session.
 7. **Status line:** "Claude is continuing other work; answer by 3:00 pm" or "Claude is waiting on this."
 
 Friction rules: reaches them where they are (Slack DM or a link), readable on a phone in under a minute, no login beyond the link, one tap to answer, no need to read the transcript.
@@ -107,7 +113,7 @@ Ask 3–5 Labs engineers/designers/leads:
     - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
     - Stop: post Claude's reply; if answers or steers are queued, keep Claude working.
-- **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime.
+- **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime. Teammates sign in anonymously and join with the link's token. Tables, access rules and who uses what: `data-model.md` (#3).
 - **Web app:** live session page (from the `/collaborate` link) + decision brief page, sharing one data model.
 - **Notifications:** link first; Slack DM if time allows.
 - **Stack (#2, Dec 8):**
@@ -115,12 +121,12 @@ Ask 3–5 Labs engineers/designers/leads:
   - **Web:** Vite + React + TypeScript with Tailwind v4, a static app hosted on Vercel (#32).
   - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno).
 
-Details: `claude-code-integration.md`.
+Details: `claude-code-integration.md` (Claude Code) and `data-model.md` (Supabase).
 
 ## Rules / constraints
 
 - Teammates never use anyone's Claude login; they only send text to our app.
-- Privacy: nothing is shared until the host runs `/collaborate`; secrets are redacted before anything leaves the laptop. A brief shows only what that decision needs.
+- Privacy: nothing is shared until the host runs `/collaborate`; secrets are redacted before anything leaves the laptop. A brief shows only what that decision needs; its link also opens the live session for more context.
 - The host's laptop must stay awake; only the host runs the agent.
 
 ## Schedule (4 days + weekend buffer)
