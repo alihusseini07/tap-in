@@ -12,7 +12,8 @@
     "validate:plugin": "claude plugin validate plugin && claude plugin validate .",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
-    "lint": "npm run lint -w web"
+    "lint": "npm run lint -w web",
+    "db:types": "supabase gen types typescript --local > web/src/lib/database.types.ts"
   },
   "devDependencies": {
     "@types/node": "^20.19.43",

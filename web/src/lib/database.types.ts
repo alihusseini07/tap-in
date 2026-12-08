@@ -1,0 +1,344 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "decisions": {
+                  Row: {
+                    "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"note": string | null,"options": NonNullable<Json>,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question": string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id": string,"source": string,"status"?: string,"tool_use_id"?: string | null
+                  }
+                  Update: {
+                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question"?: string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id"?: string,"source"?: string,"status"?: string,"tool_use_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "decisions_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"links": {
+                  Row: {
+                    "created_at": string,"decision_id": string | null,"revoked_at": string | null,"session_id": string,"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"decision_id"?: string | null,"revoked_at"?: string | null,"session_id": string,"token"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"decision_id"?: string | null,"revoked_at"?: string | null,"session_id"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "links_decision_id_session_id_fkey"
+      columns: ["decision_id","session_id"]
+isOneToOne: false
+      referencedRelation: "decisions"
+      referencedColumns: ["id","session_id"]
+    },{
+      foreignKeyName: "links_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sessions": {
+                  Row: {
+                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"id": string,"project": string | null,"status": string,"title": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                  }
+                  Update: {
+                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"steers": {
+                  Row: {
+                    "author_name": string,"author_user": string | null,"body": string,"created_at": string,"delivered_at": string | null,"id": number,"session_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "author_name": string,"author_user"?: string | null,"body": string,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id": string
+                  }
+                  Update: {
+                    "author_name"?: string,"author_user"?: string | null,"body"?: string,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "steers_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"steps": {
+                  Row: {
+                    "agent_id": string | null,"detail": string | null,"duration_ms": number | null,"finished_at": string | null,"id": number,"kind": string,"session_id": string,"started_at": string,"status": string | null,"summary": string,"tool_name": string | null,"tool_use_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind": string,"session_id": string,"started_at"?: string,"status"?: string | null,"summary": string,"tool_name"?: string | null,"tool_use_id"?: string | null
+                  }
+                  Update: {
+                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind"?: string,"session_id"?: string,"started_at"?: string,"status"?: string | null,"summary"?: string,"tool_name"?: string | null,"tool_use_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "steps_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"viewers": {
+                  Row: {
+                    "display_name": string,"joined_at": string,"link_token": string,"session_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "display_name": string,"joined_at"?: string,"link_token": string,"session_id": string,"user_id": string
+                  }
+                  Update: {
+                    "display_name"?: string,"joined_at"?: string,"link_token"?: string,"session_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "viewers_link_token_fkey"
+      columns: ["link_token"]
+isOneToOne: false
+      referencedRelation: "links"
+      referencedColumns: ["token"]
+    },{
+      foreignKeyName: "viewers_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "answer_decision":
+{ Args: { "p_answer": string,"p_decision_id": string,"p_note"?: string }; Returns: {
+              "answer": string | null,
+"answered_at": string | null,
+"answered_by": string | null,
+"answered_by_user": string | null,
+"assignee": string | null,
+"blocking": boolean,
+"brief": NonNullable<Json>,
+"created_at": string,
+"deadline": string | null,
+"delivered_at": string | null,
+"fallback": string | null,
+"id": string,
+"note": string | null,
+"options": NonNullable<Json>,
+"question": string,
+"recommendation": string | null,
+"recommendation_reason": string | null,
+"role": string | null,
+"session_id": string,
+"source": string,
+"status": string,
+"tool_use_id": string | null
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "decisions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"can_view_session":
+{ Args: { "p_session_id": string }; Returns: boolean
+                           },
+"join_session":
+{ Args: { "p_display_name"?: string,"p_token": string }; Returns: {
+              "decision_id": string,"session_id": string
+            }[]
+                           },
+"new_link_token":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"send_steer":
+{ Args: { "p_body": string,"p_session_id": string }; Returns: {
+              "author_name": string,
+"author_user": string | null,
+"body": string,
+"created_at": string,
+"delivered_at": string | null,
+"id": number,
+"session_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "steers"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"viewer_name":
+{ Args: { "p_session_id": string }; Returns: string
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            
+          }
+        }
+} as const
