@@ -1,0 +1,239 @@
+# Plan — /collaborate: start sharing this session and print the link
+
+**Ticket:** [#4 /collaborate: start sharing this session and print the link](https://github.com/alihusseini07/tap-in/issues/4) · **Milestone:** M1 · Session log · **Branch:** `feat/collaborate`
+
+> `/collaborate` is the base everything else builds on. Today the plugin is installed but does nothing: every hook reads its event and exits, and the skill just says sharing isn't built. This issue makes `/collaborate` turn sharing on for the current session. It creates the `sessions` row and a session-wide `links` row through the Edge Function, then shows the host the `/s/<token>` link. From then on, the hooks forward each event to the Edge Function. Before `/collaborate`, they still send nothing. It also adds a way to stop sharing that revokes every link for the session. Merges #7.
+
+## Success criteria
+
+1. **From the issue:**
+   - With the plugin installed and no `/collaborate`, a session sends nothing. A test points the hooks at a local listener and checks it gets **zero** requests for all five events. (Today's tests only check that stdout is empty.)
+   - After `/collaborate`:
+     - the `sessions` and `links` rows exist;
+     - the host sees the link;
+     - events from that point on reach the Edge Function.
+2. **Stopping sharing:**
+   - revokes every link for the session, `/d/` links included;
+   - marks the session `ended`;
+   - stops the hooks sending anything.
+
+   It stops locally first, so it works even when the server is unreachable.
+3. **Running `/collaborate` again:**
+   - while sharing: shows the same link, and creates no new rows;
+   - after stopping: shares the same session again with a new link. The old links stay revoked.
+4. **Privacy holds:**
+   - In #4 the hooks send only an envelope: session id, event name, and `tool_use_id` / `tool_name` where present.
+   - Prompts, tool input and output, Claude's replies and `transcript_path` are not sent until redaction exists (#5, #6).
+   - The Edge Function logs ids and event names only, never the link token or content.
+5. **Fails open:** if the server is unreachable or slow, every hook exits 0 within a few seconds, well inside its 10 s timeout. The host's session carries on.
+6. CI stays green:
+   - plugin tests on Node 20 and 24;
+   - `supabase test db`;
+   - `npm run db:types` leaves the types unchanged after they're regenerated;
+   - `validate:plugin --strict`.
+
+## Approach
+
+### How `/collaborate` runs (Stage 1 decides between two)
+
+The skill has to get the hooks' `session_id`, the server URL from the plugin settings, and a local place to record "sharing is on". There are two candidates. Each has an open point the #1 spike didn't settle, so Stage 1 tests both in a real interactive session before anything is built:
+
+- **A. The skill runs a script.** `SKILL.md` runs `` !`"${CLAUDE_PLUGIN_ROOT}/scripts/collaborate.sh"` ``, as proposed in the integration doc. The script reads `CLAUDE_CODE_SESSION_ID`, which is undocumented but was tested in #1.
+  - Open: does an interactive host get an approval prompt, and does `allowed-tools` in the frontmatter remove it?
+  - Open: does the script see `CLAUDE_PLUGIN_OPTION_*` (the server URL)? `CLAUDE_PLUGIN_DATA` already wasn't set for it in #1.
+  - If the session id is missing, the script refuses and says so; it never guesses.
+- **B. The UserPromptSubmit hook does it.** The hook already has `session_id` on stdin and the plugin settings in its environment, so it needs nothing new.
+  - When the host's prompt is `/tap-in:collaborate` (or plain `/collaborate`), the hook starts sharing itself. It shows the link with a `systemMessage`, and adds it as `additionalContext` so Claude can repeat it.
+  - The skill body then only tells Claude to repeat the link.
+  - Claude can't trigger this, since only a prompt the host submits fires UserPromptSubmit. That's on top of `disable-model-invocation`.
+  - Open: does UserPromptSubmit fire for a plugin skill's slash command, and what prompt text does it see in each case: plain `/collaborate` picked from the autocomplete, the full name, and in `-p`?
+
+**Leaning B if it works.** It needs one code path and no approval prompt, and the settings reach it the documented way. A stays the fallback.
+
+### Where "sharing is on" lives
+
+**A local file per session:** `~/.claude/tap-in/sharing/<session_id>.json`, holding the link and the session row's id, with mode 0600.
+
+- Every hook checks for it first. If it's missing, the hook exits at once with no network call, so "nothing is sent before `/collaborate`" holds by construction.
+  - Asking the server on every hook would break that rule, and cost a round trip.
+- **A fixed path, not `CLAUDE_PLUGIN_DATA`:**
+  - the skill script can't see `CLAUDE_PLUGIN_DATA` (#1);
+  - its folder name differs between `--plugin-dir` and an installed copy.
+- **`TAP_IN_HOME` overrides the folder**, so tests never touch the real home folder.
+- **Session ids are checked** before they're used in a file name (UUID shape only), so a crafted id can't write outside the folder.
+- **After `/clear`, Claude Code gives the session a new id**, so sharing stops quietly for the new id. That fails closed, which is the safe direction for privacy.
+- **A resumed session doesn't keep sharing** (Ali, Dec 8; may change later). Stage 1 checks whether `--resume` keeps the same `session_id`. If it does, SessionStart (`source: "resume"`) finds the old flag and stops sharing:
+  - it deletes the flag;
+  - it asks the server to stop (revoke the links, end the session), so old links don't stay open;
+  - it shows a one-line `systemMessage`: "Tap In stopped sharing this session when it was resumed. Run /collaborate to share it again."
+
+  That stop call is the only time a hook contacts the server without sharing being on. It sends only the session id, and only for a session the host shared before.
+
+### Reminder while sharing (Ali, Dec 8)
+
+While sharing is on, every UserPromptSubmit shows a one-line `systemMessage`, for example "Tap In: sharing this session · <link> · stop with /tap-in:stop-sharing". It's read from the local flag file, so it makes no network call. Stage 1 checks how it looks in the terminal. If UserPromptSubmit's `systemMessage` turns out not to display, I'll stop and check with you.
+
+### Database: two server-only SQL functions
+
+New migration, created with `supabase migration new collaborate`:
+
+- **`start_sharing(p_claude_session_id, p_project)`** creates (or reuses) the session and returns `(session_id, token)`. In one statement block:
+  - **New session:** insert `sessions` and a session-wide `links` row.
+  - **Session is live and has a live session link:** return that link, with no new rows.
+  - **Session ended (sharing was stopped):** set `status = 'live'`, clear `ended_at`, and create a new link.
+- **`stop_sharing(p_claude_session_id)`**, in one transaction:
+  - sets `links.revoked_at = now()` on every live link for the session, `/d/` links included;
+  - sets `status = 'ended'` and `ended_at`;
+  - returns how many links it revoked.
+- **Why SQL functions, not queries in the Edge Function:**
+  - the session and its link are created atomically;
+  - two `/collaborate`s at once can't create two links;
+  - pgTAP tests them in CI, where Edge Functions don't run.
+- **Grants**, per "Rules for later migrations":
+  - `revoke execute … from public, anon, authenticated`; only the server (`service_role`) can call them;
+  - pgTAP checks that a browser can't.
+- **No extra check needed for ended sessions.** #3's carry-over asked whether an ended session should still accept steers and answers. Stopping revokes every link, and `send_steer` / `answer_decision` already require a live link (`viewer_name`). So after a stop, viewers can't steer or answer. A pgTAP test proves it.
+- `project` is the folder name only (`basename(cwd)`), as the schema requires. `title` and `host_name` stay empty for now.
+
+### Edge Function (`supabase/functions/hook/`)
+
+The function takes one JSON body, `{ action, session_id, … }`, and has three actions:
+
+- **`start`:** calls `start_sharing` and returns `{ url }`.
+  - The URL is built by the function from its own env, `TAP_IN_WEB_URL` (default `http://localhost:5173`), plus `/s/<token>`.
+  - So the plugin needs no web URL setting, and #32 only changes one server-side value.
+- **`stop`:** calls `stop_sharing`.
+- **`event`:** looks up a live session by `claude_session_id`. If there isn't one, it ignores the event.
+  - It logs the event name and the session row's id. Writing steps is #5's job.
+  - It returns `{}`. Later issues return answers and steers here.
+- **Database access:** `ctx.supabaseAdmin` from `@supabase/server`, which bypasses RLS and is available in every auth mode (`docs/security.md` in the package).
+- **Auth: none** (Ali, Dec 8). `auth: 'none'`, and Claude's session id is the proof (see Open questions).
+- **Logs:** ids and event names only. Lesson from palladium and subkonshis: "ids and counts only, never content or secrets".
+- **Input checks:**
+  - session id must be UUID-shaped;
+  - action must be one of the three;
+  - bad input gets a 400 with a generic message.
+
+### Plugin
+
+- **`hook.mjs`:**
+  - **No flag file:** return at once.
+  - **With a flag:** POST the envelope with a hard timeout (`AbortSignal.timeout`, about 3 s), then print nothing (#4 returns nothing to Claude).
+  - **Allowed list:** the envelope is built from an allowed list of fields, not by deleting fields from the event. Any new event field stays local until someone chooses to send it.
+  - **Start and stop:** handled per Stage 1's pick, in the hook (B) or a small script next to it (A).
+- **Server URL:**
+  - from `CLAUDE_PLUGIN_OPTION_SERVER_URL`, a new non-sensitive `userConfig` setting `server_url`;
+  - the script's own fallback is the local stack (`http://127.0.0.1:54321/functions/v1/hook`), since a setting's default doesn't reach hooks (#1).
+- **`/collaborate`:**
+  - shows the link plus one line saying how to stop;
+  - on failure (server down, no session id), says sharing did **not** start and why.
+- **Stop:**
+  - a second skill, `/tap-in:stop-sharing` (`disable-model-invocation: true`);
+  - it deletes the flag file first, then tells the server;
+  - if the server call fails, it says the link may still open until the server is reachable, and to run it again.
+
+### Lessons from other AXL repos (company cards)
+
+- **palladium, subkonshis:** "logging standard: ids and counts only, never client content or secrets." This applies to the Edge Function's logs.
+- **palladium:** "never hand-write a migration version." Use `supabase migration new`.
+- No card has a share-link or plugin-hook module that fits.
+  - axl-website's "Password-protected link" is checked in the browser only, so it isn't a fit.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Spike how `/collaborate` runs (risky part first)
+
+- **Goal:** pick A or B from evidence, before building on either.
+- **Changes:**
+  - **A throwaway copy of the plugin in the scratchpad.** Nothing in the repo changes except the integration doc. Its hooks and script log what they receive: env names (never values), stdin fields, and prompt text.
+  - **Test interactively** (driven through `tmux`, or by Ali if that doesn't work) and in `-p`:
+    1. Does UserPromptSubmit fire for `/tap-in:collaborate`, and for plain `/collaborate` picked from the autocomplete? What `prompt` text does it get in each case?
+    2. Does `!` in the skill run the script without an approval prompt? With `allowed-tools`? Is `${CLAUDE_PLUGIN_ROOT}` substituted before the permission check?
+    3. What does that script's environment contain (`CLAUDE_CODE_SESSION_ID`, `CLAUDE_PLUGIN_OPTION_*`)?
+    4. How does a `systemMessage` from UserPromptSubmit (and SessionStart) look in the terminal? This was still open from #1.
+    5. Does `--resume` keep the same `session_id`, and does `/clear` change it?
+  - **Write the results into `docs/claude-code-integration.md`.** They replace "How `/collaborate` could create the link (proposed for #4)" and answer #1's two interactive open points.
+- **Verify:** each question has an observed answer in the doc, and the A/B pick is written into this plan.
+
+### Stage 2: Server side (migration + Edge Function)
+
+- **Goal:** the server can start and stop sharing and receive events, all checked without the plugin.
+- **Changes:**
+  - **Migration:** `start_sharing`, `stop_sharing`, and the grants.
+  - **pgTAP tests** in `supabase/tests/database/`:
+    - start creates one session and one link;
+    - a re-run while live returns the same token;
+    - a restart after stop creates a new link, and the old ones stay revoked;
+    - stop revokes `/s/` and `/d/` links;
+    - after stop, a viewer can't read, steer or answer;
+    - `anon` and `authenticated` can't call either function.
+  - **Regenerated `web/src/lib/database.types.ts`.**
+  - **`supabase/functions/hook/index.ts`:** the three actions, input checks, `TAP_IN_WEB_URL`, and logs with ids only.
+  - **`docs/data-model.md`:** the two functions, plus the "Who uses what" row for #4.
+- **Verify:**
+  - `supabase db reset`, `supabase test db` and `npm run db:types`, with no diff after the commit;
+  - against `supabase functions serve`, with curl and a fake session id:
+    - `start` returns a URL, and a re-run returns the same one;
+    - `event` on an unknown session is ignored;
+    - `stop` revokes the links;
+    - the function's log lines hold no token or content.
+
+### Stage 3: Plugin
+
+- **Goal:** the plugin turns sharing on and off, and forwards envelopes only while sharing.
+- **Changes:**
+  - `hook.mjs`: the flag check, the envelope, the POST with a timeout, and start/stop (per Stage 1).
+  - `skills/collaborate/SKILL.md` rewritten, plus a new `skills/stop-sharing/SKILL.md`.
+  - `plugin.json`: `userConfig.server_url`. `network.hosts` waits for the hosted project (#32).
+  - The reminder on each prompt, and stopping on resume (if Stage 1 shows resume keeps the id).
+- **Tests first**, in `plugin/test/`, with a `node:http` listener that records requests and a temp `TAP_IN_HOME`:
+  - no flag: zero requests for all five events, and stdout stays empty;
+  - flag set: one request per event, whose body has **only** the allowed fields (a test event carrying a fake prompt, tool input and response shows none of them in the body);
+  - server unreachable, or slow (it never replies): exit 0 in under about 4 s;
+  - start: writes the flag (mode 0600) and shows the link;
+  - stop: deletes the flag even when the server is down, and says so;
+  - a session id with `../` is refused, and no file is written;
+  - while sharing: UserPromptSubmit prints the reminder `systemMessage` and makes no request for it;
+  - SessionStart with `source: "resume"` and an old flag: deletes the flag, sends one stop request, and shows the "stopped sharing" message. Other SessionStarts with no flag send nothing.
+- **Verify:** `npm test` (and `npm test -w plugin` on Node 20), `npm run typecheck`, `npm run validate:plugin`.
+
+### Stage 4: End to end, and docs
+
+- **Goal:** the issue's "done when", seen in a real session.
+- **Changes:** docs only.
+  - **CLAUDE.md:** status line, repo layout (the new skill, the flag folder) and the key behaviours wording.
+  - **`docs/claude-code-integration.md`:** the final `/collaborate` flow.
+  - **`docs/plan.md`:** only if a decision changed it.
+- **Verify, with `claude --plugin-dir plugin` and the local stack:**
+  1. Run a session without `/collaborate`, with a tool call or two. `supabase functions serve` logs nothing, and the `sessions` table is empty.
+  2. Run `/collaborate`. The host sees the link, the `sessions` and `links` rows exist, and opening the link reaches the `/s/` page. The page itself is still the #2 placeholder; #13 builds it.
+  3. Make more tool calls. The function logs `PreToolUse`, `PostToolUse` and the rest for that session.
+  4. Run `/tap-in:stop-sharing`. The links are revoked, the session is `ended`, and later tool calls log nothing.
+  5. The secret scan passes locally (gitleaks command in CLAUDE.md).
+
+## Manual steps for Ali
+
+None: #4 stays on the local stack (Ali, Dec 8). If driving an interactive session through `tmux` doesn't work in Stage 1, I'll ask you to run 2–3 short checks in a terminal, with exact steps.
+
+## Out of scope
+
+- **Writing `steps`** (#5): in #4 the function only logs that events arrived.
+- **Redaction** (#6). That's why #4 sends no content at all.
+- **The `/s/` page itself** (#13). Deploying the web app (#32).
+- **Ending the session when Claude Code exits** (a SessionEnd hook): not planned. A resumed session stops sharing at its next start instead.
+- **The hosted Supabase project**, `network.hosts` and the plugin's default hosted `server_url`: these come with #32.
+- **Host name and title** on the session.
+
+## Open questions
+
+All answered by Ali on Dec 8:
+
+- ~~How does the plugin prove itself to the Edge Function?~~ **No secret.** `auth: 'none'`, and Claude's session id is the proof.
+  - It's random, and browsers can never read it (column grant).
+  - Accepted risk: anyone who finds the function URL can create junk sessions for made-up ids. That's spam, not access to anyone's session.
+- ~~Local only, or a hosted Supabase project in #4?~~ **Local only.** The hosted project comes with #32.
+- ~~Stop command: shape, and does it end the session?~~ **A separate `/tap-in:stop-sharing`.** It revokes every link and marks the session `ended`.
+- ~~A reminder that sharing is on?~~ **Yes, on every prompt.** A one-line `systemMessage` from UserPromptSubmit.
+- ~~Does a resumed session keep sharing?~~ **No.** Sharing stops when a session is resumed, and the host runs `/collaborate` again to share it. This may change later.
