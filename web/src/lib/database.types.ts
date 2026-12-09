@@ -105,14 +105,14 @@ isOneToOne: false
                   ]
                 },"steps": {
                   Row: {
-                    "agent_id": string | null,"detail": string | null,"duration_ms": number | null,"finished_at": string | null,"id": number,"kind": string,"session_id": string,"started_at": string,"status": string | null,"summary": string,"tool_name": string | null,"tool_use_id": string | null
+                    "agent_id": string | null,"detail": string | null,"duration_ms": number | null,"finished_at": string | null,"id": number,"kind": string,"prompt_id": string | null,"session_id": string,"started_at": string,"status": string | null,"summary": string,"tool_name": string | null,"tool_use_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind": string,"session_id": string,"started_at"?: string,"status"?: string | null,"summary": string,"tool_name"?: string | null,"tool_use_id"?: string | null
+                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind": string,"prompt_id"?: string | null,"session_id": string,"started_at"?: string,"status"?: string | null,"summary": string,"tool_name"?: string | null,"tool_use_id"?: string | null
                   }
                   Update: {
-                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind"?: string,"session_id"?: string,"started_at"?: string,"status"?: string | null,"summary"?: string,"tool_name"?: string | null,"tool_use_id"?: string | null
+                    "agent_id"?: string | null,"detail"?: string | null,"duration_ms"?: number | null,"finished_at"?: string | null,"id"?: never,"kind"?: string,"prompt_id"?: string | null,"session_id"?: string,"started_at"?: string,"status"?: string | null,"summary"?: string,"tool_name"?: string | null,"tool_use_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -193,6 +193,9 @@ isOneToOne: false
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string
             }[]
+                           },
+"record_step":
+{ Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: number
                            },
 "send_steer":
 { Args: { "p_body": string,"p_session_id": string }; Returns: {

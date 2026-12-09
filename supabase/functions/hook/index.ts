@@ -1,5 +1,5 @@
-// Receives Tap In requests from the plugin's hook script (#4).
-// Plan: docs/plans/2026-12-08-4-collaborate.md.
+// Receives Tap In requests from the plugin's hook script (#4, #5).
+// Plans: docs/plans/2026-12-08-4-collaborate.md, docs/plans/2026-12-08-5-log-steps.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -7,8 +7,12 @@
 //   {"action": "stop", "session_id": "<uuid>"}
 //     -> {"links_revoked": n}
 //   {"action": "event", "session_id": "<uuid>", "hook_event_name": "...",
-//    "tool_use_id"?: "...", "tool_name"?: "..."}
-//     -> {}   (writing steps is #5)
+//    "tool_use_id"?, "tool_name"?, "kind"?, "summary"?, "result"?,
+//    "agent_id"?, "prompt_id"?, "duration_ms"?}
+//     -> {}   (records a step through record_step; returning answers and
+//              steers is #10 and #14)
+//   The plugin builds `summary` and `result` on the laptop: one-line
+//   summaries only, no raw content, until redaction (#6).
 //
 // Auth: none (Ali, Dec 8). Claude's session id is the proof: it's random,
 // only the host's plugin has it, and browsers can never read it. Anyone who
@@ -25,7 +29,9 @@ import { withSupabase } from "@supabase/server";
 const WEB_URL = (Deno.env.get("TAP_IN_WEB_URL") ?? "http://localhost:5173").replace(/\/+$/, "");
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const EVENTS = new Set(["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"]);
+const EVENTS = new Set(["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"]);
+/** Events that make or close a step. SessionStart only arrives as an envelope. */
+const STEP_EVENTS = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"]);
 
 type Body = Record<string, unknown>;
 
@@ -33,6 +39,12 @@ type Body = Record<string, unknown>;
 function shortString(body: Body, key: string, max = 200): string | undefined {
   const v = body[key];
   return typeof v === "string" && v.length > 0 && v.length <= max ? v : undefined;
+}
+
+/** A whole number of milliseconds, or undefined. */
+function durationMs(body: Body): number | undefined {
+  const v = body.duration_ms;
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 2_147_483_647 ? v : undefined;
 }
 
 const badRequest = () => Response.json({ error: "bad request" }, { status: 400 });
@@ -82,16 +94,26 @@ export default {
       case "event": {
         const event = shortString(body, "hook_event_name");
         if (!event || !EVENTS.has(event)) return badRequest();
-        const { data, error } = await db
-          .from("sessions")
-          .select("id")
-          .eq("claude_session_id", sessionId)
-          .eq("status", "live")
-          .maybeSingle();
+        if (!STEP_EVENTS.has(event)) return Response.json({});
+        const kind = shortString(body, "kind");
+        if (kind !== undefined && kind !== "prompt" && kind !== "notice") return badRequest();
+        const { data, error } = await db.rpc("record_step", {
+          p_claude_session_id: sessionId,
+          p_event: event,
+          p_kind: kind,
+          p_summary: shortString(body, "summary", 500),
+          p_detail: shortString(body, "result", 500),
+          p_tool_use_id: shortString(body, "tool_use_id"),
+          p_tool_name: shortString(body, "tool_name"),
+          p_agent_id: shortString(body, "agent_id", 100),
+          p_prompt_id: shortString(body, "prompt_id", 100),
+          p_duration_ms: durationMs(body),
+        });
+        // 22023: the event is missing what its step needs.
+        if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
-        // Not sharing (never started, or stopped): ignore the event.
-        if (!data) return Response.json({});
-        console.log(JSON.stringify({ action: "event", event, session: data.id }));
+        // data is null when the session isn't live (never shared, or stopped).
+        console.log(JSON.stringify({ action: "event", event, step: data }));
         return Response.json({});
       }
 

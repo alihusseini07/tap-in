@@ -5,18 +5,22 @@
 // Contract with Claude Code: event JSON on stdin; exit 0; stdout is either
 // empty or a single JSON object for Claude Code to apply.
 //
-// Rules (CLAUDE.md; plan: docs/plans/2026-12-08-4-collaborate.md):
+// Rules (CLAUDE.md; plans: docs/plans/2026-12-08-4-collaborate.md and
+// docs/plans/2026-12-08-5-log-steps.md):
 // - Nothing is sent until the host runs /collaborate. Sharing is a local file
 //   per session (sharingDir()); without it a hook returns before any network
 //   call. The only exception: when a session that was shared is resumed or
 //   cleared, its share is stopped on the server (session id only).
 // - The host starts and stops sharing by typing /tap-in:collaborate or
 //   /tap-in:stop-sharing. UserPromptSubmit sees the command before the skill
-//   runs, and only for prompts the host submits, so Claude can't start it.
-// - Until redaction exists (#6), only an envelope is sent: session id, event
-//   name, tool_use_id and tool_name. /tap-in:collaborate also sends the
-//   project's folder name (never the full path). Never prompts, tool input or
-//   output, replies, paths or the transcript.
+//   runs. It fires for prompts the host submits, and for Claude Code's own
+//   <task-notification> prompts, which can't match the anchored commands, so
+//   Claude can't start sharing.
+// - Until redaction exists (#6), each event sends only the step that
+//   stepFor (steps.mjs) builds from an allowed list of fields: a one-line
+//   summary, a count-only result, ids and the duration; see that file for
+//   what is never sent. /tap-in:collaborate also sends the project's folder
+//   name.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -24,6 +28,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -131,23 +136,6 @@ async function post(body, timeoutMs) {
   } catch {
     return null;
   }
-}
-
-/**
- * The only event data that leaves the laptop in #4. Built from an allowed
- * list, so a new event field stays local until someone chooses to send it.
- * @param {string} sessionId
- * @param {string} name
- * @param {Record<string, unknown>} event
- */
-function envelope(sessionId, name, event) {
-  /** @type {Record<string, unknown>} */
-  const body = { action: "event", session_id: sessionId, hook_event_name: name };
-  for (const key of ["tool_use_id", "tool_name"]) {
-    const value = event[key];
-    if (typeof value === "string" && value.length <= 200) body[key] = value;
-  }
-  return body;
 }
 
 /**
@@ -340,7 +328,7 @@ async function promptOutput(sessionId, event) {
 }
 
 /**
- * Any event: send the envelope if shared; on a prompt, show the reminder.
+ * Any event: send its step if shared; on the host's prompt, show the reminder.
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
@@ -351,10 +339,11 @@ async function eventOutput(sessionId, name, event) {
   const share = liveShare(sessionId);
   if (!share) return null;
 
-  await post(envelope(sessionId, name, event), EVENT_TIMEOUT_MS);
+  const body = stepFor(sessionId, name, event);
+  await post(body, EVENT_TIMEOUT_MS);
 
-  // A reminder on every prompt while sharing (Ali, Dec 8). Host only.
-  if (name === "UserPromptSubmit") {
+  // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
+  if (name === "UserPromptSubmit" && body.kind === "prompt") {
     return { systemMessage: `Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing` };
   }
   return null;

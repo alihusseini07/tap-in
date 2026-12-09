@@ -1,8 +1,9 @@
 // @ts-check
-// The hook script (#2, #4): nothing is sent until /tap-in:collaborate; then
-// only an envelope per event; start, stop, the reminder, and stopping on
-// resume or /clear. Also: fail open, and the sh wrapper's "Node is missing"
-// message shows at SessionStart only.
+// The hook script (#2, #4, #5): nothing is sent until /tap-in:collaborate;
+// then one step per event, built on the laptop from an allowed list of fields
+// (summaries only, no raw content, until redaction in #6); start, stop, the
+// reminder, and stopping on resume or /clear. Also: fail open, and the sh
+// wrapper's "Node is missing" message shows at SessionStart only.
 //
 // A local HTTP listener stands in for the Edge Function and records every
 // request. TAP_IN_HOME points at a temp folder, so the real home folder is
@@ -12,45 +13,62 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // TAP_IN_HOOK_UNDER_TEST runs these tests against another copy of the script,
-// e.g. the committed one, to check that new tests fail before a change.
+// e.g. the committed one, to check that new tests fail before a change. Copy
+// steps.mjs next to it too: hook.mjs imports it.
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const hookSh = fileURLToPath(new URL("../scripts/hook.sh", import.meta.url));
 
-const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop"];
+const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"];
 const SESSION = "00000000-0000-4000-8000-000000000001";
 const OTHER_SESSION = "00000000-0000-4000-8000-000000000002";
 const NEW_SESSION = "00000000-0000-4000-8000-000000000003";
 const FAKE_URL = "http://localhost:5173/s/fake-share-token-0001";
 
-// Content that must never leave the laptop in #4.
+const CWD = "/tmp/tap-in-test/fake-user/demo-app";
+const PROMPT_ID = "00000000-0000-4000-8000-0000000000f1";
+
+// Content that must never leave the laptop until redaction (#6).
 const SECRET_PROMPT = "Add a sign-up form (fake prompt text)";
-const SECRET_INPUT = "src/fake-secret-path.tsx";
+const SECRET_COMMAND = "echo fake-command-that-stays-local";
+const SECRET_PATTERN = "fake-grep-pattern-that-stays-local";
+const SECRET_FILE_BODY = "fake file body that must stay local";
 const SECRET_OUTPUT = "fake tool output that must stay local";
 const SECRET_REPLY = "fake reply that must stay local";
 
-/** Fake events, shaped like Claude Code's. */
+/** Fake events, shaped like Claude Code's (#5, Stage 1). */
 function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) {
   /** @type {Record<string, unknown>} */
   const base = {
     session_id: SESSION,
     transcript_path: `/tmp/tap-in-test/${SESSION}.jsonl`,
-    cwd: "/tmp/tap-in-test/fake-user/demo-app",
+    cwd: CWD,
     hook_event_name: name,
+    prompt_id: PROMPT_ID,
   };
+  const readInput = { file_path: `${CWD}/src/fake-signup.tsx` };
   const perEvent = {
     SessionStart: { source: "startup" },
     UserPromptSubmit: { prompt: SECRET_PROMPT },
-    PreToolUse: { tool_name: "Read", tool_input: { file_path: SECRET_INPUT }, tool_use_id: "toolu_test" },
+    PreToolUse: { tool_name: "Read", tool_input: readInput, tool_use_id: "toolu_test" },
     PostToolUse: {
       tool_name: "Read",
-      tool_input: { file_path: SECRET_INPUT },
-      tool_response: { content: SECRET_OUTPUT },
+      tool_input: readInput,
+      tool_response: { type: "text", file: { content: `${SECRET_OUTPUT}\nline two\nline three\n`, numLines: 4 } },
       tool_use_id: "toolu_test",
+      duration_ms: 4,
+    },
+    PostToolUseFailure: {
+      tool_name: "Bash",
+      tool_input: { command: SECRET_COMMAND, description: "List a folder" },
+      tool_use_id: "toolu_test",
+      error: `Exit code 1\n${SECRET_OUTPUT}`,
+      is_interrupt: false,
+      duration_ms: 11,
     },
     Stop: { stop_hook_active: false, last_assistant_message: SECRET_REPLY },
   }[name];
@@ -248,43 +266,222 @@ test("/tap-in:collaborate, server never answers: gives up in time, stores nothin
 });
 
 // ---------------------------------------------------------------------------
-// While shared: an envelope only, plus the reminder
+// While shared: one step per event, plus the reminder
 // ---------------------------------------------------------------------------
 
-for (const name of ["PreToolUse", "PostToolUse", "Stop"]) {
-  test(`${name}, shared: sends only the envelope, prints nothing`, async () => {
-    freshHome();
-    seedShare(SESSION);
-    const r = await runHook(name, sampleEvent(name));
-    assert.equal(r.status, 0, r.stderr);
-    assert.equal(r.stdout, "");
-    assert.equal(requests.length, 1);
-    const expected = { action: "event", session_id: SESSION, hook_event_name: name };
-    if (name !== "Stop") Object.assign(expected, { tool_use_id: "toolu_test", tool_name: "Read" });
-    assert.deepEqual(requests[0]?.body, expected);
-  });
-}
+/** What every event sends while shared. */
+const base = (/** @type {string} */ name) => ({
+  action: "event",
+  session_id: SESSION,
+  hook_event_name: name,
+  prompt_id: PROMPT_ID,
+});
 
-test("UserPromptSubmit, shared: envelope without the prompt, and the reminder for the host", async () => {
+test("PreToolUse, shared: a started step with the concrete action, prints nothing", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.deepEqual(requests.map((q) => q.body), [
+    { ...base("PreToolUse"), tool_use_id: "toolu_test", tool_name: "Read", summary: "Reading `src/fake-signup.tsx`" },
+  ]);
+});
+
+test("PostToolUse, shared: the finished step with a short result and its duration", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.stdout, "");
+  assert.deepEqual(requests[0]?.body, {
+    ...base("PostToolUse"),
+    tool_use_id: "toolu_test",
+    tool_name: "Read",
+    summary: "Reading `src/fake-signup.tsx`",
+    result: "3 lines",
+    duration_ms: 4,
+  });
+});
+
+test("PostToolUseFailure, shared: the failed step, with the exit code but not the error text", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure"));
+  assert.equal(r.stdout, "");
+  assert.deepEqual(requests[0]?.body, {
+    ...base("PostToolUseFailure"),
+    tool_use_id: "toolu_test",
+    tool_name: "Bash",
+    summary: "Running: List a folder",
+    result: "Failed (exit 1)",
+    duration_ms: 11,
+  });
+});
+
+test("PostToolUseFailure without an exit code: just Failed, or Interrupted", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: SECRET_OUTPUT }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: SECRET_OUTPUT, is_interrupt: true }));
+  assert.deepEqual(requests.map((q) => q.body.result), ["Failed", "Interrupted"]);
+});
+
+test("Stop, shared: the event only, prints nothing", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("Stop", sampleEvent("Stop"));
+  assert.equal(r.stdout, "");
+  assert.deepEqual(requests[0]?.body, base("Stop"));
+});
+
+test("UserPromptSubmit, shared: a prompt step without the text, and the reminder for the host", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
-  assert.deepEqual(requests[0]?.body, { action: "event", session_id: SESSION, hook_event_name: "UserPromptSubmit" });
+  assert.deepEqual(requests[0]?.body, { ...base("UserPromptSubmit"), kind: "prompt", summary: "Host sent a prompt" });
   const o = out(r.stdout);
   assert.match(o.systemMessage, /sharing this session/);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput, undefined, "the reminder is for the host, not Claude");
 });
 
-test("shared: no request body ever holds prompts, tool input or output, replies or paths", async () => {
+test("UserPromptSubmit from Claude Code (a background task finished): a notice, no reminder", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const prompt = `<task-notification>\n<task-id>fake</task-id>\n<summary>${SECRET_OUTPUT}</summary>`;
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt }));
+  assert.deepEqual(requests[0]?.body, {
+    ...base("UserPromptSubmit"),
+    kind: "notice",
+    summary: "A background task finished",
+  });
+  assert.equal(r.stdout, "");
+});
+
+test("a subagent's step carries its agent_id", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { agent_id: "a9f66b616f9b3e5f8", agent_type: "general-purpose" }));
+  assert.equal(requests[0]?.body.agent_id, "a9f66b616f9b3e5f8");
+  assert.equal(requests[0]?.body.agent_type, undefined);
+});
+
+// One line per tool (plan: docs/plans/2026-12-08-5-log-steps.md).
+const SUMMARIES = [
+  ["Read", { file_path: `${CWD}/src/signup.tsx` }, "Reading `src/signup.tsx`"],
+  ["Write", { file_path: `${CWD}/notes.txt`, content: SECRET_FILE_BODY }, "Writing `notes.txt`"],
+  ["Edit", { file_path: `${CWD}/api/users.ts`, old_string: SECRET_FILE_BODY }, "Editing `api/users.ts`"],
+  ["MultiEdit", { file_path: `${CWD}/api/users.ts`, edits: [] }, "Editing `api/users.ts`"],
+  ["NotebookEdit", { notebook_path: `${CWD}/analysis.ipynb`, new_source: SECRET_FILE_BODY }, "Editing `analysis.ipynb`"],
+  ["Bash", { command: SECRET_COMMAND, description: "Run the tests" }, "Running: Run the tests"],
+  ["Bash", { command: SECRET_COMMAND }, "Running a command"],
+  ["Grep", { pattern: SECRET_PATTERN, path: `${CWD}/src` }, "Searching the code in `src`"],
+  ["Grep", { pattern: SECRET_PATTERN }, "Searching the code"],
+  ["Glob", { pattern: "src/**/*.ts" }, "Finding files matching `src/**/*.ts`"],
+  ["WebSearch", { query: "OAuth PKCE" }, 'Searching the web for "OAuth PKCE"'],
+  ["WebFetch", { url: "https://docs.example.com/guide?token=fake-token-stays-local", prompt: SECRET_PROMPT }, "Fetching docs.example.com"],
+  ["WebFetch", { url: "not a url" }, "Fetching a web page"],
+  ["Agent", { description: "Read src/api.ts", prompt: SECRET_PROMPT }, "Starting a subagent: Read src/api.ts"],
+  ["Task", { description: "Explore the repo", prompt: SECRET_PROMPT }, "Starting a subagent: Explore the repo"],
+  ["Skill", { skill: "tap-in:collaborate", args: SECRET_PROMPT }, "Using the `tap-in:collaborate` skill"],
+  ["TodoWrite", { todos: [{ content: SECRET_PROMPT }] }, "Updating the to-do list"],
+  ["AskUserQuestion", { questions: [{ question: SECRET_PROMPT }] }, "Asking the host a question"],
+  ["ToolSearch", { query: "select:WebSearch" }, "Loading a tool"],
+  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: SECRET_PROMPT }, "Using `ask_teammate` (`plugin_tap-in_tapin`)"],
+  ["SomeNewTool", { anything: SECRET_PROMPT }, "Using `SomeNewTool`"],
+];
+
+test("each tool gets its one-line summary, built only from allowed fields", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const [tool_name, tool_input] of SUMMARIES) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name, tool_input }));
+  }
+  assert.deepEqual(requests.map((q) => q.body.summary), SUMMARIES.map(([, , summary]) => summary));
+});
+
+test("paths: relative inside the project, the file name only outside it", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const file_path of ["src/already-relative.ts", "/Users/fake-host/.zshrc", `${CWD}/../other-app/x.ts`, CWD]) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_input: { file_path } }));
+  }
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Glob", tool_input: { pattern: "/Users/fake-host/**/*.env" } }));
+  assert.deepEqual(requests.map((q) => q.body.summary), [
+    "Reading `src/already-relative.ts`",
+    "Reading `.zshrc`",
+    "Reading `x.ts`",
+    "Reading `.`",
+    "Finding files matching `*.env`",
+  ]);
+});
+
+test("without a usable project folder: the file name only", async () => {
+  freshHome();
+  seedShare(SESSION);
+  // A missing or relative folder, or one so shallow that relative paths would
+  // still carry the username (/, /Users, or above the home folder).
+  const folders = [undefined, "relative/folder", "/", "/Users", dirname(homedir())];
+  for (const cwd of folders) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { cwd, tool_input: { file_path: "/Users/fake-host/.zshrc" } }));
+  }
+  assert.deepEqual(requests.map((q) => q.body.summary), folders.map(() => "Reading `.zshrc`"));
+});
+
+test("a Glob pattern with absolute paths inside braces: no pattern sent", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const pattern of ["{/Users/fake-host/a,/Users/fake-host/b}/*.ts", "src/{a, ~/b}/*.ts"]) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Glob", tool_input: { pattern } }));
+  }
+  assert.deepEqual(requests.map((q) => q.body.summary), ["Finding files", "Finding files"]);
+});
+
+test("long fields are cut, so a summary stays short", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { description: "x".repeat(1000) } }));
+  const summary = String(requests[0]?.body.summary);
+  assert.ok(summary.length <= 200, `summary is ${summary.length} characters`);
+  assert.ok(summary.endsWith("…"));
+});
+
+test("results: counts only, and nothing for tools without one", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const post = (/** @type {string} */ tool_name, /** @type {unknown} */ tool_response) =>
+    runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input: {}, tool_response }));
+  await post("Read", { type: "text", file: { content: "one line, no newline" } });
+  await post("Glob", { filenames: ["src/api.ts"], numFiles: 1, truncated: false });
+  await post("Grep", { mode: "files_with_matches", filenames: ["a", "b"], numFiles: 2 });
+  await post("Bash", { stdout: SECRET_OUTPUT, stderr: "", interrupted: false });
+  await post("WebSearch", { query: "q", results: [{ content: SECRET_OUTPUT }] });
+  assert.deepEqual(requests.map((q) => q.body.result), ["1 line", "1 file", "2 files", undefined, undefined]);
+});
+
+test("shared: no request body ever holds prompts, commands, file bodies, output, replies or absolute paths", async () => {
   freshHome();
   seedShare(SESSION);
   for (const name of EVENTS) await runHook(name, sampleEvent(name, { source: "compact" }));
+  for (const [tool_name, tool_input] of SUMMARIES) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name, tool_input }));
+    await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input, tool_response: { stdout: SECRET_OUTPUT } }));
+  }
   const all = JSON.stringify(requests.map((q) => q.body));
-  for (const secret of [SECRET_PROMPT, SECRET_INPUT, SECRET_OUTPUT, SECRET_REPLY, "/tmp/tap-in-test"]) {
+  for (const secret of [
+    SECRET_PROMPT,
+    SECRET_COMMAND,
+    SECRET_PATTERN,
+    SECRET_FILE_BODY,
+    SECRET_OUTPUT,
+    SECRET_REPLY,
+    "fake-token-stays-local",
+    "/tmp/tap-in-test",
+    "/Users/",
+  ]) {
     assert.equal(all.includes(secret), false, `request bodies include ${secret}`);
   }
-  assert.equal(requests.length, EVENTS.length);
+  assert.equal(requests.length, EVENTS.length + 2 * SUMMARIES.length);
 });
 
 test("shared, server never answers: an event gives up in about 3 s, exits 0", async () => {
@@ -474,7 +671,7 @@ test("SessionStart compact keeps sharing (same conversation)", async () => {
   seedShare(SESSION);
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "compact" }));
   assert.equal(r.stdout, "");
-  assert.deepEqual(requests[0]?.body, { action: "event", session_id: SESSION, hook_event_name: "SessionStart" });
+  assert.deepEqual(requests[0]?.body, base("SessionStart"));
   assert.equal(existsSync(shareFile(SESSION)), true);
 });
 

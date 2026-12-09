@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing and forwards event envelopes (#4, local stack only); steps aren't logged yet (#5).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live as one-line summaries (#5); redaction, which turns on content, is next (#6).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -21,7 +21,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
 
 - **Claude Code is the agent.** It runs on the host's laptop under the host's own Claude plan. We do not build an agent or call model APIs for the core features.
 - **Tap In plugin (Claude Code plugin):**
-  - **Local command hooks, one small Node script** (decided in #1): SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, Stop.
+  - **Local command hooks, one small Node script** (decided in #1): SessionStart, UserPromptSubmit, PreToolUse, PostToolUse, PostToolUseFailure, Stop.
     - For each event, the script reads the event on stdin, redacts secrets, adds transcript context, POSTs to a Supabase Edge Function, and prints the reply back to Claude Code.
     - It fails open: if anything goes wrong, it prints nothing and exits 0.
     - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
@@ -49,11 +49,14 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
-  - Until redaction lands (#6), a shared session sends only an envelope per event: session id, event name, `tool_use_id`, `tool_name`. `/tap-in:collaborate` also sends the project's folder name (never the full path).
+  - Until redaction lands (#6), a shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5): a one-line summary ("Reading `src/signup.tsx`", "Running: <Claude's description>"), a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration. `/tap-in:collaborate` also sends the project's folder name.
+  - Path fields are relative to the project, or the file name only. Never prompt text, raw commands, Grep patterns, file bodies, tool output, error text, replies or the transcript.
+  - Claude's free text is sent as written until #6: Bash and subagent descriptions, WebSearch queries, Glob patterns and Skill names. It can still contain a path or a secret.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
 - **Viewers see each action while it's happening.**
-  - PreToolUse posts "started: reading X"; PostToolUse posts "finished", with a short result.
+  - PreToolUse posts a running step ("Reading `src/signup.tsx`"); PostToolUse marks it done, with a short result; PostToolUseFailure marks it failed.
+  - A denied or interrupted tool gets no event at all, not even Stop. So Stop, or the host's next prompt, closes the main agent's steps still running as "Didn't finish". The next prompt only closes earlier prompts' steps (by `prompt_id`): a prompt queued while a tool runs keeps that turn's `prompt_id` (#5).
   - Show the concrete action (file, URL, search, command), not spinner text.
 - **Answers and steers reach Claude only at a hook.**
   - They're returned as `additionalContext` from the next PostToolUse (or Stop) hook.
@@ -90,18 +93,19 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest.
-  - `hooks/hooks.json` — the five hooks, each running `scripts/hook.sh <Event>`.
+  - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5). Imported by `hook.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules and of starting and stopping sharing (`supabase test db`).
+  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, and of recording steps (`supabase test db`).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link.
-  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
+  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4); `event` records steps through `record_step` (#5). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
 - `docs/` — plan and reference docs.

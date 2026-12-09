@@ -61,12 +61,13 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | --- | --- |
 | `id` | bigint identity; also the display order |
 | `session_id` | |
-| `kind` | `prompt` (host), `tool`, `reply` (Claude) or `notice` |
+| `kind` | `prompt` (host), `tool`, `reply` (Claude) or `notice` (e.g. "A background task finished", for Claude Code's own `<task-notification>` prompts) |
 | `tool_use_id` | unique per session. PreToolUse inserts a tool step as `running`; PostToolUse updates the same row. |
 | `tool_name`, `agent_id` | `agent_id` is set inside subagents |
-| `summary` | the plain line, e.g. "Reading `src/signup.tsx`" (1–500 characters) |
-| `detail` | a short result, the prompt or the reply; redacted on the laptop (#6) |
-| `status` | `running`, `done` or `failed`, for tool steps |
+| `summary` | the plain line, e.g. "Reading `src/signup.tsx`" (1–500 characters). Built on the laptop; until #6 a prompt is just "Host sent a prompt". |
+| `detail` | a short result ("3 lines", "Failed (exit 1)", "Didn't finish"); later the prompt or the reply, redacted on the laptop (#6) |
+| `status` | `running`, `done` or `failed`, for tool steps. A step that never got its PostToolUse (denied or interrupted) is closed as `failed`, "Didn't finish". |
+| `prompt_id` | Claude Code's id for the turn (#5). A random id, not a secret. |
 | `started_at`, `finished_at`, `duration_ms` | |
 
 ### `decisions`: one row per decision brief
@@ -137,13 +138,14 @@ Each runs with the owner's rights and checks the caller itself.
 | `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
-## Server-only functions (#4)
+## Server-only functions (#4, #5)
 
-The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`).
+The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`).
 
 | Function | Does |
 | --- | --- |
 | `start_sharing(p_claude_session_id, p_project)` | `/collaborate`. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
+| `record_step(p_claude_session_id, p_event, …)` | #5. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result and duration, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps. Subagent steps are never closed this way. `22023` when the event is missing what its step needs. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, and a resumed or cleared session. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
 
 **Ending a session needs no extra check in `send_steer` or `answer_decision`** (#3's carry-over). Stopping revokes every link, and both functions need a live link, so viewers can no longer steer or answer.
@@ -152,7 +154,7 @@ The Edge Function calls these with the secret key. Browsers can't: `execute` is 
 
 - `start`: `{action, session_id, project}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`.
 - `stop`: `{action, session_id}` returns `{links_revoked}`.
-- `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?}` returns `{}`. Events for a session that isn't live are ignored. In #4 nothing is written; #5 writes `steps`.
+- `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?, kind?, summary?, result?, agent_id?, prompt_id?, duration_ms?}` returns `{}`. It records the step through `record_step` (#5); SessionStart makes no step. Events for a session that isn't live are ignored. An event missing what its step needs gets `400`.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
 - Logs hold row ids, event names and counts only, never the token, Claude's session id or content.
@@ -190,7 +192,7 @@ returning *;
 | Issue | Uses |
 | --- | --- |
 | #4 `/collaborate` | `start_sharing` (a `sessions` row and a session `links` row, then the `/s/<token>` link) and `stop_sharing` (revokes every link, ends the session) |
-| #5 log steps | `steps`: insert on PreToolUse, update on PostToolUse by `tool_use_id` |
+| #5 log steps | `steps` through `record_step`: insert on PreToolUse, final state on PostToolUse or PostToolUseFailure by `tool_use_id`, stuck steps closed at Stop and the next prompt |
 | #8 `ask_teammate` | `decisions` (brief fields, `tool_use_id`), plus a decision `links` row for `/d/<token>` |
 | #9 brief page | `join_session` with the decision token, then reads `decisions` |
 | #10 one-tap answer | `answer_decision`; the Edge Function claims `delivered_at` |
