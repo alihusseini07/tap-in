@@ -1,12 +1,14 @@
 import type { Steer } from '../../lib/timeline.ts'
 
-/** A viewer's note to Claude (#13 shows them; the steer box is #14). */
+/** A viewer's note to Claude, as a bubble on the right like the host's prompts (#13, #50; the box is #14). */
 export default function SteerItem({ steer }: { steer: Steer }) {
   return (
-    <li className="rounded-card border border-accent-border bg-accent-soft p-3">
-      <p className="text-xs font-semibold tracking-wide text-accent-text uppercase">{steer.author_name} steered</p>
-      <p className="mt-0.5 break-words whitespace-pre-wrap">{steer.body}</p>
-      <p className="text-sm text-muted">{steer.delivered_at ? 'Sent to Claude' : "Waiting for Claude's next step"}</p>
-    </li>
+    <div className="flex flex-col items-end gap-1 pt-2">
+      <p className="px-1 text-xs text-subtle">{steer.author_name} · note to Claude</p>
+      <div className="max-w-[85%] rounded-card border border-border bg-surface px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
+        {steer.body}
+      </div>
+      <p className="px-1 text-xs text-subtle">{steer.delivered_at ? 'Sent to Claude' : "Waiting for Claude's next step"}</p>
+    </div>
   )
 }

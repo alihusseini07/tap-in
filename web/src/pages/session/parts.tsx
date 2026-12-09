@@ -1,4 +1,5 @@
 import { codeSpans } from '../../lib/timeline.ts'
+import { Icon } from './icons.tsx'
 
 /** A summary, with backtick pairs as code. React text only, never HTML. */
 export function Summary({ text }: { text: string }) {
@@ -6,7 +7,7 @@ export function Summary({ text }: { text: string }) {
     <>
       {codeSpans(text).map((span, i) =>
         span.code ? (
-          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] text-foreground">
+          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] break-all">
             {span.text}
           </code>
         ) : (
@@ -17,12 +18,15 @@ export function Summary({ text }: { text: string }) {
   )
 }
 
-/** Longer text (a prompt, output, an error, a reply), folded until opened. */
-export function Folded({ label, text }: { label: string; text: string }) {
+/** Longer text (output, an error, a prompt), folded until opened. Errors can start open. */
+export function Folded({ label, text, open = false }: { label: string; text: string; open?: boolean }) {
   return (
-    <details className="mt-1 text-sm">
-      <summary className="cursor-pointer text-muted hover:text-foreground">{label}</summary>
-      <pre className="mt-1 max-h-80 overflow-auto rounded-control bg-inset p-3 font-mono text-xs whitespace-pre-wrap break-words text-foreground">
+    <details className="group mt-1.5 text-sm" open={open}>
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-subtle transition-colors duration-150 hover:text-foreground [&::-webkit-details-marker]:hidden">
+        <Icon name="chevron" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />
+        {label}
+      </summary>
+      <pre className="mt-1.5 max-h-80 overflow-auto rounded-control border border-border bg-inset p-3 font-mono text-xs/5 whitespace-pre-wrap break-words text-foreground">
         {text}
       </pre>
     </details>

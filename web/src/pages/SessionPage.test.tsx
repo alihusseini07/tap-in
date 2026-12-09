@@ -161,7 +161,7 @@ describe('the session page', () => {
 
   test('a done step shows its result and duration', () => {
     show({ timeline: withRows({ steps: [step({ status: 'done', detail: '0 lines', duration_ms: 5012 })] }) })
-    const item = entry('Running sleep 5')
+    const item = entry('Ran sleep 5')
     expect(within(item).getByLabelText('Done')).toBeTruthy()
     expect(item.textContent).toContain('0 lines')
     expect(item.textContent).toContain('5.0 s')
@@ -184,7 +184,7 @@ describe('the session page', () => {
 
   test('content starts folded, with its line breaks kept', () => {
     show({ timeline: withRows({ steps: [step({ status: 'done', content: 'line one\nline two' })] }) })
-    const details = entry('Running sleep 5').querySelector('details')!
+    const details = entry('Ran sleep 5').querySelector('details')!
     expect(details.open).toBe(false)
     expect(details.querySelector('pre')?.textContent).toBe('line one\nline two')
   })
