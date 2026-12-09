@@ -1,5 +1,5 @@
-// What the live page (#13) and the brief page (#9) share around their
-// connection: the Supabase settings check, and the messages for connecting,
+// What the live page (#13, which /d/ links open too since #50) needs around
+// its connection: the Supabase settings check, and the messages for connecting,
 // a link that doesn't work, and errors.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { ReactNode } from 'react'
@@ -34,7 +34,7 @@ export function WithSupabase({
 export function ConnectionMessage({ state }: { state: LiveState }) {
   switch (state.status) {
     case 'connecting':
-      return <p className="text-slate-500">Connecting…</p>
+      return <p className="text-muted">Connecting…</p>
     case 'invalid-link':
       return <p>This link doesn't work. It may have been turned off.</p>
     case 'error':

@@ -1,8 +1,8 @@
-// Answering a decision from the brief page (#10). Plain functions, tested
+// Answering a decision from the decision panel (#10, #50). Plain functions, tested
 // with a fake client. Plan: docs/plans/2026-12-09-10-one-tap-answer.md.
 //
 // answer_decision records the answer under the viewer's name in the session
-// (join_session's display_name). The brief page joins without asking for a
+// (join_session's display_name). A /d/ link joins without asking for a
 // name (#9), so when the browser has none, the page asks at answer time and
 // this joins again with it first, which sets it on the browser's viewer rows.
 import type { SupabaseClient } from '@supabase/supabase-js'

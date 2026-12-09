@@ -1,16 +1,18 @@
-// Seeds a fake decision brief on the local stack and prints its link (#9).
-// For checking the brief page by hand, showing a mock brief (#12), and
-// warming up before a demo. All data is fake.
+// Seeds a fake session with a decision brief on the local stack and prints its
+// links (#9, #50). For checking the live page and its decision panel by hand,
+// showing a mock brief (#12), and warming up before a demo. All data is fake.
 //
 // Run from the repo root, with the local stack up (`supabase start`):
 //
 //   node supabase/tests/seed-brief.mjs           # every brief field filled
 //   node supabase/tests/seed-brief.mjs minimal   # a question and two options only
 //   node supabase/tests/seed-brief.mjs plain     # approve or reject; Claude is waiting
+//   node supabase/tests/seed-brief.mjs step      # posts a live step to the newest seeded session
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
-// Each run makes a new fake session with a few steps, one decision and its
-// /d/ link, written with the local secret key as the Edge Function would.
+// Each run makes a new fake session with a lively timeline, one decision (three
+// to flip through in `full`) and its /d/ link, written with the local secret
+// key as the Edge Function would.
 // Links use TAP_IN_WEB_URL (default http://localhost:5173), as the Edge
 // Function does.
 
@@ -110,24 +112,106 @@ async function seed(server, variant) {
     "insert session",
   );
 
-  // A few steps, so "Open the live session" has something to show.
+  // A lively fake session (#50): prompts, replies, every kind of action
+  // (a run of reads and searches that the page groups, a failed command and
+  // one that didn't finish), a steer, and the decision partway through.
+  const start = Date.now() - 12 * 60_000;
+  const at = (seconds) => new Date(start + seconds * 1000).toISOString();
+  const tool = (n, tool_name, summary, extra = {}) => ({
+    session_id: session.id,
+    kind: "tool",
+    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+    tool_name,
+    summary,
+    status: "done",
+    started_at: at(n),
+    finished_at: at(n + 1),
+    ...extra,
+  });
   must(
     await server.from("steps").insert([
-      { session_id: session.id, kind: "prompt", summary: "Add email sign-up with a display name and avatar" },
-      { session_id: session.id, kind: "tool", tool_use_id: "toolu_fake_seed_1", tool_name: "Read", summary: "Reading `api/users.ts`", status: "done", detail: "84 lines" },
-      { session_id: session.id, kind: "tool", tool_use_id: "toolu_fake_seed_2", tool_name: "Grep", summary: "Searching the code for `profile`", status: "done", detail: "6 matches" },
+      { session_id: session.id, kind: "prompt", summary: "Add email sign-up with a display name and avatar", content: "Add email sign-up with a display name and avatar. Keep it to the existing auth library, and match the current form styles.", started_at: at(0) },
+      tool(10, "TodoWrite", "Updating the to-do list", { duration_ms: 40 }),
+      tool(20, "Read", "Reading `api/users.ts`", { detail: "84 lines", duration_ms: 120 }),
+      tool(30, "Read", "Reading `src/signup/SignupForm.tsx`", { detail: "132 lines", duration_ms: 90 }),
+      tool(40, "Grep", "Searching the code for `profile`", { detail: "6 matches", duration_ms: 310 }),
+      tool(50, "Glob", "Finding files matching `src/**/*.test.tsx`", { detail: "14 files", duration_ms: 60 }),
+      tool(60, "Read", "Reading `supabase/migrations/0001_users.sql`", { detail: "41 lines", duration_ms: 80 }),
+      tool(56, "mcp__plugin_tap-in_tapin__ask_teammate", "Asking Jordan (designer)", { duration_ms: 300 }),
+      tool(70, "WebSearch", 'Searching the web for "supabase auth profiles table pattern"', { detail: "10 results", duration_ms: 2400 }),
+      tool(90, "mcp__plugin_tap-in_tapin__ask_teammate", "Asking Maya (data model owner)", { duration_ms: 350 }),
+      tool(110, "Task", "Starting a subagent: review the form's validation", { duration_ms: 18400, detail: "Finished" }),
+      tool(115, "Read", "Reading `src/signup/validate.ts`", { agent_id: "agent_fake_seed", detail: "57 lines", duration_ms: 70 }),
+      tool(140, "Edit", "Editing `src/signup/SignupForm.tsx`", { detail: "+24 −6", duration_ms: 150 }),
+      tool(150, "Write", "Writing `src/signup/AvatarField.tsx`", { detail: "+38", duration_ms: 110 }),
+      tool(170, "Bash", "Running `npm test -- signup`", { status: "failed", detail: "Failed (exit 1)", duration_ms: 6200, content: "FAIL src/signup/SignupForm.test.tsx\n  ✕ requires a display name (14 ms)\n\n  Expected: \"Display name is required\"\n  Received: undefined\n\nTests: 1 failed, 11 passed, 12 total" }),
+      tool(190, "Edit", "Editing `src/signup/validate.ts`", { detail: "+3 −1", duration_ms: 90 }),
+      tool(200, "Bash", "Running `npm test -- signup`", { detail: "12 passed", duration_ms: 5900, content: "PASS src/signup/SignupForm.test.tsx\nTests: 12 passed, 12 total" }),
+      tool(220, "Bash", "Running `npm run db:migrate`", { status: "failed", detail: "Didn't finish" }),
+      tool(226, "mcp__plugin_tap-in_tapin__ask_teammate", "Asking Jordan (team lead)", { duration_ms: 280 }),
+      { session_id: session.id, kind: "reply", summary: "Sign-up now asks for a display name and an optional avatar.", content: "Sign-up now asks for a display name and an optional avatar, and the tests pass.\n\nI haven't changed the database yet: where profiles live is Maya's call, and I've asked her. I'll add the migration once she answers.", started_at: at(240) },
+      { session_id: session.id, kind: "notice", summary: "A background task finished", started_at: at(250) },
+      { session_id: session.id, kind: "prompt", summary: "While we wait, add a loading state to the submit button", started_at: at(300) },
+      tool(310, "Read", "Reading `src/ui/Button.tsx`", { detail: "45 lines", duration_ms: 60 }),
+      tool(320, "Edit", "Editing `src/signup/SignupForm.tsx`", { status: "running", finished_at: null, started_at: new Date(Date.now() - 4000).toISOString() }),
     ]),
     "insert steps",
+  );
+  must(
+    await server.from("steers").insert({ session_id: session.id, author_name: "Priya (fake)", body: "Use the existing Button's loading prop instead of a new spinner.", created_at: at(305), delivered_at: at(312) }),
+    "insert steer",
   );
 
   const decision = must(
     await server
       .from("decisions")
-      .insert({ session_id: session.id, source: "claude", tool_use_id: `toolu_fake_seed_${randomUUID()}`, ...DECISIONS[variant] })
+      .insert({ session_id: session.id, source: "claude", tool_use_id: `toolu_fake_seed_${randomUUID()}`, created_at: at(95), ...DECISIONS[variant] })
       .select("id")
       .single(),
     "insert decision",
   );
+  // The full demo has two more decisions to flip through in the panel (#50):
+  // one already answered, and an approve-or-reject still open.
+  if (variant === "full") {
+    must(
+      await server.from("decisions").insert([
+        {
+          session_id: session.id,
+          source: "claude",
+          tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+          created_at: at(55),
+          role: "designer",
+          assignee: "Jordan",
+          question: "One-step or two-step sign-up form?",
+          options: [
+            { label: "One step", tradeoff: "Fastest to finish, but a long form on phones." },
+            { label: "Two steps", tradeoff: "Email and password first, then name and avatar." },
+          ],
+          recommendation: "Two steps",
+          recommendation_reason: "The avatar upload is slow; splitting it keeps the first step quick.",
+          brief: { why_you: "You own the sign-up flow's design.", affects: ["src/signup/SignupForm.tsx"], undo: "easy" },
+          blocking: false,
+          status: "answered",
+          answer: "Two steps",
+          answered_by: "Jordan (fake)",
+          answered_at: at(80),
+          note: "Matches the mockups.",
+        },
+        {
+          session_id: session.id,
+          source: "claude",
+          tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+          created_at: at(225),
+          ...DECISIONS.plain,
+          // One insert of rows with different columns sends nulls for the
+          // missing ones, not the defaults.
+          status: "open",
+        },
+      ]),
+      "insert more decisions",
+    );
+  }
+
   const link = must(
     await server.from("links").insert({ session_id: session.id, decision_id: decision.id }).select("token").single(),
     "insert link",
@@ -139,15 +223,40 @@ async function seed(server, variant) {
   console.log(`Live session: ${web}/s/${link.token}`);
 }
 
+/** Posts a running step to the newest seeded session, then finishes it, to watch rows arrive live. */
+async function liveStep(server) {
+  const [latest] = must(
+    await server.from("sessions").select("id").like("claude_session_id", `${PREFIX}%`).order("created_at", { ascending: false }).limit(1),
+    "find session",
+  );
+  if (!latest) throw new Error("No seeded session yet. Run this script without arguments first.");
+  const row = must(
+    await server
+      .from("steps")
+      .insert({ session_id: latest.id, kind: "tool", tool_use_id: `toolu_fake_seed_${randomUUID()}`, tool_name: "Bash", summary: "Running `npm run lint`", status: "running" })
+      .select("id")
+      .single(),
+    "insert step",
+  );
+  console.log("Posted a running step. Finishing it in 4 s…");
+  await new Promise((resolve) => setTimeout(resolve, 4000));
+  must(
+    await server.from("steps").update({ status: "done", detail: "No problems", duration_ms: 4000, finished_at: new Date().toISOString() }).eq("id", row.id).select("id"),
+    "finish step",
+  );
+  console.log("Done.");
+}
+
 async function main() {
   const arg = process.argv[2] ?? "full";
-  if (arg !== "clean" && !(arg in DECISIONS)) {
-    console.error(`Unknown option "${arg}". Use one of: ${Object.keys(DECISIONS).join(", ")}, clean.`);
+  if (arg !== "clean" && arg !== "step" && !(arg in DECISIONS)) {
+    console.error(`Unknown option "${arg}". Use one of: ${Object.keys(DECISIONS).join(", ")}, step, clean.`);
     process.exit(2);
   }
   const keys = localKeys();
   const server = createClient(keys.url, keys.secret, { auth: { persistSession: false, autoRefreshToken: false } });
   if (arg === "clean") await clean(server);
+  else if (arg === "step") await liveStep(server);
   else await seed(server, arg);
 }
 

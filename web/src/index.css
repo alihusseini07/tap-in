@@ -1,1 +1,219 @@
 @import "tailwindcss";
+
+/*
+ * Tap In's theme (#50). Two tiers:
+ *   1. Raw values on :root (light) and [data-theme="dark"], in OKLCH.
+ *   2. @theme inline maps them to Tailwind utilities (bg-surface, text-muted,
+ *      border-border, rounded-card...).
+ * Components use only the semantic utilities, never palette classes
+ * (slate-500) or dark: variants, so a restyle means editing values here.
+ *
+ * Roles, modelled on the Radix 12-step scale:
+ *   background / foreground   the page and its main text
+ *   canvas                    behind side-by-side panes (the gap between the chat
+ *                             and the decision panel)
+ *   surface                   raised things: cards, bubbles, the panel
+ *   fill / fill-strong        subtle fills: code, hover, pressed
+ *   inset                     wells for long text (output, errors)
+ *   muted / subtle            second and third text levels
+ *   border / border-strong    soft separation; strong for edges that must show
+ *   border-input              form fields (3:1 against the page, WCAG 1.4.11)
+ *   accent                    monochrome: the one primary button, links
+ *   claude                    Claude's own orange (#d97757), for its mark only
+ *   success / danger / attention / neutral
+ *                             status: done / real failures / running, waiting
+ *                             or needs you / cancelled, didn't finish, notices.
+ *                             Each has a solid, a -soft background, a -border
+ *                             and a -text colour. success and danger also have
+ *                             an -outline: Approve and Reject's subtle edge.
+ *
+ * Dark mode: data-theme on <html>, set before first paint by the script in
+ * index.html (the saved choice, else the system setting). Dark lifts
+ * surfaces lighter for elevation; it isn't an inversion.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  color-scheme: light;
+
+  --background: oklch(98.5% 0.002 265);
+  --foreground: oklch(21% 0.012 265);
+  --canvas: oklch(91.5% 0.006 265);
+  --surface: oklch(100% 0 0);
+  --fill: oklch(96.4% 0.004 265);
+  --fill-strong: oklch(93.4% 0.006 265);
+  --inset: oklch(96.4% 0.004 265);
+  --muted: oklch(44% 0.014 265);
+  --subtle: oklch(53% 0.014 265);
+  --border: oklch(91.6% 0.006 265);
+  --border-strong: oklch(84.5% 0.008 265);
+  --border-input: oklch(62% 0.012 265);
+  --ring: oklch(55% 0.015 265);
+
+  /* Monochrome accent (Ali, Dec 9): the primary button is near-black in
+     light mode and near-white in dark. Colour is kept for status only. */
+  --claude: oklch(67.2% 0.131 38.8);
+  --accent: oklch(21% 0.012 265);
+  --accent-hover: oklch(32% 0.012 265);
+  --accent-foreground: oklch(99% 0 0);
+  --accent-soft: oklch(96.4% 0.004 265);
+  --accent-border: oklch(84.5% 0.008 265);
+  --accent-text: oklch(21% 0.012 265);
+
+  --success: oklch(60% 0.15 155);
+  --success-soft: oklch(96.2% 0.03 155);
+  --success-border: oklch(86% 0.08 155);
+  --success-text: oklch(42% 0.11 155);
+  --success-outline: oklch(74% 0.12 155);
+
+  --danger: oklch(57% 0.21 27);
+  --danger-soft: oklch(96.5% 0.02 27);
+  --danger-border: oklch(87% 0.06 27);
+  --danger-text: oklch(47% 0.18 27);
+  --danger-outline: oklch(74% 0.12 27);
+
+  --attention: oklch(76% 0.15 75);
+  --attention-soft: oklch(97% 0.035 85);
+  --attention-border: oklch(87% 0.09 80);
+  --attention-text: oklch(46% 0.1 65);
+
+  --neutral: oklch(62% 0.01 265);
+  --neutral-soft: oklch(96.4% 0.004 265);
+  --neutral-border: oklch(91.6% 0.006 265);
+  --neutral-text: oklch(44% 0.014 265);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  --background: oklch(17% 0.006 265);
+  --foreground: oklch(95% 0.004 265);
+  --canvas: oklch(11.5% 0.005 265);
+  --surface: oklch(21% 0.007 265);
+  --fill: oklch(25.5% 0.008 265);
+  --fill-strong: oklch(30% 0.009 265);
+  --inset: oklch(14.5% 0.006 265);
+  --muted: oklch(75% 0.01 265);
+  --subtle: oklch(65% 0.012 265);
+  --border: oklch(28.5% 0.008 265);
+  --border-strong: oklch(37% 0.01 265);
+  --border-input: oklch(52% 0.012 265);
+  --ring: oklch(70% 0.015 265);
+
+  --accent: oklch(95% 0.004 265);
+  --accent-hover: oklch(86% 0.006 265);
+  --accent-foreground: oklch(17% 0.006 265);
+  --accent-soft: oklch(25.5% 0.008 265);
+  --accent-border: oklch(37% 0.01 265);
+  --accent-text: oklch(95% 0.004 265);
+
+  --success: oklch(68% 0.15 155);
+  --success-soft: oklch(26% 0.045 155);
+  --success-border: oklch(40% 0.08 155);
+  --success-text: oklch(82% 0.12 155);
+  --success-outline: oklch(40% 0.08 155);
+
+  --danger: oklch(65% 0.19 27);
+  --danger-soft: oklch(27% 0.06 27);
+  --danger-border: oklch(42% 0.11 27);
+  --danger-text: oklch(81% 0.1 27);
+  --danger-outline: oklch(42% 0.11 27);
+
+  --attention: oklch(78% 0.15 80);
+  --attention-soft: oklch(27% 0.045 75);
+  --attention-border: oklch(43% 0.08 75);
+  --attention-text: oklch(86% 0.12 85);
+
+  --neutral: oklch(60% 0.01 265);
+  --neutral-soft: oklch(25.5% 0.008 265);
+  --neutral-border: oklch(28.5% 0.008 265);
+  --neutral-text: oklch(75% 0.01 265);
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-fill-strong: var(--fill-strong);
+  --color-inset: var(--inset);
+  --color-muted: var(--muted);
+  --color-subtle: var(--subtle);
+  --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
+  --color-border-input: var(--border-input);
+  --color-ring: var(--ring);
+
+  --color-claude: var(--claude);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent-soft: var(--accent-soft);
+  --color-accent-border: var(--accent-border);
+  --color-accent-text: var(--accent-text);
+
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-success-border: var(--success-border);
+  --color-success-text: var(--success-text);
+  --color-success-outline: var(--success-outline);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-danger-border: var(--danger-border);
+  --color-danger-text: var(--danger-text);
+  --color-danger-outline: var(--danger-outline);
+  --color-attention: var(--attention);
+  --color-attention-soft: var(--attention-soft);
+  --color-attention-border: var(--attention-border);
+  --color-attention-text: var(--attention-text);
+  --color-neutral: var(--neutral);
+  --color-neutral-soft: var(--neutral-soft);
+  --color-neutral-border: var(--neutral-border);
+  --color-neutral-text: var(--neutral-text);
+}
+
+@theme {
+  /* Geist, self-hosted (@fontsource-variable, imported in main.tsx). */
+  --font-sans: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /*
+   * No sharp edges (Ali, Dec 9). Two radii: rounded-control for rows,
+   * inputs, buttons and code; rounded-card for cards, bubbles and the
+   * panel. rounded-full only for pills, avatars and dots.
+   */
+  --radius-control: 0.625rem;
+  --radius-card: 1rem;
+
+  /* Type scale (size / line height): 12/16, 14/20, 16/24, 18/26, 20/28, 24/30. */
+  --text-lg--line-height: calc(26 / 18);
+  --text-2xl--line-height: calc(30 / 24);
+}
+
+@layer base {
+  html {
+    background-color: var(--color-background);
+    color: var(--color-foreground);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}

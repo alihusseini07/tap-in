@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); a decision's brief shows live with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the web app has one clean, rounded look in light and dark, with the live session as a full-width chat and decisions in a panel beside it that `/d/` links open (#50); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -41,7 +41,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
   - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
     - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
-    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown on the brief page as one line marked as the host's. A forced prompt says the note goes with the brief.
+    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown in the decision panel as a speech bubble with "From <host>" above it (#50). A forced prompt says the note goes with the brief.
   - **Plugin commands and tools carry the plugin's name:**
     - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`. In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
     - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8).
@@ -52,7 +52,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **The plugin sends no secret either.** The function runs with `auth: 'none'`, and Claude's `session_id` is the proof (Ali, Dec 8, #4). Keep that id out of anything viewers can read.
   - Teammates never log in: the page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
   - Browsers write only through `answer_decision` and `send_steer`. Details: `docs/data-model.md`.
-- **Web app:** the live session page (opened from the `/collaborate` link) and the decision brief page, on one data model.
+- **Web app:** one page, the live session (opened from the `/collaborate` link), with decisions in a panel beside it. A decision's `/d/` link opens that page with the panel on its decision (#50).
 
 How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-code-integration.md`.
 
@@ -110,11 +110,45 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - **Review before every PR.** Before opening a PR, Ali runs `/pre-pr-audit` (mechanical checks; any failure is fixed first) and `/pr-architecture-review` (complexity the change doesn't need). Claude doesn't start either skill on its own; when an issue's work is ready, it suggests that Ali run them.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 
+## UI work: use the `clean-ui` skill
+
+Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, Dec 9, #50): a page, a component, styles, motion, or wording on screen.
+- The skill is in this repo at `.claude/skills/clean-ui/`, copied from Ali's `alihusseini07/clean-ui`.
+- It runs five other skills that must be installed in `~/.claude/skills/`: `tailwind-v4`, `baseline-ui`, `ux-heuristics`, `web-design-guidelines` and `accessibility`. If one is missing, it says which and stops; ask Ali before going on without it.
+- They run in a fixed order: `tailwind-v4` for tokens, `baseline-ui` as the guardrail while building, then a review with `ux-heuristics`, `web-design-guidelines` and `accessibility`.
+- Run it yourself at the right moments, without being asked.
+
+**Which part, when:**
+
+- **`/clean-ui theme`:** when the theme itself changes. That means adding or changing a token in `web/src/index.css` (a colour role, a radius, the type scale, a font), changing dark mode or the theme script in `index.html`, or adding a status colour. It isn't for styling one component: use the existing tokens for that.
+- **`/clean-ui build <what>`:** when building or restyling something on the page. That means a new component or page, a new layout, a restyled section, or new motion.
+  - It keeps the `baseline-ui` guardrail on while you write it.
+  - Use semantic token classes only (`bg-surface`, `text-muted`, `border-border-input`), never palette classes (`slate-500`) or `dark:`.
+  - If a colour is missing, add a token through `theme`.
+- **`/clean-ui review <files or page>`:** on what was built, before reporting a stage, and once more across the whole change before the PR.
+  - Check it rendered, not just the code: light and dark, desktop width, and phone width. Chrome won't shrink below about 500 px, so use a 390 × 844 same-origin iframe for phone width.
+  - Give one combined list, most severe first, with where, which skill, why and the fix.
+  - Show the findings to Ali and fix only the ones he picks; record the rest in the plan doc as follow-ups.
+- **Small tweaks Ali dictates** (a colour, a line, a spacing): make them through tokens and check them in the browser. They don't need their own `build` or `review`; the stage's review covers them.
+- **Not needed** for changes nobody sees: `web/src/lib/` logic, tests, types, or docs.
+
+**Also, for UI work:**
+
+- **Ali directs UI work step by step.** Do one change at a time, show it (screenshots in light and dark), and wait. Don't batch several design changes.
+- **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
+- **Keep the house style (#50):**
+  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill);
+  - a monochrome accent, with colour only for status (and Claude's orange only for its own mark);
+  - no filled boxes for structure: space and soft lines instead;
+  - sentence case;
+  - motion through `motion/react`, short and eased, and instant under reduced motion.
+
 ## Repo layout
 
-- `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). Copied unchanged from subkonshis (#34).
+- `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). The first two are copied unchanged from subkonshis (#34).
   - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
+  - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged (`SKILL.md` and `README.md`) from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
 - `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
@@ -137,19 +171,22 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
   - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), of leasing and acknowledging answers (#10), of ending idle sessions (#43), and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
-  - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
+  - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link (`full` adds two more decisions to flip through; `minimal`, `plain`; `step` posts a live step to the newest one; `clean` deletes them) (#9, #50).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
   - `tests/check-functions.sh` — `deno check` on every Edge Function, behind `npm run typecheck:functions` and CI's `edge-functions` job (#42).
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8) and `ack` (#10). `event` records steps through `record_step` (#5), replies `{"live": false}` when the session isn't live (#43), and with `deliver: true` also leases pending answers (`claim_answers`, #10); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim delivered (`ack_answers`). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
-- `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
+- `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages: `/s/<token>` (live session) and `/d/<token>` (the same page with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50).
+  - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale. Components use only these, never palette classes or `dark:`, so a restyle is a token change. `index.html` sets the theme before first paint; `src/lib/theme.ts` keeps it and the browser bar in step.
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
   - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13); keeps the decision a `/d/` link opens (#9). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
-  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), and words its status line (#9).
+  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), words its status line (#9), and orders decisions for the panel (`decisionOrder`, #50).
+  - `src/lib/steps.ts` — how the page words and groups steps (#50): past tense once finished (`pastTense`), an icon per tool, and runs of finished reads and searches folded into one row (`groupMinorSteps`).
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
-  - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
-  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10); `HostNote.tsx` is the host's note line (#11). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
+  - `src/pages/SessionPage.tsx` — the live page: a full-width chat (host prompts and steers as bubbles on the right; Claude's replies and action rows on the left), the disabled note bar (#14 turns it on), and the decision panel beside it on desktop or full screen on phones (#50).
+  - `src/pages/session/` — the live page's parts: entries (`StepItem` with `StepGroup`, `DecisionItem`, `SteerItem`), `DecisionPanel` (flips through open decisions), the top bar's `DecisionsButton` and `ViewerMenu` (name and theme), `NoteBar`, `NameForm`, the `useAnnouncements` and `useStickToBottom` hooks, icons and helpers.
+  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -173,7 +210,7 @@ supabase stop                # stop the local stack
 supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed (local; 4 anonymous sign-ins per run)
-node supabase/tests/seed-brief.mjs      # a fake decision brief on the local stack; prints its /d/ link (also: minimal, plain, clean)
+node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 
 claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder

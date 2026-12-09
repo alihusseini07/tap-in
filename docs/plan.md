@@ -52,7 +52,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 
 **Also decided Dec 9 (Ali, during #9):**
 
-- **The brief page asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
+- **A `/d/` link asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
 
 **Also decided Dec 9 (Ali, during #10):**
 
@@ -60,6 +60,21 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **Delivery is a lease, then an acknowledgement.** No answer is lost; if an ack goes missing, the answer comes again after 60 s, labelled.
 - **Answering is tap, then confirm.** Answers are final, so a tap selects and "Send" records it, with an optional note and a name if the browser has none.
 - **Viewer text is labelled.** Claude is told an answer comes from a teammate through Tap In's page, not from the host. The guard against viewer text that targets Tap In itself stays in #14.
+
+**Also decided Dec 9 (Ali, during #50):**
+
+- **One page, not two.** The live session is a full-width chat, and decision briefs open in a panel beside it. A `/d/` link opens that page with the panel on its decision. Details are under "The decision brief" and "The live session" below.
+- **One quiet look, in light and dark:** rounded everywhere, a monochrome accent, colour only for status, Geist, and smooth motion. It's all from design tokens, so a later pass can restyle it.
+- **Mobile is designed later.** For now the panel goes full screen on phones.
+
+## Tovi's check-in notes (Dec 8)
+
+- A dashboard of collaborators and sessions.
+- Notifications for "my intervention is needed".
+- A visually rich experience for someone coming in. #50 addresses this: the live chat with the decision panel, in light and dark.
+- Managing multiple sessions.
+
+Slack DM delivery (#23) covers part of the notifications point. The dashboard and multi-session management are their own milestone, not a stretch goal (Ali, Dec 9): **M6 · Dashboard + accounts** (#62), with optional accounts (#59), the dashboard (#60) and managing several sessions (#61). Accounts change the "Teammates never log in" rule, so #59 decides that first.
 
 ## The idea
 
@@ -81,6 +96,11 @@ Written by Claude at the moment it asks (it has the full context), checked again
 
 Friction rules: reaches them where they are (Slack DM or a link), readable on a phone in under a minute, no login beyond the link, one tap to answer, no need to read the transcript.
 
+**How it's shown (Ali, Dec 9, #50).** There's no separate brief page. A brief opens in a **decision panel** beside the live session, a third of the width on desktop and full screen on phones. A decision's `/d/` link opens the live session with the panel on that decision.
+- The panel reads top to bottom: who it's for, the ask, why you, the status line, the context, what it affects, the evidence, and then the choice. The choice is pinned at the bottom and can be folded, so it comes after what it depends on.
+- The panel flips ("‹ 1 of 2 ›") through the decisions still open. An answered one opens on its own from its card in the chat.
+- The look is quiet: no filled boxes, colour only for status, and a monochrome primary button.
+
 ## The live session (core, lean)
 
 - **Must have:**
@@ -91,7 +111,11 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
   - **Steer box:** a note reaches Claude after its current step, usually within seconds.
   - **Limit:** Claude's own text shows up only once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
   - The rest: approve/deny for gated actions, Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
-- **Later:** take over a step, comments on steps, branching.
+- **Layout (Ali, Dec 9, #50):**
+  - a full-screen chat, like an AI chat app: the host's prompts and viewers' steers are bubbles on the right; Claude's replies and actions run from the left;
+  - finished actions read in the past tense ("Read `api/users.ts`"), and runs of reads and searches fold into one row;
+  - one rounded, smoothly animated look in light and dark, from design tokens.
+- **Later:** take over a step, comments on steps, branching, replying to a specific step (click an action to reference it in the note box).
 
 ## Avoiding deadlock while waiting
 
@@ -146,7 +170,7 @@ Ask 3–5 Labs engineers/designers/leads:
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
     - Stop: post Claude's reply; if answers or steers are queued, keep Claude working.
 - **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime. Teammates sign in anonymously and join with the link's token. Tables, access rules and who uses what: `data-model.md` (#3).
-- **Web app:** live session page (from the `/collaborate` link) + decision brief page, sharing one data model.
+- **Web app:** one live session page (from the `/collaborate` link), with decision briefs in a panel beside it that `/d/` links open (#50).
 - **Notifications:** link first; Slack DM if time allows.
 - **Stack (#2, Dec 8):**
   - **Plugin:** plain JavaScript with no npm dependencies and no build step, because installed plugins run as cloned. Hosts need Node 20+. The MCP server follows the same rule: a small hand-written stdio server, no SDK.

@@ -52,44 +52,46 @@ export default function AnswerForm({
   }
 
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3">
+    <form onSubmit={submit} className="space-y-4 rounded-card border border-border bg-surface p-4">
       {answering.needsName && (
         <label className="block">
-          <span className="text-sm font-medium">Your name</span>
+          <span className="text-sm font-medium text-foreground">Your name</span>
           <input
-            className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2"
+            className="mt-1.5 block w-full rounded-control border border-border-input bg-background px-3 py-2 text-base placeholder:text-subtle"
             value={name}
             maxLength={60}
             autoComplete="name"
-            placeholder="So everyone knows who answered"
+            name="name"
+            placeholder="So everyone knows who answered…"
             onChange={(event) => setName(event.target.value)}
           />
         </label>
       )}
       <label className="block">
-        <span className="text-sm font-medium">Note for Claude (optional)</span>
+        <span className="text-sm font-medium text-foreground">Note for Claude <span className="font-normal text-subtle">(optional)</span></span>
         <textarea
-          className="mt-1 block w-full rounded-md border border-slate-300 bg-white px-3 py-2"
+          className="mt-1.5 block w-full rounded-control border border-border-input bg-background px-3 py-2 text-base placeholder:text-subtle"
           rows={3}
           maxLength={2000}
           value={note}
-          placeholder="Anything Claude should know with your answer"
+          name="note"
+          placeholder="Anything Claude should know with your answer…"
           onChange={(event) => setNote(event.target.value)}
         />
       </label>
       {failure && (
-        <p role="alert" className="text-sm font-medium text-rose-700">
+        <p role="alert" className="text-sm font-medium text-danger-text">
           {FAILURES[failure]}
         </p>
       )}
       <button
         type="submit"
         disabled={!ready}
-        className="w-full rounded-md bg-indigo-600 px-4 py-2.5 font-semibold break-words text-white disabled:bg-slate-300"
+        className="min-h-11 w-full rounded-control bg-accent px-4 py-2.5 font-medium break-words text-accent-foreground transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle"
       >
         {sending ? 'Sending…' : `Send: ${label}`}
       </button>
-      <p className="text-xs text-slate-500">Answers are final: Claude gets it at its next step.</p>
+      <p className="text-xs text-subtle">Answers are final: Claude gets it at its next step.</p>
     </form>
   )
 }

@@ -1,20 +1,53 @@
 import { decisionStatus, forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
+import { Dot } from '../brief/Digest.tsx'
+import { Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
 
 /**
- * A decision, as one read-only entry where it was asked (#13): the question,
- * who it's for, and its state, worded like the brief's status line (#9).
- * Answering is on the brief page (#10).
+ * A decision, as one card where it was asked (#13, restyled in #50): who
+ * it's for, the question, and its state, worded like the brief's status line
+ * (#9). Clicking it opens the decision panel (#50), where it can be answered
+ * (#10). Spans, not paragraphs: a button may hold only phrasing content.
  */
-export default function DecisionItem({ decision }: { decision: Decision }) {
+export default function DecisionItem({
+  decision,
+  selected = false,
+  onOpen,
+}: {
+  decision: Decision
+  selected?: boolean
+  onOpen?: () => void
+}) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
+  const status = decisionStatus(decision, now)
+  const open = decision.status === 'open'
   return (
-    <li className="rounded-lg border border-amber-300 bg-amber-50 p-3">
-      <p className="text-xs font-semibold tracking-wide text-amber-800 uppercase">Decision for {forWhom(decision)}</p>
-      <p className="mt-0.5 font-medium break-words">{decision.question}</p>
-      <p className="text-sm text-slate-700">{decisionStatus(decision, now).text}</p>
-      {decision.note && <p className="text-sm break-words text-slate-600 italic">“{decision.note}”</p>}
-    </li>
+    <button
+      type="button"
+      id={`decision-${decision.id}`}
+      onClick={onOpen}
+      aria-pressed={selected}
+      className={`my-2 block w-full scroll-mt-4 rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:border-border-strong ${
+        selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
+      }`}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-xs text-subtle">Decision for {forWhom(decision)}</span>
+        <span className="shrink-0 text-xs font-medium text-muted">{open ? 'Answer ›' : 'View ›'}</span>
+      </span>
+      <span className="mt-1 block font-medium break-words">
+        <Summary text={decision.question} />
+      </span>
+      <span className="mt-2 flex items-baseline gap-2 text-sm text-muted">
+        <span className="relative -top-px">
+          <Dot tone={status.tone} />
+        </span>
+        <span>
+          <Summary text={status.text} />
+        </span>
+      </span>
+      {decision.note && <span className="mt-1 block pl-4 text-sm break-words text-muted">“{decision.note}”</span>}
+    </button>
   )
 }

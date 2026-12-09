@@ -30,10 +30,11 @@ test('live session route says what is missing when Supabase is not set up', () =
   expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
 })
 
-test('decision brief route says what is missing when Supabase is not set up', () => {
+test('a decision link says what is missing when Supabase is not set up', () => {
   vi.stubEnv('VITE_SUPABASE_URL', '')
   vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '')
   renderAt('/d/test-token')
-  expect(screen.getByRole('heading', { name: 'Decision brief' })).toBeTruthy()
+  // A /d/ link opens the live session (#50).
+  expect(screen.getByRole('heading', { name: 'Live session' })).toBeTruthy()
   expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
 })

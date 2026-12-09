@@ -1,4 +1,4 @@
-// A decision, for the brief page (#9) and the live page's decision entries.
+// A decision, for the decision panel (#9, #50) and the live page's decision entries.
 // Pure functions, no React.
 //
 // `brief` and `options` are JSON that Claude writes through ask_teammate
@@ -146,4 +146,16 @@ export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
   const when = formatDeadline(d.deadline, now)
   const tail = Date.parse(d.deadline) > now ? `Answer by ${when}.` : `The deadline (${when}) has passed.`
   return { tone: d.blocking ? 'waiting' : 'continuing', text: `${head} ${tail}` }
+}
+
+/**
+ * Decisions in the panel's order (#50, Ali, Dec 9): open ones first, oldest
+ * first, then the rest (answered, provisional, escalated…), oldest first.
+ * The panel flips through the open ones (plus one answered while it was
+ * open); the rest only open on their own, from their card.
+ */
+export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'>>(decisions: Iterable<D>): D[] {
+  const byAge = (a: D, b: D) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
+  const all = [...decisions]
+  return [...all.filter((d) => d.status === 'open').sort(byAge), ...all.filter((d) => d.status !== 'open').sort(byAge)]
 }

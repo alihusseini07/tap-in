@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -16,6 +16,13 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+const sent: unknown[] = []
+vi.mock('../lib/answer.ts', () => ({
+  sendAnswer: async (_client: unknown, args: unknown) => {
+    sent.push(args)
+    return { ok: true }
+  },
+}))
 
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
 const session = {
@@ -139,19 +146,22 @@ describe('the session page', () => {
     // join_session keeps a browser's earlier name when given a blank one, so
     // "Maya" clearing her name must send "Guest", not "".
     show({})
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
     fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: '  ' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     expect(joinedAs.at(-1)).toBe('Guest')
     expect(localStorage.getItem('tap-in:viewer-name')).toBe('Guest')
-    expect(screen.getByText(/Watching as Guest/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'You: Guest' }))
+    expect(screen.getByText(/Watching as/).textContent).toBe('Watching as Guest')
   })
 
   test('the header shows the project and that the session is live', () => {
     show({})
     expect(screen.getByRole('heading', { name: 'fake-demo-app' })).toBeTruthy()
     expect(screen.getByText('Live')).toBeTruthy()
-    expect(screen.getByText(/Watching as Maya/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
+    expect(screen.getByText(/Watching as/).textContent).toBe('Watching as Maya')
   })
 
   test('a running step shows as running, with its command as code', () => {
@@ -163,7 +173,7 @@ describe('the session page', () => {
 
   test('a done step shows its result and duration', () => {
     show({ timeline: withRows({ steps: [step({ status: 'done', detail: '0 lines', duration_ms: 5012 })] }) })
-    const item = entry('Running sleep 5')
+    const item = entry('Ran sleep 5')
     expect(within(item).getByLabelText('Done')).toBeTruthy()
     expect(item.textContent).toContain('0 lines')
     expect(item.textContent).toContain('5.0 s')
@@ -184,9 +194,17 @@ describe('the session page', () => {
     expect(entry('Writing a.ts').textContent).toContain("Didn't finish")
   })
 
+  test("a file change's added and removed lines are coloured", () => {
+    show({ timeline: withRows({ steps: [step({ summary: 'Editing `a.ts`', tool_name: 'Edit', status: 'done', detail: '+24 −6', duration_ms: 150 })] }) })
+    const item = entry('Edited a.ts')
+    expect(within(item).getByText('+24').className).toContain('text-success-text')
+    expect(within(item).getByText('−6').className).toContain('text-danger-text')
+    expect(item.textContent).toContain('+24 −6 · 0.1 s')
+  })
+
   test('content starts folded, with its line breaks kept', () => {
     show({ timeline: withRows({ steps: [step({ status: 'done', content: 'line one\nline two' })] }) })
-    const details = entry('Running sleep 5').querySelector('details')!
+    const details = entry('Ran sleep 5').querySelector('details')!
     expect(details.open).toBe(false)
     expect(details.querySelector('pre')?.textContent).toBe('line one\nline two')
   })
@@ -282,6 +300,84 @@ describe('the session page', () => {
     expect(screen.getByText(/Claude's actions will appear here/)).toBeTruthy()
   })
 
+  test('the decision panel opens from a card and from the Decisions button, and closes', async () => {
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /One-step or two-step sign-up\?/ }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByRole('heading', { name: 'One-step or two-step sign-up?' })).toBeTruthy()
+    expect(within(panel).getByText('Options')).toBeTruthy()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close decision' }))
+    // It slides out first.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    expect(screen.getByRole('region', { name: 'Decision' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+  })
+
+  test('opening the panel moves focus to its question, and closing returns it', async () => {
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    const button = screen.getByRole('button', { name: 'Decisions, 1 needs you' })
+    button.focus()
+    fireEvent.click(button)
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(document.activeElement).toBe(within(panel).getByRole('heading', { level: 2 }))
+    // Its sections sit one level under the question.
+    expect(within(panel).getByRole('heading', { level: 3, name: /Options/ })).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close decision' }))
+    expect(document.activeElement).toBe(button)
+  })
+
+  test('Escape with the viewer menu open closes only the menu', async () => {
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByText(/Watching as/)).toBeNull())
+    expect(screen.getByRole('region', { name: 'Decision' })).toBeTruthy()
+  })
+
+  test('a new decision and an answer are announced, but not the first load', () => {
+    const view = show({ timeline: withRows({ steps: [step({ status: 'done' })] }) })
+    const live = () => document.querySelector('[aria-live="polite"]')!.textContent
+    expect(live()).toBe('')
+    const rerender = (state: Partial<LiveState>) => {
+      liveState = { ...liveState, ...state }
+      view.rerender(
+        <MemoryRouter initialEntries={['/s/fake-token']}>
+          <Routes>
+            <Route path="/s/:token" element={<SessionPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+    rerender({ timeline: withRows({ decisions: [decision({})] }) })
+    expect(live()).toBe('New decision for Maya (designer): One-step or two-step sign-up?')
+    rerender({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
+    expect(live()).toBe('Maya answered: Two-step')
+  })
+
+  test('answering from the panel sends under the joined name', async () => {
+    sent.length = 0
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    fireEvent.click(within(panel).getByRole('button', { name: /^Two-step/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send: Two-step' }))
+    expect(await within(panel).findByText('Answer sent.')).toBeTruthy()
+    expect(sent).toEqual([{ token: 'fake-token', decisionId: decision({}).id, name: null, answer: 'Two-step', note: '' }])
+  })
+
+  test('the Decisions button drops its count once nothing is open', () => {
+    show({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
+    expect(screen.queryByRole('button', { name: /needs? you/ })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
+  })
+
   test('stopped sharing, an invalid link and an error each say so', () => {
     const { unmount } = show({ status: 'stopped' })
     expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
@@ -290,6 +386,8 @@ describe('the session page', () => {
 
     const second = show({ status: 'invalid-link', session: null })
     expect(screen.getByText("This link doesn't work. It may have been turned off.")).toBeTruthy()
+    // Just the message: no empty chat or note bar under it.
+    expect(screen.queryByLabelText('Note to Claude')).toBeNull()
     second.unmount()
 
     show({ status: 'error', session: null, error: 'connection failure' })
