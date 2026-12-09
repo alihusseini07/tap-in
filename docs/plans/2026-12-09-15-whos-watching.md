@@ -71,6 +71,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Goal: the page knows who else is watching, live.
 - Changes: `web/src/lib/presence.ts` (`connectPresence`, and `othersFrom(state, me)` to turn Realtime's presence state into a clean, sorted list) and `usePresence.ts`, with Vitest tests on a fake client. `SessionPage.tsx` calls `usePresence` once joined, with the viewer's name (`answeredAs ?? name`, blank as "Guest"), and stops on `stopped`. Nothing drawn yet beyond a temporary count, if that helps the check.
 - Verify: tests first (dedupe by user, self left out, malformed entries dropped, long names cut, re-track on a name change, leaves on stop, untracks on unmount); `npm test`, `npm run typecheck`, `npm run lint`. By hand: two browser profiles on one seeded link, each sees the other join and leave.
+- **Done (Dec 9).** Results:
+  - `web/src/lib/presence.ts`: `othersFrom` (Realtime's presence state to a clean list: me left out, one entry per user with their latest tab's name, malformed payloads dropped, names trimmed and cut to 60, blank as "Guest", sorted by name) and `connectPresence` (joins `presence:<id>` private, keyed by the user id, with the `sync` listener set before subscribing; tracks `{ name }` on every `SUBSCRIBED`, so again after a reconnect; `setName` re-tracks on the open channel; `stop` leaves). `usePresence.ts` wraps it; `SessionPage.tsx` calls it with the session id only while `live` (so it leaves on `stopped`) and the name it joined or answered under.
+  - Tests first, seen failing (no module): 16 in `presence.test.ts`, plus one page test that presence follows `live` and the joined name and leaves on `stopped`. `npm test` passes (web 150, plugin 184), `npm run typecheck` and `npm run lint` are clean.
+  - By hand, on this worktree's stack with the dev server on port 5175, Chrome as one viewer and a Node script as another: the page appears to the other viewer under its name; a second tab in the same browser shows as the same person (2 tabs), and closing it leaves 1; when the host stops sharing, the page leaves at once.
+- **Deviations:**
+  - Nothing is drawn yet, not even a temporary count: the page test and the second viewer's log covered the check, so Stage 3 starts from a clean page.
+  - `connectPresence` swallows a failure to connect (presence is extra; the page works without it). Found when `SessionPage.test.tsx`'s bare fake client threw an unhandled rejection; the page tests now stub `usePresence`.
+  - `npm run dev:web -- --port 5175` doesn't pass the port to Vite (the outer `npm run` takes it); `npm run dev -w web -- --port 5175 --strictPort` does.
 
 ### Stage 3: The avatars (UI, through `clean-ui`)
 

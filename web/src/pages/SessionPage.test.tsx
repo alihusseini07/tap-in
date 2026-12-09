@@ -16,6 +16,14 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+// Who's watching (#15): each call's session id and name.
+const presenceCalls: [string | null, string][] = []
+vi.mock('../lib/usePresence.ts', () => ({
+  usePresence: (_client: unknown, sessionId: string | null, name: string) => {
+    presenceCalls.push([sessionId, name])
+    return []
+  },
+}))
 const sent: unknown[] = []
 vi.mock('../lib/answer.ts', () => ({
   sendAnswer: async (_client: unknown, args: unknown) => {
@@ -129,6 +137,7 @@ function entry(text: string): HTMLElement {
 beforeEach(() => {
   localStorage.setItem('tap-in:viewer-name', 'Maya')
   joinedAs.length = 0
+  presenceCalls.length = 0
 })
 afterEach(() => {
   cleanup()
@@ -376,6 +385,15 @@ describe('the session page', () => {
     show({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(screen.queryByRole('button', { name: /needs? you/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
+  })
+
+  test("shows this viewer to the others while live, under the joined name, and leaves when sharing stops", () => {
+    const { unmount } = show({})
+    expect(presenceCalls.at(-1)).toEqual([SESSION_ID, 'Maya'])
+    unmount()
+
+    show({ status: 'stopped' })
+    expect(presenceCalls.at(-1)).toEqual([null, 'Maya'])
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {

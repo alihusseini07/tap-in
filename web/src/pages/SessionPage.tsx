@@ -10,6 +10,7 @@ import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems, type Decision } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { useMediaQuery } from '../lib/useMediaQuery.ts'
+import { usePresence } from '../lib/usePresence.ts'
 import type { Answering } from './brief/AnswerForm.tsx'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout, { TopBar } from './Layout.tsx'
@@ -43,6 +44,10 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // not joined with again here: the answer already did, and changing `name`
   // would reconnect the page.
   const [answeredAs, setAnsweredAs] = useState<string | null>(null)
+  // Who else is watching (#15): this browser shows up to the others once
+  // joined, under its name (blank: "Guest"), and leaves when sharing stops.
+  // The avatars that show the others come in #15's Stage 3.
+  usePresence(client, state.status === 'live' ? (state.session?.id ?? null) : null, answeredAs ?? name ?? '')
   const items = timelineItems(state.timeline)
   const { scroller, onScroll } = useStickToBottom(items.length)
 
