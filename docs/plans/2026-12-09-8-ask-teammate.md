@@ -321,3 +321,8 @@ None. Everything runs on the local stack. Stage 4 runs a real `claude --plugin-d
 - **For the PR description (Ali's call):** `mcp.mjs` (about 450 lines) and `mcp.test.mjs` (about 610) are over the ~400-line mark. The server is one file on purpose (plain JS, no SDK, no build step), and half of it is the brief's schema and checks.
 - **Left on the shared local stack:** the audit's checks left two ended fake sessions, "audit-smoke" and "tap-in", with their links revoked.
 
+
+**Round 2 (Dec 9): clean.** Every section passes. Two notes for Ali, neither blocking:
+
+- **Restarting a stop-pending share hands back the old link.** If a stop never reached the server, the session is still live there. A later `start` returns the old `/s/` link, which the host believes is off. This is true on `main` already for `/tap-in:collaborate`; an approved `ask_teammate` call is a second way to reach it.
+- **Modes that skip every prompt** (`bypassPermissions`) weren't checked. There, the forced `ask` may not show, so a call could start sharing without the host's OK. That's the open risk named under "Decisions".
