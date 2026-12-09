@@ -99,6 +99,11 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Changes: none in the repo. Ali's manual steps 1–4.
 - Verify: `edge-functions` is green on the PR, red on a throwaway type-error commit, green again after it's reverted, and required on `main`.
 
+### Pre-PR audit
+
+- **Round 1 (Dec 9): clean.** Every section passes: invariants, tests (plugin 144/144, web 102/102), type and lint gates, actionlint, gitleaks over both commits, and the check run on the branch and on an injected type error.
+  - One note: CLAUDE.md says `edge-functions` is required, which is true only after manual step 4. No change, since step 4 is done before merge.
+
 ## Tests first
 
 No unit tests: this is CI config. The proof is the check itself, seen failing on an injected type error (locally in Stage 1, on GitHub in Stage 2) and passing on clean code.
