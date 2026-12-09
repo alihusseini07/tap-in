@@ -1,52 +1,67 @@
-# Plan — /ask-teammate: the host sends a decision by hand
+# Plan — /ask-teammate: the host sends a decision by hand, with a note
 
 **Ticket:** [#11 /ask-teammate slash command: host sends a decision by hand](https://github.com/alihusseini07/tap-in/issues/11) · **Milestone:** M3 · Decision hand-off · **Branch:** `feat/ask-teammate-command`
 
-> The host's way into the decision hand-off (epic #48). `ask_teammate` (#8) lets Claude send a brief when it decides a decision belongs to someone else. `/ask-teammate` lets the host decide that: mid-session they type `/ask-teammate` (optionally with who and what, e.g. `/ask-teammate designer: one-page signup or a wizard?`), and Claude writes the brief for the current decision from the conversation and sends it through the same `ask_teammate` tool. Everything after the call is #8's and #10's, unchanged: the host's permission prompt (forced when the call would start sharing), redaction on the laptop, the `/d/` link under the call, the non-blocking reply, and the answer coming back at Claude's next hook. The new piece is one skill, `plugin/skills/ask-teammate/SKILL.md`, plus marking the decision `source = 'host'` so the record says who asked.
+> The host's way into the decision hand-off (epic #48). `ask_teammate` (#8) lets Claude send a brief when it decides a decision belongs to someone else. `/ask-teammate` lets the host decide that: mid-session they type `/ask-teammate` (optionally with who, what, and anything they want the teammate to know, e.g. `/ask-teammate designer: one-page signup or a wizard? Kerry, mobile drop-off was bad last time`), and Claude writes the brief for the current decision from the conversation and sends it through the same `ask_teammate` tool. Everything after the call is #8's and #10's, unchanged: the host's permission prompt (forced when the call would start sharing), redaction on the laptop, the `/d/` link under the call, the non-blocking reply, and the answer coming back at Claude's next hook. The new pieces are one skill (`plugin/skills/ask-teammate/SKILL.md`); the hooks marking the decision `source = 'host'`; and the **host's note**: the command's text exactly as the host typed it, captured by the hook, redacted, capped at 280 characters, sent with the brief, and shown on the brief page as one plain line marked as the host's. The note is MicroMentor's "asker's own words" half (idea 1 of `docs/explorations/2026-12-09-micromentor.md`, on the `tap-in-micromentor-exploration` checkout), and answers Tovi's Dec 9 ask to let the host add context in their own words.
 
 ## Decisions (Ali, Dec 9)
 
 - **Mark host-sent briefs `source = 'host'`,** through the hooks (Stage 2).
 - **After sending, Claude carries on, and tells the host first.** It says the brief went out (with the link), what it's carrying on with, and that the host can stop it (Esc) if they'd rather it waited. With nothing to carry on with, it stops.
 - **The permission prompt stays as in #8:** forced when the call would start sharing, or for every brief with `ask_prompt: always`.
+- **The host's note folds into #11** (MicroMentor exploration, idea 1): the `/ask-teammate` text exactly as typed, from the UserPromptSubmit hook next to the `source` mark, sent with the brief, redacted, capped at about 280 characters, shown on the brief page as one plain line marked as the host's. Keep the brief-page change small, because #50's visual pass touches the brief page too.
 
 ## Success criteria
 
 1. **From the issue:** the host runs `/ask-teammate` mid-session (interactive, plain name from the autocomplete, or `/tap-in:ask-teammate`), Claude calls `ask_teammate` with a brief for the current decision, and the brief appears on the brief page (`/d/<token>`).
-2. **Arguments steer the brief.** `/ask-teammate <who and/or what>` uses them (role, name, question); with no arguments, Claude takes the open decision from the conversation and picks the role it belongs to.
+2. **Arguments steer the brief.** `/ask-teammate <who, what, a note>` uses them (role, name, question); with no arguments, Claude takes the open decision from the conversation and picks the role it belongs to.
 3. **No invented decisions.** If there's no clear decision in the conversation and no arguments, Claude asks the host what to send instead of making one up. If the tool isn't available, Claude says so; it never claims a brief was sent.
-4. **Consent unchanged.** The skill doesn't pre-allow the tool (no `allowed-tools`), so the host's permission prompt works as in #8: forced when the call would start sharing (even in auto mode), and for every brief with `ask_prompt: always`.
+4. **Consent unchanged.** The skill doesn't pre-allow the tool (no `allowed-tools`), so the host's permission prompt works as in #8: forced when the call would start sharing (even in auto mode), and for every brief with `ask_prompt: always`. When a forced prompt is for a brief with a note, its reason says the note goes with it.
 5. **Host-only command.** `disable-model-invocation: true`, as `/collaborate` and `/stop-sharing`: Claude already has the tool, so the command is for the host only.
 6. **The decision says the host asked:** `source = 'host'` for a brief sent from the `/ask-teammate` turn, `claude` otherwise. The mark comes from the hooks, not from a tool argument Claude could set.
-7. **Checks pass:** `npm test` (Node 24 and 20), `npm run typecheck`, `npm run lint`, `npm run build`, `npm run validate:plugin` (`--strict`).
+7. **The host's note reaches the brief page in the host's words.**
+   - It's the text after `/tap-in:ask-teammate`, exactly as typed (trimmed at the ends only), taken by the UserPromptSubmit hook, never by Claude: a `host_note` tool argument is dropped, as every field outside the schema is.
+   - It's redacted on the laptop like every other field (`textCleaner`: key shapes, `.env` values, the home folder as `~`), then cut to 280 characters (see Open questions). If redaction throws, nothing is sent (fail closed, as #8).
+   - It's stored as `brief.host_note` and shown on the brief page as one plain line, marked as the host's ("From the host: …"), apart from Claude's text, as text never HTML.
+   - No arguments, no note. Claude's own `ask_teammate` calls never carry one.
+8. **Checks pass:** `npm test` (Node 24 and 20), `npm run typecheck`, `npm run lint`, `npm run build`, `npm run validate:plugin` (`--strict`).
 
 ## Approach
 
 ### The skill (`plugin/skills/ask-teammate/SKILL.md`)
 
-- Frontmatter: `description` (for the host's autocomplete), `disable-model-invocation: true`, `argument-hint` (e.g. `[who] [what to decide]`, if 2.1.337 supports it; Stage 1 checks).
+- Frontmatter: `description` (for the host's autocomplete; says the words after the command go to the teammate as the host's note), `disable-model-invocation: true`, `argument-hint` (e.g. `[who] [what to decide, and a note for them]`, if 2.1.337 supports it; Stage 1 checks).
 - Body, short, pointing at the tool rather than repeating its brief-writing guidance (the tool's description already has it, `brief.mjs`):
-  - The host wants a decision sent to a teammate now. `$ARGUMENTS` says who and/or what, if given.
+  - The host wants a decision sent to a teammate now. `$ARGUMENTS` says who, what, and anything else they want the teammate to know, if given.
+  - Tap In attaches the host's words to the brief as their note, word for word, so use them to write the brief but don't copy them into its fields.
   - Find the decision: from the arguments, else the open decision in the conversation. If there isn't a clear one, ask the host what to send and stop.
   - Call `ask_teammate` once with the brief; the role from the arguments, or whose decision it is.
   - Then tell the host: the result (the brief link, and the sharing line if it started sharing), what it's carrying on with, and that they can stop it (Esc) if they'd rather it waited. Then carry on with any work from before that doesn't depend on the decision; if there's none, stop.
   - If the tool isn't available or says "Not sent", tell the host why; never say it was sent.
 - No `allowed-tools`: pre-allowing the tool could let a brief, or a share start, go without the host's prompt.
 
-### Who asked: `source = 'host'`
+### The hooks: who asked, and the host's note
 
-The server already takes `source` (`claude` or `host`; `create_decision`, the `ask` action), and only a check constraint reads it, so #10's delivery is unaffected. Nothing in `web/` shows it yet.
+The server already takes `source` (`claude` or `host`; `create_decision`, the `ask` action), and only a check constraint reads it, so #10's delivery is unaffected. `brief` is display-only JSON that the server checks only as an object under 40,000 characters, so `brief.host_note` needs no migration and no Edge Function change.
 
-- **UserPromptSubmit** sees `/tap-in:ask-teammate` before the skill runs (#4 finding). It writes the turn's `prompt_id` to a local file (`~/.claude/tap-in/commands/<session_id>.json`). Local only; nothing is sent, shared or not.
-- **PreToolUse for `ask_teammate`:** if the event's `prompt_id` matches, the call file gets `source: "host"`.
-- **`mcp.mjs`** sends `source: "host"` when the call file says so, else `claude`.
-- Why the hooks and not a tool argument: Claude could set an argument itself. Fails safe: if the hook doesn't run, the brief is just marked `claude`.
-- Known edge: a prompt queued while a tool runs keeps the running turn's `prompt_id` (#5 finding), so an `ask_teammate` call Claude makes later in that same turn would also be marked `host`. Rare, and only a label.
+- **UserPromptSubmit** sees `/tap-in:ask-teammate` before the skill runs (#4 finding). It writes `{prompt_id, note}` to a local file (`~/.claude/tap-in/commands/<session_id>.json`, mode 0600), where `note` is the text after the command name, raw (redaction happens before sending, as for every field). Local only; nothing is sent, shared or not (a shared session sends the prompt as its usual step). If the note is over 280 characters, the host is told the teammate will see only the first 280.
+- **PreToolUse for `ask_teammate`:** if the event's `prompt_id` matches, the call file gets `source: "host"` and `host_note`. When the call would start sharing and there's a note, the forced prompt's reason adds "Your note goes with it." Old command files are swept with the old call files.
+- **`mcp.mjs`** sends `source: "host"` when the call file says so, else `claude`. It cleans the call file's note with `prepareHostNote` (new, `brief.mjs`: redact with the same `textCleaner`, then cut to 280 with `…`; fail closed) and adds it to `fields.brief.host_note`, after `prepareAsk` has built `brief` from the schema's fields.
+- **Why the hooks and not a tool argument:** Claude could set or reword an argument. The hook has the host's exact text. Fails safe: if the hook doesn't run, the brief is just marked `claude`, with no note.
+- **Known edge:** a prompt queued while a tool runs keeps the running turn's `prompt_id` (#5 finding), so an `ask_teammate` call Claude makes later in that same turn would also be marked `host` and carry the note. Rare, and the note is still the host's own words.
+
+### The brief page: one line, kept small (#50)
+
+- **#50's branch (`feat/visual-pass`) replaces `web/src/pages/brief/Brief.tsx` with `Digest.tsx`,** which also reads the brief through `parseBrief` (`web/src/lib/brief.ts`). #50 doesn't change `brief.ts`.
+- So: `parseBrief` gains `hostNote: string | null` (a non-blank string, else null), the note's display is a tiny component in its own file (`web/src/pages/brief/HostNote.tsx`), and `Brief.tsx` gets one line rendering it under "For <who>", before Claude's text.
+- **On merge with #50:** `Brief.tsx` is a modify/delete conflict; keep #50's deletion and add the same one line to `Digest.tsx`. Whichever PR merges second does it.
+- The label is "From the host". `sessions.host_name` would allow "From Ali", but nothing sets it yet; the component uses it if present.
+- The live page's decision entry doesn't show the note (out of scope).
 
 ### Why this shape
 
 - **One path for both.** Going through `ask_teammate` reuses #8's consent, redaction, limits, idempotency and links, and #10's answer delivery. A hook that sent a brief by itself couldn't write it; Claude has the context.
-- **No change to the server or the database.** `data-model.md` gets one fix: it says the host's `/ask-teammate` sends a null call id, but through the tool it has one, so idempotency applies as for Claude's calls.
+- **No change to the server or the database.** `data-model.md` gets the `host_note` brief key and its limit, and one fix: it says the host's `/ask-teammate` sends a null call id, but through the tool it has one, so idempotency applies as for Claude's calls.
 
 ## Stages
 
@@ -54,57 +69,78 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 1: Spike on the pinned Claude Code (2.1.337)
 
-- **Goal:** confirm the pieces before building: `$ARGUMENTS` and `argument-hint` in a plugin skill, that a skill with `disable-model-invocation` gets Claude to call the MCP tool, and that PreToolUse's `prompt_id` equals the command's UserPromptSubmit `prompt_id`.
+- **Goal:** confirm the pieces before building: `$ARGUMENTS` and `argument-hint` in a plugin skill; that a skill with `disable-model-invocation` gets Claude to call the MCP tool; that PreToolUse's `prompt_id` equals the command's UserPromptSubmit `prompt_id`; and that UserPromptSubmit's `prompt` holds the arguments exactly as typed.
 - **Changes:** none in the repo. A scratchpad copy of `plugin/` with the draft skill, and a logging hook; `TAP_IN_HOME` in the scratchpad.
 - **Verify:**
   - `-p` with `/tap-in:ask-teammate designer: …` and `--allowedTools mcp__plugin_tap-in_tapin__ask_teammate` against a stub server (no network): the arguments arrive, the tool is called, the call is non-blocking;
   - interactive (driven with `expect`): plain `/ask-teammate` from the autocomplete, the `argument-hint` shown, the forced prompt shown when unshared;
-  - `prompt_id` on UserPromptSubmit vs PreToolUse in the same turn.
+  - `prompt_id` on UserPromptSubmit vs PreToolUse in the same turn;
+  - UserPromptSubmit's `prompt` for plain and full names, with arguments that have extra spaces, quotes and a colon: what's kept exactly, and whether the plain name arrives as `/tap-in:ask-teammate …`.
 - **Results** go into this plan and `docs/claude-code-integration.md`.
 
-### Stage 2: The skill and the `source` mark
+### Stage 2: The plugin: skill, `source` mark, host note
 
 - **Changes:**
   - `plugin/skills/ask-teammate/SKILL.md`;
-  - `hook.mjs` (record the command's `prompt_id`; mark the call file), `share.mjs` (the command file helpers), `mcp.mjs` (send the mark);
-  - tests: `hook.test.mjs` (the command records its `prompt_id` and sends nothing when unshared; a matching PreToolUse marks the call `host`, a different `prompt_id` doesn't), `mcp.test.mjs` (`source: "host"` from the call file; `claude` without it).
-- **Verify:** the new tests seen failing first, then `npm test -w plugin` on Node 26 and 20, `npm run typecheck`, `npm run lint`, `npm run validate:plugin`.
+  - `hook.mjs` (record the command's `prompt_id` and note; mark the call file; the prompt reason), `share.mjs` (the command file helpers and their sweep), `brief.mjs` (`prepareHostNote`), `mcp.mjs` (send `source` and `brief.host_note`).
+- **Verify:** the new tests (below) seen failing first, then `npm test -w plugin` on Node 26 and 20, `npm run typecheck`, `npm run lint`, `npm run validate:plugin`.
 
-### Stage 3: Real session end to end, and docs
+### Stage 3: The note on the brief page
 
-- **Goal:** the issue's "done when".
+- **Changes:** `web/src/lib/brief.ts` (`hostNote`), `web/src/pages/brief/HostNote.tsx` (new, a few lines), one line in `Brief.tsx`; tests in `brief.test.ts` and `BriefPage.test.tsx`.
+- **Verify:** tests seen failing first; `npm test -w web`, `npm run typecheck`, `npm run lint`, `npm run build`; a seeded brief (`node supabase/tests/seed-brief.mjs`, if it can take a note, else a fake row) checked at phone width in a 390×844 iframe (Chrome min-width finding), screenshot for Ali.
+
+### Stage 4: Real session end to end, and docs
+
+- **Goal:** the issue's "done when", with the note.
 - **Verify** (local stack; `TAP_IN_HOME` in the scratchpad so the host's real `~/.claude/tap-in` is untouched):
-  1. The stack is shared with #50's worktree. This issue needs no migration, so nothing changes in the database; check what's already running (`supabase status`, `functions serve`, Vite on 5173) before starting anything.
-  2. In `claude --plugin-dir plugin`, start a task with an open design decision, then type `/ask-teammate designer`.
-  3. Unshared: the forced prompt shows with the sharing reason; approve.
-  4. The host sees the sharing line and the brief link; Claude repeats them and carries on.
-  5. The `/d/` link opens the brief page with the brief.
-  6. `select source, role, question from decisions` shows the row with `source = 'host'`.
+  1. The stack is shared with #50's worktree. This issue needs no migration, so nothing changes in the schema; check what's already running (`supabase status`, `functions serve`, Vite on 5173) before starting anything.
+  2. In `claude --plugin-dir plugin`, start a task with an open design decision, then type `/ask-teammate designer: <a note with a fake key in it>`.
+  3. Unshared: the forced prompt shows the sharing reason and that the note goes with it; approve.
+  4. The host sees the sharing line and the brief link; Claude repeats them, says what it's carrying on with, and carries on.
+  5. The `/d/` link opens the brief page with the brief and the "From the host" line, the fake key `[REDACTED]`.
+  6. `select source, brief->>'host_note' from decisions` shows `host` and the redacted note.
   7. `/ask-teammate` with no open decision: Claude asks what to send.
   8. `/tap-in:stop-sharing` revokes the links.
 - **Docs:**
-  - `CLAUDE.md`: status line (#11), the slash command under the MCP server bullet, the layout (`skills/ask-teammate/`);
-  - `docs/data-model.md`: the `source` and null-call-id lines;
+  - `CLAUDE.md`: status line (#11), the slash command and the note under the MCP server bullet, "`ask_teammate` sends only its schema's fields" plus the host's note, the layout (`skills/ask-teammate/`, `HostNote.tsx`);
+  - `docs/data-model.md`: `brief.host_note` and its 280 limit, the `source` and null-call-id lines;
   - `docs/claude-code-integration.md`: Stage 1's findings.
 
 ## Tests first
 
-- **Stage 2:** the hook and MCP cases above, written and seen failing first. The skill itself is prose; `validate:plugin --strict` checks its frontmatter.
-- **Stages 1 and 3** are real-session checks.
+- **Stage 2:**
+  - `hook.test.mjs`:
+    - `/tap-in:ask-teammate designer:  a "note"` writes the command file with its `prompt_id` and the note exactly as typed, and sends nothing when unshared; with no arguments, no note;
+    - a PreToolUse for `ask_teammate` with the same `prompt_id` marks the call file `source: "host"` with the note; a different `prompt_id` gets neither;
+    - the forced prompt's reason mentions the note only when there is one;
+    - a note over 280 characters tells the host it will be cut;
+    - old command files are swept.
+  - `mcp.test.mjs`:
+    - a call file with `source: "host"` and a note: the `ask` request has `source: "host"` and `brief.host_note`, a fake key `[REDACTED]` and the home folder `~`;
+    - a note over 280 characters is cut to 280 with `…`, after redaction;
+    - a `host_note` tool argument (or one inside `context`) is never sent;
+    - without the mark: `source: "claude"`, no note;
+    - redaction throws on the note: nothing sent.
+  - `prepareHostNote` tested directly, as `prepareAsk` is.
+- **Stage 3:** `parseBrief`'s `hostNote` (string trimmed; blank, missing or not a string gives null); the brief page shows "From the host" with the note as text (a note holding `<b>` renders literally) and shows nothing without one.
+- **Stages 1 and 4** are real-session checks. The skill itself is prose; `validate:plugin --strict` checks its frontmatter.
 
 All test data is fake. Keys are built at runtime.
 
 ## Manual steps for Ali
 
-None. No migration, no settings, no new secrets. Stage 3 runs a real `claude --plugin-dir plugin` session under the host's own plan, as #8 did.
+None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --plugin-dir plugin` session under the host's own plan, as #8 did.
 
 ## Out of scope
 
-- Showing who asked (`source`) on the brief or live page.
+- Showing who asked (`source`) on the brief or live page, beyond the note's own label; the note on the live page's decision entry.
+- A note on Claude's own `ask_teammate` calls (the permission prompt is yes or no, so the host can't type one there).
+- Ideas 2 and 7 of the exploration ("what Claude just did", "decided so far" from answered briefs): their own brief-page issue (Ali, Dec 9).
 - Choosing a teammate from a list, or sending to a person (role routing #25, Slack #23).
 - Deadlines and fallback (#19).
 - A brief written without Claude (e.g. a form the host fills in).
 
 ## Open questions
 
-- None left from Stage 0 (see Decisions).
+- **A note over 280 characters:** cut it to 280 with `…` (after redaction), and tell the host at the command ("Tap In will show the teammate the first 280 characters of your note")? That's the plan's default. Refusing the brief instead would leave Claude with an error it can't fix, since the note isn't its to change. Claude still reads the whole text to write the brief.
