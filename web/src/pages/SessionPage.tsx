@@ -182,7 +182,6 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
         }`}
       >
         <TopBar
-          themeToggle={false}
           end={
             <>
               {state.timeline.decisions.size > 0 && (
