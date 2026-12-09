@@ -49,7 +49,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
-  - Until redaction lands (#6), a shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `hook.mjs`, #5): a one-line summary ("Reading `src/signup.tsx`", "Running: <Claude's description>"), a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration. `/tap-in:collaborate` also sends the project's folder name.
+  - Until redaction lands (#6), a shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5): a one-line summary ("Reading `src/signup.tsx`", "Running: <Claude's description>"), a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration. `/tap-in:collaborate` also sends the project's folder name.
   - Path fields are relative to the project, or the file name only. Never prompt text, raw commands, Grep patterns, file bodies, tool output, error text, replies or the transcript.
   - Claude's free text is sent as written until #6: Bash and subagent descriptions, WebSearch queries, Glob patterns and Skill names. It can still contain a path or a secret.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
@@ -96,6 +96,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5). Imported by `hook.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.
