@@ -1,3 +1,4 @@
+import { answerLabel, forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 
 /**
@@ -13,19 +14,6 @@ export default function DecisionItem({ decision }: { decision: Decision }) {
       {decision.note && <p className="text-sm break-words text-slate-600 italic">“{decision.note}”</p>}
     </li>
   )
-}
-
-function forWhom({ assignee, role }: Decision): string {
-  if (assignee && role) return `${assignee} (${role})`
-  if (assignee) return assignee
-  if (role) return `the ${role}`
-  return 'a teammate'
-}
-
-function answerLabel(answer: string | null): string {
-  if (answer === 'approve') return 'Approve'
-  if (answer === 'reject') return 'Reject'
-  return answer ?? ''
 }
 
 function state(d: Decision): string {

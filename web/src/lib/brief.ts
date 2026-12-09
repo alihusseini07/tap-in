@@ -1,8 +1,10 @@
-// Reads a decision's `brief` and `options` (#9). Both are JSON that Claude
-// writes through ask_teammate (#8), later filled out by #20 and #21, so the
-// page can't trust their shape: each field is kept only if it has the type
-// docs/data-model.md documents, and anything else drops out rather than
-// breaking the page. Pure functions, no React.
+// A decision, for the brief page (#9) and the live page's decision entries.
+// Pure functions, no React.
+//
+// `brief` and `options` are JSON that Claude writes through ask_teammate
+// (#8), later filled out by #20 and #21, so the page can't trust their shape:
+// each field is kept only if it has the type docs/data-model.md documents,
+// and anything else drops out rather than breaking the page.
 import type { Json } from './database.types.ts'
 
 export interface Option {
@@ -83,4 +85,55 @@ export function recommendedIndex(options: Option[], recommendation: string | nul
   const wanted = text(recommendation)?.toLowerCase()
   if (!wanted) return -1
   return options.findIndex((option) => option.label.trim().toLowerCase() === wanted)
+}
+
+type Decision = { status: string; blocking: boolean; deadline: string | null; answer: string | null; answered_by: string | null; recommendation: string | null }
+
+/** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
+export function forWhom({ assignee, role }: { assignee: string | null; role: string | null }): string {
+  if (assignee && role) return `${assignee} (${role})`
+  if (assignee) return assignee
+  if (role) return `the ${role}`
+  return 'a teammate'
+}
+
+/** An answer as words: "approve" and "reject" capitalised, an option label as it is. */
+export function answerLabel(answer: string | null): string {
+  if (answer === 'approve') return 'Approve'
+  if (answer === 'reject') return 'Reject'
+  return answer ?? ''
+}
+
+/** A deadline in the viewer's time: "3:30 PM" today, "Thu 9:00 AM" on another day. */
+export function formatDeadline(deadline: string, now: number): string {
+  const at = new Date(deadline)
+  if (at.toDateString() === new Date(now).toDateString()) {
+    return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+  }
+  return at.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+}
+
+export interface DecisionStatus {
+  /** waiting: Claude is blocked; continuing: open, Claude carries on; done: settled; muted: out of play. */
+  tone: 'waiting' | 'continuing' | 'done' | 'muted'
+  text: string
+}
+
+/** The brief's status line (docs/plan.md, "The decision brief", 7). */
+export function decisionStatus(d: Decision, now: number): DecisionStatus {
+  switch (d.status) {
+    case 'answered':
+      return { tone: 'done', text: `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}` }
+    case 'provisional':
+      return { tone: 'done', text: `No answer in time: going with Claude's pick for now (${answerLabel(d.answer ?? d.recommendation)}).` }
+    case 'escalated':
+      return { tone: 'muted', text: 'No answer in time: passed to a backup.' }
+    case 'cancelled':
+      return { tone: 'muted', text: 'Cancelled.' }
+  }
+  const head = d.blocking ? 'Claude is waiting on this.' : 'Claude is continuing other work.'
+  if (!d.deadline) return { tone: d.blocking ? 'waiting' : 'continuing', text: head }
+  const when = formatDeadline(d.deadline, now)
+  const tail = Date.parse(d.deadline) > now ? `Answer by ${when}.` : `The deadline (${when}) has passed.`
+  return { tone: d.blocking ? 'waiting' : 'continuing', text: `${head} ${tail}` }
 }

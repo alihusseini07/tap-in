@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useState } from 'react'
 import { Navigate, useParams } from 'react-router'
-import { parseBrief, parseOptions } from '../lib/brief.ts'
 import type { Database } from '../lib/database.types.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
+import Brief from './brief/Brief.tsx'
 import Layout from './Layout.tsx'
+import { Summary } from './session/parts.tsx'
 
 // The decision brief (#9): opened from a decision's /d/ link.
 export default function BriefPage() {
@@ -35,27 +36,9 @@ function DecisionBrief({ client, token }: { client: SupabaseClient<Database>; to
     )
   }
 
-  const brief = parseBrief(decision.brief)
-  const options = parseOptions(decision.options)
   return (
-    <Layout title="Decision brief">
-      {state.status === 'stopped' && <p className="font-semibold">The host stopped sharing.</p>}
-      <p>{decision.question}</p>
-      <p>
-        For: {decision.assignee ?? '-'} ({decision.role ?? '-'}) · Status: {decision.status}
-        {decision.answer && ` · Answer: ${decision.answer} by ${decision.answered_by ?? 'a teammate'}`}
-      </p>
-      <ul>
-        {options.map((option) => (
-          <li key={option.label}>
-            {option.label}: {option.tradeoff ?? '-'}
-          </li>
-        ))}
-      </ul>
-      <p>
-        Recommends: {decision.recommendation ?? '-'} ({decision.recommendation_reason ?? '-'})
-      </p>
-      <pre className="text-xs whitespace-pre-wrap">{JSON.stringify(brief, null, 2)}</pre>
+    <Layout title={<Summary text={decision.question} />}>
+      <Brief decision={decision} session={state.session} stopped={state.status === 'stopped'} liveHref={`/s/${token}`} />
     </Layout>
   )
 }

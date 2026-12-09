@@ -82,6 +82,26 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Changes:** the brief sections and status line in `web/src/pages/brief/`, the "Open the live session" link; `BriefPage.test.tsx` with a mocked `useLiveSession`, as `SessionPage.test.tsx` does: each section shows, a missing section is left out, every status and the stopped state, a `<script>` question renders as text.
 - **Verify:** the tests; Chrome at 390 × 844 with the seeded brief (screenshots for Ali), plus a minimal brief (question and two options only) and a plain approve/reject one; a long question, long labels and long file paths wrap without sideways scrolling.
 
+**Stage 2 results (Dec 9).** Done.
+
+- **Built:** `web/src/pages/brief/Brief.tsx` (the brief, from plain props: decision, session, stopped, live link) and `BriefPage.tsx` using it. In `brief.ts`: `decisionStatus` (the status line), `formatDeadline`, and `forWhom` / `answerLabel`, which moved there from the live page's `DecisionItem` so both pages word them the same.
+- **Small calls made:**
+  - **the question is the page's heading,** with code spans; `Layout`'s `title` now takes any React content, not only a string;
+  - **the status line sits right under the ask and "why you",** not last: where things stand ("Claude is waiting on this") is read first. Everything else follows `docs/plan.md`'s order;
+  - the status line has four tones: amber (Claude waiting), blue (open, Claude carrying on), green (answered or provisional), grey (escalated or cancelled). It re-checks the deadline every 30 seconds, so "Answer by 1:22 PM" turns into "has passed" on its own;
+  - an answered decision marks the chosen option "The answer", next to "Claude recommends" when they're the same; the note shows in the status line;
+  - a recommendation that matches no option (or a plain approve/reject) shows as its own "Claude recommends: Approve" box with the reason;
+  - evidence uses the live page's `Folded`, closed by default.
+- **Tests:** `BriefPage.test.tsx`, 15 tests (joining and its messages, every section, missing and malformed fields, no options, an unmatched recommendation, text not HTML, every status, stopped); 9 more in `brief.test.ts` for the status line and the moved helpers.
+- **In Chrome, at 390 × 844** (each brief in a 390 × 844 frame, since the Chrome window wouldn't shrink below its minimum width):
+  - the full brief is about 1.5 screens tall; the ask, who it's for, why them, the status line and both options fit on the first screen. No sideways scrolling (`scrollWidth` = 390);
+  - the plain approve/reject brief fits on one screen;
+  - a stress row (a 150-character question with a long unbroken identifier and `<script>` in it, a long option label, a 120-character file path, a plain-text context, an untitled evidence item) wraps without sideways scrolling, and the `<script>` text shows as text;
+  - answering from a second fake browser while the page was open turned the status line green ("Fake Reviewer answered: …" with the note) and marked the option, with no refresh.
+  - Screenshots (not committed): `/private/tmp/claude-501/s/902199112370/scratchpad/brief-390-open-and-plain.jpg` and `/private/tmp/claude-501/s/902199112370/scratchpad/brief-390-answered-and-stress.jpg`.
+- **Checks:** web tests 88, plugin 79, lint, typecheck, build.
+- **#8's contract (its plan doc, pushed as `feat/ask-teammate`, at its Stage 1):** `ask_teammate` writes the documented shape: `why_you`, `affects`, `undo`, `context` as the object, `evidence`; the recommendation must be one of the labels when there are options; evidence bodies are capped (about 2,000 characters, 5 items, settled in its Stage 3). The parser needs no change. The tool doesn't work end to end yet, so a real row is still to check.
+
 ### Stage 3: Docs and the full check
 
 - **Goal:** ready for Ali's `/pre-pr-audit` and `/pr-architecture-review`.

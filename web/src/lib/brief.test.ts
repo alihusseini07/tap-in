@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { parseBrief, parseOptions, recommendedIndex } from './brief.ts'
+import { answerLabel, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
 
 // All data is fake.
 const full = {
@@ -151,5 +151,93 @@ describe('recommendedIndex', () => {
     expect(recommendedIndex(options, 'Three tables')).toBe(-1)
     expect(recommendedIndex(options, null)).toBe(-1)
     expect(recommendedIndex([], 'approve')).toBe(-1)
+  })
+})
+
+describe('decisionStatus', () => {
+  // A decision row as the page gets it; all fake.
+  const base = {
+    status: 'open',
+    blocking: false,
+    deadline: null as string | null,
+    answer: null as string | null,
+    answered_by: null as string | null,
+    recommendation: 'Two tables' as string | null,
+  }
+  const now = Date.parse('2026-12-09T14:00:00Z')
+  const later = '2026-12-09T15:00:00Z'
+  const earlier = '2026-12-09T13:00:00Z'
+
+  test('open, not blocking, no deadline: Claude is carrying on', () => {
+    expect(decisionStatus(base, now)).toEqual({ tone: 'continuing', text: 'Claude is continuing other work.' })
+  })
+
+  test('open, not blocking, with a deadline: answer by then', () => {
+    expect(decisionStatus({ ...base, deadline: later }, now)).toEqual({
+      tone: 'continuing',
+      text: `Claude is continuing other work. Answer by ${formatDeadline(later, now)}.`,
+    })
+  })
+
+  test('open, past the deadline: says so', () => {
+    expect(decisionStatus({ ...base, deadline: earlier }, now)).toEqual({
+      tone: 'continuing',
+      text: `Claude is continuing other work. The deadline (${formatDeadline(earlier, now)}) has passed.`,
+    })
+  })
+
+  test('open and blocking: Claude is waiting', () => {
+    expect(decisionStatus({ ...base, blocking: true }, now)).toEqual({ tone: 'waiting', text: 'Claude is waiting on this.' })
+    expect(decisionStatus({ ...base, blocking: true, deadline: later }, now).text).toBe(
+      `Claude is waiting on this. Answer by ${formatDeadline(later, now)}.`,
+    )
+  })
+
+  test('answered: who answered, and what', () => {
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'Two tables', answered_by: 'Maya' }, now)).toEqual({
+      tone: 'done',
+      text: 'Maya answered: Two tables',
+    })
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'approve' }, now).text).toBe('A teammate answered: Approve')
+  })
+
+  test('provisional, escalated and cancelled', () => {
+    expect(decisionStatus({ ...base, status: 'provisional' }, now)).toEqual({
+      tone: 'done',
+      text: "No answer in time: going with Claude's pick for now (Two tables).",
+    })
+    expect(decisionStatus({ ...base, status: 'escalated' }, now)).toEqual({
+      tone: 'muted',
+      text: 'No answer in time: passed to a backup.',
+    })
+    expect(decisionStatus({ ...base, status: 'cancelled' }, now)).toEqual({ tone: 'muted', text: 'Cancelled.' })
+  })
+})
+
+describe('formatDeadline', () => {
+  test('today: the time only; another day: the day too', () => {
+    const now = new Date(2026, 11, 9, 14, 0).getTime() // local time
+    const today = new Date(2026, 11, 9, 15, 30).toISOString()
+    const tomorrow = new Date(2026, 11, 10, 9, 0).toISOString()
+    expect(formatDeadline(today, now)).toBe(new Date(today).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+    expect(formatDeadline(tomorrow, now)).toBe(
+      new Date(tomorrow).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }),
+    )
+  })
+})
+
+describe('forWhom and answerLabel', () => {
+  test('names who a decision is for', () => {
+    expect(forWhom({ assignee: 'Maya', role: 'designer' })).toBe('Maya (designer)')
+    expect(forWhom({ assignee: 'Maya', role: null })).toBe('Maya')
+    expect(forWhom({ assignee: null, role: 'designer' })).toBe('the designer')
+    expect(forWhom({ assignee: null, role: null })).toBe('a teammate')
+  })
+
+  test('approve and reject read as words; an option label as it is', () => {
+    expect(answerLabel('approve')).toBe('Approve')
+    expect(answerLabel('reject')).toBe('Reject')
+    expect(answerLabel('Two tables')).toBe('Two tables')
+    expect(answerLabel(null)).toBe('')
   })
 })
