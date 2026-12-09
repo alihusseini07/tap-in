@@ -25,6 +25,11 @@
 //   the duration, and for prompts, Bash output, errors and Claude's reply,
 //   the text. See steps.mjs for what is never sent. /tap-in:collaborate also
 //   sends the project's folder name, redacted.
+// - Teammates' answers come back on the main agent's prompt, PostToolUse,
+//   PostToolUseFailure and Stop events (#10; plan:
+//   docs/plans/2026-12-09-10-one-tap-answer.md): the event asks for them
+//   (`deliver`), the server leases them, the hook prints them for Claude
+//   (answers.mjs) and the host, then acks the claim.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -53,12 +58,20 @@ import {
   writeCall,
   writeShare,
 } from "./share.mjs";
+import { answerOutput } from "./answers.mjs";
 import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
 /** Longest an event POST may take. Hooks time out at 10 s (hooks.json). */
 const EVENT_TIMEOUT_MS = 3000;
+/** Longest the ack after printing answers may take (#10): event + ack stay well inside 10 s. */
+const ACK_TIMEOUT_MS = 3000;
+/** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers. */
+const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
+/** The ack to send once the output is written (#10), if answers were printed. */
+/** @type {Record<string, unknown> | null} */
+let pendingAck = null;
 
 const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
@@ -292,18 +305,27 @@ async function handle(name, event) {
   if (name === "UserPromptSubmit") {
     const notice = takeNotice(sessionId);
     const output = await promptOutput(sessionId, event);
-    if (!notice) return output;
-    /** @type {{ systemMessage?: string }} */
-    const merged = output ?? {};
-    return { ...merged, systemMessage: merged.systemMessage ? `${notice}\n${merged.systemMessage}` : notice };
+    return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
 
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
   const output = await eventOutput(sessionId, name, event);
-  // Both kinds can come back once #10 returns answers on PostToolUse: keep both.
-  return toolOutput && output ? { ...output, ...toolOutput } : (toolOutput ?? output);
+  // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
+  return mergeOutputs(toolOutput, output);
+}
+
+/**
+ * Two outputs for one event as one: `first`'s fields win, and the host sees
+ * both `systemMessage` lines, `first`'s on top.
+ * @param {{ systemMessage?: string } | null} first
+ * @param {{ systemMessage?: string } | null} second
+ */
+function mergeOutputs(first, second) {
+  if (!first || !second) return first ?? second;
+  const systemMessage = [first.systemMessage, second.systemMessage].filter(Boolean).join("\n");
+  return { ...second, ...first, ...(systemMessage ? { systemMessage } : {}) };
 }
 
 /**
@@ -334,13 +356,25 @@ async function eventOutput(sessionId, name, event) {
   // The /tap-in:collaborate turn's reply only repeats the link: not sent.
   const commandTurn = name === "Stop" && share.command_prompt_id !== undefined && event.prompt_id === share.command_prompt_id;
   const body = stepFor(sessionId, name, commandTurn ? { ...event, last_assistant_message: undefined } : event);
-  await post(body, EVENT_TIMEOUT_MS);
+  // #10: ask for teammates' answers only where the context reaches the main
+  // agent: a subagent's context stays in the subagent (Stage 1).
+  const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
+  const reply = await post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
+  const answers = deliver ? answerOutput(reply) : null;
 
+  const lines = [];
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
   if (name === "UserPromptSubmit" && body.kind === "prompt") {
-    return { systemMessage: `Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing` };
+    lines.push(`Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing`);
   }
-  return null;
+  if (!answers) return lines.length ? { systemMessage: lines.join("\n") } : null;
+
+  pendingAck = { action: "ack", session_id: sessionId, claim_id: answers.claimId };
+  lines.push(answers.hostMessage);
+  return {
+    systemMessage: lines.join("\n"),
+    hookSpecificOutput: { hookEventName: name, additionalContext: answers.context },
+  };
 }
 
 async function main() {
@@ -349,7 +383,12 @@ async function main() {
     const event = JSON.parse(raw);
     if (event === null || typeof event !== "object") return;
     const output = await handle(process.argv[2] ?? "", event);
-    if (output) process.stdout.write(JSON.stringify(output));
+    if (!output) return;
+    // Wait for the write: Node writes to a pipe asynchronously on macOS.
+    await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
+    // #10: answers were printed, so ack their claim. If the ack is lost, the
+    // answers come again after the lease, marked as possibly seen already.
+    if (pendingAck) await post(pendingAck, ACK_TIMEOUT_MS);
   } catch {
     // Fail open: print nothing.
   }

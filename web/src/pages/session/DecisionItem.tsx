@@ -8,7 +8,8 @@ const DOTS = { waiting: 'bg-attention', continuing: 'bg-attention', done: 'bg-su
 /**
  * A decision, as one card where it was asked (#13, restyled in #50): who
  * it's for, the question, and its state, worded like the brief's status line
- * (#9). The decision panel (#50, Stage 3) opens from here.
+ * (#9). Answering is on the brief page (#10); the decision panel (#50,
+ * Stage 3) opens from here.
  */
 export default function DecisionItem({ decision }: { decision: Decision }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own

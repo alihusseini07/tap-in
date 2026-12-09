@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -15,7 +15,19 @@ vi.mock('../lib/useLiveSession.ts', () => ({
     return liveState
   },
 }))
-vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+// The client's rpc, for answering (#10): records each call; `error` fails answer_decision.
+const fake = vi.hoisted(() => ({
+  calls: [] as { fn: string; args: unknown }[],
+  error: null as { code: string; message: string } | null,
+}))
+vi.mock('../lib/supabase.ts', () => ({
+  getSupabase: () => ({
+    rpc: async (fn: string, args: unknown) => {
+      fake.calls.push({ fn, args })
+      return fn === 'answer_decision' && fake.error ? { data: null, error: fake.error } : { data: [{}], error: null }
+    },
+  }),
+}))
 
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
 const DECISION_ID = '00000000-0000-4000-8000-0000000000d1'
@@ -67,6 +79,8 @@ function decision(patch: Partial<Decision> = {}): Decision {
     answered_by_user: null,
     answered_at: null,
     delivered_at: null,
+    claim_id: null,
+    claimed_at: null,
     created_at: '2026-12-09T10:01:00Z',
     ...patch,
   }
@@ -95,6 +109,8 @@ function listItem(text: string): HTMLElement {
 
 beforeEach(() => {
   joinedAs.length = 0
+  fake.calls.length = 0
+  fake.error = null
 })
 afterEach(() => {
   cleanup()
@@ -240,5 +256,97 @@ describe('the status line', () => {
     show({ status: 'stopped', ...withDecision(decision()) })
     expect(screen.getByText('The host stopped sharing. This brief is as it was then.')).toBeTruthy()
     expect(screen.getByText('Options')).toBeTruthy()
+  })
+})
+
+describe('answering (#10)', () => {
+  const option = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) })
+  const send = () => screen.queryByRole('button', { name: /^Send:/ })
+
+  test('a tap only selects; Send records the answer with the note; another tap changes the choice', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision()))
+    expect(option('One table').getAttribute('aria-pressed')).toBe('false')
+    expect(send()).toBeNull()
+
+    fireEvent.click(option('One table'))
+    expect(option('One table').getAttribute('aria-pressed')).toBe('true')
+    expect(send()?.textContent).toBe('Send: One table')
+    expect(fake.calls).toEqual([])
+
+    fireEvent.click(option('Two tables'))
+    expect(option('One table').getAttribute('aria-pressed')).toBe('false')
+    expect(send()?.textContent).toBe('Send: Two tables')
+
+    fireEvent.change(screen.getByLabelText(/Note for Claude/), { target: { value: 'Keep auth apart.' } })
+    fireEvent.click(send()!)
+    await waitFor(() => expect(screen.getByText('Answer sent.')).toBeTruthy())
+    expect(fake.calls).toEqual([
+      { fn: 'answer_decision', args: { p_decision_id: DECISION_ID, p_answer: 'Two tables', p_note: 'Keep auth apart.' } },
+    ])
+    expect(screen.queryByLabelText('Your name')).toBeNull()
+  })
+
+  test('with options, None of these sends reject', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision()))
+    fireEvent.click(screen.getByRole('button', { name: 'None of these' }))
+    expect(send()?.textContent).toBe('Send: None of these')
+    fireEvent.click(send()!)
+    await waitFor(() => expect(fake.calls.length).toBe(1))
+    expect((fake.calls[0]!.args as { p_answer: string }).p_answer).toBe('reject')
+  })
+
+  test('no options: Approve and Reject buttons', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision({ options: [], recommendation: 'approve' })))
+    fireEvent.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(send()?.textContent).toBe('Send: Approve')
+    fireEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    fireEvent.click(send()!)
+    await waitFor(() => expect(fake.calls.length).toBe(1))
+    expect((fake.calls[0]!.args as { p_answer: string }).p_answer).toBe('reject')
+  })
+
+  test('no remembered name: asks for one, Send waits for it, then joins with it and remembers it', async () => {
+    show(withDecision(decision()))
+    fireEvent.click(option('One table'))
+    const name = screen.getByLabelText('Your name')
+    expect((send() as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.change(name, { target: { value: '  Priya ' } })
+    expect((send() as HTMLButtonElement).disabled).toBe(false)
+    fireEvent.click(send()!)
+    await waitFor(() => expect(fake.calls.length).toBe(2))
+    expect(fake.calls[0]).toEqual({ fn: 'join_session', args: { p_token: 'fake-token', p_display_name: 'Priya' } })
+    expect(fake.calls[1]?.fn).toBe('answer_decision')
+    expect(localStorage.getItem('tap-in:viewer-name')).toBe('Priya')
+  })
+
+  test('someone answered first: says so', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    fake.error = { code: 'P0001', message: 'this decision is already answered' }
+    show(withDecision(decision()))
+    fireEvent.click(option('One table'))
+    fireEvent.click(send()!)
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('Someone already answered this decision.'))
+    expect(send()).not.toBeNull()
+  })
+
+  test('nothing to answer once it is answered, cancelled or sharing stopped', () => {
+    for (const state of [
+      withDecision(decision({ status: 'answered', answer: 'One table', answered_by: 'Maya' })),
+      withDecision(decision({ status: 'cancelled' })),
+      { status: 'stopped' as const, ...withDecision(decision()) },
+    ]) {
+      show(state)
+      expect(screen.queryByRole('button', { name: /^One table/ })).toBeNull()
+      expect(screen.queryByRole('button', { name: 'None of these' })).toBeNull()
+      cleanup()
+    }
+  })
+
+  test('once Claude has the answer, the status line says so', () => {
+    show(withDecision(decision({ status: 'answered', answer: 'One table', answered_by: 'Maya', delivered_at: '2026-12-09T10:05:00Z' })))
+    expect(screen.getByRole('status').textContent).toBe('Maya answered: One table. Claude has the answer.')
   })
 })

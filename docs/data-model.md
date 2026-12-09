@@ -89,7 +89,8 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `deadline`, `fallback` | #19. `fallback` is `recommend` or `escalate`. |
 | `answer`, `note` | an option's label, or `approve` / `reject`, plus an optional note. `approve` and `reject` are accepted even when there are options; there, `approve` means "go with Claude's recommendation". |
 | `answered_by`, `answered_by_user`, `answered_at` | display name, browser user id, time |
-| `delivered_at` | when the answer was returned to Claude; null means not yet |
+| `delivered_at` | when the hook acknowledged returning the answer to Claude (#10); null means not yet |
+| `claim_id`, `claimed_at` | #10. The claim that holds the answer for delivery, and when it was made; the lease runs 60 s. Cleared by `answer_decision`. |
 
 **`brief` shape** (display only; the page renders it):
 
@@ -153,12 +154,12 @@ Each runs with the owner's rights and checks the caller itself.
 | Function | Does | Errors |
 | --- | --- | --- |
 | `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
-| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
+| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
-## Server-only functions (#4, #5, #6, #8)
+## Server-only functions (#4, #5, #6, #8, #10)
 
-The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`).
+The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`).
 
 | Function | Does |
 | --- | --- |
@@ -166,6 +167,8 @@ The Edge Function calls these with the secret key. Browsers can't: `execute` is 
 | `record_step(p_claude_session_id, p_event, …, p_content)` | #5, #6. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step, with the prompt in `content`. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result, duration and `content`, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps; with `p_kind = 'reply'`, then adds Claude's reply after them. Subagent steps are never closed this way. `22023` when the event is missing what its step needs, or has the wrong kind. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, and a resumed or cleared session. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
 | `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id (the host's `/ask-teammate`, #11) always makes a new decision. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
+| `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
+| `ack_answers(p_claude_session_id, p_claim_id)` | #10. Sets `delivered_at` on the session's answers that claim still holds; returns how many. An answer claimed again since belongs to the newer claim. Works after the session stopped. |
 | `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
 
 **Ending a session needs no extra check in `send_steer` or `answer_decision`** (#3's carry-over). Stopping revokes every link, and both functions need a live link, so viewers can no longer steer or answer.
@@ -174,26 +177,25 @@ The Edge Function calls these with the secret key. Browsers can't: `execute` is 
 
 - `start`: `{action, session_id, project}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`.
 - `stop`: `{action, session_id}` returns `{links_revoked}`.
-- `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?, kind?, summary?, result?, content?, agent_id?, prompt_id?, duration_ms?}` returns `{}`. It records the step through `record_step` (#5, #6); SessionStart makes no step. `kind` is `prompt` or `notice` on UserPromptSubmit and `reply` on Stop. Events for a session that isn't live are ignored. An event missing what its step needs, or with the wrong kind, gets `400`. The plugin redacts every field before sending (#6).
+- `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?, kind?, summary?, result?, content?, agent_id?, prompt_id?, duration_ms?, deliver?}` returns `{}`. It records the step through `record_step` (#5, #6); SessionStart makes no step. `kind` is `prompt` or `notice` on UserPromptSubmit and `reply` on Stop. Events for a session that isn't live are ignored. An event missing what its step needs, or with the wrong kind, gets `400`. The plugin redacts every field before sending (#6).
+  - **`deliver: true` (#10)** on UserPromptSubmit, PostToolUse, PostToolUseFailure or Stop, without `agent_id`, also runs `claim_answers` and returns `{claim_id, answers: [{decision_id, question, answer, note, answered_by, recommendation, options, repeat}]}`, or `{}` when there are none. A subagent's event never claims: its context goes to the subagent, not the main agent (#10, Stage 1).
+- `ack` (#10): `{action, session_id, claim_id}` returns `{delivered}`, through `ack_answers`. The hook sends it after printing a claim's answers.
 - `ask` (#8): `{action, session_id, question, tool_use_id?, source?, role?, assignee?, options?, recommendation?, recommendation_reason?, brief?, blocking?}` returns `{url, decision_id, reused}`, where `url` is `TAP_IN_WEB_URL` plus `/d/<token>`. It records the decision through `create_decision`. A session that isn't live gets `409 {"error": "not live"}`: the plugin starts sharing first (Ali, Dec 9). A field that's present but empty, the wrong type or too long gets `400`, never a silent drop; so does a `brief` over 40,000 characters as JSON, and anything `create_decision` refuses (`22023`, `23514`). The plugin redacts every field before sending.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
 - Logs hold row ids, event names and counts only, never the token, Claude's session id or content.
 
-## Delivering answers and steers exactly once (#10, #14)
+## Delivering answers: a lease, then an acknowledgement (#10)
 
-The Edge Function claims pending rows with one `UPDATE … RETURNING`. That's a single atomic statement, so two hooks at the same moment can't both deliver the same row:
+Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 
-```sql
-update public.steers set delivered_at = now()
- where session_id = $1 and delivered_at is null
-returning *;
+1. **The hook asks** for pending answers with `deliver: true` on an event whose context reaches Claude.
+2. **`claim_answers` leases them**, at most 5 at a time, so the hook's text always fits under Claude Code's 10,000 characters (the rest come at the next hook). It's one `UPDATE … RETURNING` that skips rows another claim has locked. So two hooks at the same moment (parallel tool calls) can't take the same answer. Tested with two transactions: the second claim got nothing, at once.
+3. **The hook prints them** as `additionalContext`, waits for the write, then sends `ack`. Only `ack_answers` sets `delivered_at`.
+4. **A lost reply or ack** leaves the answer claimed but undelivered. After 60 s it's claimed again with `repeat = true`, and the hook tells Claude it may have had it already.
 
-update public.decisions set delivered_at = now()
- where session_id = $1 and delivered_at is null
-   and status in ('answered', 'provisional')
-returning *;
-```
+- `provisional` answers are left to #19.
+- Steers (#14) can use the same shape.
 
 ## Realtime
 
@@ -221,9 +223,9 @@ returning *;
 | #5 log steps | `steps` through `record_step`: insert on PreToolUse, final state on PostToolUse or PostToolUseFailure by `tool_use_id`, stuck steps closed at Stop and the next prompt |
 | #8 `ask_teammate` | `create_decision`, through the Edge Function's `ask` action: a `decisions` row (brief fields, `tool_use_id`) plus a decision `links` row for `/d/<token>`. Starts sharing first with `start_sharing` if the session isn't shared (Ali, Dec 9). |
 | #9 brief page | `join_session` with the decision token (its `decision_id` picks the decision), then #13's connection: Realtime and loads of the whole session, so the brief's status updates live. Reads `brief` and `options` tolerantly (`web/src/lib/brief.ts`). |
-| #10 one-tap answer | `answer_decision`; the Edge Function claims `delivered_at` |
+| #10 one-tap answer | `answer_decision` from the brief page; `claim_answers` and `ack_answers` through the Edge Function's `event` (with `deliver`) and `ack` |
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
-| #14 steer box | `send_steer`; delivered like #10 |
+| #14 steer box | `send_steer`; delivered like #10 (a lease, then an ack) |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 
 Storage for approvals (#16) and question cards (#17) is decided when those issues are built (Ali, Dec 8).

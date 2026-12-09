@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   answerLabel,
@@ -13,6 +13,7 @@ import {
 import type { Decision, SessionInfo } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
+import AnswerForm, { type Answering } from './AnswerForm.tsx'
 
 /**
  * A decision's digest (#9, restyled in #50): why you and where it stands,
@@ -27,17 +28,27 @@ export default function Digest({
   session,
   stopped,
   liveHref,
+  answering,
 }: {
   decision: Decision
   session: SessionInfo | null
   stopped: boolean
   liveHref: string
+  /** How to answer (#10); without it the digest is read-only. */
+  answering?: Answering
 }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const brief = parseBrief(decision.brief)
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
   const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
+
+  // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
+  const [choice, setChoice] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
+  const choose = canAnswer ? (answer: string) => setChoice(answer) : undefined
+  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
 
   return (
     <div className="space-y-8">
@@ -98,6 +109,8 @@ export default function Digest({
                 recommended={i === picked}
                 reason={i === picked ? decision.recommendation_reason : null}
                 chosen={answered !== null && answered === option.label}
+                selected={canAnswer && choice === option.label}
+                onSelect={choose && (() => choose(option.label))}
               />
             ))}
           </ol>
@@ -109,6 +122,27 @@ export default function Digest({
             </p>
             {decision.recommendation_reason && <Reason text={decision.recommendation_reason} />}
           </div>
+        )}
+        {choose && (
+          <div className="flex flex-wrap gap-2">
+            {options.length > 0 ? (
+              <ChoiceButton label="None of these" selected={choice === 'reject'} onClick={() => choose('reject')} />
+            ) : (
+              <>
+                <ChoiceButton label="Approve" selected={choice === 'approve'} onClick={() => choose('approve')} />
+                <ChoiceButton label="Reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
+              </>
+            )}
+          </div>
+        )}
+        {canAnswer && answering && choice !== null && (
+          <AnswerForm answer={choice} label={chosenLabel} answering={answering} onSent={() => setSent(true)} />
+        )}
+        {sent && decision.status !== 'answered' && (
+          <p className="flex items-center gap-2 text-sm font-medium text-success-text">
+            <Dot tone="done" />
+            Answer sent.
+          </p>
         )}
       </Section>
 
@@ -171,23 +205,53 @@ function StatusLine({ status, note }: { status: DecisionStatus; note: string | n
   )
 }
 
+/** Statuses answer_decision accepts. */
+const ANSWERABLE = new Set(['open', 'provisional', 'escalated'])
+
+/** What the Send button names: an option's label, or Approve, Reject, None of these. */
+function choiceLabel(choice: string, withOptions: boolean): string {
+  if (choice === 'reject' && withOptions) return 'None of these'
+  return answerLabel(choice)
+}
+
+function ChoiceButton({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`min-h-11 rounded-control border px-4 py-2 font-medium transition-colors duration-150 ${
+        selected ? 'border-foreground bg-fill text-foreground' : 'border-border text-muted hover:border-border-strong hover:text-foreground'
+      }`}
+    >
+      {label}
+    </button>
+  )
+}
+
 function OptionRow({
   option,
   recommended,
   reason,
   chosen,
+  selected,
+  onSelect,
 }: {
   option: Option
   recommended: boolean
   reason: string | null
   chosen: boolean
+  selected: boolean
+  /** Set while the decision can be answered: the row is a button that selects it (#10). */
+  onSelect?: () => void
 }) {
-  return (
-    <li className={`rounded-card border p-4 ${chosen ? 'border-border-strong' : 'border-border'}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <p className="font-medium break-words">
+  // Spans, not paragraphs: a button may hold only phrasing content.
+  const body = (
+    <>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <span className="font-medium break-words">
           <Summary text={option.label} />
-        </p>
+        </span>
         {(recommended || chosen) && (
           <span className="flex gap-3 text-xs font-medium text-muted">
             {recommended && (
@@ -204,22 +268,39 @@ function OptionRow({
             )}
           </span>
         )}
-      </div>
+      </span>
       {option.tradeoff && (
-        <p className="mt-1 text-sm break-words text-muted">
+        <span className="mt-1 block text-sm break-words text-muted">
           <Summary text={option.tradeoff} />
-        </p>
+        </span>
       )}
       {reason && <Reason text={reason} />}
+    </>
+  )
+  const border = selected ? 'border-foreground ring-1 ring-foreground' : chosen ? 'border-border-strong' : 'border-border'
+  return (
+    <li>
+      {onSelect ? (
+        <button
+          type="button"
+          aria-pressed={selected}
+          onClick={onSelect}
+          className={`block w-full rounded-card border p-4 text-left transition-colors duration-150 hover:bg-fill/60 ${border}`}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={`rounded-card border p-4 ${border}`}>{body}</div>
+      )}
     </li>
   )
 }
 
 function Reason({ text }: { text: string }) {
   return (
-    <p className="mt-2 border-l-2 border-border pl-3 text-sm break-words text-muted">
+    <span className="mt-2 block border-l-2 border-border pl-3 text-sm break-words text-muted">
       <Summary text={text} />
-    </p>
+    </span>
   )
 }
 
