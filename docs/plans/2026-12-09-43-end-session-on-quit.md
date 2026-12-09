@@ -77,7 +77,7 @@ No hook runs on `kill -9`, a crash, a dead battery or a closed laptop lid that n
 
 Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
 
-### Stage 1: Spike: what SessionEnd really does (no product code)
+### Stage 1: Spike: what SessionEnd really does (no product code) ✅
 
 - **Goal:** settle the undocumented points before building on them.
 - **Changes:** a throwaway plugin in the scratchpad (not committed) whose SessionEnd and SessionStart hooks log their input, `CLAUDE_PID`, the time, and whether a detached child they spawn finishes. Run on the pinned 2.1.337 (`node_modules/.bin/claude`), interactive through a pseudo-terminal, and `-p`.
@@ -87,6 +87,38 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the 1.5 s cut: is a hook that sleeps 3 s killed at about 1.5 s, and does Claude Code wait for SessionEnd before exiting?
   - a detached child spawned by the hook: does it survive the hook being killed **and** Claude Code exiting (including after SIGHUP), and finish a 3 s fake POST?
 - **What each answer decides:** the detached-child design (or the in-hook fallback); whether the `CLAUDE_PID` path goes; whether closing the terminal is covered by SessionEnd or only by the server fallback.
+
+#### Stage 1 results (done, Dec 9)
+
+Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, plus one `-p` run. A throwaway plugin (in the scratchpad, not committed) logged each SessionStart and SessionEnd input with `CLAUDE_PID`, and its SessionEnd spawned a fully detached Node child (`detached: true`, `stdio: "ignore"`, `unref()`) that slept 3 s then logged "done".
+
+| How the session ended | SessionEnd? | `reason` | Detached child finished? |
+| --- | --- | --- | --- |
+| `/exit` | yes | `prompt_input_exit` | yes, after Claude Code exited |
+| Ctrl+D twice | yes | `prompt_input_exit` | yes |
+| Ctrl+C twice | yes | `prompt_input_exit` | yes |
+| Terminal closed (pty master closed) | yes | `other` | yes |
+| SIGHUP | yes | `other` | yes |
+| SIGTERM | yes | `other` | yes |
+| End of a `-p` run | yes | `other` | yes |
+| SIGKILL | **no** | none | none (server fallback's job) |
+| `/clear` | yes, with the **old** `session_id` | `clear` | yes |
+| Interactive `/resume` | yes, with the **old** `session_id` | `resume` | yes |
+
+- **`CLAUDE_PID` is set in SessionEnd**, the same as in the other hooks.
+- **SessionStart `clear` waits for SessionEnd:** with SessionEnd sleeping 800 ms, the new conversation's SessionStart ran 85 ms after it exited. So a note SessionEnd writes is there for SessionStart `clear` to show. Interactive `/resume` gives SessionEnd (`resume`, old id) then SessionStart (`resume`, the picked id).
+- **The 1.5 s cut kills the child too, unless the hook has exited.** With SessionEnd sleeping 3 s, Claude Code sent SIGTERM to the hook **and** its detached child about 1.5 s in, even though the child had its own process group. When the hook exited at once (2–6 ms), the child was re-parented to `launchd` (`ppid` 1) and finished normally. So **the hook must spawn the child and exit immediately**; it must not wait on anything.
+- Claude Code exited 0.9–3.6 s after the quit, so the host never waits on the stop.
+- Stdin reached the hook in 0–3 ms every time.
+
+**What this decides:**
+
+- The detached-finisher design holds (no in-hook POST).
+- **One path for `/clear`:** SessionEnd `clear` carries the old id, so the SessionStart `clear` branch and its `CLAUDE_PID` lookup go. SessionEnd `clear` writes a one-time note keyed by `CLAUDE_PID`, and SessionStart `clear` shows it (its messages are displayed, #4).
+- **Interactive `/resume`** now stops the conversation it leaves, which nothing did before.
+- **Closing the terminal is covered by SessionEnd**, not only by the server fallback.
+- **`-p` runs** end their share when the run ends (accepted, Ali, Dec 9).
+- **Deviation (detail):** the retry of stop-pending shares runs at SessionStart `startup` and `resume` only (a new launch). On `clear`, SessionEnd's own finisher is already running for the old share, and `compact` changes nothing, so a retry there would only send the same stop twice.
 
 ### Stage 2: SessionEnd stops the share
 
