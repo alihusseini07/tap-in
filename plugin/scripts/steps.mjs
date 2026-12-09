@@ -43,18 +43,18 @@ function tildeHome(/** @type {string} */ text) {
 }
 
 /** A trimmed string field, or null. */
-function str(/** @type {unknown} */ value) {
+export function str(/** @type {unknown} */ value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
 /** Cut to `max` characters on one line, ending with an ellipsis when cut. */
-function cut(/** @type {string} */ text, max = MAX_LINE) {
+export function cut(/** @type {string} */ text, max = MAX_LINE) {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
 }
 
 /** Cut to `max` characters, keeping line breaks, ending with an ellipsis when cut. */
-function cutBlock(/** @type {string} */ text, /** @type {number} */ max) {
+export function cutBlock(/** @type {string} */ text, /** @type {number} */ max) {
   const block = text.trim();
   return block.length > max ? `${block.slice(0, max - 1)}…` : block;
 }

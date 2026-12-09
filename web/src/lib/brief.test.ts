@@ -163,6 +163,7 @@ describe('decisionStatus', () => {
     answer: null as string | null,
     answered_by: null as string | null,
     recommendation: 'Two tables' as string | null,
+    delivered_at: null as string | null,
   }
   const now = Date.parse('2026-12-09T14:00:00Z')
   const later = '2026-12-09T15:00:00Z'
@@ -199,6 +200,11 @@ describe('decisionStatus', () => {
       text: 'Maya answered: Two tables',
     })
     expect(decisionStatus({ ...base, status: 'answered', answer: 'approve' }, now).text).toBe('A teammate answered: Approve')
+  })
+
+  test('answered and delivered: Claude has the answer (#10)', () => {
+    const delivered = { ...base, status: 'answered', answer: 'Two tables', answered_by: 'Maya', delivered_at: '2026-12-09T14:01:00Z' }
+    expect(decisionStatus(delivered, now)).toEqual({ tone: 'done', text: 'Maya answered: Two tables. Claude has the answer.' })
   })
 
   test('provisional, escalated and cancelled', () => {
