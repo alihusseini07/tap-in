@@ -152,7 +152,7 @@ async function finishStops() {
 }
 
 const SERVER_ENDED =
-  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again.";
+  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again; teammates' answers still waiting reach Claude once you share it again.";
 
 const LINKS_MAY_STILL_OPEN =
   "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";

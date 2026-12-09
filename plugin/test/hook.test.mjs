@@ -1145,6 +1145,7 @@ test("the server ended the share (60 idle minutes): the hook stops sharing too, 
   const o = out(r.stdout);
   assert.match(o.systemMessage, /server had already ended this share/);
   assert.match(o.systemMessage, /\/tap-in:collaborate/);
+  assert.match(o.systemMessage, /answers still waiting reach Claude once you share it again/, "answers aren't lost (#43, audit round 4)");
   assert.equal(o.hookSpecificOutput, undefined, "nothing for Claude");
   assert.equal(existsSync(shareFile(SESSION)), false);
 

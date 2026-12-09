@@ -69,7 +69,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` or the next launch of Claude Code retries it.
   - **A crash or `kill -9` runs no hook,** so the server ends a live session its host's plugin hasn't written to for 60 minutes (Ali, Dec 9, #43): `end_idle_sessions`, run by `pg_cron` every 5 minutes. A teammate's answer or steer doesn't count as the host being there, so an idle host waiting on a brief loses its links after an hour.
-  - The next event for a share the server ended gets `{"live": false}`, and the hook drops its share and tells the host.
+  - The next event for a share the server ended gets `{"live": false}`, and the hook drops its share and tells the host. Answers that came in meanwhile aren't lost: `claim_answers` needs a live session, so they reach Claude once the host shares again, and the host's line says so.
   - Revoking hides the session's update to `ended` from viewers' Realtime subscriptions, so open pages get no table event for a stop (#13). A trigger on `sessions` pushes `ended` on the Broadcast topic `session:<id>` instead.
   - That topic is public, so anyone can send `ended` on it. The page treats it only as a hint: it reloads its session row, and shows "The host stopped sharing" only if the row is gone (links revoked) or `ended`.
 - **Viewers see each action while it's happening.**

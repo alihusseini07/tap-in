@@ -240,3 +240,6 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 - **Round 4 (Dec 9):** every gate passed; nothing left to fix. Left for Ali:
   - **An answer can be held up by an idle end.** If a teammate answers while the host is away, and the server ends the session before the host's next hook, the answer isn't delivered then: `claim_answers` only leases for a live session. It isn't lost, though: it's still `answered` with no `delivered_at`, so it reaches Claude at the next hook once the host shares again (`/tap-in:collaborate`). Options: leave it and document it; mention waiting answers in the "server had already ended this share" line; or don't end a session that has an undelivered answer (up to a cap).
   - `hook.mjs` is now 500 lines (see round 1).
+- **After round 4 (Ali, Dec 9):**
+  - **Waiting answers: say so in the message.** The "server had already ended this share" line now ends "teammates' answers still waiting reach Claude once you share it again". No change to when the server ends a session.
+  - **`hook.mjs` size: extract a module now.** The session-end, stop and notice code moves to `plugin/scripts/session-end.mjs`.
