@@ -1,0 +1,141 @@
+# Plan — CI: type-check the Edge Functions with `deno check`
+
+**Ticket:** [#42 CI: type-check the Edge Functions with `deno check`](https://github.com/alihusseini07/tap-in/issues/42) · **Milestone:** none · **Branch:** `chore/edge-function-type-check-ci`
+
+> Nothing type-checks `supabase/functions/` today. `npm run typecheck` covers only the plugin and the web app, and the edge runtime strips types without checking them. So a type error in the hook function only shows up when the function runs, or not at all (found during #4 Stage 2). This change adds a CI job, `edge-functions`, that installs Deno 2.1.4 (the version the local edge runtime reports) and runs `deno check` on each function's `index.ts` with that function's `deno.json`. The same command is added to the root `package.json` and to CLAUDE.md, with a Docker form for developers without Deno.
+
+## Success criteria
+
+From the issue's "Done when":
+
+1. A PR that adds a type error to `supabase/functions/hook/index.ts` fails CI.
+2. `main` passes.
+
+Also:
+
+3. The check writes nothing into the repo (no `deno.lock`, no `node_modules`).
+4. CLAUDE.md's Commands and CI sections list the new command and job, and the `ci.yml` header lists the job.
+
+## What was checked before planning (Dec 9)
+
+- **The runtime's Deno version.** The Supabase CLI here and in CI is 2.122.0, which runs `public.ecr.aws/supabase/edge-runtime:v1.77.8`. Inside that image, `edge-runtime --version` prints `deno 2.1.4`. So CI pins Deno to exactly 2.1.4, not just 2.1.x.
+- **The command works, using `denoland/deno:2.1.4` in Docker** (Deno isn't installed on this laptop):
+
+  ```sh
+  deno check --no-lock --config supabase/functions/hook/deno.json supabase/functions/hook/index.ts
+  ```
+
+  - On `main` (c137a52): passes, exit 0. It downloads the `jsr:` and `npm:` imports from `deno.json` into Deno's cache, not into the repo.
+  - With `const broken: number = "not a number";` appended: exit 1, `TS2322 Type 'string' is not assignable to type 'number'`, with the line number.
+  - Against the real worktree, mounted read-only, with the root `package.json` and `node_modules` present: still passes. So the npm workspace doesn't change how Deno resolves the imports, and the check writes nothing.
+  - **Without `--no-lock`,** Deno writes `supabase/functions/hook/deno.lock`. A lockfile beside `deno.json` could change what the edge runtime resolves on deploy, so the check doesn't write one (Decisions, 2).
+  - `--config` is needed: run from the repo root, Deno doesn't find the function's `deno.json` on its own.
+- **`denoland/setup-deno`:** latest is v2.0.5 (Jul 2026), runs on Node 24. Inputs: `deno-version` (a semver version) and `cache` (default off, keyed on `deno.lock` files, so it's left off here).
+- **Branch protection on `main`** already requires `plugin-validate`, `secret-scan`, `test`, `plugin-node20` and `supabase`. A new job runs but isn't required until it's added there (manual step 4).
+- **subkonshis's `ci.yml`** (the model for ours, #31) has no Deno or functions step, so there's nothing to copy.
+- **Company cards:** none of the matched cards fit; no other repo type-checks Supabase Edge Functions in CI.
+
+## Approach
+
+**A new parallel job, `edge-functions`, in `.github/workflows/ci.yml`:**
+
+1. `actions/checkout@v7`.
+2. `denoland/setup-deno@v2` with `deno-version: 2.1.4`. A comment ties the pin to the edge runtime that Supabase CLI 2.122.0 runs (the `supabase` job's pin). When that CLI pin moves, check `edge-runtime --version` and move this one with it.
+3. `npm run typecheck:functions`. Node is preinstalled on `ubuntu-latest`, and the script needs no packages, so no `npm ci`.
+
+**A root npm script, `typecheck:functions`,** so CI and developers run the same thing:
+
+```sh
+for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done
+```
+
+- It loops over every function, so a new one (#8's plan added none; later issues may) is checked without touching CI.
+- It's **not** part of `npm run typecheck`: the `test` job and most developer machines have no Deno.
+
+**Why a separate job rather than a step in `supabase`:** it runs in parallel with nothing to wait on (`supabase db start` takes most of that job's time), and a red `edge-functions` says what broke. The cost is one manual step: adding it to the required checks. A step in `supabase` would be required at once, with no manual step. Decided: a separate job (Decisions, 1).
+
+**Docs:**
+
+- **CLAUDE.md "Commands":** `npm run typecheck:functions` (needs Deno 2.1.4), and a Docker form for developers without Deno, like the gitleaks line:
+
+  ```sh
+  docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh -c 'for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done'
+  ```
+
+- **CLAUDE.md "CI":** an `edge-functions` bullet, and the "all except `actionlint` become required" sentence updated.
+- **`ci.yml` header comment:** the new job in the list.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: The job, the script and the docs
+
+- Goal: CI type-checks every Edge Function, and developers can run the same check.
+- Changes:
+  - `.github/workflows/ci.yml`: the `edge-functions` job and the header comment.
+  - `package.json`: the `typecheck:functions` script.
+  - `CLAUDE.md`: Commands and CI sections.
+  - This plan doc: results.
+- Verify:
+  - The Docker form passes on this branch, and `git status` shows no new files afterwards.
+  - On a scratch copy with a type error added to `hook/index.ts`, the Docker form exits 1 with the TS error.
+  - actionlint 1.7.12 passes locally (`docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.12 -color`), so the new job and its `run:` line are linted (with shellcheck).
+  - `npm run lint`, `npm run typecheck` and `npm test` still pass.
+
+### Stage 2: Prove it on GitHub
+
+- Goal: the "Done when", shown on a real PR.
+- Changes: none in the repo. Ali's manual steps 1–4.
+- Verify: `edge-functions` is green on the PR, red on a throwaway type-error commit, green again after it's reverted, and required on `main`.
+
+## Tests first
+
+No unit tests: this is CI config. The proof is the check itself, seen failing on an injected type error (locally in Stage 1, on GitHub in Stage 2) and passing on clean code.
+
+## Manual steps for Ali
+
+All in Stage 2. Each push needs your go-ahead; I can run the commands if you say so.
+
+1. **Run `/pre-pr-audit` and `/pr-architecture-review`** on this branch, per the working agreement. Fix any audit failure first.
+   Done when: the audit has no FAIL, and the review's findings are dealt with.
+2. **Push this branch and open its PR.**
+   ```sh
+   git push -u origin chore/edge-function-type-check-ci
+   gh pr create --base main --title "CI: type-check the Edge Functions with deno check" --body-file <PR body>
+   ```
+   Done when: the PR's Checks tab shows `edge-functions` green alongside the other six.
+3. **Throwaway type-error commit on the PR, then revert it:**
+   ```sh
+   printf '\nconst broken: number = "not a number";\nconsole.log(broken);\n' >> supabase/functions/hook/index.ts
+   git commit -am "test: type error for the #42 CI check (revert before merge)"
+   git push
+   # wait for edge-functions to go red, then:
+   git revert --no-edit HEAD && git push
+   ```
+   Done when: `edge-functions` is red on the first push, with `TS2322` in its log, and green again after the revert. (Both commits stay in the PR's history unless you squash-merge.)
+4. **Make `edge-functions` required:** https://github.com/alihusseini07/tap-in/settings/branches → the `main` rule → **Edit** → under **Require status checks to pass before merging**, search for and add `edge-functions` → **Save changes**.
+   Done when: the PR shows "Required" next to `edge-functions`.
+
+## Out of scope
+
+- Linting or formatting the functions (`deno lint`, `deno fmt`).
+- Running the function in CI (that needs the full stack).
+- Committing a `deno.lock` or pinning the imports to exact versions (Decisions, 2).
+- Moving the Supabase CLI or edge runtime to a newer version.
+
+## Risks and assumptions
+
+- **Unpinned imports can turn `main` red with no code change.** `deno.json` uses ranges (`@supabase/functions-js@^2`, `@supabase/server@^1`), and `--no-lock` resolves them fresh on every run. A release with stricter types would fail `edge-functions` (and block merges, once required). The edge runtime resolves the same ranges on deploy, so a red check here is probably a real problem in a deployed function too. If it happens, pin the version in `deno.json` in a separate fix.
+- **The Deno pin is manual.** Nothing fails if the Supabase CLI pin moves and this one doesn't; the comment in `ci.yml` is the only reminder.
+- **The npm script assumes a POSIX shell** (`for … done`). npm runs scripts with `sh` on macOS and Linux, which is all this repo supports.
+- **Type-checking reaches the network** (jsr.io, registry.npmjs.org). If either is down, the job fails; rerun it.
+
+## Decisions (Ali, Dec 9)
+
+1. **A separate `edge-functions` job,** not a step in `supabase`: parallel, a clear failure, and one manual step (4) to make it required.
+2. **`--no-lock`:** no `deno.lock` is committed. The check resolves the same ranges a deploy does. Committing a lockfile would change what the edge runtime deploys, so it would be its own issue.
+
+## Open questions
+
+- None.
