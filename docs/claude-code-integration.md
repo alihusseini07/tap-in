@@ -96,7 +96,7 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43). |
+| SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. |
 | PostToolUse | Post "finished" with a short result; return pending answers as `additionalContext` (#10; steers are #14), never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
@@ -293,9 +293,9 @@ What the docs say (hooks, Dec 9):
 
 **What Tap In does (#43):**
 
-- SessionEnd marks a shared session's share stop-pending, so nothing more is sent. It then spawns `hook.mjs --finish-stop <id>` fully detached and exits. The child posts `stop` (6 s timeout) and deletes the share file once the server confirms, if it's still pending.
+- SessionEnd marks a shared session's share stop-pending, so nothing more is sent. It then spawns `hook.mjs --finish-stop` fully detached and exits. The child posts `stop` (6 s timeout) for every stop-pending share, and deletes each share file once the server confirms, if it's still pending. It gets no session id on its command line, since `ps` shows command lines to other users and the id is the server's only proof.
 - If the stop fails (server down), the next launch (SessionStart `startup` or `resume`) retries every pending stop the same way, and so does `/tap-in:stop-sharing`.
-- On `/clear`, SessionEnd also writes `notices/pid-<CLAUDE_PID>.txt`, and the new conversation's SessionStart `clear` shows it once. This replaces #4's `CLAUDE_PID` lookup.
+- On `/clear` or an interactive `/resume`, SessionEnd also writes `notices/pid-<CLAUDE_PID>.txt`. The new conversation's SessionStart `clear` shows it once; after a resume, the next prompt does, since resume messages aren't shown. A quit leaves no note, since a later process could get the same pid. This replaces #4's `CLAUDE_PID` lookup.
 - A crash or SIGKILL runs no hook. The server ends a live session its plugin hasn't written to for 60 minutes (`end_idle_sessions`, `pg_cron` every 5 minutes; `docs/data-model.md`).
 
 ### Settings and secrets

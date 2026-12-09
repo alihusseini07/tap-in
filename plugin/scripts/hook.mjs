@@ -131,32 +131,28 @@ async function stopShare(/** @type {string} */ sessionId) {
   return true;
 }
 
+/** Shares whose stop the server hasn't confirmed yet. */
+const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
+
 /**
- * Finish these stops in a detached copy of this script, which outlives the
- * hook and Claude Code (#43, Stage 1). Returns at once.
- * @param {string[]} sessionIds
+ * Finish every pending stop in a detached copy of this script, which
+ * outlives the hook and Claude Code (#43, Stage 1). Returns at once. It
+ * takes no session ids: a command line is visible to other users (`ps`),
+ * and the session id is the server's only proof.
  */
-function finishStopsDetached(sessionIds) {
-  if (sessionIds.length === 0) return;
-  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), FINISH_STOP, ...sessionIds], {
-    detached: true,
-    stdio: "ignore",
-  });
+function finishStopsDetached() {
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), FINISH_STOP], { detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
 }
 
 /** The detached process: stop each share still pending, in parallel. */
-async function finishStops(/** @type {string[]} */ args) {
-  const ids = args.filter((id) => UUID.test(id) && readShare(id)?.stop_pending);
-  await Promise.all(ids.map(stopShare));
+async function finishStops() {
+  await Promise.all(pendingStopIds().map(stopShare));
 }
 
-/** Shares whose stop the server hasn't confirmed yet. */
-const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
-
 const SERVER_ENDED =
-  "Tap In's server had already ended this share (it ends one after 60 minutes without activity from Claude Code), so sharing stopped. Its links no longer open. Run /tap-in:collaborate to share this session again.";
+  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again.";
 
 const LINKS_MAY_STILL_OPEN =
   "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
@@ -232,7 +228,7 @@ async function stopSharing(/** @type {string} */ sessionId) {
  * @param {Record<string, unknown>} event
  */
 async function sessionStart(sessionId, event) {
-  if (event.source === "startup" || event.source === "resume") finishStopsDetached(pendingStopIds());
+  if ((event.source === "startup" || event.source === "resume") && pendingStopIds().length > 0) finishStopsDetached();
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
     const message = confirmed
@@ -257,23 +253,30 @@ async function sessionStart(sessionId, event) {
  * another with /resume. The event carries the ending conversation's id.
  * Stop its share: mark it stop-pending now, then leave the server call to a
  * detached process and return at once, inside the 1.5 s budget. Its output
- * is discarded, so a /clear leaves a note for the new conversation's
- * SessionStart, keyed by the Claude Code process.
+ * is discarded, so when the process goes on (/clear, /resume) it leaves a
+ * note keyed by the Claude Code process: SessionStart clear shows it, or
+ * the next prompt after a resume (whose SessionStart messages aren't shown).
+ * A quit leaves none: a later process could get the same pid.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
 function sessionEnd(sessionId, event) {
   const wasLive = liveShare(sessionId) !== null;
   if (!markStopPending(sessionId)) return;
-  finishStopsDetached([sessionId]);
+  finishStopsDetached();
   const key = processNoticeKey();
-  if (event.reason === "clear" && wasLive && key) {
-    writeNotice(
-      key,
-      "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one.",
-    );
-  }
+  const note = typeof event.reason === "string" ? SWITCH_NOTES[event.reason] : undefined;
+  if (wasLive && key && note) writeNotice(key, note);
 }
+
+/** What the host is told after the conversation changes in the same process. */
+/** @type {Record<string, string>} */
+const SWITCH_NOTES = {
+  clear:
+    "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one.",
+  resume:
+    "Tap In stopped sharing the conversation you switched away from, and is turning its links off. Run /tap-in:collaborate to share this one.",
+};
 
 /** The notice key for this Claude Code process (CLAUDE_PID), or null. */
 function processNoticeKey() {
@@ -390,7 +393,8 @@ async function handle(name, event) {
   }
 
   if (name === "UserPromptSubmit") {
-    const notice = takeNotice(sessionId);
+    const processKey = processNoticeKey();
+    const notice = [takeNotice(sessionId), processKey && takeNotice(processKey)].filter(Boolean).join("\n");
     const output = await promptOutput(sessionId, event);
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
@@ -473,7 +477,7 @@ async function eventOutput(sessionId, name, event) {
 async function main() {
   try {
     const name = process.argv[2] ?? "";
-    if (name === FINISH_STOP) return await finishStops(process.argv.slice(3));
+    if (name === FINISH_STOP) return await finishStops();
     const raw = await readStdin(name === "SessionEnd" ? SESSION_END_STDIN_MS : STDIN_TIMEOUT_MS);
     const event = JSON.parse(raw);
     if (event === null || typeof event !== "object") return;

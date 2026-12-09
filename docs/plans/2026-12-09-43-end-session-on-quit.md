@@ -32,7 +32,7 @@ So a stop POST can't run inside the hook itself: today's stop waits up to 6 s (a
 
 1. `handle()` deals with `SessionEnd` first and returns. It must never fall through to `eventOutput`, which would post an `event` the Edge Function rejects.
 2. If the session has a live share (or a stop-pending one), mark it `stop_pending` at once (a local file write, a few ms). From this moment nothing more is sent, even if what follows is cut off.
-3. Start a **fully detached** Node process (`spawn(process.execPath, [hook.mjs, "--finish-stop", sessionId], { detached: true, stdio: "ignore" }).unref()`) that posts `stop` with the usual 6 s timeout and deletes the share file once the server confirms. The hook exits right after spawning, in tens of ms.
+3. Start a **fully detached** Node process (`spawn(process.execPath, [hook.mjs, "--finish-stop"], { detached: true, stdio: "ignore" }).unref()`; no session id on its command line, audit round 2) that posts `stop` with the usual 6 s timeout and deletes the share file once the server confirms. The hook exits right after spawning, in tens of ms.
 4. The child takes the session id only from its argument, checked against `UUID`, and does nothing else. It's the same `stopShare` as today, moved where both can use it.
 
 If the child can't finish (server down, laptop asleep), the share stays `stop_pending`: nothing is sent, and the stop is finished later by one of:
@@ -56,10 +56,10 @@ If Stage 1 shows `SessionEnd` fires with the **old** session id on `/clear` (and
 
 No hook runs on `kill -9`, a crash, a dead battery or a closed laptop lid that never wakes. The fallback is an **idle timeout on the server**, the same pattern as the `ai-interview` repo's interrupted-session sweep (`iir-intake-backend/utils/interview_interruption.py`: a `last_activity_at` stamp plus a sweep whose update re-checks idleness, so it's safe to run twice):
 
-- **New column `sessions.last_seen_at`,** set by the Edge Function on every plugin request for a live session (`start`, `event`, `ask`, `ack`). Done inside `record_step`, `start_sharing` and `create_decision`, so no extra round trip.
+- **New column `sessions.last_seen_at`,** set by the Edge Function on every plugin request for a live session (`start`, `event`, `ask`, `ack`). Done inside `record_step`, `start_sharing` and `create_decision`, so no extra round trip. *(Changed in Stage 3: worked out from existing timestamps by `session_last_seen`, with no column; see Stage 3 results.)*
 - **New function `end_idle_sessions(p_idle interval)`,** service role only: for each `live` session with `last_seen_at` older than `p_idle`, revoke its links and set it `ended`, exactly as `stop_sharing` does (it calls the same code). The #13 trigger pushes `ended` to open pages.
 - **Scheduled with `pg_cron`** every 5 minutes. Stage 3 first checks that `pg_cron` is available under the local stack and CI's `supabase db start`; the pgTAP tests call `end_idle_sessions` directly with a backdated `last_seen_at`, so they don't depend on the scheduler.
-- **The host's laptop must learn it was ended.** If the host was only idle (not crashed), their share file still says "sharing", and the next prompt would show a dead link. So the `event` reply says when the session isn't live (`{"live": false}`, from `record_step` returning null), and the hook then deletes the share file and tells the host: "Tap In stopped sharing this session after N minutes without activity. Run /tap-in:collaborate to share it again."
+- **The host's laptop must learn it was ended.** If the host was only idle (not crashed), their share file still says "sharing", and the next prompt would show a dead link. So the `event` reply says when the session isn't live (`{"live": false}`, from `record_step` returning null), and the hook then deletes the share file and tells the host. *(Built in Stage 3: the function checks the session's status when `record_step` returns null, since a Stop with no reply returns null too.)*
 
 **The trade-off: an idle host waiting on a brief.** Only the host's own hooks prove the host is still there; a teammate answering or steering doesn't. If the host asks a teammate, then walks away for longer than N, the session ends and the brief's `/d/` link stops opening before the teammate answers. A longer N is safer for that, and a shorter N closes a crashed session's links sooner.
 
@@ -225,3 +225,10 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 ## Pre-PR audit
 
 - **Round 1 (Dec 9):** every gate passed (plugin 161/161 on Node 26 and 20, web 102/102, pgTAP 268/268, types unchanged, lint, typecheck, build, secret scan, plugin validation). Fixed: three lines of this doc that didn't match the code ("sixth" hook, and "any source" for the retry, which runs on a new launch only, as Stage 1 records). Left for Ali: `hook.mjs` grew from 398 to 493 lines; say why in the PR (SessionEnd, the detached finisher, the notices keyed by process, the server-ended share).
+- **Round 2 (Dec 9):** every gate passed again (plugin 161/161, web 102/102, pgTAP 268/268, types unchanged, lint, typecheck, build, secret scan). Fixed:
+  - **The finisher took the session id on its command line,** which `ps` shows to other users on the laptop, and the id is the server's only proof. It now takes no ids and stops every stop-pending share.
+  - **Interactive `/resume` stopped the share it left without telling the host.** SessionEnd `resume` now leaves a process note like `clear`, and the next prompt shows it (resume messages aren't shown, #4). A quit leaves none: a later process could get the same pid.
+  - **The "server had already ended this share" line** no longer implies the idle timeout is always the cause.
+  - **The Approach section** now notes the Stage 3 changes (no `last_seen_at` column; the status check on null).
+  - New tests (the finisher stopping every pending share and leaving live ones; no ids on its command line; the `/resume` note; no note after a quit) failed before and pass now: 164 plugin tests.
+  - Left for Ali: `hook.mjs` is now about 500 lines (see round 1).

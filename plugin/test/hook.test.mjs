@@ -192,9 +192,9 @@ async function waitFor(/** @type {() => boolean} */ check, /** @type {string} */
  * Run the hook script asynchronously (the fake server runs in this process).
  * @param {string} name
  * @param {string} input
- * @param {{ url?: string, pid?: string, env?: Record<string, string>, argv?: string[] }} [opts]
+ * @param {{ url?: string, pid?: string, env?: Record<string, string> }} [opts]
  */
-function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {}, argv = [] } = {}) {
+function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {} } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const env = {
@@ -204,7 +204,7 @@ function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {
       CLAUDE_PID: pid,
       ...extraEnv,
     };
-    const child = spawn(process.execPath, [hookMjs, name, ...argv], { env });
+    const child = spawn(process.execPath, [hookMjs, name], { env });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -1055,6 +1055,30 @@ test("the cleared note belongs to its Claude Code process: another window's /cle
   assert.equal(other.stdout, "");
 });
 
+test("SessionEnd resume (interactive /resume): stops the share it leaves; the next prompt says so once", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionEnd", sessionEnd({ reason: "resume" }), { pid: "1111" });
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the old share is gone");
+  // Resume messages aren't shown (#4), so the note waits for the next prompt.
+  const start = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "resume" }), {
+    pid: "1111",
+  });
+  assert.equal(start.stdout, "");
+  const first = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { session_id: NEW_SESSION }), { pid: "1111" });
+  assert.match(out(first.stdout).systemMessage, /stopped sharing the conversation you switched away from/);
+  const second = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { session_id: NEW_SESSION }), { pid: "1111" });
+  assert.equal(second.stdout, "", "the note shows only once");
+});
+
+test("a quit leaves no note: the process ends, and a later one could get its pid", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionEnd", sessionEnd({ reason: "prompt_input_exit" }), { pid: "1111" });
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the share is gone");
+  assert.equal(existsSync(join(home, "notices")), false);
+});
+
 test("SessionEnd clear of a conversation that wasn't shared: no note, nothing sent", async () => {
   freshHome();
   await runHook("SessionEnd", sessionEnd({ reason: "clear" }), { pid: "1111" });
@@ -1073,13 +1097,20 @@ test("SessionEnd of an already stop-pending share: retries the stop", async () =
   assert.deepEqual(requests.map((q) => q.body.action), ["stop"]);
 });
 
-test("the stop finisher ignores ids that aren't UUIDs, and shares that aren't stop-pending", async () => {
+test("the stop finisher stops every stop-pending share, and leaves live ones alone", async () => {
   freshHome();
   seedShare(SESSION); // live: a finisher must not stop it
-  const r = await runHook("--finish-stop", "", { argv: ["../../etc/passwd", "not-a-uuid", SESSION] });
+  seedShare(OTHER_SESSION, { stop_pending: true });
+  seedShare(NEW_SESSION, { stop_pending: true });
+  const r = await runHook("--finish-stop", "");
   assert.equal(r.status, 0);
-  assert.equal(requests.length, 0);
-  assert.equal(existsSync(shareFile(SESSION)), true);
+  assert.deepEqual(requests.map((q) => q.body.session_id).sort(), [OTHER_SESSION, NEW_SESSION].sort());
+  assert.deepEqual(readdirSync(join(home, "sharing")), [`${SESSION}.json`]);
+});
+
+test("the stop finisher takes no session id on its command line (ps shows it to other users)", () => {
+  const src = readFileSync(hookMjs, "utf8");
+  assert.match(src, /\[fileURLToPath\(import\.meta\.url\), FINISH_STOP\]/, "spawned with no ids");
 });
 
 test("a share started again while its old stop was on the way is kept (only a still-pending share is deleted)", async () => {
