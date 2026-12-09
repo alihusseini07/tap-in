@@ -70,7 +70,7 @@ Pitch: *"Pull the right person into your AI session for one decision, without ma
 
 Written by Claude at the moment it asks (it has the full context), checked against the session log.
 
-1. **The ask, in one line, and why you:** "Approve the database design for sign-up (you own the data model)."
+1. **The ask, in one line, and why you:** "Approve the database design for sign-up (you own the data model)." When the host sent it with `/ask-teammate`, their own words sit under the ask, as one line marked as theirs: "From Sam: Maya, Jordan wants avatars soon" (#11; Tovi, Dec 9: let the host add context in their own words, MicroMentor's "asker's own words").
 2. **Options (2–3):** one line of trade-off each, plus Claude's recommendation and why.
 3. **What it affects:** areas/files touched; how hard it is to undo (easy / hard).
 4. **Only the context needed:** the task's goal, decisions already made in the session (with who made them), constraints. Nothing else.

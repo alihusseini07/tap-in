@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -35,8 +35,11 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **If the session isn't shared, it starts sharing first** (Ali, Dec 9), through the same `startShare` as `/collaborate` (`scripts/share.mjs`). It does so only when the call file says the hook asked the host for this call (`may_start`). The hook fails open, so without that mark the server never starts sharing.
     - **The host's permission prompt is the consent.** The PreToolUse hook forces it (`ask`) when a call would start sharing, even in auto mode, or for every brief if the host chose that. `set_ask_prompt` switches between the two (`settings.json`); loosening it forces the prompt too.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
+  - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
+    - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
+    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown on the brief page as one line marked as the host's. A forced prompt says the note goes with the brief.
   - **Plugin commands and tools carry the plugin's name:**
-    - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
+    - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`. In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
     - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
@@ -60,6 +63,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
   - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/brief.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
+    - **The one addition is the host's note** from `/ask-teammate` (#11), taken from the hook's local command file, never from Claude's arguments: redacted the same way, then cut (not refused) to 280 characters.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
@@ -112,13 +116,14 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8).
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8), and `/ask-teammate`'s command files (#11).
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
-  - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `scripts/brief.mjs` — the two tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/answers.mjs` — `answerOutput`: words teammates' claimed answers for Claude (`additionalContext`) and the host (#10). Imported by `hook.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
+  - `skills/ask-teammate/` — `/ask-teammate` (#11): has Claude write the brief and call `ask_teammate`; `$ARGUMENTS` steers it and becomes the host's note.
   - `test/` — `node --test` tests.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
@@ -136,7 +141,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
-  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
+  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10); `HostNote.tsx` is the host's note line (#11). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 

@@ -96,15 +96,15 @@ Extra fields we saw per event (tested):
 | Hook | What Tap In does with it |
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
-| UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). Timeout is lowered to 30 s here. |
-| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. |
+| UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
+| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
 | PostToolUse | Post "finished" with a short result; return pending answers as `additionalContext` (#10; steers are #14), never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. Return pending answers, like PostToolUse (#10). |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers as `additionalContext`, which keeps the turn going so Claude acts on them (#10). Waiting when Claude is blocked is #18. |
 
-Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt.
+Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt, and `/tap-in:ask-teammate`'s local command file (#11).
 
-**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
+**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4), and sees `/tap-in:ask-teammate` (#11). See "How `/collaborate` starts sharing" below.
 
 **Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
 

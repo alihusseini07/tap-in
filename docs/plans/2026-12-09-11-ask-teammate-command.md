@@ -140,6 +140,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `docs/data-model.md`: `brief.host_note` and its 280 limit, the `source` and null-call-id lines;
   - `docs/claude-code-integration.md`: Stage 1's findings.
 
+**Stage 4 results (Dec 9):** done; the issue's "done when" holds.
+
+- **Setup:** the shared stack was up with no function server, so `supabase functions serve` ran from this checkout with `TAP_IN_WEB_URL=http://localhost:5174`, and this checkout's web app ran on 5174 (#50's Vite keeps 5173). No migration; nothing reset. `TAP_IN_HOME` in the scratchpad.
+- **A real interactive session** (`claude --plugin-dir plugin`, default permission mode, driven with `expect`, on 2.1.337), told not to use any tools for the task itself:
+  1. Claude named the open decision (one page or a wizard; the designer's).
+  2. `/ask-teammate` + Tab, then `designer: one page or a wizard?  Kerry, mobile drop-off was bad last time. Staging key is <fake key>`.
+  3. Unshared, so the prompt was forced, with the sharing reason and "Your note goes with it."; approved.
+  4. The host saw the sharing line and the brief link under the call. Claude reported both, said the note goes on the brief redacted, and stopped, as there was no other work.
+  5. The row: `source = 'host'`, role `designer`, assignee `Kerry`, Claude's question and options, and `brief.host_note` = the words exactly as typed (inner double space kept), the key `[REDACTED]`.
+  6. `/tap-in:stop-sharing`: the session `ended`, its links revoked.
+  7. After `/clear`, `/tap-in:ask-teammate` with no words: Claude sent nothing and said there was no open decision (no tool call).
+- **The brief page:** a second run left the share on; its `/d/` link at 390×844 showed "From the host: designer: one page or a wizard? … Staging key is [REDACTED]" under "For Kerry (designer)" (screenshot `e2e-brief-390.png` in the scratchpad). That share was then stopped through the function's `stop`, as the hook does.
+- **A test-script slip, not a product bug:** the first run's `expect` waited for the prompt's text, which the terminal draws without spaces, so it cancelled the prompt; matching "Do you want to proceed" fixed it. That cancelled call left a call file, swept after a day as designed.
+- **Docs:** `CLAUDE.md` (status, the `/ask-teammate` bullet, the note's exception to "only schema fields", the layout), `docs/data-model.md` (`source`, `brief.host_note` and its cut, the null call id line, the issue table), `docs/claude-code-integration.md` (hooks table), `docs/plan.md` (the brief's first item).
+- **Left on the shared local stack:** two ended fake sessions from these runs, and Stage 3's seeded `full` brief (live; `node supabase/tests/seed-brief.mjs clean` removes every seeded session, #50's included, so it's left for Ali).
+
 ## Tests first
 
 - **Stage 2:**
