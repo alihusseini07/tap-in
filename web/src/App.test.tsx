@@ -3,7 +3,10 @@ import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 function renderAt(path: string) {
   render(
@@ -25,7 +28,6 @@ test('live session route says what is missing when Supabase is not set up', () =
   renderAt('/s/test-token')
   expect(screen.getByRole('heading', { name: 'Live session' })).toBeTruthy()
   expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
-  vi.unstubAllEnvs()
 })
 
 test('decision brief route renders its placeholder', () => {

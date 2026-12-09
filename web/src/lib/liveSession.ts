@@ -88,8 +88,11 @@ export function connectLiveSession(
     return merge(timeline, change.table, change.row as never)
   }
 
+  let joined = '' // this session's id, once joined
+
   const applySession = (change: Change) => {
-    if (change.eventType === 'DELETE') return set({ status: 'stopped' })
+    // Delete events skip RLS (docs/data-model.md): act only on this session's.
+    if (change.eventType === 'DELETE') return change.oldId === joined ? set({ status: 'stopped' }) : undefined
     const row = change.row as SessionInfo
     set({ session: row, ...(row.status === 'ended' ? { status: 'stopped' as const } : {}) })
   }
@@ -143,6 +146,7 @@ export function connectLiveSession(
       if (error?.code === 'P0002' || (!error && !data?.[0])) return set({ status: 'invalid-link' })
       if (error) return set({ status: 'error', error: error.message })
       const sessionId = data[0].session_id
+      joined = sessionId
 
       const live = client.channel(`live:${sessionId}`)
       for (const table of ['sessions', 'steps', 'decisions', 'steers'] as const) {

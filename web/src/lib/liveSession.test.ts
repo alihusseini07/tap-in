@@ -257,6 +257,18 @@ describe('connectLiveSession', () => {
     expect(w.last().status).toBe('stopped')
   })
 
+  test("a delete for another session's id is ignored; one for this session means stopped", async () => {
+    const f = fakeClient()
+    const w = watch(f.client)
+    await f.flush()
+    f.live().status?.('SUBSCRIBED')
+    await f.releaseLoads()
+    f.live().change('sessions', 'DELETE', {}, { id: '00000000-0000-4000-8000-0000000000ff' })
+    expect(w.last().status).toBe('live')
+    f.live().change('sessions', 'DELETE', {}, { id: SESSION_ID })
+    expect(w.last().status).toBe('stopped')
+  })
+
   test('closing the page removes both channels', async () => {
     const f = fakeClient()
     const w = watch(f.client)

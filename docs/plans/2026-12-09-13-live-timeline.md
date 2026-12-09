@@ -35,12 +35,12 @@
 
 **One data hook, one pure merge module, small view components, and one trigger.**
 
-- `web/src/lib/supabase.ts`: creates the typed client (`Database` from `database.types.ts`) the first time it's asked for, not at import. Returns nothing when `VITE_SUPABASE_URL` or `VITE_SUPABASE_PUBLISHABLE_KEY` is missing, so tests and the CI build don't need them. The anonymous session is kept in `localStorage` (the default), so a refresh reuses it.
+- `web/src/lib/supabase.ts`: creates the typed client (`Database` from `database.types.ts`) the first time it's asked for, not at import. When `VITE_SUPABASE_URL` or `VITE_SUPABASE_PUBLISHABLE_KEY` is missing, it returns their names instead, and the page shows them; so tests and the CI build don't need them. The anonymous session is kept in `localStorage` (the default), so a refresh reuses it.
 - `web/src/lib/timeline.ts`: pure functions with no Supabase in them, so Vitest tests them directly.
   - `merge(state, table, row)` and `remove(state, table, id)`: rows kept by id per table. A `running` step never replaces a finished one. A delete for an unknown id does nothing.
   - `timelineItems(state)`: steps, decisions and steers in one list, ordered by time (`started_at` or `created_at`, all set by the database's clock), then by id.
   - `codeSpans(summary)`: splits a summary on backtick pairs into text and code parts. An unmatched backtick stays as text.
-- `web/src/lib/useLiveSession.ts`: the React hook the page uses, once the viewer has given a name. It returns the page's state (`connecting`, `live`, `invalid-link`, `stopped`, `not-configured`, `error`) and the timeline.
+- `web/src/lib/useLiveSession.ts`: the React hook the page uses, once the viewer has given a name. It returns the page's state (`connecting`, `live`, `invalid-link`, `stopped`, `error`) and the timeline. (Built as `connectLiveSession` in `liveSession.ts`, with the hook as a thin wrapper; see Stage 1 results. Missing settings are handled by the page, before the hook.)
   1. Gets the browser's anonymous session, or signs in once. One shared promise, so StrictMode's second run doesn't sign in again.
   2. Calls `join_session(token, name)`. `P0002` means the link doesn't work.
   3. Opens one channel with `postgres_changes` on `steps`, `decisions` and `steers` (filtered `session_id=eq.<id>`) and `sessions` (filtered `id=eq.<id>`). RLS still applies on top of the filters.
@@ -176,6 +176,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Fixed:** the two `as never` casts in `liveSession.ts` now say why they're there.
 - **Not acted on:** if a load throws (rather than returning an error), events after it are held until the next successful load. The page shows the error with "Try again", and the held events are replayed, not lost.
 - The audit also checked CI's database-only path for real, in a bare container of the same database image: `realtime.send` is missing there, and the trigger's handler catches it, so stopping still works.
+
+**Pre-PR audit, round 2 (Dec 9):** PASS, with three nits, all fixed.
+
+- A `sessions` delete event made the page say "stopped" without checking the id. Only the subscription filter kept other sessions' deletes out; the audit's probe confirmed the filter holds. Delete events skip RLS, so the page now acts only on its own session's id. Test added; it failed before the fix.
+- `App.test.tsx` restores the stubbed `VITE_` settings in `afterEach`, so a failing assertion can't leak them into later tests.
+- This plan doc's Approach section now matches the code: no `not-configured` status, and `getSupabase()` returns the missing settings' names.
+- Checks after the fixes: web tests 47, lint, typecheck and build.
 
 ## Tests first
 
