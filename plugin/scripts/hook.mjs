@@ -23,7 +23,7 @@
 //   sends the project's folder name. Never prompt text, raw commands, Grep
 //   patterns, file bodies, tool output, error text, replies or the
 //   transcript. Claude's free text (Bash and subagent descriptions, WebSearch
-//   queries) goes as written until #6.
+//   queries, Glob patterns, Skill names) goes as written until #6.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
