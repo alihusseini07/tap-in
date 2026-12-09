@@ -1,31 +1,66 @@
 // @ts-check
-// What one hook event sends while a session is shared (#5): a step built on
-// the host's laptop from an allowed list of fields. Used by hook.mjs.
-// Plan: docs/plans/2026-12-08-5-log-steps.md.
+// What one hook event sends while a session is shared (#5, #6): a step built
+// on the host's laptop from an allowed list of fields. Used by hook.mjs.
+// Plans: docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md.
 //
-// Until redaction exists (#6): a one-line summary ("Reading `src/signup.tsx`",
-// "Running: <Claude's description>"), a count-only result, ids and the
-// duration. Path fields are relative to the project, or the file name only.
-// Never prompt text, raw commands, Grep patterns, file bodies, tool output,
-// error text, replies or the transcript. Claude's free text (Bash and subagent
-// descriptions, WebSearch queries, Glob patterns, Skill names) goes as written.
+// Sent: a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`"),
+// a count-only result, ids and the duration; and as `content`, the host's
+// prompt, Bash output, a failed tool's error text and Claude's final reply.
+// Path fields are relative to the project, or the file name only.
+// Every value taken from the event goes through the redactor (redact.mjs)
+// first, so secrets arrive as [REDACTED]. If redaction fails, the step is
+// sent without any of them (fail closed).
+// Never sent: file bodies (Read, Write, Edit), other tools' input and output,
+// Claude's text between actions, <task-notification> text or the transcript.
 // A new event field stays local until someone adds it here.
 
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
+import { head, knownValues, redact } from "./redact.mjs";
 
 /** Longest summary or result sent (the table allows 500). */
 const MAX_LINE = 200;
+/** Longest prompt, output or error text sent as content. */
+const MAX_CONTENT = 4000;
+/** Longest reply sent as content (the table allows 10,000). */
+const MAX_REPLY = 8000;
+/** Raw text looked at before redacting: enough for any field, and fast. */
+const MAX_RAW = 16000;
 
 /** A trimmed string field, or null. */
 function str(/** @type {unknown} */ value) {
   return typeof value === "string" && value.trim() ? value.trim() : null;
 }
 
-/** Cut to `max` characters, ending with an ellipsis when cut. */
+/** Cut to `max` characters on one line, ending with an ellipsis when cut. */
 function cut(/** @type {string} */ text, max = MAX_LINE) {
-  const line = text.replace(/\s+/g, " ");
+  const line = text.replace(/\s+/g, " ").trim();
   return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
+/** Cut to `max` characters, keeping line breaks, ending with an ellipsis when cut. */
+function cutBlock(/** @type {string} */ text, /** @type {number} */ max) {
+  const block = text.trim();
+  return block.length > max ? `${block.slice(0, max - 1)}…` : block;
+}
+
+/**
+ * Turns raw event text into text safe to send. Returns null for nothing, and
+ * in "fail closed" mode (no redactor), where every event value is dropped.
+ * @typedef {(text: string | null) => string | null} Clean
+ */
+
+/**
+ * The redactor for one event: patterns plus the values it can see locally
+ * (the project's .env files and secret-named environment variables), loaded
+ * the first time it's needed.
+ * @param {Record<string, unknown>} event
+ * @returns {(text: string) => string}
+ */
+function redactorFor(event) {
+  /** @type {string[] | null} */
+  let known = null;
+  return (text) => redact(text, (known ??= knownValues(projectDir(event.cwd), process.env)));
 }
 
 /**
@@ -65,15 +100,17 @@ function projectDir(cwd) {
  * @param {string} tool
  * @param {Record<string, unknown>} input
  * @param {string | null} cwd
+ * @param {Clean} clean
  */
-function toolSummary(tool, input, cwd) {
+function toolSummary(tool, input, cwd, clean) {
   const path = (/** @type {string} */ key) => {
     const value = str(input[key]);
-    return value ? `\`${cut(shownPath(value, cwd), 120)}\`` : null;
+    const shown = value ? clean(shownPath(value, cwd)) : null;
+    return shown ? `\`${cut(shown, 120)}\`` : null;
   };
-  const text = (/** @type {string} */ key) => {
-    const value = str(input[key]);
-    return value ? cut(value, 150) : null;
+  const text = (/** @type {string} */ key, max = 150) => {
+    const value = clean(str(input[key]));
+    return value ? cut(value, max) : null;
   };
   switch (tool) {
     case "Read":
@@ -86,14 +123,17 @@ function toolSummary(tool, input, cwd) {
     case "NotebookEdit":
       return `Editing ${path("notebook_path") ?? "a notebook"}`;
     case "Bash": {
-      // Claude's plain-English description, never the command (#6).
+      // The command itself (#6), else Claude's plain-English description.
+      const command = text("command", 180);
+      if (command) return `Running \`${command}\``;
       const description = text("description");
       return description ? `Running: ${description}` : "Running a command";
     }
     case "Grep": {
-      // The pattern stays local: it can be the secret being searched for.
+      const pattern = text("pattern", 100);
       const where = path("path");
-      return where ? `Searching the code in ${where}` : "Searching the code";
+      const what = pattern ? `Searching the code for \`${pattern}\`` : "Searching the code";
+      return where ? `${what} in ${where}` : what;
     }
     case "Glob": {
       // An absolute path inside braces ({/a,/b}/*.ts) isn't cut like a path.
@@ -110,7 +150,7 @@ function toolSummary(tool, input, cwd) {
       // The host only: paths and query strings can carry tokens.
       let host = null;
       try {
-        host = new URL(str(input.url) ?? "").host || null;
+        host = clean(new URL(str(input.url) ?? "").host || null);
       } catch {
         // Not a URL.
       }
@@ -177,40 +217,104 @@ function failureResult(event) {
 }
 
 /**
- * What one event sends while shared (#5). Built from an allowed list of
+ * Content to send for an event, from an allowed list of fields: the host's
+ * prompt, Bash output, a failed tool's error text, or Claude's reply.
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ * @param {string} tool
+ */
+function rawContent(name, event, tool) {
+  if (name === "UserPromptSubmit") return str(event.prompt);
+  if (name === "PostToolUseFailure") return str(event.error);
+  if (name === "Stop") return str(event.last_assistant_message);
+  if (name === "PostToolUse" && tool === "Bash") {
+    const r = event.tool_response;
+    if (r === null || typeof r !== "object") return null;
+    const { stdout, stderr } = /** @type {Record<string, unknown>} */ (r);
+    const out = typeof stdout === "string" ? stdout : "";
+    const err = typeof stderr === "string" ? stderr : "";
+    return str(out && err && !out.endsWith("\n") ? `${out}\n${err}` : out + err);
+  }
+  return null;
+}
+
+/** A reply's first line, without Markdown heading or list marks, for its summary. */
+function firstLine(/** @type {string} */ text) {
+  const line = text.split("\n").find((l) => l.trim()) ?? "";
+  return line.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/, "");
+}
+
+/**
+ * What one event sends while shared (#5, #6). Built from an allowed list of
  * fields, so a new event field stays local until someone chooses to send it.
- * No raw content until redaction (#6).
+ * Every value from the event is redacted first; if redaction throws, the step
+ * is sent with none of them (fail closed).
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
+ * @param {(text: string) => string} [scrub] the redactor; tests pass one that throws
  */
-export function stepFor(sessionId, name, event) {
+export function stepFor(sessionId, name, event, scrub = redactorFor(event)) {
+  try {
+    return buildStep(sessionId, name, event, (text) => (text ? scrub(head(text, MAX_RAW)) : null));
+  } catch {
+    return buildStep(sessionId, name, event, () => null);
+  }
+}
+
+/**
+ * @param {string} sessionId
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ * @param {Clean} clean
+ */
+function buildStep(sessionId, name, event, clean) {
   /** @type {Record<string, unknown>} */
   const body = { action: "event", session_id: sessionId, hook_event_name: name };
   for (const key of ["tool_use_id", "tool_name", "agent_id", "prompt_id"]) {
     const value = event[key];
     if (typeof value === "string" && value.length > 0 && value.length <= 100) body[key] = value;
   }
+  const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
 
   if (name === "UserPromptSubmit") {
     // Claude Code's own prompt when a background task finishes (#5, Stage 1).
+    // Its text stays local.
     const notice = typeof event.prompt === "string" && event.prompt.trimStart().startsWith("<task-notification>");
-    body.kind = notice ? "notice" : "prompt";
-    body.summary = notice ? "A background task finished" : "Host sent a prompt";
+    if (notice) {
+      body.kind = "notice";
+      body.summary = "A background task finished";
+      return body;
+    }
+    const prompt = clean(rawContent(name, event, tool));
+    body.kind = "prompt";
+    body.summary = prompt ? cut(prompt) || "Host sent a prompt" : "Host sent a prompt";
+    if (prompt) body.content = cutBlock(prompt, MAX_CONTENT);
     return body;
   }
 
   if (name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure") {
-    const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? event.tool_input : {};
     const cwd = projectDir(event.cwd);
-    body.summary = cut(toolSummary(tool, /** @type {Record<string, unknown>} */ (input), cwd));
+    body.summary = cut(toolSummary(tool, /** @type {Record<string, unknown>} */ (input), cwd, clean));
     if (name !== "PreToolUse") {
       const result = name === "PostToolUse" ? toolResult(tool, event.tool_response) : failureResult(event);
       if (result) body.result = cut(result);
       const ms = event.duration_ms;
       if (typeof ms === "number" && Number.isInteger(ms) && ms >= 0) body.duration_ms = ms;
+      const content = clean(rawContent(name, event, tool));
+      if (content) body.content = cutBlock(content, MAX_CONTENT);
     }
+    return body;
+  }
+
+  if (name === "Stop") {
+    // Claude's final reply for the turn (#6). No text, no reply step.
+    if (!str(event.last_assistant_message)) return body;
+    const reply = clean(rawContent(name, event, tool));
+    body.kind = "reply";
+    body.summary = (reply && cut(firstLine(reply))) || "Claude replied";
+    if (reply) body.content = cutBlock(reply, MAX_REPLY);
   }
   return body;
 }

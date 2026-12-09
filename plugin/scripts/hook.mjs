@@ -16,11 +16,12 @@
 //   runs. It fires for prompts the host submits, and for Claude Code's own
 //   <task-notification> prompts, which can't match the anchored commands, so
 //   Claude can't start sharing.
-// - Until redaction exists (#6), each event sends only the step that
-//   stepFor (steps.mjs) builds from an allowed list of fields: a one-line
-//   summary, a count-only result, ids and the duration; see that file for
-//   what is never sent. /tap-in:collaborate also sends the project's folder
-//   name.
+// - While shared, each event sends only the step that stepFor (steps.mjs)
+//   builds from an allowed list of fields, with secrets redacted on the
+//   laptop (redact.mjs, #6): a one-line summary, a count-only result, ids,
+//   the duration, and for prompts, Bash output, errors and Claude's reply,
+//   the text. See steps.mjs for what is never sent. /tap-in:collaborate also
+//   sends the project's folder name, redacted.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -28,6 +29,7 @@
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
+import { redact } from "./redact.mjs";
 import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
@@ -47,8 +49,10 @@ const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
 /**
  * What's stored while a session is shared. `stop_pending` means sharing was
  * stopped here but the server hasn't confirmed the links are off yet: nothing
- * more is sent, and /tap-in:stop-sharing retries it.
- * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean }} Share
+ * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
+ * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
+ * link) isn't sent.
+ * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
  */
 
 /** @returns {Promise<string>} */
@@ -176,7 +180,7 @@ function tell(name, message) {
  * @param {Record<string, unknown>} event
  */
 async function startSharing(sessionId, event) {
-  const project = typeof event.cwd === "string" ? basename(event.cwd) : undefined;
+  const project = typeof event.cwd === "string" ? redact(basename(event.cwd)) : undefined;
   const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
   const url = reply?.url;
   if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
@@ -193,10 +197,13 @@ async function startSharing(sessionId, event) {
       "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
     );
   }
-  writeShare(sessionId, { url, pid: process.env.CLAUDE_PID || null, started_at: new Date().toISOString() });
+  /** @type {Share} */
+  const share = { url, pid: process.env.CLAUDE_PID || null, started_at: new Date().toISOString() };
+  if (typeof event.prompt_id === "string") share.command_prompt_id = event.prompt_id;
+  writeShare(sessionId, share);
   return tell(
     "UserPromptSubmit",
-    `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Stop with /tap-in:stop-sharing`,
+    `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   );
 }
 
@@ -339,7 +346,9 @@ async function eventOutput(sessionId, name, event) {
   const share = liveShare(sessionId);
   if (!share) return null;
 
-  const body = stepFor(sessionId, name, event);
+  // The /tap-in:collaborate turn's reply only repeats the link: not sent.
+  const commandTurn = name === "Stop" && share.command_prompt_id !== undefined && event.prompt_id === share.command_prompt_id;
+  const body = stepFor(sessionId, name, commandTurn ? { ...event, last_assistant_message: undefined } : event);
   await post(body, EVENT_TIMEOUT_MS);
 
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.

@@ -159,6 +159,15 @@ Done. Migration `20261209013819_step_content.sql` adds `steps.content` and recre
 
 ### Stage 3: Plugin sends redacted content
 
+Done. `stepFor` passes every value from the event through one `clean` step: the first 16 KB, redacted, then cut. If the redactor throws, the step is rebuilt with every event value dropped. Known values load once per event, the first time they're needed. 75 plugin tests pass on Node 26 and on Node 20 (in Docker, 29 s). 12 of the new or changed hook tests fail against the committed script, the canary test among them: #5 sent Claude's free text as written. `typecheck` and `validate:plugin --strict` pass. Details the plan didn't fix:
+
+- **Bash summary:** the command, flattened onto one line and cut to 180 characters inside the backticks ("Running `npm test -- --watch=false`"); Claude's description only when there's no command.
+- **Grep summary:** "Searching the code for `<pattern>` in `<path>`", or either part alone.
+- **Reply summary:** the first non-empty line without a Markdown heading, list or quote mark. If redaction failed, "Claude replied" with no content.
+- **Bash content:** stdout, then stderr on the next line, trimmed. Nothing when both are empty.
+- **`/tap-in:collaborate` message:** "Prompts, commands, command output and Claude's replies are shared, with secrets redacted." Replies were added to the wording agreed before replies joined the scope. The skill now tells Claude to repeat what's shared.
+- **The fail-closed test** is a unit test in `hook.test.mjs` that imports `stepFor` and passes a redactor that throws. Each step keeps its kind and gets its fallback summary ("Running a command", "Host sent a prompt"), with no content.
+
 - **Goal:** the hook sends the content in the table above, replies included, redacted.
 - **Changes:**
   - `plugin/test/hook.test.mjs`, written first and seen failing against the committed script (`TAP_IN_HOOK_UNDER_TEST`):
