@@ -148,6 +148,7 @@ The Edge Function calls these with the secret key. Browsers can't: `execute` is 
 | `start_sharing(p_claude_session_id, p_project)` | `/collaborate`. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
 | `record_step(p_claude_session_id, p_event, …, p_content)` | #5, #6. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step, with the prompt in `content`. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result, duration and `content`, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps; with `p_kind = 'reply'`, then adds Claude's reply after them. Subagent steps are never closed this way. `22023` when the event is missing what its step needs, or has the wrong kind. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, and a resumed or cleared session. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
+| `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
 
 **Ending a session needs no extra check in `send_steer` or `answer_decision`** (#3's carry-over). Stopping revokes every link, and both functions need a live link, so viewers can no longer steer or answer.
 
@@ -182,10 +183,15 @@ returning *;
 - **Delete events skip RLS.** Supabase doesn't apply RLS to `DELETE` events, so every subscribed browser receives them, with or without a link (found by the #3 pre-PR audit).
   - They carry only the deleted row's primary key (`old = {"id": …}`), which grants nothing: both browser functions check the caller.
   - **Never set `replica identity full`** on these tables. That would put the whole old row into delete events, and send it to everyone.
-  - Nothing deletes rows yet. When something does (data retention, ending a session), the pages (#13) must ignore delete events for ids they don't already hold.
+  - Nothing deletes rows yet. When something does (data retention, ending a session), the pages must ignore delete events for ids they don't already hold. The live page (#13) does.
 - **Subscribe first, then load the rows, and reload on reconnect.** Don't rely on never missing an event.
-  - Right after `supabase db reset`, the first subscriber to table changes received nothing (seen twice in #3), while every later subscriber was fine.
-  - The cause isn't known.
+  - Right after `supabase db reset`, the first subscriber to table changes received nothing (seen twice in #3), while every later subscriber was fine. It happened again in #13 with no reset: the first probe of the day got nothing at all.
+  - The cause isn't known. Before a demo, open one throwaway subscription first, as `realtime-check.mjs` does.
+- **The live page (#13)** subscribes with filters (`session_id=eq.<id>`, or `id=eq.<id>` on `sessions`); RLS still applies on top. It loads on every `SUBSCRIBED`, holds events that arrive during a load, and merges everything by id.
+- **A stop reaches no table subscriber** (#13). `stop_sharing` revokes the links in the same transaction that sets `ended`, and Realtime checks RLS after the commit, so a viewer gets no event at all.
+  - So the trigger `broadcast_session_ended` on `sessions` calls `realtime.send('{}', 'ended', 'session:<id>', false)` whenever a session's status turns `ended`, by any path.
+  - The topic is public: no Realtime policies. Anyone who knows a session's id can hear that it ended (the payload is empty), and can also send `ended` on it. So the page only treats it as a hint: it reloads the session row, and only a missing row (links revoked) or `ended` means sharing stopped.
+  - `realtime.send()` and `realtime.messages` are created by the Realtime service, not the database image. CI starts the database only, so there the trigger skips the send (it catches `undefined_function`; stopping still works) and pgTAP's message checks skip. `realtime-check.mjs` checks the push end to end.
 - **Presence (#15)** uses Realtime Presence, not a table.
 
 ## Who uses what
@@ -197,7 +203,7 @@ returning *;
 | #8 `ask_teammate` | `decisions` (brief fields, `tool_use_id`), plus a decision `links` row for `/d/<token>` |
 | #9 brief page | `join_session` with the decision token, then reads `decisions` |
 | #10 one-tap answer | `answer_decision`; the Edge Function claims `delivered_at` |
-| #13 live page | `join_session` with the session token; Realtime on `steps`, `decisions` and `steers` |
+| #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
 | #14 steer box | `send_steer`; delivered like #10 |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 
@@ -209,7 +215,7 @@ Storage for approvals (#16) and question cards (#17) is decided when those issue
 | --- | --- |
 | `supabase db reset` | the migrations apply to a fresh local database |
 | `supabase test db` | the access rules: pgTAP tests in `supabase/tests/database/` |
-| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link. Local stack only; uses 4 anonymous sign-ins per run, and cleans up after itself. |
+| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13). Local stack only; uses 4 anonymous sign-ins per run, and cleans up after itself. |
 
 All test data is fake.
 

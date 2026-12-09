@@ -132,9 +132,9 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - steer: "Priya steered", the note, and "Waiting for Claude's next step" or "Sent to Claude" (`delivered_at`, set by #14).
 - **Header:** the project, a "Live" or "Sharing stopped" badge, when it started, "Watching as … · Change name". An empty live session says "Claude's actions will appear here as they happen."
 - **Durations under 0.1 s show "<0.1 s"**, not "0.0 s" (seen in the browser check). Running time ticks in whole seconds and never goes below 0, in case the browser's clock is a little behind the database's.
-- **Auto-scroll:** the page follows new entries only while the viewer is within 80 px of the bottom. Not exercised by a test (jsdom can't scroll) or in the browser check (the timeline fit the window).
+- **Auto-scroll:** the page follows new entries only while the viewer is within 80 px of the bottom. Not exercised by a test (jsdom can't scroll) or in this stage's browser check (the timeline fit the window); checked in Stage 3.
 - **In Chrome** (`full.mjs` in the scratchpad: fake hook events, a decision inserted as the server, and a second fake viewer who steered and then answered through `send_steer` and `answer_decision`): every entry appeared live with no refresh. The running `sleep 5` showed "Running for 1 s", then "0 lines · 5.0 s". The decision changed from "Waiting for an answer" to "Priya (fake) answered: Two-step" with the note. The prompt, error and reply folds opened with their line breaks kept.
-- **Not checked:** phone width. Chrome ignored the window resize, probably because the window was maximized. The page is a single `max-w-xl` column. A phone can't open a localhost link until #32, so the check is Chrome's device toolbar (DevTools, Cmd+Shift+M) in Stage 3.
+- **Not checked:** phone width. Chrome ignored the window resize, probably because the window was maximized. The page is a single `max-w-xl` column. A phone can't open a localhost link until #32. Checked in Stage 3 instead, in a 390 px frame (see Stage 3 results).
 - **Checks:** web tests 44 (page 14, format 2, timeline 12, connection 13, app 3), lint, typecheck, build.
 
 ### Stage 3: A real session, two browsers, and the docs
@@ -149,6 +149,26 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - a real interactive session, as in #5 and #6: pinned CLI, `--plugin-dir plugin`, the local stack, driven through a pseudo-terminal. `/tap-in:collaborate`, then a prompt that runs `sleep 5`, reads a file and runs a failing command, then `/tap-in:stop-sharing`;
   - the link open in two browsers (two separate anonymous users: Chrome, plus Ali's second browser, see Manual steps). Both show "Running `sleep 5`" as running before it finishes, every step appears without a refresh, and both show "The host stopped sharing" at the end;
   - the full local CI set: lint, typecheck, tests (plugin on Node 24 and 20, web), build, `supabase test db`, `db:types` unchanged, `validate:plugin`, the Realtime check, gitleaks.
+
+**Stage 3 results (Dec 9).** Done; the issue's "done when" is met.
+
+- **A real session in two browsers.** Pinned CLI 2.1.337, `--plugin-dir plugin`, the local stack, driven through a pseudo-terminal from Python in a scratch folder that holds only a fake README. Ali trusted that folder himself, and approved `--allowedTools Bash,Read` for it: Claude doesn't answer Claude Code's trust or permission prompts for him. The script ran `/tap-in:collaborate`, waited until both browsers had the link open, then sent one prompt (`sleep 5`, read `README.md`, `ls missing-folder`), then `/tap-in:stop-sharing`.
+  - **Chrome (viewer "Priya (fake)")** showed "Running `sleep 5`" with the spinner 3.2 s after the prompt went in, before the command finished. Then, with no refresh: done "5.3 s", "Reading `README.md`" "3 lines · <0.1 s", "Running `ls missing-folder`" failed "Failed (exit 1)" with the error folded, and Claude's reply. After the stop: "Sharing stopped" and "The host stopped sharing."
+  - **Ali's second browser (viewer "Ali")** showed the same: `sleep 5` running then done, every step and the reply without a refresh, and "The host stopped sharing." at the end (Ali, Dec 9).
+  - **In the database:** prompt, then `sleep 5` (started 15:27:01.5, finished 15:27:07.0, 5317 ms), the read (done, "3 lines"), the `ls` (failed, "Failed (exit 1)"), then the reply. The session is `ended`, with 0 live links and 2 viewers.
+- **Phone width and auto-scroll** (not checked in Stage 2). Chrome ignores window resizes here, so the page was loaded in a 390 × 600 frame on the same origin, and a fake session was run into it:
+  - nothing overflows sideways; long summaries wrap;
+  - at the bottom, the page followed each new entry down to Claude's reply;
+  - scrolled to the top, a new step arrived and the view stayed where it was.
+- **The full local CI set, all pass:**
+  - lint, typecheck and build;
+  - tests: web 44, plugin 79 on Node 26 and on Node 20 (20.20.2, in `node:20-slim`);
+  - `supabase test db` 186, and `db:types` with no diff;
+  - `validate:plugin` and the Realtime check (21);
+  - gitleaks over the branch's commits: no leaks. Gitleaks over the 23 files the branch adds or changes: no leaks. A wider scan of the working tree flagged only gitignored local files: the root `.env` (the local publishable key) and `supabase/.temp/` (the Supabase CLI's local stack secrets).
+- **Fixed: a step still running when sharing stops.** Once stopped, the page gets no more updates, so that step's spinner and "Running for …" would have counted forever (an interrupted tool, a cleared or resumed session, a subagent). It now shows a grey mark and "Still running when sharing stopped". Tested (web tests now 45).
+- **Not run: a fresh database.** `supabase db reset` (then `supabase test db` and the Realtime check) was blocked by Claude Code's permission check, so the migration has only been applied to a used database. CI applies all migrations from scratch on every PR. After a reset, the browsers' stored anonymous users no longer exist; what the page does then is untested.
+- **Docs:** `CLAUDE.md` (status line, key behaviours for the stop push and the live page, repo layout, the Realtime check), `docs/data-model.md` (the trigger, the stop push and its public topic, the live page's filters, the first-subscriber note, who uses what, testing) and `docs/plan.md` (the Dec 9 order and the epics #47 and #48).
 
 ## Tests first
 

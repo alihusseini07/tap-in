@@ -240,6 +240,15 @@ describe('the session page', () => {
     expect(texts.map((t) => ['First step', 'One-step or two-step', 'Use the existing', 'Last step'].findIndex((s) => t.includes(s)))).toEqual([0, 1, 2, 3])
   })
 
+  test('a step still running when sharing stopped stops spinning and says so', () => {
+    // The viewer gets no more updates after a stop, so its spinner would run forever.
+    show({ status: 'stopped', timeline: withRows({ steps: [step({})] }) })
+    const item = entry('Running sleep 5')
+    expect(within(item).queryByLabelText('Running')).toBeNull()
+    expect(within(item).getByLabelText('Unknown')).toBeTruthy()
+    expect(item.textContent).toContain('Still running when sharing stopped')
+  })
+
   test('an empty live session says what will appear', () => {
     show({})
     expect(screen.getByText(/Claude's actions will appear here/)).toBeTruthy()

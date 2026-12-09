@@ -55,7 +55,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
       <Message state={state} empty={items.length === 0} />
       <ol className="space-y-3">
         {items.map((item) => (
-          <Item key={`${item.type}-${item.row.id}`} item={item} />
+          <Item key={`${item.type}-${item.row.id}`} item={item} stopped={state.status === 'stopped'} />
         ))}
       </ol>
       <div ref={end} />
@@ -63,8 +63,8 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   )
 }
 
-function Item({ item }: { item: TimelineItem }) {
-  if (item.type === 'step') return <StepItem step={item.row} />
+function Item({ item, stopped }: { item: TimelineItem; stopped: boolean }) {
+  if (item.type === 'step') return <StepItem step={item.row} stopped={stopped} />
   if (item.type === 'decision') return <DecisionItem decision={item.row} />
   return <SteerItem steer={item.row} />
 }

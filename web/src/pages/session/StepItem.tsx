@@ -3,8 +3,11 @@ import { formatDuration, formatElapsed } from './format.ts'
 import { Folded, Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
 
-/** One step: the host's prompt, Claude's reply, a notice, or a tool call. */
-export default function StepItem({ step }: { step: Step }) {
+/**
+ * One step: the host's prompt, Claude's reply, a notice, or a tool call.
+ * `stopped`: sharing has stopped, so a running step will get no more updates.
+ */
+export default function StepItem({ step, stopped = false }: { step: Step; stopped?: boolean }) {
   if (step.kind === 'notice') {
     return (
       <li className="text-sm text-slate-500 italic">
@@ -30,9 +33,10 @@ export default function StepItem({ step }: { step: Step }) {
     )
   }
 
+  const frozen = stopped && step.status === 'running'
   return (
     <li className="flex gap-3">
-      <StatusMark status={step.status} />
+      <StatusMark status={frozen ? null : step.status} />
       <div className="min-w-0 flex-1">
         <p className="break-words">
           <Summary text={step.summary} />
@@ -43,7 +47,13 @@ export default function StepItem({ step }: { step: Step }) {
           )}
         </p>
         <p className="text-sm text-slate-500">
-          {step.status === 'running' ? <RunningFor since={step.started_at} /> : result(step)}
+          {frozen ? (
+            'Still running when sharing stopped'
+          ) : step.status === 'running' ? (
+            <RunningFor since={step.started_at} />
+          ) : (
+            result(step)
+          )}
         </p>
         {step.content && <Folded label={step.status === 'failed' ? 'Error' : 'Output'} text={step.content} />}
       </div>
@@ -69,6 +79,13 @@ function StatusMark({ status }: { status: string | null }) {
         role="img"
         className={`${box} animate-spin border-2 border-indigo-200 border-t-indigo-600`}
       />
+    )
+  }
+  if (status === null) {
+    return (
+      <span aria-label="Unknown" role="img" className={`${box} bg-slate-100 text-slate-500`}>
+        –
+      </span>
     )
   }
   if (status === 'failed') {
