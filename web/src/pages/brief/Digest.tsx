@@ -291,7 +291,9 @@ function HostNote({ note, hostName }: { note: string; hostName: string | null })
       <div className="relative mt-1.5 ml-1.5 rounded-card border border-border-strong bg-fill px-4 py-3">
         {/* The bubble's pointer, on its left like a chat bubble's: a small rounded
             square turned 45°, half over the bubble's edge. Its two outer sides
-            carry the outline on; its fill hides the bubble's edge behind it. */}
+            carry the outline on; its fill hides the bubble's edge behind it.
+            Its 3px radius is a deliberate exception to the house radii: the
+            pointer is too small for rounded-control. */}
         <span
           aria-hidden
           className="absolute top-3.5 -left-[7px] size-3 rotate-45 rounded-[3px] border-b border-l border-border-strong bg-fill"

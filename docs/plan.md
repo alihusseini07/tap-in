@@ -51,7 +51,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 
 **Also decided Dec 9 (Ali, during #9):**
 
-- **The brief page asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
+- **A `/d/` link asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
 
 **Also decided Dec 9 (Ali, during #10):**
 
