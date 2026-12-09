@@ -11,8 +11,10 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
-      <Route path="/s/:token" element={<SessionPage />} />
-      <Route path="/d/:token" element={<SessionPage />} />
+      {/* Keyed apart, so moving from /d/ to /s/ (a session link opened at /d/)
+          starts the page fresh: /d/ joins with no name form, /s/ asks for one. */}
+      <Route path="/s/:token" element={<SessionPage key="s" />} />
+      <Route path="/d/:token" element={<SessionPage key="d" />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

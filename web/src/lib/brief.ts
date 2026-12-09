@@ -149,9 +149,10 @@ export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
 }
 
 /**
- * The order the decision panel flips through (#50, Ali, Dec 9): open ones
- * first, oldest first, then the rest (answered, provisional, escalated…),
- * oldest first, so they can still be read.
+ * Decisions in the panel's order (#50, Ali, Dec 9): open ones first, oldest
+ * first, then the rest (answered, provisional, escalated…), oldest first.
+ * The panel flips through the open ones (plus one answered while it was
+ * open); the rest only open on their own, from their card.
  */
 export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'>>(decisions: Iterable<D>): D[] {
   const byAge = (a: D, b: D) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)

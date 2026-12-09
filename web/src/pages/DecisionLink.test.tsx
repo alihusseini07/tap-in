@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
 import { emptyTimeline, merge, type Decision } from '../lib/timeline.ts'
+import App from '../App.tsx'
 import SessionPage from './SessionPage.tsx'
 
 // A decision's /d/ link (#9, #10; since #50 the live session with the
@@ -145,6 +146,17 @@ describe('joining', () => {
 
     show({ status: 'error', error: 'connection failure', decisionId: null })
     expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
+  })
+
+  test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', () => {
+    // Through the app's own routes: the redirect must not carry /d/'s blank name over.
+    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null }
+    render(
+      <MemoryRouter initialEntries={['/d/fake-token']}>
+        <App />
+      </MemoryRouter>,
+    )
+    expect(screen.getByLabelText('Your name')).toBeTruthy()
   })
 
   test('a session link opened at /d/ goes to the live session', () => {

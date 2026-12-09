@@ -83,6 +83,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   if (shown?.status === 'open' && lastOpen !== shown.id) setLastOpen(shown.id)
   // A decision in the address this session doesn't have (an old or pasted
   // link): drop it, rather than showing nothing (#50 review).
+  // (`has` just checked it, so `get` can't be null.)
   const unknown = params.has('decision') && state.status === 'live' && !state.timeline.decisions.has(params.get('decision')!)
   useEffect(() => {
     if (unknown) select(null, true)
