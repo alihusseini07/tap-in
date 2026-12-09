@@ -98,6 +98,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Goal: the "Done when", shown on a real PR.
 - Changes: none in the repo. Ali's manual steps 1–4.
 - Verify: `edge-functions` is green on the PR, red on a throwaway type-error commit, green again after it's reverted, and required on `main`.
+- **Done (Dec 9, by Claude at Ali's request):** steps 2–4 on PR #64. Step 1 was the pre-PR audit (clean, below); Ali runs `/pr-architecture-review`.
+  - **Step 2:** all 7 checks were green on c6e69a5. `edge-functions` took 10 s; the slowest job, `supabase`, took 1 m 18 s.
+  - **Step 3:** on 319ec23 (the type error), `edge-functions` failed with `error: TS2322 [ERROR]: Type 'string' is not assignable to type 'number'.` at `hook/index.ts:240:7`, exit code 1. On the revert, 6cc3091, it passed again; the tree matches 5211956.
+  - **Step 4:** `edge-functions` was added through the API (`PATCH …/branches/main/protection/required_status_checks`, `app_id` 15368, the same as the other five). It now shows as required on the PR.
 
 ### Pre-PR audit
 
