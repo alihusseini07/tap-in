@@ -5,25 +5,31 @@
 // Contract with Claude Code: event JSON on stdin; exit 0; stdout is either
 // empty or a single JSON object for Claude Code to apply.
 //
-// Rules (CLAUDE.md; plan: docs/plans/2026-12-08-4-collaborate.md):
+// Rules (CLAUDE.md; plans: docs/plans/2026-12-08-4-collaborate.md and
+// docs/plans/2026-12-08-5-log-steps.md):
 // - Nothing is sent until the host runs /collaborate. Sharing is a local file
 //   per session (sharingDir()); without it a hook returns before any network
 //   call. The only exception: when a session that was shared is resumed or
 //   cleared, its share is stopped on the server (session id only).
 // - The host starts and stops sharing by typing /tap-in:collaborate or
 //   /tap-in:stop-sharing. UserPromptSubmit sees the command before the skill
-//   runs, and only for prompts the host submits, so Claude can't start it.
-// - Until redaction exists (#6), only an envelope is sent: session id, event
-//   name, tool_use_id and tool_name. /tap-in:collaborate also sends the
-//   project's folder name (never the full path). Never prompts, tool input or
-//   output, replies, paths or the transcript.
+//   runs. It fires for prompts the host submits, and for Claude Code's own
+//   <task-notification> prompts, which can't match the anchored commands, so
+//   Claude can't start sharing.
+// - Until redaction exists (#6), each event sends a step built here from an
+//   allowed list of fields (stepFor): a one-line summary such as "Reading
+//   `src/signup.tsx`", a count-only result, ids and the duration. Paths are
+//   relative to the project, or the file name only. /tap-in:collaborate also
+//   sends the project's folder name. Never prompt text, raw commands, Grep
+//   patterns, file bodies, tool output, error text, replies, absolute paths
+//   or the transcript.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
 
 import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
+import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -133,19 +139,182 @@ async function post(body, timeoutMs) {
   }
 }
 
+/** Longest summary or result sent (the table allows 500). */
+const MAX_LINE = 200;
+
+/** A trimmed string field, or null. */
+function str(/** @type {unknown} */ value) {
+  return typeof value === "string" && value.trim() ? value.trim() : null;
+}
+
+/** Cut to `max` characters, ending with an ellipsis when cut. */
+function cut(/** @type {string} */ text, max = MAX_LINE) {
+  const line = text.replace(/\s+/g, " ");
+  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}
+
 /**
- * The only event data that leaves the laptop in #4. Built from an allowed
- * list, so a new event field stays local until someone chooses to send it.
+ * A path as viewers may see it: relative to the project when inside it,
+ * otherwise the file name only (an absolute path carries the host's username).
+ * @param {string} path
+ * @param {string} cwd
+ */
+function shownPath(path, cwd) {
+  const full = resolve(cwd, path);
+  const rel = relative(cwd, full);
+  if (rel === "") return ".";
+  if (rel.startsWith("..") || isAbsolute(rel)) return basename(full);
+  return rel;
+}
+
+/**
+ * The one-line summary of a tool call, from an allowed list of fields only.
+ * @param {string} tool
+ * @param {Record<string, unknown>} input
+ * @param {string} cwd
+ */
+function toolSummary(tool, input, cwd) {
+  const path = (/** @type {string} */ key) => {
+    const value = str(input[key]);
+    return value ? `\`${cut(shownPath(value, cwd), 120)}\`` : null;
+  };
+  const text = (/** @type {string} */ key) => {
+    const value = str(input[key]);
+    return value ? cut(value, 150) : null;
+  };
+  switch (tool) {
+    case "Read":
+      return `Reading ${path("file_path") ?? "a file"}`;
+    case "Write":
+      return `Writing ${path("file_path") ?? "a file"}`;
+    case "Edit":
+    case "MultiEdit":
+      return `Editing ${path("file_path") ?? "a file"}`;
+    case "NotebookEdit":
+      return `Editing ${path("notebook_path") ?? "a notebook"}`;
+    case "Bash": {
+      // Claude's plain-English description, never the command (#6).
+      const description = text("description");
+      return description ? `Running: ${description}` : "Running a command";
+    }
+    case "Grep": {
+      // The pattern stays local: it can be the secret being searched for.
+      const where = path("path");
+      return where ? `Searching the code in ${where}` : "Searching the code";
+    }
+    case "Glob": {
+      const pattern = path("pattern");
+      return pattern ? `Finding files matching ${pattern}` : "Finding files";
+    }
+    case "WebSearch": {
+      const query = text("query");
+      return query ? `Searching the web for "${query}"` : "Searching the web";
+    }
+    case "WebFetch": {
+      // The host only: paths and query strings can carry tokens.
+      let host = null;
+      try {
+        host = new URL(str(input.url) ?? "").host || null;
+      } catch {
+        // Not a URL.
+      }
+      return host ? `Fetching ${host}` : "Fetching a web page";
+    }
+    case "Task":
+    case "Agent": {
+      const description = text("description");
+      return description ? `Starting a subagent: ${description}` : "Starting a subagent";
+    }
+    case "Skill": {
+      const skill = text("skill");
+      return skill ? `Using the \`${skill}\` skill` : "Using a skill";
+    }
+    case "TodoWrite":
+      return "Updating the to-do list";
+    case "AskUserQuestion":
+      return "Asking the host a question";
+    case "ToolSearch":
+      return "Loading a tool";
+  }
+  const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
+  if (mcp) return `Using \`${cut(mcp[2] ?? "", 60)}\` (\`${cut(mcp[1] ?? "", 60)}\`)`;
+  return `Using \`${cut(tool, 60)}\``;
+}
+
+/** "1 line", "2 lines". */
+function count(/** @type {number} */ n, /** @type {string} */ noun) {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * A short, count-only result for a finished tool, or undefined.
+ * @param {string} tool
+ * @param {unknown} response
+ */
+function toolResult(tool, response) {
+  if (response === null || typeof response !== "object") return undefined;
+  const r = /** @type {Record<string, unknown>} */ (response);
+  if (tool === "Read") {
+    const file = /** @type {Record<string, unknown> | undefined} */ (r.file);
+    const content = file?.content;
+    if (typeof content !== "string") return undefined;
+    // numLines counts a final newline as a line (#5, Stage 1), so count here.
+    const lines = content === "" ? 0 : content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
+    return count(lines, "line");
+  }
+  if (tool === "Grep" && typeof r.numMatches === "number") return count(r.numMatches, "match");
+  if ((tool === "Glob" || tool === "Grep") && typeof r.numFiles === "number") {
+    return count(r.numFiles, "file") + (r.truncated === true ? "+" : "");
+  }
+  return undefined;
+}
+
+/**
+ * A failed tool's result: the exit code if the error starts with one. The
+ * error text itself stays local.
+ * @param {Record<string, unknown>} event
+ */
+function failureResult(event) {
+  if (event.is_interrupt === true) return "Interrupted";
+  const exit = /^Exit code (\d{1,3})\b/.exec(typeof event.error === "string" ? event.error : "");
+  return exit ? `Failed (exit ${exit[1]})` : "Failed";
+}
+
+/**
+ * What one event sends while shared (#5). Built from an allowed list of
+ * fields, so a new event field stays local until someone chooses to send it.
+ * No raw content until redaction (#6).
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
  */
-function envelope(sessionId, name, event) {
+function stepFor(sessionId, name, event) {
   /** @type {Record<string, unknown>} */
   const body = { action: "event", session_id: sessionId, hook_event_name: name };
-  for (const key of ["tool_use_id", "tool_name"]) {
+  for (const key of ["tool_use_id", "tool_name", "agent_id", "prompt_id"]) {
     const value = event[key];
-    if (typeof value === "string" && value.length <= 200) body[key] = value;
+    if (typeof value === "string" && value.length > 0 && value.length <= 100) body[key] = value;
+  }
+
+  if (name === "UserPromptSubmit") {
+    // Claude Code's own prompt when a background task finishes (#5, Stage 1).
+    const notice = typeof event.prompt === "string" && event.prompt.trimStart().startsWith("<task-notification>");
+    body.kind = notice ? "notice" : "prompt";
+    body.summary = notice ? "A background task finished" : "Host sent a prompt";
+    return body;
+  }
+
+  if (name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure") {
+    const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
+    const input = event.tool_input !== null && typeof event.tool_input === "object" ? event.tool_input : {};
+    const cwd = typeof event.cwd === "string" && isAbsolute(event.cwd) ? event.cwd : "/";
+    body.summary = cut(toolSummary(tool, /** @type {Record<string, unknown>} */ (input), cwd));
+    if (name !== "PreToolUse") {
+      const result = name === "PostToolUse" ? toolResult(tool, event.tool_response) : failureResult(event);
+      if (result) body.result = cut(result);
+      const ms = event.duration_ms;
+      if (typeof ms === "number" && Number.isInteger(ms) && ms >= 0) body.duration_ms = ms;
+    }
   }
   return body;
 }
@@ -340,7 +509,7 @@ async function promptOutput(sessionId, event) {
 }
 
 /**
- * Any event: send the envelope if shared; on a prompt, show the reminder.
+ * Any event: send its step if shared; on the host's prompt, show the reminder.
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
@@ -351,10 +520,11 @@ async function eventOutput(sessionId, name, event) {
   const share = liveShare(sessionId);
   if (!share) return null;
 
-  await post(envelope(sessionId, name, event), EVENT_TIMEOUT_MS);
+  const body = stepFor(sessionId, name, event);
+  await post(body, EVENT_TIMEOUT_MS);
 
-  // A reminder on every prompt while sharing (Ali, Dec 8). Host only.
-  if (name === "UserPromptSubmit") {
+  // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
+  if (name === "UserPromptSubmit" && body.kind === "prompt") {
     return { systemMessage: `Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing` };
   }
   return null;
