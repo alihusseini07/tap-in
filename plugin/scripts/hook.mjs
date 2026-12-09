@@ -39,6 +39,7 @@ import {
   askPrompt,
   deleteCall,
   deleteShare,
+  forWhom,
   httpUrl,
   liveShare,
   post,
@@ -215,19 +216,6 @@ function takeNotice(/** @type {string} */ sessionId) {
   }
 }
 
-/**
- * Who a brief is for, for the host's messages: "Maya (designer)", "the
- * designer". Local only.
- * @param {Record<string, unknown>} input ask_teammate's arguments
- */
-function forWhom(input) {
-  const short = (/** @type {unknown} */ v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null);
-  const role = short(input.role);
-  const assignee = short(input.assignee);
-  if (assignee) return role ? `${assignee} (${role})` : assignee;
-  return role ? `the ${role}` : "a teammate";
-}
-
 /** PreToolUse's answer that makes Claude Code ask the host first, even in auto mode. */
 function askHost(/** @type {string} */ reason) {
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } };
@@ -257,7 +245,9 @@ function tapInTool(sessionId, name, event) {
 
   if (name === "PreToolUse") {
     sweepCalls();
-    const who = forWhom(input);
+    // For the host's own prompt: local only, so not redacted.
+    const short = (/** @type {unknown} */ v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null);
+    const who = forWhom(short(input.role), short(input.assignee));
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true });

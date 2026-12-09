@@ -121,6 +121,19 @@ export async function post(body, timeoutMs) {
   }
 }
 
+/**
+ * Who a brief is for: "Maya (designer)", "Maya", "the designer" or "a
+ * teammate". Used for the host's prompt and lines (hook.mjs), the tool's
+ * reply (mcp.mjs) and the live page's step (steps.mjs). Callers redact and
+ * shorten the values first, as their output needs.
+ * @param {string | null | undefined} role
+ * @param {string | null | undefined} assignee
+ */
+export function forWhom(role, assignee) {
+  if (assignee) return role ? `${assignee} (${role})` : assignee;
+  return role ? `the ${role}` : "a teammate";
+}
+
 /** An http(s) link from a reply or a local file, or null. */
 export function httpUrl(/** @type {unknown} */ value) {
   return typeof value === "string" && /^https?:\/\/\S+$/.test(value) ? value : null;
@@ -227,22 +240,29 @@ export function sweepCalls() {
  * @returns {"start" | "always"}
  */
 export function askPrompt() {
+  return readSettings().ask_prompt === "always" ? "always" : "start";
+}
+
+/** Keeps any other settings already in the file. */
+export function setAskPrompt(/** @type {"start" | "always"} */ value) {
+  writePrivate(settingsPath(), { ...readSettings(), ask_prompt: value });
+}
+
+function settingsPath() {
+  return join(tapInDir(), "settings.json");
+}
+
+/** The settings file as an object; {} when it's missing or not an object. */
+function readSettings() {
   try {
-    const settings = JSON.parse(readFileSync(join(tapInDir(), "settings.json"), "utf8"));
-    return settings?.ask_prompt === "always" ? "always" : "start";
+    const settings = JSON.parse(readFileSync(settingsPath(), "utf8"));
+    return isRecord(settings) ? settings : {};
   } catch {
-    return "start";
+    return {};
   }
 }
 
-export function setAskPrompt(/** @type {"start" | "always"} */ value) {
-  /** @type {Record<string, unknown>} */
-  let settings = {};
-  try {
-    const current = JSON.parse(readFileSync(join(tapInDir(), "settings.json"), "utf8"));
-    if (current !== null && typeof current === "object" && !Array.isArray(current)) settings = current;
-  } catch {
-    // None yet.
-  }
-  writePrivate(join(tapInDir(), "settings.json"), { ...settings, ask_prompt: value });
+/** @returns {value is Record<string, unknown>} */
+function isRecord(/** @type {unknown} */ value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
 }

@@ -59,7 +59,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration;
     - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
-  - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/mcp.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
+  - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/brief.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
@@ -109,9 +109,10 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs` and `mcp.mjs`: share files, `startShare`, call files and `settings.json` (#8).
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8).
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8). Imported by `hook.mjs` and `mcp.mjs`.
-  - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK.
+  - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
+  - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.

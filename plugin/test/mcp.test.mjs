@@ -16,7 +16,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareAsk } from "../scripts/mcp.mjs";
+import { prepareAsk } from "../scripts/brief.mjs";
 
 const mcpMjs = fileURLToPath(new URL("../scripts/mcp.mjs", import.meta.url));
 
@@ -582,6 +582,7 @@ test("fail closed: if redaction throws, nothing is prepared to send", () => {
 test("set_ask_prompt: writes the setting locally, sends nothing", async () => {
   fresh();
   const settings = join(home, "settings.json");
+  writeFileSync(settings, JSON.stringify({ other_setting: "kept" }));
   const mcp = startMcp();
   const always = await mcp.call("set_ask_prompt", { prompt: "always" });
   assert.equal(always.result.isError, undefined);
@@ -593,6 +594,7 @@ test("set_ask_prompt: writes the setting locally, sends nothing", async () => {
   const bad = await mcp.call("set_ask_prompt", { prompt: "never" });
   assert.equal(bad.result.isError, true);
   assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "start");
+  assert.equal(JSON.parse(readFileSync(settings, "utf8")).other_setting, "kept", "other settings are kept");
   await mcp.close();
   assert.equal(requests.length, 0);
 });

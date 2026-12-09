@@ -326,3 +326,13 @@ None. Everything runs on the local stack. Stage 4 runs a real `claude --plugin-d
 
 - **Restarting a stop-pending share hands back the old link.** If a stop never reached the server, the session is still live there. A later `start` returns the old `/s/` link, which the host believes is off. This is true on `main` already for `/tap-in:collaborate`; an approved `ask_teammate` call is a second way to reach it.
 - **Modes that skip every prompt** (`bypassPermissions`) weren't checked. There, the forced `ask` may not show, so a call could start sharing without the host's OK. That's the open risk named under "Decisions".
+
+## Architecture review
+
+**`/pr-architecture-review` (Dec 9), all three findings done (Ali):**
+
+- **Strong:** the schemas and `prepareAsk` move from `mcp.mjs` to a pure `brief.mjs`, as `steps.mjs` is for `hook.mjs`. So `mcp.mjs` no longer needs the realpath "am I main?" guard that let tests import it, and it's now an entry script that just runs. That also settles the audit's size note: `mcp.mjs` is 210 lines and `brief.mjs` 251.
+- **Strong:** one `forWhom(role, assignee)` in `share.mjs`, instead of three copies (the hook's prompt, the tool's reply, the step summary). `steps.mjs` also uses `share.mjs`'s tool-name constants now.
+- **Worth exploring, done:** one `readSettings()` behind `askPrompt` and `setAskPrompt`, which still keeps other keys (a test now checks that).
+- **Checks:** plugin tests 131 on Node 26 and 20; typecheck; lint; `validate:plugin`. In a `-p` smoke run, Claude Code started the server and `set_ask_prompt` replied and wrote the setting.
+

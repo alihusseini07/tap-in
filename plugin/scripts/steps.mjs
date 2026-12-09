@@ -17,6 +17,7 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact } from "./redact.mjs";
+import { ASK_TOOL, SET_PROMPT_TOOL, forWhom } from "./share.mjs";
 
 /** Longest summary or result sent (the table allows 500). */
 const MAX_LINE = 200;
@@ -199,13 +200,9 @@ function toolSummary(tool, input, cwd, clean) {
       return "Loading a tool";
     // Tap In's own tools (#8). Who the brief is for, not the brief: the
     // decision row carries that, and the live page shows it.
-    case "mcp__plugin_tap-in_tapin__ask_teammate": {
-      const role = text("role", 60);
-      const assignee = text("assignee", 60);
-      if (assignee) return role ? `Asking ${assignee} (${role})` : `Asking ${assignee}`;
-      return role ? `Asking the ${role}` : "Asking a teammate";
-    }
-    case "mcp__plugin_tap-in_tapin__set_ask_prompt":
+    case ASK_TOOL:
+      return `Asking ${forWhom(text("role", 60), text("assignee", 60))}`;
+    case SET_PROMPT_TOOL:
       return "Changing when Tap In asks the host";
   }
   const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
