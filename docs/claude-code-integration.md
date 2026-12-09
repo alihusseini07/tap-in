@@ -96,11 +96,11 @@ Extra fields we saw per event (tested):
 | Hook | What Tap In does with it |
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
-| UserPromptSubmit | Log the host's prompts. Timeout is lowered to 30 s here. |
+| UserPromptSubmit | Log the host's prompts ("Host sent a prompt" until redaction, #6; Claude Code's `<task-notification>` prompts as a notice). Close stuck steps from earlier prompts. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
 | PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
 | PostToolUseFailure | Mark the step failed (#5). The error text isn't sent. |
-| Stop | Post Claude's reply (`last_assistant_message`). If answers or steers are queued, keep Claude working. |
+| Stop | Close the main agent's steps still running (#5). Post Claude's reply (`last_assistant_message`, after redaction). If answers or steers are queued, keep Claude working. |
 
 Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
 
@@ -112,9 +112,9 @@ Nothing is sent anywhere until the host runs `/collaborate`. Until then, every h
 - "Searching the web for 'OAuth PKCE'" (WebSearch, `query`)
 - "Fetching https://…" (WebFetch, `url`)
 - "Editing `api/users.ts`" (Edit or Write, `file_path`)
-- "Running `npm test`" (Bash, `command`)
+- "Running `npm test`" (Bash, `command`). Until redaction (#6), Tap In shows Bash's `description` instead: "Running: Run the tests".
 
-PostToolUse then marks it done.
+PostToolUse then marks it done. The full list of summaries Tap In sends is in `docs/plans/2026-12-08-5-log-steps.md` (#5).
 
 What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's text while it's still being written. Hooks don't receive them. Claude's own messages show up later, from the transcript or Stop's `last_assistant_message`.
 

@@ -50,10 +50,11 @@ reset role;
 
 set local role service_role;
 
+select set_config('test.before', (select count(*)::text from public.steps), true);
 select is(
   public.record_step('fake-never-shared', 'UserPromptSubmit', p_kind => 'prompt', p_summary => 'Host sent a prompt'),
   null, 'unknown session: records nothing');
-select is((select count(*)::int from public.steps), 0, 'unknown session: no rows');
+select is((select count(*)::text from public.steps), current_setting('test.before'), 'unknown session: no rows');
 
 select lives_ok($$select * from public.start_sharing('fake-steps-session', 'demo-app')$$, 'start sharing');
 select set_config('test.sid',
@@ -84,7 +85,8 @@ select isnt(
     p_summary => 'Host sent a prompt', p_prompt_id => 'prompt-1'),
   null, 'prompt: returns the step id');
 select is(
-  (select row(kind, summary, prompt_id, status, agent_id)::text from public.steps where kind = 'prompt'),
+  (select row(kind, summary, prompt_id, status, agent_id)::text from public.steps
+    where kind = 'prompt' and session_id = current_setting('test.sid')::uuid),
   row('prompt', 'Host sent a prompt', 'prompt-1', null::text, null::text)::text,
   'prompt: recorded with its prompt_id and no status');
 
