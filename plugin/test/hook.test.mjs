@@ -1171,7 +1171,7 @@ test("plain /ask-teammate (not resolved, e.g. in -p) or the command mid-prompt: 
   assert.equal(existsSync(commandFile(SESSION)), false);
 });
 
-test("/tap-in:ask-teammate with a note over 280 characters: the host is told only the first 280 go", async () => {
+test("/tap-in:ask-teammate with a note over 280 characters: the host is told it will be cut to 280", async () => {
   freshHome();
   const r = await runHook("UserPromptSubmit", askCommand("n".repeat(300)));
   assert.match(out(r.stdout).systemMessage, /cut your note to 280 characters/);

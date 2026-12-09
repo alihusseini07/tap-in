@@ -268,7 +268,10 @@ export function prepareHostNote(value, clean) {
   try {
     const cleaned = clean(value.trim()).trim();
     if (!cleaned) return { note: undefined };
-    return { note: cleaned.length > HOST_NOTE_MAX ? `${cleaned.slice(0, HOST_NOTE_MAX - 1)}…` : cleaned };
+    if (cleaned.length <= HOST_NOTE_MAX) return { note: cleaned };
+    // Never end on half an emoji (a lone surrogate): the server refuses that JSON.
+    const kept = cleaned.slice(0, HOST_NOTE_MAX - 1).replace(/[\uD800-\uDBFF]$/, "");
+    return { note: `${kept}…` };
   } catch {
     return { problems: ["Tap In couldn't check the host's note for secrets"] };
   }

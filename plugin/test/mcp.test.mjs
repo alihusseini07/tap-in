@@ -624,6 +624,10 @@ test("prepareHostNote: trimmed, cut after redaction, nothing for blank or not te
   assert.deepEqual(prepareHostNote(undefined, same), { note: undefined });
   assert.equal(/** @type {any} */ (prepareHostNote("x".repeat(500), same)).note.length, HOST_NOTE_MAX);
   assert.deepEqual(prepareHostNote("abc", (t) => t.replace("b", "[REDACTED]")), { note: "a[REDACTED]c" });
+  // An emoji across the cut is dropped whole, never split into a lone surrogate (#11, audit).
+  const emoji = /** @type {any} */ (prepareHostNote("x".repeat(278) + "\u{1F600}" + "more", same)).note;
+  assert.equal(emoji, "x".repeat(278) + "…");
+  assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
   const broken = prepareHostNote("abc", () => {
     throw new Error("redactor broke");
   });

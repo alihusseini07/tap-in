@@ -33,7 +33,7 @@
 - Frontmatter: `description` (for the host's autocomplete; says the words after the command go to the teammate as the host's note), `disable-model-invocation: true`, `argument-hint` (e.g. `[who] [what to decide, and a note for them]`, if 2.1.337 supports it; Stage 1 checks).
 - Body, short, pointing at the tool rather than repeating its brief-writing guidance (the tool's description already has it, `brief.mjs`):
   - The host wants a decision sent to a teammate now. `$ARGUMENTS` says who, what, and anything else they want the teammate to know, if given.
-  - Tap In attaches the host's words to the brief as their note, word for word, so use them to write the brief but don't copy them into its fields.
+  - Tap In attaches the host's words to the brief as their note (secrets redacted, cut to 280 characters), so use them to write the brief but don't copy them into its fields.
   - Find the decision: from the arguments, else the open decision in the conversation. If there isn't a clear one, ask the host what to send and stop.
   - Call `ask_teammate` once with the brief; the role from the arguments, or whose decision it is.
   - Then tell the host: the result (the brief link, and the sharing line if it started sharing), what it's carrying on with, and that they can stop it (Esc) if they'd rather it waited. Then carry on with any work from before that doesn't depend on the decision; if there's none, stop.
@@ -44,7 +44,7 @@
 
 The server already takes `source` (`claude` or `host`; `create_decision`, the `ask` action), and only a check constraint reads it, so #10's delivery is unaffected. `brief` is display-only JSON that the server checks only as an object under 40,000 characters, so `brief.host_note` needs no migration and no Edge Function change.
 
-- **UserPromptSubmit** sees `/tap-in:ask-teammate` before the skill runs (#4 finding). It writes `{prompt_id, note}` to a local file (`~/.claude/tap-in/commands/<session_id>.json`, mode 0600), where `note` is the text after the command name, raw (redaction happens before sending, as for every field). Local only; nothing is sent, shared or not (a shared session sends the prompt as its usual step). If the note is over 280 characters, the host is told the teammate will see only the first 280.
+- **UserPromptSubmit** sees `/tap-in:ask-teammate` before the skill runs (#4 finding). It writes `{prompt_id, note}` to a local file (`~/.claude/tap-in/commands/<session_id>.json`, mode 0600), where `note` is the text after the command name, raw (redaction happens before sending, as for every field). Local only; nothing is sent, shared or not (a shared session sends the prompt as its usual step). If the note is over 280 characters, the host is told it will be cut to 280.
 - **PreToolUse for `ask_teammate`:** if the event's `prompt_id` matches, the call file gets `source: "host"` and `host_note`. When the call would start sharing and there's a note, the forced prompt's reason adds "Your note goes with it." Old command files are swept with the old call files.
 - **`mcp.mjs`** sends `source: "host"` when the call file says so, else `claude`. It cleans the call file's note with `prepareHostNote` (new, `brief.mjs`: redact with the same `textCleaner`, then cut to 280 with `…`; fail closed) and adds it to `fields.brief.host_note`, after `prepareAsk` has built `brief` from the schema's fields.
 - **Why the hooks and not a tool argument:** Claude could set or reword an argument. The hook has the host's exact text. Fails safe: if the hook doesn't run, the brief is just marked `claude`, with no note.
@@ -100,7 +100,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **`SKILL.md`:** Stage 1's draft, unchanged.
 - **`share.mjs`:** `readCommand` and `writeCommand` (`commands/<session_id>.json`, 0600, UUID-named only); `sweepCalls` now sweeps day-old command files too; `CallRecord` gains `source` and `host_note`.
 - **`hook.mjs`:**
-  - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally at first; the architecture review dropped that cap; redacted and cut only when sent). Over 280, the host is told the teammate sees the first 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
+  - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally at first; the architecture review dropped that cap; redacted and cut only when sent). Over 280, the host is told it will be cut to 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
   - PreToolUse for `ask_teammate` in that turn (same `prompt_id`) writes `source: "host"` and `host_note` into the call file, and adds "Your note goes with it." to a forced prompt's reason.
 - **`brief.mjs`:** `HOST_NOTE_MAX` (280) and `prepareHostNote`: trimmed, redacted, cut with `…`; fail closed.
 - **`mcp.mjs`:** sends `source: "host"` and `brief.host_note` only from the call file. A `host_note` or `source` tool argument is dropped, as any field outside the schema.
@@ -234,3 +234,12 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 - **Worth exploring, done: the command turn's rule was spread over three places in `hook.mjs`.** `share.mjs` now owns it behind `keepAskCommand`, `hostMarkFor` and `endAskCommand`; matching the turn's `prompt_id` lives in one private `commandIn`. `hook.mjs` makes one call in each place. No behaviour change; the existing tests pass unchanged.
 - **Worth exploring, not done: `prepareHostNote` repeats `cutBlock`'s two lines.** Reusing it would make the pure, import-free `brief.mjs` depend on `steps.mjs` (and so on `share.mjs` and `redact.mjs`), or move `cutBlock` out of `steps.mjs`, reaching past #11 to save a line.
 - **Checks:** plugin tests 163 on Node 26; typecheck; lint; `validate:plugin`.
+
+## Pre-PR audit, after the architecture review
+
+**Round 4 (Dec 9):** one fix; the rest pass (plugin tests 163 on Node 26 and on Node 20; web 106; gitleaks clean).
+
+- **Fixed: the 280-character cut could split an emoji.** `prepareHostNote` cut by UTF-16 units, so an emoji across the cut left a lone surrogate, which the database refuses as JSON (the audit got `400 PGRST102` from `create_decision`). The brief would then fail on every retry, which is the error Claude can't fix that cutting was meant to avoid. The cut now drops a trailing half emoji. New test with an emoji at the cut, seen failing first.
+- **Fixed (wording):** the plan's Approach and Stage 2 lines, and a hook test title, still said "word for word" or "the first 280".
+- **Pre-existing, outside #11:** `cut` and `cutBlock` in `steps.mjs` cut the same way, so a step cut through an emoji may be refused too. Worth its own issue.
+- **Left on the shared local stack by the audit:** one more live seeded `full` brief.
