@@ -26,6 +26,8 @@ const inHours = (hours) => new Date(Date.now() + hours * 3600_000).toISOString()
 /** The decisions, by variant. Fake people, fake project. */
 const DECISIONS = {
   full: {
+    // Sent by the host with /ask-teammate, so it carries their note (#11).
+    source: "host",
     role: "data model owner",
     assignee: "Maya",
     question: "Store sign-up profiles in the `users` table, or a separate `profiles` table?",
@@ -48,6 +50,7 @@ const DECISIONS = {
         ],
         constraints: ["Ship by Friday", "No new services or paid plans"],
       },
+      host_note: "data model owner: users or profiles? Maya, Jordan wants avatars soon, so think about where those go too.",
       evidence: [
         {
           title: "Proposed profiles table",

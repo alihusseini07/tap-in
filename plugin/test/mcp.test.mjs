@@ -16,7 +16,7 @@ import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { prepareAsk } from "../scripts/brief.mjs";
+import { HOST_NOTE_MAX, prepareAsk, prepareHostNote } from "../scripts/brief.mjs";
 
 const mcpMjs = fileURLToPath(new URL("../scripts/mcp.mjs", import.meta.url));
 
@@ -536,6 +536,113 @@ test("input outside the schema is never sent", async () => {
   );
   await mcp.close();
   assert.ok(!JSON.stringify(requests[0]).includes(local));
+});
+
+// ---------------------------------------------------------------------------
+// The host's /tap-in:ask-teammate: source host and the host's note (#11)
+// ---------------------------------------------------------------------------
+
+/** Pretend the PreToolUse hook ran for a call in the host's /tap-in:ask-teammate turn. */
+function seedHostCall(/** @type {Record<string, unknown>} */ extra = {}) {
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(TOOL_USE_ID), JSON.stringify({ session_id: SESSION, source: "host", ...extra }));
+}
+
+test("the host's turn: source host, and the host's note as brief.host_note, exactly as typed", async () => {
+  fresh();
+  seedShare(SESSION);
+  const note = 'designer:  one-page or a "wizard"?  Kerry, mobile drop-off was bad';
+  seedHostCall({ host_note: note });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal(requests[0]?.source, "host");
+  assert.equal(/** @type {any} */ (requests[0]?.brief).host_note, note);
+  assert.equal(/** @type {any} */ (requests[0]?.brief).why_you, "You own the sign-up flow.", "Claude's brief is kept");
+});
+
+test("the host's turn without a note: source host, no host_note", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedHostCall();
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(requests[0]?.source, "host");
+  assert.equal("host_note" in /** @type {any} */ (requests[0]?.brief), false);
+});
+
+test("the host's note is redacted (keys, .env values, the home folder) before it's sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  const key = fakeKey("h");
+  const secret = "fake-env-value-" + "h7".repeat(6);
+  writeFileSync(join(project, ".env"), `NOTE_THING=${secret}\n`);
+  seedHostCall({ host_note: `use ${key} and ${secret}, see ${homedir()}/fake-project/notes.md` });
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  const sent = /** @type {any} */ (requests[0]?.brief).host_note;
+  assert.ok(!sent.includes(key) && !sent.includes(secret) && !sent.includes(homedir()), sent);
+  assert.match(sent, /\[REDACTED\]/);
+  assert.match(sent, /~\/fake-project\/notes\.md/);
+});
+
+test("a note over 280 characters is cut to 280 with an ellipsis, after redaction", async () => {
+  fresh();
+  seedShare(SESSION);
+  const key = fakeKey("c");
+  // The key sits across the 280 mark: redacted first, so no piece of it is sent.
+  seedHostCall({ host_note: "n".repeat(250) + ` ${key} ` + "m".repeat(200) });
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  const sent = /** @type {any} */ (requests[0]?.brief).host_note;
+  assert.equal(sent.length, 280);
+  assert.ok(sent.endsWith("…"));
+  assert.ok(!sent.includes("sk-ant"), sent);
+});
+
+test("Claude can't set the host's note or the source: tool arguments for them are never sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const fake = "fake note Claude made up";
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs({ host_note: fake, source: "host", context: { goal: "Add sign-up", host_note: fake } }));
+  await mcp.close();
+  assert.equal(requests[0]?.source, "claude");
+  assert.ok(!JSON.stringify(requests[0]).includes(fake));
+});
+
+test("prepareHostNote: trimmed, cut after redaction, nothing for blank or not text, fail closed", () => {
+  const same = (/** @type {string} */ t) => t;
+  assert.deepEqual(prepareHostNote("  a  b  ", same), { note: "a  b" });
+  assert.deepEqual(prepareHostNote("   ", same), { note: undefined });
+  assert.deepEqual(prepareHostNote(42, same), { note: undefined });
+  assert.deepEqual(prepareHostNote(undefined, same), { note: undefined });
+  assert.equal(/** @type {any} */ (prepareHostNote("x".repeat(500), same)).note.length, HOST_NOTE_MAX);
+  assert.deepEqual(prepareHostNote("abc", (t) => t.replace("b", "[REDACTED]")), { note: "a[REDACTED]c" });
+  // An emoji across the cut is dropped whole, never split into a lone surrogate (#11, audit).
+  const emoji = /** @type {any} */ (prepareHostNote("x".repeat(278) + "\u{1F600}" + "more", same)).note;
+  assert.equal(emoji, "x".repeat(278) + "…");
+  assert.doesNotMatch(emoji, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  const broken = prepareHostNote("abc", () => {
+    throw new Error("redactor broke");
+  });
+  assert.ok(!("note" in broken), "nothing to send");
+});
+
+test("a call file whose note isn't text: the brief goes without a note", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedHostCall({ host_note: { not: "text" } });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, "a note that isn't text is just left out");
+  assert.equal("host_note" in /** @type {any} */ (requests[0]?.brief), false);
 });
 
 const BAD_INPUT = [

@@ -17,11 +17,14 @@
 //   the call file says the hook made Claude Code ask the host for this call
 //   (`may_start`). The hook can fail open, so the server checks;
 // - sends the brief to the Edge Function, and says "Sent" only when the
-//   server confirms the decision. Fields outside the schema are never sent.
+//   server confirms the decision. Fields outside the schema are never sent;
+// - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
+//   sends `source: "host"` and the host's note as `brief.host_note`,
+//   redacted and cut to 280 characters (prepareHostNote).
 // set_ask_prompt: changes when the hook asks the host (settings.json).
 
 import { createInterface } from "node:readline";
-import { TOOLS, isObject, prepareAsk } from "./brief.mjs";
+import { TOOLS, isObject, prepareAsk, prepareHostNote } from "./brief.mjs";
 import {
   COMMAND_TIMEOUT_MS,
   UUID,
@@ -57,13 +60,21 @@ const NOT_YOURS = "Tell the host, and don't make this decision yourself.";
  */
 async function askTeammate(args, toolUseId) {
   const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
-  const prepared = prepareAsk(args, textCleaner(projectDir));
+  const clean = textCleaner(projectDir);
+  const prepared = prepareAsk(args, clean);
   if (!("fields" in prepared)) {
     return result(`Not sent: ${prepared.problems.join("; ")}. Fix the brief and call ask_teammate again.`, true);
   }
   const { fields } = prepared;
 
   const call = readCall(toolUseId);
+  // #11: the host's /tap-in:ask-teammate turn, marked by the hook (never by
+  // Claude's arguments), with the host's note, redacted here.
+  const fromHost = call?.source === "host";
+  const hostNote = prepareHostNote(fromHost ? call?.host_note : undefined, clean);
+  if (!("note" in hostNote)) return result(`Not sent: ${hostNote.problems.join("; ")}. ${NOT_YOURS}`, true);
+  if (hostNote.note !== undefined) fields.brief.host_note = hostNote.note;
+
   const fromCall = call?.session_id;
   const fromEnv = process.env.CLAUDE_CODE_SESSION_ID;
   const sessionId = typeof fromCall === "string" && UUID.test(fromCall) ? fromCall : fromEnv && UUID.test(fromEnv) ? fromEnv : null;
@@ -96,7 +107,7 @@ async function askTeammate(args, toolUseId) {
       action: "ask",
       session_id: sessionId,
       tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
-      source: "claude",
+      source: fromHost ? "host" : "claude",
       ...fields,
     },
     COMMAND_TIMEOUT_MS,
