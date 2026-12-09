@@ -127,6 +127,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
+  - `tests/check-functions.sh` — `deno check` on every Edge Function, behind `npm run typecheck:functions` and CI's `edge-functions` job (#42).
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8) and `ack` (#10). `event` records steps through `record_step` (#5), and with `deliver: true` also leases pending answers (`claim_answers`, #10); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim delivered (`ack_answers`). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
@@ -186,7 +187,7 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
   - `--no-lock`: no `deno.lock` is written or committed, so the imports' ranges in `deno.json` resolve fresh, as on deploy. A new upstream release can fail it with no code change; pin that import in `deno.json` if so.
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh -c 'for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done'`.
+To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh`.
 
 ## Docs
 

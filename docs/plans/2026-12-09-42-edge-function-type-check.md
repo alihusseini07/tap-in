@@ -43,10 +43,12 @@ Also:
 2. `denoland/setup-deno@v2` with `deno-version: 2.1.4`. A comment ties the pin to the edge runtime that Supabase CLI 2.122.0 runs (the `supabase` job's pin). When that CLI pin moves, check `edge-runtime --version` and move this one with it.
 3. `npm run typecheck:functions`. Node is preinstalled on `ubuntu-latest`, and the script needs no packages, so no `npm ci`.
 
-**A root npm script, `typecheck:functions`,** so CI and developers run the same thing:
+**A root npm script, `typecheck:functions`,** so CI and developers run the same thing. It runs `supabase/tests/check-functions.sh` (since the architecture review, below; before that the loop was inline in `package.json`):
 
 ```sh
-for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done
+for f in supabase/functions/*/index.ts; do
+  deno check --no-lock --config "$(dirname "$f")/deno.json" "$f"
+done
 ```
 
 - It loops over every function, so a new one (#8's plan added none; later issues may) is checked without touching CI.
@@ -59,7 +61,7 @@ for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirn
 - **CLAUDE.md "Commands":** `npm run typecheck:functions` (needs Deno 2.1.4), and a Docker form for developers without Deno, like the gitleaks line:
 
   ```sh
-  docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh -c 'for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done'
+  docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh
   ```
 
 - **CLAUDE.md "CI":** an `edge-functions` bullet, and the "all except `actionlint` become required" sentence updated.
@@ -107,6 +109,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 - **Round 1 (Dec 9): clean.** Every section passes: invariants, tests (plugin 144/144, web 102/102), type and lint gates, actionlint, gitleaks over both commits, and the check run on the branch and on an injected type error.
   - One note: CLAUDE.md says `edge-functions` is required, which is true only after manual step 4. No change, since step 4 is done before merge.
+
+### Architecture review
+
+- **One finding, Worth exploring, done (Ali, Dec 9):** the `deno check` loop was written out twice, once in `package.json`'s `typecheck:functions` and once, identically, in CLAUDE.md's Docker form. The Docker image has no Node, so it couldn't call the npm script.
+  - **The change:** the loop moved to `supabase/tests/check-functions.sh`, next to the other check scripts. It uses `set -e` and changes to the repo root first, so it works from any folder. Both the npm script and the Docker form now run `sh supabase/tests/check-functions.sh`. CI is unchanged, since it already goes through the npm script. CLAUDE.md's repo layout lists the script.
+  - **Verified:**
+    - shellcheck passes.
+    - The Docker form passes on the branch and writes nothing.
+    - In `node:24` with Deno 2.1.4, the npm script exits 0 when clean, 1 on a type error in `hook/`, and 1 on a second, broken function `aaa/`.
+    - Run from `web/`, it still passes.
+    - No `deno.lock` was written.
 
 ## Tests first
 
