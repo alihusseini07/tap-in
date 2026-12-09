@@ -33,7 +33,7 @@ So a stop POST can't run inside the hook itself: today's stop waits up to 6 s (a
 1. `handle()` deals with `SessionEnd` first and returns. It must never fall through to `eventOutput`, which would post an `event` the Edge Function rejects.
 2. If the session has a live share (or a stop-pending one), mark it `stop_pending` at once (a local file write, a few ms). From this moment nothing more is sent, even if what follows is cut off.
 3. Start a **fully detached** Node process (`spawn(process.execPath, [hook.mjs, "--finish-stop"], { detached: true, stdio: "ignore" }).unref()`; no session id on its command line, audit round 2) that posts `stop` with the usual 6 s timeout and deletes the share file once the server confirms. The hook exits right after spawning, in tens of ms.
-4. The child takes the session id only from its argument, checked against `UUID`, and does nothing else. It's the same `stopShare` as today, moved where both can use it.
+4. The child stops every stop-pending share and does nothing else; it takes no session id on its command line (audit round 2). It's the same `stopShare` as today, moved where both can use it (`session-end.mjs`).
 
 If the child can't finish (server down, laptop asleep), the share stays `stop_pending`: nothing is sent, and the stop is finished later by one of:
 
@@ -198,7 +198,7 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 - `SessionEnd`, shared, server down: the hook exits fast; the share stays `stop_pending`; nothing more is sent on later events; the next retry (`/tap-in:stop-sharing`, or the next SessionStart) turns the links off.
 - `SessionEnd`, shared, server hanging: the hook itself exits in well under 1.5 s; the detached finisher gives up after its 6 s.
 - `SessionEnd` with `reason: "clear"`: the old session's share is stopped, others aren't (if Stage 1 confirms the old id).
-- The finisher ignores an argument that isn't a UUID.
+- The finisher stops every stop-pending share and leaves live ones alone, and takes no session id on its command line (audit round 2; it first took ids, checked against `UUID`).
 - Stage 3: `{"live": false}` from an event clears the share and shows the host's line once.
 
 ## Manual steps for Ali
@@ -244,3 +244,4 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
   - **Waiting answers: say so in the message.** The "server had already ended this share" line now ends "teammates' answers still waiting reach Claude once you share it again". No change to when the server ends a session.
   - **`hook.mjs` size: extract a module now.** The session-end, stop and notice code moves to `plugin/scripts/session-end.mjs`.
   - Done: `plugin/scripts/session-end.mjs` (140 lines) now holds `stopShare`, the pending-stop finisher and its detached spawn, `sessionEnd` and the notices. `hook.mjs` is back to 387 lines (398 before #43). The finisher runs `hook.mjs --finish-stop`, found next to the module. Plugin tests: 165/165 on Node 26 and 20; typecheck and `validate:plugin` pass.
+- **Round 5 (Dec 9):** every gate passed (plugin 165/165, web 102/102, pgTAP 268/268, types unchanged, lint, typecheck, `deno check` of the function with main's #42 setup, secret scan, plugin validation). Fixed: two plan-doc lines still describing the finisher's session-id argument. Left for Ali: `origin/main` is 25 commits ahead (#11, #42), and a trial merge conflicts in `CLAUDE.md`, `docs/claude-code-integration.md`, `docs/data-model.md`, `docs/plan.md` and `plugin/scripts/hook.mjs` (its import block). Merge it before the PR, then rerun the gates (including `npm run typecheck:functions`).
