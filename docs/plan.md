@@ -37,7 +37,8 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **The UserPromptSubmit hook starts and stops sharing.** It sees the host's `/tap-in:collaborate` before the skill runs. Claude can't trigger it, and no permission rules are needed.
 - **`/tap-in:stop-sharing` stops sharing:** it revokes every link and ends the session.
 - **While sharing, every prompt shows a one-line reminder** with the link.
-- **A resumed or cleared session stops sharing.** The host runs `/collaborate` again to share it. This may change later.
+- **A shared session ends when the host quits Claude Code** (Ali, Dec 8; built in #43): `/exit`, closing the terminal, `/clear`, switching away with `/resume`, or the end of a `-p` run. A resumed session stops sharing too. The host runs `/collaborate` again to share it.
+- **The server ends a session idle for 60 minutes** (Ali, Dec 9, #43), for a host whose Claude Code crashed or was killed and ran no hook. The trade-off: a host who waits on a brief for over an hour without using Claude Code loses its links too.
 - **#4 stays on the local Supabase stack.** The hosted project comes with #32.
 
 **Also decided Dec 9 (Ali, during #8):**
@@ -137,7 +138,8 @@ Ask 3–5 Labs engineers/designers/leads:
   - **MCP server** for `ask_teammate`.
   - **Distributed** as a plugin marketplace from a GitHub repo. Hosts need Node.
   - What each hook does:
-    - SessionStart: nothing, unless a shared session was resumed or cleared; then its share stops. Nothing is sent until `/collaborate`.
+    - SessionStart: nothing, unless a shared session was resumed; then its share stops. A new launch retries stops left pending. Nothing is sent until `/collaborate`.
+    - SessionEnd (#43): when the host quits, clears or switches away, stop the session's share (in a detached process: SessionEnd gets only 1.5 s).
     - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, keeps `/tap-in:ask-teammate`'s turn and the host's note locally (#11), and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
     - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).

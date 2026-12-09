@@ -84,6 +84,7 @@ Extra fields we saw per event (tested):
 | PostToolUse | `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `duration_ms`, and `mcp_server` for MCP tools |
 | Stop | `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons` |
 | PostToolUseFailure (#5) | `tool_name`, `tool_input`, `tool_use_id`, `error` (e.g. `"Exit code 1\nls: …"`), `is_interrupt`, `duration_ms` |
+| SessionEnd (#43) | `reason`, `prompt_id`, `scratchpad_dir` |
 
 **`transcript_path`** points to the conversation log on the host's laptop. Our command hook can read it.
 
@@ -95,11 +96,12 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
+| SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
 | PostToolUse | Post "finished" with a short result; return pending answers as `additionalContext` (#10; steers are #14), never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. Return pending answers, like PostToolUse (#10). |
+| SessionEnd (#43) | Stop a shared session's share when the host quits, clears or switches away: mark it stop-pending, and hand the server call to a detached process, so the hook exits at once. Sends nothing for a session that wasn't shared. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers as `additionalContext`, which keeps the turn going so Claude acts on them (#10). Delete `/tap-in:ask-teammate`'s command file at the end of its turn (#11). Waiting when Claude is blocked is #18. |
 
 Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt, and `/tap-in:ask-teammate`'s local command file (#11).
@@ -251,18 +253,50 @@ During development, load the plugin straight from its folder with `claude --plug
   - every prompt shows the reminder.
 - **`/tap-in:stop-sharing`:**
   - marks the share `stop_pending` (nothing more is sent), calls `stop`, and deletes the file once the server confirms;
-  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop;
+  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop (since #43, so does the next launch of Claude Code);
   - stops run in parallel, 6 s each.
 - **SessionStart:**
   - `resume` stops this session's share. Its message is also saved as a one-time note that the next prompt shows, since the resume message itself isn't displayed;
-  - `clear` stops shares with the same `CLAUDE_PID`;
+  - `clear` stopped shares with the same `CLAUDE_PID` in #4; since #43, SessionEnd stops the cleared conversation's share instead (see "SessionEnd" below);
   - `compact` keeps sharing (same conversation);
-  - `startup` does nothing.
+  - `startup` does nothing in #4; since #43, `startup` and `resume` retry pending stops in a detached process.
 
 **Where "sharing is on" lives:**
 
 - **A local file per session**, `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides the folder), so a hook can check it without a network call.
 - **Not `CLAUDE_PLUGIN_DATA`:** that folder's name differs between `--plugin-dir` and an installed copy.
+
+### SessionEnd: when a session ends (tested in #43, Stage 1)
+
+What the docs say (hooks, Dec 9):
+
+- **Reasons:** `clear`, `resume` (interactive `/resume`), `logout`, `prompt_input_exit`, `other`.
+- **Output:** none. It "can't block session termination", and Claude Code discards its JSON output, `systemMessage` included.
+- **Time:** see "Timeouts" below. SessionEnd hooks share a 1.5 s budget a plugin can't raise.
+- **Background work:** to outlive the session, "start a fully detached process from it".
+
+**Tested** (Dec 9, pinned 2.1.337, interactive through a pseudo-terminal, and `-p`; a throwaway plugin whose SessionEnd spawned a detached Node child that slept 3 s):
+
+| How the session ended | SessionEnd | `reason` |
+| --- | --- | --- |
+| `/exit`, Ctrl+D twice, Ctrl+C twice | yes | `prompt_input_exit` |
+| Terminal closed, SIGHUP, SIGTERM | yes | `other` |
+| End of a `-p` run | yes | `other` |
+| SIGKILL | **no** | — |
+| `/clear` | yes, with the **old** `session_id` | `clear` |
+| Interactive `/resume` | yes, with the **old** `session_id` | `resume` |
+
+- `CLAUDE_PID` is set, as in the other hooks.
+- **The new conversation's SessionStart waits for SessionEnd** on `/clear` (it ran 85 ms after a SessionEnd that slept 800 ms). Interactive `/resume` gives SessionEnd (`resume`, old id), then SessionStart (`resume`, the picked id).
+- **At the 1.5 s cut, Claude Code kills the hook and its children,** detached or not: a child with its own process group still got SIGTERM. If the hook exits first, the child is re-parented to `launchd` and finishes normally, even after Claude Code exits. So a hook that needs more time spawns a detached child and exits at once.
+- Claude Code exited 0.9–3.6 s after the quit.
+
+**What Tap In does (#43):**
+
+- SessionEnd marks a shared session's share stop-pending, so nothing more is sent. It then spawns `hook.mjs --finish-stop` fully detached and exits. The child posts `stop` (6 s timeout) for every stop-pending share, and deletes each share file once the server confirms, if it's still pending. It gets no session id on its command line, since `ps` shows command lines to other users and the id is the server's only proof.
+- If the stop fails (server down), the next launch (SessionStart `startup` or `resume`) retries every pending stop the same way, and so does `/tap-in:stop-sharing`.
+- On `/clear` or an interactive `/resume`, SessionEnd also writes `notices/pid-<CLAUDE_PID>.txt`. The new conversation's SessionStart `clear` shows it once; after a resume, the next prompt does, since resume messages aren't shown. A quit leaves no note, since a later process could get the same pid. This replaces #4's `CLAUDE_PID` lookup.
+- A crash or SIGKILL runs no hook. The server ends a live session its plugin hasn't written to for 60 minutes (`end_idle_sessions`, `pg_cron` every 5 minutes; `docs/data-model.md`).
 
 ### Settings and secrets
 
@@ -286,7 +320,7 @@ The hooks get `session_id` on stdin. The docs don't say how an MCP server would 
   - **It goes stale after `/clear` (#8).** The MCP server keeps running across `/clear` (same pid, no restart), so its environment still holds the old conversation's id while the hooks get the new one.
   - After `--continue` or `--resume`, Claude Code is a new process, so the server starts again with the resumed id.
 - **The tool-call id** (undocumented): every tool call's `_meta` carries `"claudecode/toolUseId"` (next to a `progressToken`). It matches `tool_use_id` in PreToolUse and PostToolUse for that same call.
-- **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
+- **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. (#8 stored it in the share for #4's `/clear` lookup; #43 removed both, so `mcp.mjs` no longer uses it.) Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
 - **Order:** PreToolUse fires before the call reaches the server, and before the permission prompt.
 
 So the env id alone isn't enough once the tool can start sharing: after `/clear` it would share the old conversation. **What #8 does:**
@@ -440,6 +474,7 @@ A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
 ## Timeouts
 
 - Defaults: 600 s for `command`, `http` and `mcp_tool` hooks; 30 s for `prompt` hooks; 60 s for `agent` hooks.
+- **SessionEnd: 1.5 s in all,** shared by every SessionEnd hook. "Timeouts set on plugin-provided hooks don't raise the budget"; only the host's own `CLAUDE_CODE_SESSIONEND_HOOKS_TIMEOUT_MS` would (hooks). See "SessionEnd" above.
 - Lowered to 30 s for UserPromptSubmit.
 - `onFailure: "block"` (v2.1.295+) makes a hook's failure block the action. We don't want that for logging hooks.
 - So any "wait for a teammate" inside a hook must finish well inside these limits, with a fallback.

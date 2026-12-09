@@ -1,5 +1,5 @@
 {
-  "description": "Tap In: every event runs one local script (scripts/hook.sh -> hook.mjs). Nothing is sent until /collaborate.",
+  "description": "Tap In: every event runs one local script (scripts/hook.sh -> hook.mjs). Nothing is sent until /collaborate. SessionEnd has no timeout: its hooks share a 1.5 s budget that a plugin can't raise, so it stops a share in a detached process.",
   "hooks": {
     "SessionStart": [
       {
@@ -81,6 +81,19 @@
               "Stop"
             ],
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "SessionEnd"
+            ]
           }
         ]
       }
