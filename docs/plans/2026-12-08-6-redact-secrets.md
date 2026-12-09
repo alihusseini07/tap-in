@@ -118,7 +118,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 1: The redactor (no wiring)
 
-Done. `plugin/scripts/redact.mjs` exports `redact`, `knownValues`, `isSecretName` and `head` (the 16 KB cap, cut back to a line break or space, or nothing if there's none). 14 unit tests pass on Node 26 and Node 20 (in Docker), and the slowest adversarial input takes about 3 ms. Small additions to the plan:
+Done. `plugin/scripts/redact.mjs` exports `redact`, `knownValues`, `isSecretName` and `head` (the 16 KB cap, cut back to a line break or space, or nothing if there's none). 13 unit tests pass on Node 26 and Node 20 (in Docker), and the slowest adversarial input takes about 3 ms. Small additions to the plan:
 
 - `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` hide their whole value, spaces and all, so `Authorization: Bearer …` becomes `Authorization: [REDACTED]`.
 - Also covered: GitLab and Hugging Face tokens, and Slack webhook URLs.
@@ -143,6 +143,8 @@ Done. `plugin/scripts/redact.mjs` exports `redact`, `knownValues`, `isSecretName
   - gitleaks over the working tree.
 
 ### Stage 2: Database and Edge Function
+
+Done. Migration `20261209013819_step_content.sql` adds `steps.content` and recreates `record_step` with `p_content` (the #5 signature is dropped, and pgTAP checks it's gone). `steps.test.sql` now has 56 tests, all passing (173 in all). They cover content on each path, Stop with and without a reply, the reply's place after the turn's steps, wrong kinds (`22023`), and a reply after stopping (ignored). A `curl` run through the served function recorded a prompt, a Bash step with output, a failure with its error text and a reply, each with its `content`. `Stop` with `kind: "prompt"` and `UserPromptSubmit` with `kind: "reply"` both got `400`. `db:types` adds `content` and `p_content`.
 
 - **Goal:** the server stores `content` and replies, tested with hand-written requests.
 - **Changes:**
