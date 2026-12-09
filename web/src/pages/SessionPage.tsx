@@ -142,7 +142,9 @@ function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string)
   const [value, setValue] = useState(initial)
   const submit = (event: FormEvent) => {
     event.preventDefault()
-    onJoin(value.trim())
+    // Blank means Guest. Send it as "Guest", not "": join_session keeps a
+    // browser's earlier name when given a blank one.
+    onJoin(value.trim() || 'Guest')
   }
   return (
     <Layout title="Join the live session">

@@ -1,4 +1,4 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -8,7 +8,13 @@ import SessionPage from './SessionPage.tsx'
 // The page with useLiveSession mocked: each test sets the state it returns.
 // All data is fake.
 let liveState: LiveState
-vi.mock('../lib/useLiveSession.ts', () => ({ useLiveSession: () => liveState }))
+const joinedAs: (string | null)[] = []
+vi.mock('../lib/useLiveSession.ts', () => ({
+  useLiveSession: (_client: unknown, _token: string, name: string | null) => {
+    joinedAs.push(name)
+    return liveState
+  },
+}))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
 
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
@@ -111,7 +117,10 @@ function entry(text: string): HTMLElement {
   return item
 }
 
-beforeEach(() => localStorage.setItem('tap-in:viewer-name', 'Maya'))
+beforeEach(() => {
+  localStorage.setItem('tap-in:viewer-name', 'Maya')
+  joinedAs.length = 0
+})
 afterEach(() => {
   cleanup()
   localStorage.clear()
@@ -122,6 +131,18 @@ describe('the session page', () => {
     localStorage.clear()
     show({})
     expect(screen.getByLabelText('Your name')).toBeTruthy()
+  })
+
+  test('a blank name joins as Guest, so the header and the server agree', () => {
+    // join_session keeps a browser's earlier name when given a blank one, so
+    // "Maya" clearing her name must send "Guest", not "".
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(joinedAs.at(-1)).toBe('Guest')
+    expect(localStorage.getItem('tap-in:viewer-name')).toBe('Guest')
+    expect(screen.getByText(/Watching as Guest/)).toBeTruthy()
   })
 
   test('the header shows the project and that the session is live', () => {

@@ -81,6 +81,9 @@ export function connectLiveSession(
 
   const applyTo = (timeline: Timeline, change: Change): Timeline => {
     if (change.table === 'sessions') return timeline
+    // `as never`: Realtime payloads are untyped, and `table` is a union here,
+    // so TypeScript can't pair it with that table's row or id type. The
+    // listener for each table only ever passes that table's rows.
     if (change.eventType === 'DELETE') return remove(timeline, change.table, change.oldId as never)
     return merge(timeline, change.table, change.row as never)
   }

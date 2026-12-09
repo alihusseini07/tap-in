@@ -170,6 +170,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Not run: a fresh database.** `supabase db reset` (then `supabase test db` and the Realtime check) was blocked by Claude Code's permission check, so the migration has only been applied to a used database. CI applies all migrations from scratch on every PR. After a reset, the browsers' stored anonymous users no longer exist; what the page does then is untested.
 - **Docs:** `CLAUDE.md` (status line, key behaviours for the stop push and the live page, repo layout, the Realtime check), `docs/data-model.md` (the trigger, the stop push and its public topic, the live page's filters, the first-subscriber note, who uses what, testing) and `docs/plan.md` (the Dec 9 order and the epics #47 and #48).
 
+**Pre-PR audit, round 1 (Dec 9):** PASS, with three nits.
+
+- **Fixed:** a viewer who cleared their name saw "Watching as Guest" while the server kept their earlier name (`join_session` keeps it when given a blank one). A blank name is now sent as "Guest". Test added; it failed before the fix.
+- **Fixed:** the two `as never` casts in `liveSession.ts` now say why they're there.
+- **Not acted on:** if a load throws (rather than returning an error), events after it are held until the next successful load. The page shows the error with "Try again", and the held events are replayed, not lost.
+- The audit also checked CI's database-only path for real, in a bare container of the same database image: `realtime.send` is missing there, and the trigger's handler catches it, so stopping still works.
+
 ## Tests first
 
 - `web/src/lib/timeline.test.ts`, written before `timeline.ts`:
