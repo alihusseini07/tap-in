@@ -118,6 +118,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 1: The redactor (no wiring)
 
+Done. `plugin/scripts/redact.mjs` exports `redact`, `knownValues`, `isSecretName` and `head` (the 16 KB cap, cut back to a line break or space, or nothing if there's none). 14 unit tests pass on Node 26 and Node 20 (in Docker), and the slowest adversarial input takes about 3 ms. Small additions to the plan:
+
+- `Authorization`, `Proxy-Authorization`, `Cookie` and `Set-Cookie` hide their whole value, spaces and all, so `Authorization: Bearer …` becomes `Authorization: [REDACTED]`.
+- Also covered: GitLab and Hugging Face tokens, and Slack webhook URLs.
+- From `.env`, a value that isn't secret-named is skipped if it's a plain word (`NODE_ENV=development`) or a bare address (`SITE_URL=http://localhost:5173`); otherwise every value of 8 characters or more is hidden. Without this, words like "development" would be hidden everywhere.
+- Values that are references, not secrets (`$TOKEN`, `${TOKEN}`, `{{ secret }}`), numbers, booleans and `null` are left alone.
+
 - **Goal:** `redact.mjs` correct and fast on its own. This is the risky part, so it comes first.
 - **Changes:**
   - `plugin/test/redact.test.mjs`, written first and seen failing:
