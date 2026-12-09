@@ -207,6 +207,6 @@ To check locally before pushing, run the commands above. The Realtime check (`no
 - `docs/claude-code-integration.md` — Claude Code hooks, plugins and question answering: what we rely on, with sources.
 - `docs/data-model.md` — the Supabase tables, who can read and write them, the link flow, exactly-once delivery and Realtime notes.
 - `docs/plans/` — one plan doc per issue (`YYYY-MM-DD-<issue#>-<feature>.md`, from `TEMPLATE.md`).
-- `docs/explorations/` — research write-ups (`YYYY-MM-DD-<topic>.md`), not decisions. First: what the MicroMentor paper (Tovi's, CHI 2020) suggests for giving a teammate context.
+- `docs/explorations/` — research write-ups (`YYYY-MM-DD-<topic>.md`), not decisions: what the MicroMentor paper (Tovi's, CHI 2020) suggests for giving a teammate context; what an OpenRouter key could add, and typed model calls.
 
 Keep the docs current: when a decision changes the plan, update `docs/plan.md` in the same change.
