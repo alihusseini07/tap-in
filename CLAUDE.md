@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live as one-line summaries (#5); redaction, which turns on content, is next (#6).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -49,9 +49,13 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
-  - Until redaction lands (#6), a shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5): a one-line summary ("Reading `src/signup.tsx`", "Running: <Claude's description>"), a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration. `/tap-in:collaborate` also sends the project's folder name.
-  - Path fields are relative to the project, or the file name only. Never prompt text, raw commands, Grep patterns, file bodies, tool output, error text, replies or the transcript.
-  - Claude's free text is sent as written until #6: Bash and subagent descriptions, WebSearch queries, Glob patterns and Skill names. It can still contain a path or a secret.
+  - A shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5, #6):
+    - a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`", "Searching the code for `<pattern>`");
+    - a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration;
+    - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
+    - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
+  - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
+  - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
 - **Viewers see each action while it's happening.**
@@ -70,7 +74,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Rules
 
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
-- Privacy: sharing is off until the host runs `/collaborate`. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
+- Privacy: sharing is off until the host runs `/collaborate`, and its message says what's shared. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent (`redact.mjs`, #6). Redaction is best effort, so the allowed list of fields stays the first line of defence. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - Tests build fake keys at runtime (e.g. `'sk-ant-api03-' + 'x'.repeat(93) + 'AA'`), never as one literal. CI's secret scan has no allowlist, so a key-shaped literal anywhere fails the PR, and a real key pasted into a test is still caught (#31).
 - The host's laptop must stay awake; only the host runs the agent.
@@ -96,7 +100,8 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5). Imported by `hook.mjs`.
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6). Imported by `hook.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `hook.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.

@@ -145,7 +145,7 @@ Reordered Dec 8 so that `/collaborate` comes first.
 
 | Day | Goal | Feature |
 | --- | --- | --- |
-| Tue Dec 8 | Hook approach decided (#1, done). Scaffold, schema. `/collaborate` creates the session and prints the link; actions are posted as they start and finish: one-line summaries first (#5), then content once redaction lands (#6). | Base |
+| Tue Dec 8 | Hook approach decided (#1, done). Scaffold, schema. `/collaborate` creates the session and prints the link; actions are posted as they start and finish: one-line summaries first (#5), then prompts, commands, Bash output, errors and Claude's replies, redacted on the laptop (#6). | Base |
 | Wed Dec 9 | Live session page: actions appear live as they happen, steer box, presence; approvals and Claude's questions answerable from the page (same answer channel). Mock brief to 2–3 Labs people. | Base |
 | Thu Dec 10 | Decision hand-off: `ask_teammate`, brief page (phone-friendly), one-tap answer delivered back to Claude, `/ask-teammate`. | Hand-off |
 | Fri Dec 11 | Non-blocking waiting, deadline + provisional fallback, catch-up card + transcript reasoning. Demo task picked; Labs feedback round 2. | Hand-off |

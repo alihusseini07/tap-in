@@ -1,14 +1,17 @@
 // @ts-check
-// The hook script (#2, #4, #5): nothing is sent until /tap-in:collaborate;
+// The hook script (#2, #4, #5, #6): nothing is sent until /tap-in:collaborate;
 // then one step per event, built on the laptop from an allowed list of fields
-// (summaries only, no raw content, until redaction in #6); start, stop, the
-// reminder, and stopping on resume or /clear. Also: fail open, and the sh
-// wrapper's "Node is missing" message shows at SessionStart only.
+// and redacted (#6): prompts, commands, Grep patterns, Bash output, error text
+// and Claude's reply are sent with secrets as [REDACTED]; file bodies, other
+// tools' output and absolute paths never are. Also start, stop, the reminder,
+// stopping on resume or /clear, fail open, and the sh wrapper's "Node is
+// missing" message, shown at SessionStart only.
 //
 // A local HTTP listener stands in for the Edge Function and records every
 // request. TAP_IN_HOME points at a temp folder, so the real home folder is
 // never touched. All data is fake.
 import { after, afterEach, before, test } from "node:test";
+import { stepFor } from "../scripts/steps.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
@@ -32,13 +35,22 @@ const FAKE_URL = "http://localhost:5173/s/fake-share-token-0001";
 const CWD = "/tmp/tap-in-test/fake-user/demo-app";
 const PROMPT_ID = "00000000-0000-4000-8000-0000000000f1";
 
-// Content that must never leave the laptop until redaction (#6).
-const SECRET_PROMPT = "Add a sign-up form (fake prompt text)";
-const SECRET_COMMAND = "echo fake-command-that-stays-local";
-const SECRET_PATTERN = "fake-grep-pattern-that-stays-local";
-const SECRET_FILE_BODY = "fake file body that must stay local";
-const SECRET_OUTPUT = "fake tool output that must stay local";
-const SECRET_REPLY = "fake reply that must stay local";
+// Content that is sent once redacted (#6).
+const PROMPT_TEXT = "Add a sign-up form (fake prompt text)";
+const COMMAND = "echo fake-command";
+const GREP_PATTERN = "fake-grep-pattern";
+const BASH_OUTPUT = "fake bash output";
+const ERROR_TEXT = "fake error text";
+const REPLY_TEXT = "Added the fake sign-up form.";
+
+// Content that never leaves the laptop, redacted or not (#6).
+const LOCAL_FILE_BODY = "fake file body that must stay local";
+const LOCAL_TOOL_INPUT = "fake tool input that must stay local";
+const LOCAL_TOOL_OUTPUT = "fake tool output that must stay local";
+const LOCAL_NOTICE = "fake notification text that must stay local";
+
+/** Fake keys, built at runtime (CLAUDE.md, Rules). */
+const fakeKey = (/** @type {string} */ c) => "sk-ant-api03-" + c.repeat(93) + "AA";
 
 /** Fake events, shaped like Claude Code's (#5, Stage 1). */
 function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) {
@@ -53,24 +65,24 @@ function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unkno
   const readInput = { file_path: `${CWD}/src/fake-signup.tsx` };
   const perEvent = {
     SessionStart: { source: "startup" },
-    UserPromptSubmit: { prompt: SECRET_PROMPT },
+    UserPromptSubmit: { prompt: PROMPT_TEXT },
     PreToolUse: { tool_name: "Read", tool_input: readInput, tool_use_id: "toolu_test" },
     PostToolUse: {
       tool_name: "Read",
       tool_input: readInput,
-      tool_response: { type: "text", file: { content: `${SECRET_OUTPUT}\nline two\nline three\n`, numLines: 4 } },
+      tool_response: { type: "text", file: { content: `${LOCAL_FILE_BODY}\nline two\nline three\n`, numLines: 4 } },
       tool_use_id: "toolu_test",
       duration_ms: 4,
     },
     PostToolUseFailure: {
       tool_name: "Bash",
-      tool_input: { command: SECRET_COMMAND, description: "List a folder" },
+      tool_input: { command: COMMAND, description: "List a folder" },
       tool_use_id: "toolu_test",
-      error: `Exit code 1\n${SECRET_OUTPUT}`,
+      error: `Exit code 1\n${ERROR_TEXT}`,
       is_interrupt: false,
       duration_ms: 11,
     },
-    Stop: { stop_hook_active: false, last_assistant_message: SECRET_REPLY },
+    Stop: { stop_hook_active: false, last_assistant_message: REPLY_TEXT },
   }[name];
   return JSON.stringify({ ...base, ...perEvent, ...extra });
 }
@@ -139,9 +151,9 @@ function seedShare(/** @type {string} */ id, pid = "4242") {
  * Run the hook script asynchronously (the fake server runs in this process).
  * @param {string} name
  * @param {string} input
- * @param {{ url?: string, pid?: string }} [opts]
+ * @param {{ url?: string, pid?: string, env?: Record<string, string> }} [opts]
  */
-function runHook(name, input, { url = serverUrl, pid = "4242" } = {}) {
+function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {} } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const env = {
@@ -149,6 +161,7 @@ function runHook(name, input, { url = serverUrl, pid = "4242" } = {}) {
       TAP_IN_HOME: home || freshHome(),
       CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
       CLAUDE_PID: pid,
+      ...extraEnv,
     };
     const child = spawn(process.execPath, [hookMjs, name], { env });
     let stdout = "";
@@ -225,6 +238,8 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   const o = out(r.stdout);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
   assert.match(o.systemMessage, /\/tap-in:stop-sharing/);
+  // What's shared (#6, Ali, Dec 8).
+  assert.match(o.systemMessage, /Prompts, commands, command output and Claude's replies are shared, with secrets redacted/);
   assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.equal(statSync(shareFile(SESSION)).mode & 0o777, 0o600);
@@ -303,7 +318,7 @@ test("PostToolUse, shared: the finished step with a short result and its duratio
   });
 });
 
-test("PostToolUseFailure, shared: the failed step, with the exit code but not the error text", async () => {
+test("PostToolUseFailure, shared: the failed step, with the exit code and the error text", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure"));
@@ -312,33 +327,65 @@ test("PostToolUseFailure, shared: the failed step, with the exit code but not th
     ...base("PostToolUseFailure"),
     tool_use_id: "toolu_test",
     tool_name: "Bash",
-    summary: "Running: List a folder",
+    summary: `Running \`${COMMAND}\``,
     result: "Failed (exit 1)",
     duration_ms: 11,
+    content: `Exit code 1\n${ERROR_TEXT}`,
   });
 });
 
 test("PostToolUseFailure without an exit code: just Failed, or Interrupted", async () => {
   freshHome();
   seedShare(SESSION);
-  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: SECRET_OUTPUT }));
-  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: SECRET_OUTPUT, is_interrupt: true }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: ERROR_TEXT }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: ERROR_TEXT, is_interrupt: true }));
   assert.deepEqual(requests.map((q) => q.body.result), ["Failed", "Interrupted"]);
 });
 
-test("Stop, shared: the event only, prints nothing", async () => {
+test("Stop, shared: Claude's reply, prints nothing", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("Stop", sampleEvent("Stop"));
   assert.equal(r.stdout, "");
-  assert.deepEqual(requests[0]?.body, base("Stop"));
+  assert.deepEqual(requests[0]?.body, { ...base("Stop"), kind: "reply", summary: REPLY_TEXT, content: REPLY_TEXT });
 });
 
-test("UserPromptSubmit, shared: a prompt step without the text, and the reminder for the host", async () => {
+test("Stop with a long Markdown reply: the first line as the summary, the text kept with its line breaks", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const reply = `\n## Done\n\nAdded the form.\n\n- \`src/signup.tsx\`\n- \`api/users.ts\`\n\n${"More detail. ".repeat(1000)}`;
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: reply }));
+  const body = requests[0]?.body ?? {};
+  assert.equal(body.summary, "Done");
+  const content = String(body.content);
+  assert.ok(content.startsWith("## Done\n\nAdded the form.\n\n- `src/signup.tsx`\n"), content.slice(0, 80));
+  assert.ok(content.length <= 8000, `content is ${content.length} characters`);
+  assert.ok(content.endsWith("…"));
+});
+
+test("Stop without reply text: the event only", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: "  " }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: undefined }));
+  assert.deepEqual(requests.map((q) => q.body), [base("Stop"), base("Stop")]);
+});
+
+test("the /tap-in:collaborate turn's reply (Claude repeating the link) isn't sent; later replies are", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: `Sharing: ${FAKE_URL}` }));
+  await runHook("Stop", sampleEvent("Stop", { prompt_id: "00000000-0000-4000-8000-0000000000f2" }));
+  assert.deepEqual(requests.map((q) => q.body.kind), [undefined, undefined, "reply"]);
+  assert.equal(requests[0]?.body.action, "start");
+  assert.deepEqual(requests[1]?.body, base("Stop"));
+});
+
+test("UserPromptSubmit, shared: a prompt step with its text, and the reminder for the host", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
-  assert.deepEqual(requests[0]?.body, { ...base("UserPromptSubmit"), kind: "prompt", summary: "Host sent a prompt" });
+  assert.deepEqual(requests[0]?.body, { ...base("UserPromptSubmit"), kind: "prompt", summary: PROMPT_TEXT, content: PROMPT_TEXT });
   const o = out(r.stdout);
   assert.match(o.systemMessage, /sharing this session/);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
@@ -348,7 +395,7 @@ test("UserPromptSubmit, shared: a prompt step without the text, and the reminder
 test("UserPromptSubmit from Claude Code (a background task finished): a notice, no reminder", async () => {
   freshHome();
   seedShare(SESSION);
-  const prompt = `<task-notification>\n<task-id>fake</task-id>\n<summary>${SECRET_OUTPUT}</summary>`;
+  const prompt = `<task-notification>\n<task-id>fake</task-id>\n<summary>${LOCAL_NOTICE}</summary>`;
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt }));
   assert.deepEqual(requests[0]?.body, {
     ...base("UserPromptSubmit"),
@@ -366,29 +413,32 @@ test("a subagent's step carries its agent_id", async () => {
   assert.equal(requests[0]?.body.agent_type, undefined);
 });
 
-// One line per tool (plan: docs/plans/2026-12-08-5-log-steps.md).
+// One line per tool (plans: docs/plans/2026-12-08-5-log-steps.md, -6-redact-secrets.md).
 const SUMMARIES = [
   ["Read", { file_path: `${CWD}/src/signup.tsx` }, "Reading `src/signup.tsx`"],
-  ["Write", { file_path: `${CWD}/notes.txt`, content: SECRET_FILE_BODY }, "Writing `notes.txt`"],
-  ["Edit", { file_path: `${CWD}/api/users.ts`, old_string: SECRET_FILE_BODY }, "Editing `api/users.ts`"],
+  ["Write", { file_path: `${CWD}/notes.txt`, content: LOCAL_FILE_BODY }, "Writing `notes.txt`"],
+  ["Edit", { file_path: `${CWD}/api/users.ts`, old_string: LOCAL_FILE_BODY, new_string: LOCAL_FILE_BODY }, "Editing `api/users.ts`"],
   ["MultiEdit", { file_path: `${CWD}/api/users.ts`, edits: [] }, "Editing `api/users.ts`"],
-  ["NotebookEdit", { notebook_path: `${CWD}/analysis.ipynb`, new_source: SECRET_FILE_BODY }, "Editing `analysis.ipynb`"],
-  ["Bash", { command: SECRET_COMMAND, description: "Run the tests" }, "Running: Run the tests"],
-  ["Bash", { command: SECRET_COMMAND }, "Running a command"],
-  ["Grep", { pattern: SECRET_PATTERN, path: `${CWD}/src` }, "Searching the code in `src`"],
-  ["Grep", { pattern: SECRET_PATTERN }, "Searching the code"],
+  ["NotebookEdit", { notebook_path: `${CWD}/analysis.ipynb`, new_source: LOCAL_FILE_BODY }, "Editing `analysis.ipynb`"],
+  ["Bash", { command: COMMAND, description: "Run the tests" }, `Running \`${COMMAND}\``],
+  ["Bash", { command: "npm test\n  -- --watch=false" }, "Running `npm test -- --watch=false`"],
+  ["Bash", { description: "Run the tests" }, "Running: Run the tests"],
+  ["Bash", {}, "Running a command"],
+  ["Grep", { pattern: GREP_PATTERN, path: `${CWD}/src` }, `Searching the code for \`${GREP_PATTERN}\` in \`src\``],
+  ["Grep", { pattern: GREP_PATTERN }, `Searching the code for \`${GREP_PATTERN}\``],
+  ["Grep", { path: `${CWD}/src` }, "Searching the code in `src`"],
   ["Glob", { pattern: "src/**/*.ts" }, "Finding files matching `src/**/*.ts`"],
   ["WebSearch", { query: "OAuth PKCE" }, 'Searching the web for "OAuth PKCE"'],
-  ["WebFetch", { url: "https://docs.example.com/guide?token=fake-token-stays-local", prompt: SECRET_PROMPT }, "Fetching docs.example.com"],
+  ["WebFetch", { url: "https://docs.example.com/guide?token=fake-token-stays-local", prompt: LOCAL_TOOL_INPUT }, "Fetching docs.example.com"],
   ["WebFetch", { url: "not a url" }, "Fetching a web page"],
-  ["Agent", { description: "Read src/api.ts", prompt: SECRET_PROMPT }, "Starting a subagent: Read src/api.ts"],
-  ["Task", { description: "Explore the repo", prompt: SECRET_PROMPT }, "Starting a subagent: Explore the repo"],
-  ["Skill", { skill: "tap-in:collaborate", args: SECRET_PROMPT }, "Using the `tap-in:collaborate` skill"],
-  ["TodoWrite", { todos: [{ content: SECRET_PROMPT }] }, "Updating the to-do list"],
-  ["AskUserQuestion", { questions: [{ question: SECRET_PROMPT }] }, "Asking the host a question"],
+  ["Agent", { description: "Read src/api.ts", prompt: LOCAL_TOOL_INPUT }, "Starting a subagent: Read src/api.ts"],
+  ["Task", { description: "Explore the repo", prompt: LOCAL_TOOL_INPUT }, "Starting a subagent: Explore the repo"],
+  ["Skill", { skill: "tap-in:collaborate", args: LOCAL_TOOL_INPUT }, "Using the `tap-in:collaborate` skill"],
+  ["TodoWrite", { todos: [{ content: LOCAL_TOOL_INPUT }] }, "Updating the to-do list"],
+  ["AskUserQuestion", { questions: [{ question: LOCAL_TOOL_INPUT }] }, "Asking the host a question"],
   ["ToolSearch", { query: "select:WebSearch" }, "Loading a tool"],
-  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: SECRET_PROMPT }, "Using `ask_teammate` (`plugin_tap-in_tapin`)"],
-  ["SomeNewTool", { anything: SECRET_PROMPT }, "Using `SomeNewTool`"],
+  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: LOCAL_TOOL_INPUT }, "Using `ask_teammate` (`plugin_tap-in_tapin`)"],
+  ["SomeNewTool", { anything: LOCAL_TOOL_INPUT }, "Using `SomeNewTool`"],
 ];
 
 test("each tool gets its one-line summary, built only from allowed fields", async () => {
@@ -441,9 +491,15 @@ test("long fields are cut, so a summary stays short", async () => {
   freshHome();
   seedShare(SESSION);
   await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { description: "x".repeat(1000) } }));
-  const summary = String(requests[0]?.body.summary);
-  assert.ok(summary.length <= 200, `summary is ${summary.length} characters`);
-  assert.ok(summary.endsWith("…"));
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { command: "echo x ".repeat(1000) } }));
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "word ".repeat(2000) }));
+  for (const body of requests.map((q) => q.body)) {
+    const summary = String(body.summary);
+    assert.ok(summary.length <= 200, `summary is ${summary.length} characters`);
+    assert.match(summary, /…`?$/, "ends with an ellipsis (inside the backticks for a command)");
+  }
+  const content = String(requests[2]?.body.content);
+  assert.ok(content.length <= 4000 && content.endsWith("…"), `prompt content is ${content.length} characters`);
 });
 
 test("results: counts only, and nothing for tools without one", async () => {
@@ -454,34 +510,213 @@ test("results: counts only, and nothing for tools without one", async () => {
   await post("Read", { type: "text", file: { content: "one line, no newline" } });
   await post("Glob", { filenames: ["src/api.ts"], numFiles: 1, truncated: false });
   await post("Grep", { mode: "files_with_matches", filenames: ["a", "b"], numFiles: 2 });
-  await post("Bash", { stdout: SECRET_OUTPUT, stderr: "", interrupted: false });
-  await post("WebSearch", { query: "q", results: [{ content: SECRET_OUTPUT }] });
+  await post("Bash", { stdout: BASH_OUTPUT, stderr: "", interrupted: false });
+  await post("WebSearch", { query: "q", results: [{ content: LOCAL_TOOL_OUTPUT }] });
   assert.deepEqual(requests.map((q) => q.body.result), ["1 line", "1 file", "2 files", undefined, undefined]);
 });
 
-test("shared: no request body ever holds prompts, commands, file bodies, output, replies or absolute paths", async () => {
+test("Bash output: stdout then stderr, as content; other tools' output stays local", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const post = (/** @type {string} */ tool_name, /** @type {unknown} */ tool_response) =>
+    runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input: { command: COMMAND }, tool_response }));
+  await post("Bash", { stdout: `${BASH_OUTPUT}\nline two\n`, stderr: "fake warning\n", interrupted: false });
+  await post("Bash", { stdout: "", stderr: "", interrupted: false });
+  await post("Bash", { stdout: Array.from({ length: 5000 }, (_, i) => `line ${i}`).join("\n"), stderr: "" });
+  await post("Read", { type: "text", file: { content: LOCAL_FILE_BODY } });
+  await post("Grep", { mode: "content", content: LOCAL_TOOL_OUTPUT, numLines: 1 });
+  await post("mcp__fake__tool", { content: LOCAL_TOOL_OUTPUT });
+  const bodies = requests.map((q) => q.body);
+  assert.equal(bodies[0]?.content, `${BASH_OUTPUT}\nline two\nfake warning`);
+  assert.equal(bodies[1]?.content, undefined, "no output, no content");
+  const long = String(bodies[2]?.content);
+  assert.ok(long.startsWith("line 0\nline 1\n") && long.length <= 4000 && long.endsWith("…"), `${long.length} characters`);
+  for (const body of bodies.slice(3)) assert.equal(body.content, undefined, String(body.tool_name));
+});
+
+test("secrets in what's sent arrive as [REDACTED]: prompt, command, Grep pattern, output, error and reply", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const key = fakeKey("k");
+  const bearer = "Bearer " + "t".repeat(20) + "123";
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `Use ${key} for the fake API` }));
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { command: `curl -H "Authorization: ${bearer}" https://api.example.com` } }));
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Grep", tool_input: { pattern: key } }));
+  await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name: "Bash", tool_input: { command: "cat .env" }, tool_response: { stdout: `OPENAI_API_KEY=${key}\nPORT=3000\n`, stderr: "" } }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: `Exit code 1\nbad token ${key}` }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: `The key is ${key}.` }));
+  const bodies = requests.map((q) => q.body);
+  assert.deepEqual(
+    bodies.map((b) => [b.summary, b.content]),
+    [
+      ["Use [REDACTED] for the fake API", "Use [REDACTED] for the fake API"],
+      ['Running `curl -H "Authorization: [REDACTED]" https://api.example.com`', undefined],
+      ["Searching the code for `[REDACTED]`", undefined],
+      ["Running `cat .env`", "OPENAI_API_KEY=[REDACTED]\nPORT=3000"],
+      [`Running \`${COMMAND}\``, "Exit code 1\nbad token [REDACTED]"],
+      ["The key is [REDACTED].", "The key is [REDACTED]."],
+    ],
+  );
+});
+
+test("canary: a fake secret planted in every field never leaves the laptop, in any form", async () => {
+  freshHome();
+  seedShare(SESSION);
+  // A project folder with a .env, so its values are known (#6).
+  const project = mkdtempSync(join(tmpdir(), "tap-in-canary-"));
+  try {
+    const key = fakeKey("c"); // caught by its shape
+    const envFileValue = "q9" + "Zx7".repeat(10); // caught only because it's in .env
+    const envVarValue = "fake-env-" + "Wv4".repeat(8); // caught only because it's in GITHUB_TOKEN
+    writeFileSync(join(project, ".env"), `WEBHOOK_ID=${envFileValue}\n`);
+    const canary = `use ${key} or ${envFileValue} or ${envVarValue} now`;
+    const env = { GITHUB_TOKEN: envVarValue };
+    const run = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra) =>
+      runHook(name, sampleEvent(name, { cwd: project, ...extra }), { env });
+
+    await run("UserPromptSubmit", { prompt: canary });
+    await run("UserPromptSubmit", { prompt: `<task-notification>${canary}` });
+    const inputs = {
+      Bash: { command: canary, description: canary },
+      Grep: { pattern: canary, path: canary },
+      Glob: { pattern: canary },
+      WebSearch: { query: canary },
+      WebFetch: { url: `https://docs.example.com/${encodeURIComponent(canary)}`, prompt: canary },
+      Agent: { description: canary, prompt: canary },
+      Skill: { skill: canary, args: canary },
+      Read: { file_path: join(project, canary) },
+      Write: { file_path: join(project, "notes.txt"), content: canary },
+      Edit: { file_path: join(project, "notes.txt"), old_string: canary, new_string: canary },
+      mcp__fake__tool: { anything: canary },
+    };
+    for (const [tool_name, tool_input] of Object.entries(inputs)) {
+      const response = { stdout: canary, stderr: canary, content: canary, file: { content: canary }, results: [canary] };
+      await run("PreToolUse", { tool_name, tool_input });
+      await run("PostToolUse", { tool_name, tool_input, tool_response: response });
+      await run("PostToolUseFailure", { tool_name, tool_input, error: `Exit code 2\n${canary}` });
+    }
+    await run("Stop", { last_assistant_message: canary });
+
+    const all = JSON.stringify(requests.map((q) => q.body));
+    for (const secret of [key, envFileValue, envVarValue, key.slice(0, 24), envFileValue.slice(0, 12)]) {
+      assert.equal(all.includes(secret), false, `a request body holds ${secret.slice(0, 16)}…`);
+    }
+    assert.ok(all.includes("[REDACTED]"));
+    assert.equal(requests.length, 2 + 3 * Object.keys(inputs).length + 1);
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test("a failed Write or Edit sends no error text: it can quote the file's text (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const tool_name of ["Edit", "MultiEdit", "Write", "NotebookEdit"]) {
+    await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", {
+      tool_name,
+      tool_input: { file_path: `${CWD}/notes.txt`, old_string: LOCAL_FILE_BODY },
+      error: `String to replace not found in file.\nString: ${LOCAL_FILE_BODY}`,
+    }));
+  }
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { tool_name: "WebFetch", tool_input: {}, error: ERROR_TEXT }));
+  assert.deepEqual(requests.map((q) => q.body.content), [undefined, undefined, undefined, undefined, ERROR_TEXT]);
+  assert.ok(!JSON.stringify(requests.map((q) => q.body)).includes(LOCAL_FILE_BODY));
+});
+
+test("the host's home folder becomes ~ in commands, output, prompts and replies (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const home = homedir();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `look at ${home}/projects/demo/notes.txt` }));
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { command: `cd ${home}/projects/demo && npm test` } }));
+  await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name: "Bash", tool_input: { command: "pwd" }, tool_response: { stdout: `${home}/projects/demo\n`, stderr: "" } }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: `Exit code 1\nls: ${home}/nope: No such file` }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: `Saved to ${home}/projects/demo/out.txt, not ${home}ish/x` }));
+  const bodies = requests.map((q) => q.body);
+  assert.deepEqual(bodies.map((b) => b.content ?? b.summary), [
+    "look at ~/projects/demo/notes.txt",
+    "Running `cd ~/projects/demo && npm test`",
+    "~/projects/demo",
+    "Exit code 1\nls: ~/nope: No such file",
+    `Saved to ~/projects/demo/out.txt, not ${home}ish/x`,
+  ]);
+});
+
+test("a .env value that holds the home folder is still redacted: redaction runs before ~ (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const project = mkdtempSync(join(tmpdir(), "tap-in-home-value-"));
+  try {
+    const value = `${homedir()}/fake/svc-9f8e7d.json`;
+    writeFileSync(join(project, ".env"), `SVC_CREDS_FILE=${value}\n`);
+    await runHook("PostToolUse", sampleEvent("PostToolUse", {
+      cwd: project,
+      tool_name: "Bash",
+      tool_input: { command: "echo $SVC_CREDS_FILE" },
+      tool_response: { stdout: `${value}\n`, stderr: "" },
+    }));
+    assert.equal(requests[0]?.body.content, "[REDACTED]");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test("the project name sent with /tap-in:collaborate is redacted too", async () => {
+  freshHome();
+  const folder = "ghp_" + "Ab1".repeat(12);
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate", cwd: `/tmp/tap-in-test/fake-user/${folder}` }));
+  assert.equal(requests[0]?.body.project, "[REDACTED]");
+});
+
+test("fail closed: if redaction throws, the step is sent with no content", () => {
+  const boom = () => {
+    throw new Error("fake redactor failure");
+  };
+  const ev = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) => JSON.parse(sampleEvent(name, extra));
+  const steps = [
+    stepFor(SESSION, "UserPromptSubmit", ev("UserPromptSubmit"), boom),
+    stepFor(SESSION, "PreToolUse", ev("PreToolUse", { tool_name: "Bash", tool_input: { command: COMMAND, description: "List" } }), boom),
+    stepFor(SESSION, "PostToolUse", ev("PostToolUse", { tool_name: "Bash", tool_input: { command: COMMAND }, tool_response: { stdout: BASH_OUTPUT } }), boom),
+    stepFor(SESSION, "PostToolUseFailure", ev("PostToolUseFailure"), boom),
+    stepFor(SESSION, "Stop", ev("Stop"), boom),
+  ];
+  assert.deepEqual(
+    steps.map((s) => [s.summary, s.content, s.result]),
+    [
+      ["Host sent a prompt", undefined, undefined],
+      ["Running a command", undefined, undefined],
+      ["Running a command", undefined, undefined],
+      ["Running a command", undefined, "Failed (exit 1)"],
+      ["Claude replied", undefined, undefined],
+    ],
+  );
+  assert.equal(steps[4]?.kind, "reply");
+});
+
+test("shared: no request body ever holds file bodies, other tools' input or output, notices or absolute paths", async () => {
   freshHome();
   seedShare(SESSION);
   for (const name of EVENTS) await runHook(name, sampleEvent(name, { source: "compact" }));
   for (const [tool_name, tool_input] of SUMMARIES) {
+    // Bash's output is sent (#6); every other tool's stays local.
+    const tool_response = tool_name === "Bash" ? { stdout: BASH_OUTPUT } : { stdout: LOCAL_TOOL_OUTPUT, content: LOCAL_TOOL_OUTPUT };
     await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name, tool_input }));
-    await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input, tool_response: { stdout: SECRET_OUTPUT } }));
+    await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input, tool_response }));
   }
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `<task-notification>${LOCAL_NOTICE}` }));
   const all = JSON.stringify(requests.map((q) => q.body));
   for (const secret of [
-    SECRET_PROMPT,
-    SECRET_COMMAND,
-    SECRET_PATTERN,
-    SECRET_FILE_BODY,
-    SECRET_OUTPUT,
-    SECRET_REPLY,
+    LOCAL_FILE_BODY,
+    LOCAL_TOOL_INPUT,
+    LOCAL_TOOL_OUTPUT,
+    LOCAL_NOTICE,
     "fake-token-stays-local",
     "/tmp/tap-in-test",
     "/Users/",
   ]) {
     assert.equal(all.includes(secret), false, `request bodies include ${secret}`);
   }
-  assert.equal(requests.length, EVENTS.length + 2 * SUMMARIES.length);
+  assert.equal(requests.length, EVENTS.length + 2 * SUMMARIES.length + 1);
 });
 
 test("shared, server never answers: an event gives up in about 3 s, exits 0", async () => {

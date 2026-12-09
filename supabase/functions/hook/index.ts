@@ -1,5 +1,6 @@
-// Receives Tap In requests from the plugin's hook script (#4, #5).
-// Plans: docs/plans/2026-12-08-4-collaborate.md, docs/plans/2026-12-08-5-log-steps.md.
+// Receives Tap In requests from the plugin's hook script (#4, #5, #6).
+// Plans: docs/plans/2026-12-08-4-collaborate.md, docs/plans/2026-12-08-5-log-steps.md,
+// docs/plans/2026-12-08-6-redact-secrets.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -8,11 +9,14 @@
 //     -> {"links_revoked": n}
 //   {"action": "event", "session_id": "<uuid>", "hook_event_name": "...",
 //    "tool_use_id"?, "tool_name"?, "kind"?, "summary"?, "result"?,
-//    "agent_id"?, "prompt_id"?, "duration_ms"?}
+//    "content"?, "agent_id"?, "prompt_id"?, "duration_ms"?}
 //     -> {}   (records a step through record_step; returning answers and
 //              steers is #10 and #14)
-//   The plugin builds `summary` and `result` on the laptop: one-line
-//   summaries only, no raw content, until redaction (#6).
+//   `kind` is "prompt" or "notice" on UserPromptSubmit, and "reply" on Stop
+//   (Claude's final reply for the turn, #6).
+//   The plugin builds every field on the laptop and redacts secrets in it
+//   before sending (#6). `content` is the prompt's text, a command's output,
+//   a failed tool's error text, or the reply.
 //
 // Auth: none (Ali, Dec 8). Claude's session id is the proof: it's random,
 // only the host's plugin has it, and browsers can never read it. Anyone who
@@ -95,8 +99,8 @@ export default {
         const event = shortString(body, "hook_event_name");
         if (!event || !EVENTS.has(event)) return badRequest();
         if (!STEP_EVENTS.has(event)) return Response.json({});
+        // record_step decides which kind fits which event (22023 -> 400 below).
         const kind = shortString(body, "kind");
-        if (kind !== undefined && kind !== "prompt" && kind !== "notice") return badRequest();
         const { data, error } = await db.rpc("record_step", {
           p_claude_session_id: sessionId,
           p_event: event,
@@ -108,8 +112,9 @@ export default {
           p_agent_id: shortString(body, "agent_id", 100),
           p_prompt_id: shortString(body, "prompt_id", 100),
           p_duration_ms: durationMs(body),
+          p_content: shortString(body, "content", 10000),
         });
-        // 22023: the event is missing what its step needs.
+        // 22023: the event is missing what its step needs, or has the wrong kind.
         if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
         // data is null when the session isn't live (never shared, or stopped).
