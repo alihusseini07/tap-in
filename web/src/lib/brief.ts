@@ -26,6 +26,8 @@ export interface Brief {
     constraints: string[]
   }
   evidence: { title: string; body: string }[]
+  /** The host's own words from /ask-teammate (#11), not Claude's: shown apart, marked as theirs. */
+  hostNote: string | null
 }
 
 type JsonObject = { [key: string]: Json | undefined }
@@ -71,6 +73,7 @@ export function parseBrief(brief: unknown): Brief {
       const body = isObject(item) ? block(item.body) : null
       return body && isObject(item) ? [{ title: text(item.title) ?? 'Evidence', body }] : []
     }),
+    hostNote: text(b.host_note),
   }
 }
 

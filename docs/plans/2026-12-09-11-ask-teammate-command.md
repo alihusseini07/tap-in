@@ -113,6 +113,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Changes:** `web/src/lib/brief.ts` (`hostNote`), `web/src/pages/brief/HostNote.tsx` (new, a few lines), one line in `Brief.tsx`; tests in `brief.test.ts` and `BriefPage.test.tsx`.
 - **Verify:** tests seen failing first; `npm test -w web`, `npm run typecheck`, `npm run lint`, `npm run build`; a seeded brief (`node supabase/tests/seed-brief.mjs`, if it can take a note, else a fake row) checked at phone width in a 390×844 iframe (Chrome min-width finding), screenshot for Ali.
 
+**Stage 3 results (Dec 9):** done, as planned.
+
+- **`brief.ts`:** `parseBrief` reads `host_note` as `hostNote` (a non-blank string, trimmed; anything else is null).
+- **`HostNote.tsx` (new, a few lines):** "From <host_name>: <note>", or "From the host: …" without a name; a left rule sets it apart from Claude's text; React text, never HTML.
+- **`Brief.tsx`:** one import and one line, under "For <who>". On merging with #50, add the same line to `Digest.tsx` (see "The brief page").
+- **`seed-brief.mjs`:** the `full` brief is now `source: "host"` with a `host_note`, since it fills every field.
+- **Tests:** 3 in `brief.test.ts` (one new, two expectations gained `hostNote: null`) and 3 in `BriefPage.test.tsx` (the note with the host's name, without it, and none), all seen failing first. A note holding `<b>` renders as text.
+- **Checks:** `npm test -w web` 106 pass; `npm run typecheck`; `npm run lint`; `npm run build`.
+- **Seen at phone width:** a seeded `full` brief, served from this checkout on port 5174 (#50's server keeps 5173), in a 390×844 iframe: the note sits under "For Maya (data model owner)", before Claude's "why you", and wraps over three lines. Screenshot in the scratchpad (`brief-host-note-390.png`).
+
 ### Stage 4: Real session end to end, and docs
 
 - **Goal:** the issue's "done when", with the note.
