@@ -185,6 +185,34 @@ Done. `stepFor` passes every value from the event through one `clean` step: the 
 
 ### Stage 4: End to end, then docs
 
+Done. The session was a real interactive one: pinned CLI 2.1.337, `--plugin-dir plugin`, the local stack, `--allowedTools Bash,Read`, driven through a pseudo-terminal from Python. It ran in a scratch folder holding a `.env` with generated fake values, with a fake `FAKE_SERVICE_TOKEN` in the environment. The steps were `/tap-in:collaborate`, then one prompt with three Bash steps and a reply, then `/tap-in:stop-sharing`. `steps` held, in order:
+
+| Kind | Summary | Status | Detail | Content |
+| --- | --- | --- | --- | --- |
+| prompt | This is a test with fake values only. Do exactly these three steps, … | | | the prompt, with its three fake keys as `[REDACTED]` |
+| tool | Running `/bin/cat .env` | done | | `OPENAI_API_KEY=[REDACTED]` / `WEBHOOK_ID=[REDACTED]` / `PORT=3000` |
+| tool | Running `echo "Authorization: [REDACTED]"` | done | | `Authorization: [REDACTED]` |
+| tool | Running `ls missing-[REDACTED]` | failed | Failed (exit 1) | `Exit code 1` / `ls: missing-[REDACTED]: No such file or directory` |
+| reply | All three commands ran, and the `ls` failed as you expected; here is the fake token: [REDACTED]. | | | the same |
+
+- **Searched for each of the 7 fake values** (full and first 16 characters) across every column: none found; `[REDACTED]` appears 14 times.
+  - `WEBHOOK_ID`'s value has no known shape, so only the `.env` lookup caught it.
+- The `/tap-in:collaborate` turn left no reply row.
+- No row holds an absolute path, and the function's log holds no content.
+- Stopping ended the session with no live links.
+- **First run:** `cat` is aliased to `bat` in this shell, so `cat .env` failed (exit 127) and printed nothing. Every row was still redacted. The rerun used `/bin/cat`.
+
+**Local CI set, all pass:**
+- lint, typecheck and build;
+- tests: plugin 75 on Node 26 and Node 20, web 3;
+- `supabase test db` (173) on a used database and after `supabase db reset`;
+- `db:types` with no diff;
+- `validate:plugin`;
+- the Realtime check (18);
+- gitleaks over the branch's commits and over the working tree (`plugin`, `docs`, `supabase`, `CLAUDE.md`).
+
+**Docs updated:** CLAUDE.md (status, key behaviours, privacy rule, layout), `docs/data-model.md`, `docs/claude-code-integration.md` and the `docs/plan.md` schedule line.
+
 - **Goal:** the issue's "done when" on a real session; docs current.
 - **Verify:**
   - Local stack (`supabase start`, `supabase functions serve`), then `claude --plugin-dir plugin` with the pinned CLI, interactive as in #5.
