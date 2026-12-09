@@ -247,7 +247,8 @@ export function sweepCalls() {
  * The host's latest /tap-in:ask-teammate in a session: its turn, and the
  * words after the command exactly as typed (raw: redacted only when sent).
  * The PreToolUse hook marks an ask_teammate call in that turn as the host's.
- * Local only. commands/<session_id>.json, replaced by the next command.
+ * Local only. commands/<session_id>.json, replaced by the next command and
+ * deleted at that turn's Stop (hook.mjs).
  * @typedef {{ prompt_id: string, note?: string }} AskCommand
  */
 

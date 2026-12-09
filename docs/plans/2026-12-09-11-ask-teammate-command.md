@@ -206,3 +206,14 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 - **Ali's call, for the PR body:** `hook.mjs` is now about 440 lines, past the ~400 mark.
 - **Also from the audit:** plugin tests passed on Node 20 in a `node:20` Docker container (161 then), covering the Stage 2 gap.
 - **Checks after the fixes:** plugin tests 163 on Node 26; typecheck; lint; `validate:plugin`.
+
+**Round 2 (Dec 9):** every section passes; nothing blocking.
+
+- **Fixed (drift):** the `AskCommand` comment in `share.mjs` and the Stop row in the integration notes now say the command file is deleted at its turn's Stop.
+- **Known edges, accepted (only labels; the brief still goes):**
+  - If `/ask-teammate` has no clear decision, Claude asks the host and stops; the host's reply is a new turn, so that brief goes as `claude`, without a note.
+  - When Stop delivers answers and the turn carries on, the command file is already gone, so a later `ask_teammate` in that turn isn't marked as the host's.
+  - The "note will be cut" message compares the raw length to 280; redaction can move it by a few characters.
+  - A denied `ask_teammate` call leaves its call file (with the raw note, 0600) until the day-old sweep, as #8's call files do.
+- **Also from the audit:** plugin tests 163 on Node 26 and on Node 20 (Docker); web 106; gitleaks clean over the branch.
+- **Ali's call:** the PR body's line on `hook.mjs` at about 440 lines; `/pr-architecture-review`.
