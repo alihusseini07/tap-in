@@ -1,0 +1,102 @@
+# Plan — Decision brief page (phone-friendly, opened by link)
+
+**Ticket:** [#9 Decision brief page (phone-friendly, opened by link)](https://github.com/alihusseini07/tap-in/issues/9) · **Milestone:** M3 · Decision hand-off · **Branch:** `feat/decision-brief-page`
+
+> `/d/<token>` is still a placeholder. This issue builds the decision brief page: the one screen a designer, architect or lead opens on their phone to make one call. It shows, in the order `docs/plan.md` gives: the ask in one line and why it's for them; 2–3 options with a trade-off each and Claude's recommendation; what it affects and how hard it is to undo; only the context needed; folded evidence; a status line. No login beyond the link. The page reuses #13's connection layer, so the decision's status updates live (answered by someone else, sharing stopped). Answering is #10; the catch-up card is #20; Claude's reasoning from the transcript is #21; deadlines and their fallback are #19. #8 (`ask_teammate`, which writes the row) is being built in parallel, so this page reads the row through a tolerant parser and is checked against a seeded fake row, then against a real one once #8 lands.
+
+## Success criteria
+
+1. **From the issue:** a decision row renders at phone width (390 px) and can be read in under a minute. A seeded fake row is enough for review (Ali, Dec 9); once #8's branch is pushed with a working `ask_teammate`, a row it writes is checked too.
+2. **The brief, in `docs/plan.md`'s order:**
+   1. the ask (`question`), who it's for (`assignee`, `role`) and why them (`brief.why_you`);
+   2. the options, each with its trade-off; Claude's pick marked "Claude recommends", with `recommendation_reason`. No options means a plain approve or reject: the recommendation and reason still show;
+   3. what it affects (`brief.affects`, as code) and how hard it is to undo (`brief.undo`: "Easy to undo" / "Hard to undo");
+   4. the context: goal, decisions so far with who made them, constraints (`brief.context`);
+   5. evidence (`brief.evidence`), each item folded by its title, with line breaks kept;
+   6. "Open the live session" for more (see 6 below);
+   7. a status line (see 4 below).
+3. **Missing or malformed fields drop out, they never break the page.** `brief` is display-only JSON that #8, #20 and #21 fill, so a pure `parseBrief(json)` keeps each field only if it has the documented type, and ignores unknown keys. A recommendation that matches no option label shows on its own line.
+4. **The status line says where things stand:**
+   - open, `blocking = false`: "Claude is continuing other work" plus "answer by 3:00 pm" when there's a `deadline` (in the viewer's time), or "the deadline has passed" after it;
+   - open, `blocking = true`: "Claude is waiting on this";
+   - `answered`: "Maya answered: <answer>" with the note; `provisional`: "No answer in time: going with Claude's pick for now"; `escalated`: "Passed to a backup"; `cancelled`: "Cancelled";
+   - sharing stopped: "The host stopped sharing", and the brief stays readable on the page as last loaded.
+   - Each updates live, without a refresh.
+5. **Clear messages instead of a blank page:** an invalid or revoked link; a `/d/` URL opened with a session (`/s/`) token, which has no decision (sends the viewer to `/s/<token>`); a decision the page can't find; missing Supabase settings; anything else, with a retry. Same wording as the live page where it overlaps.
+6. **"Open the live session" is `/s/<same token>`.** `join_session` accepts either kind of link and both open the whole session (`docs/data-model.md`), so no second token is needed. Checked in Chrome, not assumed.
+7. **Everything renders as text, never HTML.** Backtick pairs in the question, options and reason become code spans (the live page's `Summary`). Evidence bodies are plain text in a `<pre>`.
+8. **No answering yet.** Options are shown, not tappable; #10 makes them buttons and adds approve / reject / note.
+9. **Checks pass:** `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` with no `VITE_` variables (as in CI). No migration and no plugin change, so `supabase test db` and `db:types` are unaffected; run them anyway in the last stage.
+
+## Approach
+
+- **Reuse `connectLiveSession` as it is, plus the decision id.** It already signs in once, joins, subscribes, loads, reloads on reconnect, merges by id, and hears "sharing stopped". It throws away `join_session`'s `decision_id` (`liveSession.ts:148`); the change is to keep it on `LiveState` (`decisionId: string | null`). The brief page picks `timeline.decisions.get(decisionId)` and `state.session`. The live page ignores the new field.
+- **`web/src/lib/brief.ts`: `parseBrief(brief: Json)`**, a pure function with Vitest tests, returning `{ whyYou?, affects[], undo?, context: { goal?, decisionsSoFar[], constraints[] }, evidence[] }`. Strings are trimmed and empty ones dropped. Also `options(decision.options)` with the same rule (`{label, tradeoff?}`).
+- **`web/src/pages/BriefPage.tsx`** plus small parts in `web/src/pages/brief/`: the brief sections and the status line. The brief itself takes a decision and a session as props, so the live page could show it inline later without change (not in this issue).
+- **The name** (Ali, Dec 9). The brief page doesn't ask for a name first: it joins at once with the name this browser remembers from the live page (`tap-in:viewer-name`), or blank (`join_session` makes that "Guest", or keeps the browser's earlier name). Reading should cost no taps; #10 asks for a name when the teammate answers, if it's still Guest.
+- **Shared bits move out of `SessionPage.tsx`:** the missing-settings check and the invalid-link / error messages, so both pages say the same thing. Small, and only what both use.
+- **A fake-data seed script for checking,** `supabase/tests/seed-brief.mjs` (name to agree): with the local secret key, it creates a fake session, a decision with every brief field filled, and a `/d/` link, then prints the link. It writes rows directly, as #8's Edge Function action will. Committed (Ali, Dec 9): also useful for #12's mock brief and as a demo warm-up.
+
+**Alternatives not taken:**
+
+- **A brief-only connection that loads just the session and its one decision.** Less data, but a second copy of the sign-in / join / subscribe / reload logic that #13 took three stages to get right. A session's steps are small; reuse wins for now.
+- **Typing `brief` with a TypeScript cast instead of parsing it.** One malformed field from Claude (a string where a list was expected) would crash the page.
+- **Rendering Markdown in evidence or the reason.** New dependency; plain text with line breaks kept, as on the live page (#24 can revisit).
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Data: the parser, the decision id, and a seeded brief joined live
+
+- **Goal:** `/d/<token>` joins with a real link on the local stack and shows the decision's raw fields, updating live; the brief JSON is parsed safely.
+- **Changes:**
+  - `liveSession.ts`: `decisionId` on `LiveState`; `liveSession.test.ts` covers it (and `null` for a session token);
+  - `brief.ts` and `brief.test.ts` (tests first): full brief, every field missing, wrong types, extra keys, empty strings, options without trade-offs, a recommendation matching no option;
+  - the seed script;
+  - `BriefPage.tsx`: connects and shows the question, status and parsed fields plainly; the invalid-link, session-token, not-found, stopped and error states;
+  - `App.test.tsx`: the `/d/` placeholder test becomes a missing-settings test, as `/s/`'s is.
+- **Verify:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`. Local stack, `npm run dev:web`, Chrome: the seeded `/d/` link shows the decision; answering it with `answer_decision` from a second browser user (or the SQL editor) updates the page live; stopping sharing shows "The host stopped sharing"; `/s/<the /d/ token>` opens the live session; a made-up token shows the invalid-link message.
+
+### Stage 2: The brief at phone width
+
+- **Goal:** the page Ali would hand a teammate: every section in `docs/plan.md`'s order, the status line, readable in under a minute on a phone.
+- **Changes:** the brief sections and status line in `web/src/pages/brief/`, the "Open the live session" link; `BriefPage.test.tsx` with a mocked `useLiveSession`, as `SessionPage.test.tsx` does: each section shows, a missing section is left out, every status and the stopped state, a `<script>` question renders as text.
+- **Verify:** the tests; Chrome at 390 × 844 with the seeded brief (screenshots for Ali), plus a minimal brief (question and two options only) and a plain approve/reject one; a long question, long labels and long file paths wrap without sideways scrolling.
+
+### Stage 3: Docs and the full check
+
+- **Goal:** ready for Ali's `/pre-pr-audit` and `/pr-architecture-review`.
+- **Changes:** `docs/data-model.md` (the brief page row in "Who uses what", any `brief` keys #8 settled on), `CLAUDE.md` (status line, repo layout: `brief.ts`, `pages/brief/`, the seed script), `docs/plan.md` if a decision changed it; this doc's results.
+- **Verify:** everything in CI's `test` job, `npm run validate:plugin`, `supabase test db`, `npm run db:types` unchanged, gitleaks over the branch. If #8 has merged by then: rebase, create a decision with `ask_teammate` in a real session, open its link at phone width.
+
+## Tests first
+
+- `brief.test.ts`: the parser cases above, written and seen failing before `brief.ts`.
+- `liveSession.test.ts`: `decisionId` is set from `join_session` for a `/d/` token and `null` for an `/s/` one.
+- `BriefPage.test.tsx` (Stage 2): sections, statuses, stopped, text-only rendering.
+- Manual: Chrome at phone width against the local stack, with the seeded brief.
+
+## Manual steps for Ali
+
+1. **Read the seeded brief on your phone's width, timed:** open the `/d/` link the seed script prints in Chrome's device mode (iPhone 14, 390 × 844), or on your phone if it can reach your laptop. Needed at the end of Stage 2. Done when: you could make the call in under a minute, or you've said what slowed you down.
+2. **Keep pushing #8's branch after each commit** (Ali, Dec 9). Each stage starts by fetching it and matching the parser to its `brief` keys. Nothing to do beyond the pushes.
+
+## Out of scope
+
+- Answering: tapping an option, approve / reject, a note, asking for a name at answer time (#10).
+- The catch-up card (#20) and Claude's reasoning from the transcript (#21). They'll arrive as more `brief` keys or evidence items, which this page already shows if they fit the documented shape.
+- Deadlines and their fallback (#19); this page only shows a deadline if the row has one.
+- Showing the full brief inline on the live page, or linking a live-page decision to its brief (the live page has no `/d/` token). The brief component takes props so either can come later.
+- Slack DM delivery, Markdown rendering (#24), presence (#15).
+
+## Decisions (Ali, Dec 9, Stage 0)
+
+1. **Name:** the brief shows straight away, joined under the remembered name or as Guest; #10 asks for a name at answer time.
+2. **#8's `brief` contract:** most likely the full documented shape, but #8's scope grew, so it isn't final. Ali pushes #8's branch after every commit. Check `git fetch` for it at the start of each stage and before each report, read its `brief` keys, and match the parser to them; note any difference here and in `docs/data-model.md`.
+3. **Seed script:** committed (fake data only).
+4. **Done-when:** a seeded fake row is enough for review. Once #8's branch is pushed with a working `ask_teammate`, check a row it writes too.
+
+## Open questions
+
+- None yet.
