@@ -25,7 +25,7 @@ function system(): Theme {
 }
 
 /** The browser bar's colour for each theme: the page background (index.css). */
-export const THEME_COLORS: Record<Theme, string> = { light: '#f9f9fb', dark: '#0e0f12' }
+export const THEME_COLORS: Record<Theme, string> = { light: '#f9fafb', dark: '#0e0f12' }
 
 function apply(theme: Theme) {
   const root = document.documentElement
