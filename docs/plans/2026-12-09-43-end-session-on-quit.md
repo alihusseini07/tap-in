@@ -120,7 +120,7 @@ Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, 
 - **`-p` runs** end their share when the run ends (accepted, Ali, Dec 9).
 - **Deviation (detail):** the retry of stop-pending shares runs at SessionStart `startup` and `resume` only (a new launch). On `clear`, SessionEnd's own finisher is already running for the old share, and `compact` changes nothing, so a retry there would only send the same stop twice.
 
-### Stage 2: SessionEnd stops the share
+### Stage 2: SessionEnd stops the share ✅
 
 - **Goal:** a normal quit ends the session, with the server up, down or hanging.
 - **Changes:**
@@ -130,6 +130,22 @@ Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, 
   - SessionStart retries stop-pending shares in the detached finisher.
   - `plugin/scripts/share.mjs`: `stopShare` moved here if both entry points need it.
 - **Verify:** `npm test -w plugin` (Node 20 and current), `npm run typecheck`, `npm run validate:plugin`; a real interactive run with the plugin and the local stack: `/tap-in:collaborate`, open the link, `/exit`, then the page shows "The host stopped sharing", the session row is `ended`, links revoked, share file gone.
+
+#### Stage 2 results (done, Dec 9)
+
+- **`hooks.json`:** a `SessionEnd` entry, with no `timeout` (a plugin's can't raise the 1.5 s budget; the description says so).
+- **`hook.mjs`:**
+  - `SessionEnd` is handled first in `handle()` and never reaches `eventOutput`. It marks the share `stop_pending`, spawns `hook.mjs --finish-stop <id>` fully detached, and returns. Stdin waits at most 500 ms for SessionEnd (2 s elsewhere).
+  - The finisher (`finishStops`) stops each id that is a UUID **and** still stop-pending, in parallel, with the usual 6 s timeout.
+  - `stopShare` now deletes the file only if it's still stop-pending, so a share started again while an old stop was on its way (a quick resume and `/tap-in:collaborate`) is kept.
+  - SessionStart `startup` and `resume` spawn the finisher for every stop-pending share. `resume` still stops its own live share (a crash) synchronously, with its message and next-prompt note.
+  - The SessionStart `clear` branch's `CLAUDE_PID` lookup is gone. SessionEnd `clear` of a live share writes `notices/pid-<CLAUDE_PID>.txt` ("Tap In stopped sharing because the conversation was cleared, and is turning its links off. …"), and SessionStart `clear` shows it once.
+- **Deviation (detail):** the share file no longer stores `pid` (`share.mjs`'s `startShare` and `mcp.mjs` drop it): only the removed `/clear` lookup read it. `stopShare` stayed in `hook.mjs`, its only user.
+- **Tests:** the three old `/clear` tests were replaced with 16 SessionEnd tests (quit reasons, server up, down and hanging, the next launch retrying, `clear` and its note, the finisher's checks, the kept re-share). `SessionEnd` joined the "not shared" and "wrapper without Node" loops. Against the committed script, 11 failed; the re-share test was also checked to fail with the guard removed.
+- **Verified:**
+  - `node --test` on Node 26 and on Node 20.20.2: 159 pass, 0 fail; `npm run typecheck -w plugin`, `npm run validate:plugin` pass.
+  - **Real runs** (pinned 2.1.337, `--plugin-dir plugin`, local stack and `supabase functions serve`, `TAP_IN_HOME` in the scratchpad): `/tap-in:collaborate`, then `/exit`; then closing the terminal; then `/clear`. Each time the share file was gone within 8 s, and the session row was `ended` with no live links. After `/clear`, the new conversation showed "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one."
+  - The "The host stopped sharing" page state comes from #13's trigger on `ended`, which these runs set; not re-checked in a browser here.
 
 ### Stage 3: The crash fallback (idle timeout)
 

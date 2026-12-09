@@ -116,7 +116,7 @@ const callFile = (/** @type {string} */ id) => join(home, "calls", `${id}.json`)
 /** Pretend /collaborate already ran for `id`. */
 function seedShare(/** @type {string} */ id, extra = {}) {
   mkdirSync(join(home, "sharing"), { recursive: true });
-  writeFileSync(shareFile(id), JSON.stringify({ url: SHARE_URL, pid: "4242", started_at: "2026-12-09T00:00:00.000Z", ...extra }));
+  writeFileSync(shareFile(id), JSON.stringify({ url: SHARE_URL, started_at: "2026-12-09T00:00:00.000Z", ...extra }));
 }
 
 /**
@@ -406,7 +406,6 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.deepEqual(requests[0], { action: "start", session_id: SESSION, project: "demo-app" });
   const share = JSON.parse(readFileSync(shareFile(SESSION), "utf8"));
   assert.equal(share.url, SHARE_URL);
-  assert.equal(share.pid, String(process.pid), "the share's pid is Claude Code's: the server's parent");
   assert.ok(!Number.isNaN(Date.parse(share.started_at)));
 
   const reply = text(res);

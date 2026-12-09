@@ -27,6 +27,8 @@ const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../
 const hookSh = fileURLToPath(new URL("../scripts/hook.sh", import.meta.url));
 
 const EVENTS = ["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"];
+/** Every hook in hooks.json: SessionEnd (#43) only ever stops a share, so it's tested on its own below. */
+const ALL_EVENTS = [...EVENTS, "SessionEnd"];
 const SESSION = "00000000-0000-4000-8000-000000000001";
 const OTHER_SESSION = "00000000-0000-4000-8000-000000000002";
 const NEW_SESSION = "00000000-0000-4000-8000-000000000003";
@@ -83,6 +85,7 @@ function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unkno
       duration_ms: 11,
     },
     Stop: { stop_hook_active: false, last_assistant_message: REPLY_TEXT },
+    SessionEnd: { reason: "prompt_input_exit" },
   }[name];
   return JSON.stringify({ ...base, ...perEvent, ...extra });
 }
@@ -95,6 +98,8 @@ function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unkno
 let requests = [];
 /** "ok" answers like the real function; "error" returns 500; "hang" never answers. */
 let mode = "ok";
+/** #43: how long a `stop` waits before its answer (ms). */
+let stopDelayMs = 0;
 /** #10: the reply to an event sent with `deliver: true` (claimed answers), or null for `{}`. */
 /** @type {unknown} */
 let deliverReply = null;
@@ -112,6 +117,10 @@ const server = createServer((req, res) => {
     }
     const body = requests.at(-1)?.body ?? {};
     if (body.action === "ack" && ackHangs) return;
+    if (body.action === "stop" && stopDelayMs > 0) {
+      setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end('{"links_revoked":1}'), stopDelayMs);
+      return;
+    }
     const reply =
       body.action === "start"
         ? { url: FAKE_URL, reused: false }
@@ -144,6 +153,7 @@ let home = "";
 afterEach(() => {
   requests = [];
   mode = "ok";
+  stopDelayMs = 0;
   deliverReply = null;
   ackHangs = false;
   if (home) rmSync(home, { recursive: true, force: true });
@@ -157,19 +167,29 @@ function freshHome() {
 }
 const shareFile = (/** @type {string} */ id) => join(home, "sharing", `${id}.json`);
 
-/** Pretend /collaborate already ran for `id` in Claude Code process `pid`. */
-function seedShare(/** @type {string} */ id, pid = "4242") {
+/** Pretend /collaborate already ran for `id`. */
+function seedShare(/** @type {string} */ id, /** @type {Record<string, unknown>} */ extra = {}) {
   mkdirSync(join(home, "sharing"), { recursive: true });
-  writeFileSync(shareFile(id), JSON.stringify({ url: FAKE_URL, pid, started_at: "2026-12-08T00:00:00.000Z" }));
+  writeFileSync(shareFile(id), JSON.stringify({ url: FAKE_URL, started_at: "2026-12-08T00:00:00.000Z", ...extra }));
+}
+const readShareFile = (/** @type {string} */ id) => JSON.parse(readFileSync(shareFile(id), "utf8"));
+
+/** Wait until `check()` holds, or fail after `ms` (#43: the stop finisher runs detached). */
+async function waitFor(/** @type {() => boolean} */ check, /** @type {string} */ what, ms = 5000) {
+  const until = Date.now() + ms;
+  while (!check()) {
+    if (Date.now() > until) assert.fail(`timed out waiting for: ${what}`);
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  }
 }
 
 /**
  * Run the hook script asynchronously (the fake server runs in this process).
  * @param {string} name
  * @param {string} input
- * @param {{ url?: string, pid?: string, env?: Record<string, string> }} [opts]
+ * @param {{ url?: string, pid?: string, env?: Record<string, string>, argv?: string[] }} [opts]
  */
-function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {} } = {}) {
+function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {}, argv = [] } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
     const env = {
@@ -179,7 +199,7 @@ function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {
       CLAUDE_PID: pid,
       ...extraEnv,
     };
-    const child = spawn(process.execPath, [hookMjs, name], { env });
+    const child = spawn(process.execPath, [hookMjs, name, ...argv], { env });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -199,7 +219,7 @@ const out = (/** @type {string} */ stdout) => JSON.parse(stdout);
 // Sharing off: nothing is sent
 // ---------------------------------------------------------------------------
 
-for (const name of EVENTS) {
+for (const name of ALL_EVENTS) {
   test(`${name}, not shared: sends nothing, prints nothing, exits 0`, async () => {
     freshHome();
     const r = await runHook(name, sampleEvent(name));
@@ -845,7 +865,7 @@ test("/tap-in:collaborate while shared, server down: keeps sharing and shows the
 });
 
 // ---------------------------------------------------------------------------
-// Resume and /clear stop sharing (Ali, Dec 8)
+// Resume stops sharing (Ali, Dec 8)
 // ---------------------------------------------------------------------------
 
 test("SessionStart resume of a shared session: stops it and tells the host", async () => {
@@ -895,27 +915,6 @@ test("SessionStart resume, server down: stops sending and says the links may sti
   assert.equal(requests.length, 0);
 });
 
-test("SessionStart clear, server down: /tap-in:stop-sharing in the new conversation retries the old stop", async () => {
-  freshHome();
-  seedShare(SESSION, "1111");
-  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
-    url: DOWN_URL,
-    pid: "1111",
-  });
-  assert.match(out(r.stdout).systemMessage, /may still open/);
-
-  await runHook(
-    "UserPromptSubmit",
-    sampleEvent("UserPromptSubmit", { session_id: NEW_SESSION, prompt: "/tap-in:stop-sharing" }),
-    { pid: "1111" },
-  );
-  assert.deepEqual(
-    requests.map((q) => q.body),
-    [{ action: "stop", session_id: SESSION }],
-  );
-  assert.equal(existsSync(shareFile(SESSION)), false);
-});
-
 test("SessionStart resume of a session that wasn't shared: sends nothing", async () => {
   freshHome();
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
@@ -932,26 +931,162 @@ test("SessionStart compact keeps sharing (same conversation)", async () => {
   assert.equal(existsSync(shareFile(SESSION)), true);
 });
 
-test("SessionStart clear: stops shares from the same Claude Code process only", async () => {
+// ---------------------------------------------------------------------------
+// SessionEnd stops sharing: quit, /clear, interactive /resume (#43)
+// ---------------------------------------------------------------------------
+
+const sessionEnd = (/** @type {Record<string, unknown>} */ extra = {}) => sampleEvent("SessionEnd", extra);
+/** SessionEnd hooks share a 1.5 s budget, and Claude Code kills the hook's children if it's still running then (#43, Stage 1). */
+const SESSION_END_BUDGET_MS = 1500;
+
+test("SessionEnd, shared: the hook exits at once, prints nothing, and a detached process turns the links off", async () => {
   freshHome();
-  seedShare(SESSION, "1111"); // this process, before /clear
-  seedShare(OTHER_SESSION, "2222"); // another Claude Code window
-  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
-    pid: "1111",
-  });
+  seedShare(SESSION);
+  const r = await runHook("SessionEnd", sessionEnd());
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < SESSION_END_BUDGET_MS / 2, `took ${r.ms} ms`);
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the share file is deleted once the server confirms");
   assert.deepEqual(
     requests.map((q) => q.body),
     [{ action: "stop", session_id: SESSION }],
   );
-  assert.match(out(r.stdout).systemMessage, /conversation was cleared/);
-  assert.deepEqual(readdirSync(join(home, "sharing")), [`${OTHER_SESSION}.json`]);
 });
 
-test("SessionStart clear with nothing shared: sends nothing", async () => {
+for (const reason of ["prompt_input_exit", "other", "logout", "resume"]) {
+  test(`SessionEnd with reason ${reason} stops the share`, async () => {
+    freshHome();
+    seedShare(SESSION);
+    await runHook("SessionEnd", sessionEnd({ reason }));
+    await waitFor(() => !existsSync(shareFile(SESSION)), "the share file is deleted");
+    assert.deepEqual(requests.map((q) => q.body.action), ["stop"]);
+  });
+}
+
+test("SessionEnd, server never answers: the hook still exits at once; the share is stop-pending, so nothing more is sent", async () => {
   freshHome();
-  const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }));
-  assert.equal(r.stdout, "");
+  seedShare(SESSION);
+  mode = "hang";
+  const r = await runHook("SessionEnd", sessionEnd());
+  assert.equal(r.status, 0, r.stderr);
+  assert.ok(r.ms < SESSION_END_BUDGET_MS / 2, `took ${r.ms} ms`);
+  assert.equal(readShareFile(SESSION).stop_pending, true, "marked before the hook exits");
+  await waitFor(() => requests.length === 1, "the detached process sends the stop");
+  assert.deepEqual(requests[0].body, { action: "stop", session_id: SESSION });
+
+  await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(requests.length, 1, "a stop-pending share sends no events");
+});
+
+test("SessionEnd, server down: the stop stays pending, and the next launch (SessionStart startup) finishes it", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("SessionEnd", sessionEnd(), { url: DOWN_URL });
+  assert.ok(r.ms < SESSION_END_BUDGET_MS / 2, `took ${r.ms} ms`);
+  await new Promise((resolve) => setTimeout(resolve, 500));
+  assert.equal(readShareFile(SESSION).stop_pending, true, "kept for a retry");
+
+  // A new Claude Code, in another conversation, with the server back.
+  const start = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "startup" }));
+  assert.equal(start.stdout, "");
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the retried stop deletes the share");
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+});
+
+test("SessionStart resume retries pending stops too, alongside stopping the resumed session's own share", async () => {
+  freshHome();
+  seedShare(SESSION); // crashed while shared: still live
+  seedShare(OTHER_SESSION, { stop_pending: true }); // quit while the server was down
+  const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }));
+  assert.match(out(r.stdout).systemMessage, /when it was resumed/);
+  await waitFor(() => readdirSync(join(home, "sharing")).length === 0, "both shares are gone");
+  assert.deepEqual(requests.map((q) => q.body.session_id).sort(), [SESSION, OTHER_SESSION]);
+});
+
+for (const source of ["clear", "compact"]) {
+  test(`SessionStart ${source} doesn't retry pending stops (SessionEnd's own process is already on it)`, async () => {
+    freshHome();
+    seedShare(OTHER_SESSION, { stop_pending: true });
+    await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source }));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    assert.equal(requests.length, 0);
+  });
+}
+
+test("SessionEnd clear: stops the old conversation's share; the new conversation's SessionStart tells the host once", async () => {
+  freshHome();
+  seedShare(SESSION); // the conversation being cleared
+  seedShare(OTHER_SESSION); // another Claude Code window
+  const end = await runHook("SessionEnd", sessionEnd({ reason: "clear" }), { pid: "1111" });
+  assert.equal(end.stdout, "", "SessionEnd output is discarded anyway");
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the old share is gone");
+  assert.deepEqual(
+    requests.map((q) => q.body),
+    [{ action: "stop", session_id: SESSION }],
+  );
+  assert.equal(existsSync(shareFile(OTHER_SESSION)), true, "other windows keep sharing");
+
+  const start = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    pid: "1111",
+  });
+  assert.match(out(start.stdout).systemMessage, /stopped sharing because the conversation was cleared/);
+  const again = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    pid: "1111",
+  });
+  assert.equal(again.stdout, "", "the note shows only once");
+});
+
+test("the cleared note belongs to its Claude Code process: another window's /clear doesn't show it", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionEnd", sessionEnd({ reason: "clear" }), { pid: "1111" });
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the old share is gone");
+  const other = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    pid: "2222",
+  });
+  assert.equal(other.stdout, "");
+});
+
+test("SessionEnd clear of a conversation that wasn't shared: no note, nothing sent", async () => {
+  freshHome();
+  await runHook("SessionEnd", sessionEnd({ reason: "clear" }), { pid: "1111" });
+  const start = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }), {
+    pid: "1111",
+  });
+  assert.equal(start.stdout, "");
   assert.equal(requests.length, 0);
+});
+
+test("SessionEnd of an already stop-pending share: retries the stop", async () => {
+  freshHome();
+  seedShare(SESSION, { stop_pending: true });
+  await runHook("SessionEnd", sessionEnd());
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the share is gone");
+  assert.deepEqual(requests.map((q) => q.body.action), ["stop"]);
+});
+
+test("the stop finisher ignores ids that aren't UUIDs, and shares that aren't stop-pending", async () => {
+  freshHome();
+  seedShare(SESSION); // live: a finisher must not stop it
+  const r = await runHook("--finish-stop", "", { argv: ["../../etc/passwd", "not-a-uuid", SESSION] });
+  assert.equal(r.status, 0);
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(shareFile(SESSION)), true);
+});
+
+test("a share started again while its old stop was on the way is kept (only a still-pending share is deleted)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  stopDelayMs = 400;
+  await runHook("SessionEnd", sessionEnd());
+  await waitFor(() => requests.length === 1, "the stop is on its way");
+  // The host resumed and ran /tap-in:collaborate before the old stop came back.
+  seedShare(SESSION, { url: "http://localhost:5173/s/fake-share-token-0002" });
+  await new Promise((resolve) => setTimeout(resolve, 800));
+  assert.equal(readShareFile(SESSION).url, "http://localhost:5173/s/fake-share-token-0002");
 });
 
 // ---------------------------------------------------------------------------
@@ -1388,7 +1523,7 @@ test("wrapper without Node, SessionStart: shows one systemMessage, exits 0", () 
   assert.match(o.systemMessage, /Tap In needs Node\.js/);
 });
 
-for (const name of EVENTS.filter((e) => e !== "SessionStart")) {
+for (const name of ALL_EVENTS.filter((e) => e !== "SessionStart")) {
   test(`wrapper without Node, ${name}: silent, exits 0`, () => {
     const r = runSync("/bin/sh", [hookSh, name], sampleEvent(name), noNodeEnv);
     assert.equal(r.status, 0, r.stderr);

@@ -9,8 +9,9 @@
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-09-8-ask-teammate.md):
 // - Nothing is sent until sharing starts. Sharing is a local file per session
 //   (share.mjs); without it a hook returns before any network call. The only
-//   exception: when a session that was shared is resumed or cleared, its
-//   share is stopped on the server (session id only).
+//   exception: when a session that was shared ends (the host quits, clears or
+//   switches it, #43) or is resumed, its share is stopped on the server
+//   (session id only).
 // - Sharing starts when the host types /tap-in:collaborate, or approves an
 //   ask_teammate call that the MCP server (mcp.mjs) starts it for (#8, Ali,
 //   Dec 9). UserPromptSubmit sees the command before the skill runs. It
@@ -34,8 +35,10 @@
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
 
+import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import {
   ASK_TOOL,
   COMMAND_TIMEOUT_MS,
@@ -63,6 +66,14 @@ import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
+/**
+ * SessionEnd hooks share a 1.5 s budget that a plugin can't raise, and
+ * Claude Code kills the hook's children if it's still running then (#43,
+ * Stage 1). Stdin came in 0–3 ms in every run.
+ */
+const SESSION_END_STDIN_MS = 500;
+/** How the hook runs itself, detached, to finish stops after it exits (#43). */
+const FINISH_STOP = "--finish-stop";
 /** Longest an event POST may take. Hooks time out at 10 s (hooks.json). */
 const EVENT_TIMEOUT_MS = 3000;
 /** Longest the ack after printing answers may take (#10): event + ack stay well inside 10 s. */
@@ -77,10 +88,10 @@ const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
 
 /** @returns {Promise<string>} */
-function readStdin() {
+function readStdin(/** @type {number} */ timeoutMs) {
   return new Promise((resolve) => {
     let data = "";
-    const timer = setTimeout(() => resolve(data), STDIN_TIMEOUT_MS);
+    const timer = setTimeout(() => resolve(data), timeoutMs);
     process.stdin.setEncoding("utf8");
     process.stdin.on("data", (chunk) => (data += chunk));
     process.stdin.on("end", () => {
@@ -95,19 +106,54 @@ function readStdin() {
 }
 
 /**
- * Stop a share: mark it stop-pending first (so nothing more is sent, even if
- * the server is down), then turn the links off on the server. Only a
- * confirmed stop deletes the file; otherwise it stays pending for a retry.
+ * Mark a share stop-pending: nothing more is sent, even if the server is
+ * down. @returns {boolean} whether there was a share
+ */
+function markStopPending(/** @type {string} */ sessionId) {
+  const share = readShare(sessionId);
+  if (!share) return false;
+  if (!share.stop_pending) writeShare(sessionId, { ...share, stop_pending: true });
+  return true;
+}
+
+/**
+ * Stop a share: mark it stop-pending first, then turn the links off on the
+ * server. Only a confirmed stop deletes the file, and only if it's still
+ * pending: a share started again meanwhile (/tap-in:collaborate after a
+ * resume) stays. Otherwise it stays pending for a retry.
  * @returns {Promise<boolean>} whether the server confirmed
  */
 async function stopShare(/** @type {string} */ sessionId) {
-  const share = readShare(sessionId);
-  if (share && !share.stop_pending) writeShare(sessionId, { ...share, stop_pending: true });
+  markStopPending(sessionId);
   const reply = await post({ action: "stop", session_id: sessionId }, COMMAND_TIMEOUT_MS);
   if (reply === null) return false;
-  deleteShare(sessionId);
+  if (readShare(sessionId)?.stop_pending) deleteShare(sessionId);
   return true;
 }
+
+/**
+ * Finish these stops in a detached copy of this script, which outlives the
+ * hook and Claude Code (#43, Stage 1). Returns at once.
+ * @param {string[]} sessionIds
+ */
+function finishStopsDetached(sessionIds) {
+  if (sessionIds.length === 0) return;
+  const child = spawn(process.execPath, [fileURLToPath(import.meta.url), FINISH_STOP, ...sessionIds], {
+    detached: true,
+    stdio: "ignore",
+  });
+  child.on("error", () => {});
+  child.unref();
+}
+
+/** The detached process: stop each share still pending, in parallel. */
+async function finishStops(/** @type {string[]} */ args) {
+  const ids = args.filter((id) => UUID.test(id) && readShare(id)?.stop_pending);
+  await Promise.all(ids.map(stopShare));
+}
+
+/** Shares whose stop the server hasn't confirmed yet. */
+const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
 
 const LINKS_MAY_STILL_OPEN =
   "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
@@ -133,7 +179,7 @@ function tell(name, message) {
  */
 async function startSharing(sessionId, event) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const url = await startShare(sessionId, event.cwd, { pid: process.env.CLAUDE_PID || null, promptId });
+  const url = await startShare(sessionId, event.cwd, { promptId });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
@@ -153,8 +199,8 @@ async function startSharing(sessionId, event) {
 
 /**
  * /tap-in:stop-sharing: stop this session's share, and retry every stop the
- * server hasn't confirmed yet (including ones left by resume or /clear,
- * whose session ids differ from this one).
+ * server hasn't confirmed yet (including ones left by a quit, /clear or
+ * resume, whose session ids differ from this one).
  */
 async function stopSharing(/** @type {string} */ sessionId) {
   const targets = storedShareIds().filter((id) => id === sessionId || readShare(id)?.stop_pending);
@@ -172,14 +218,18 @@ async function stopSharing(/** @type {string} */ sessionId) {
 }
 
 /**
- * SessionStart: a resumed or cleared session stops sharing (Ali, Dec 8).
- * - resume (also --continue) keeps the session id, so its own share is found;
- * - /clear gives a new id, so shares from the same Claude Code process
- *   (CLAUDE_PID) are found instead.
+ * SessionStart:
+ * - a new launch (startup, resume) finishes stops left pending, e.g. by a
+ *   quit while the server was down (#43, Ali, Dec 9), in the background;
+ * - resume (also --continue) stops this session's share, still live if
+ *   Claude Code crashed (Ali, Dec 8);
+ * - clear shows the note SessionEnd left: Claude Code runs SessionEnd first
+ *   and waits for it (#43, Stage 1).
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
 async function sessionStart(sessionId, event) {
+  if (event.source === "startup" || event.source === "resume") finishStopsDetached(pendingStopIds());
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
     const message = confirmed
@@ -190,39 +240,67 @@ async function sessionStart(sessionId, event) {
     writeNotice(sessionId, message);
     return tell("SessionStart", message);
   }
-  if (event.source === "clear" && process.env.CLAUDE_PID) {
-    const ids = storedShareIds().filter((id) => id !== sessionId && liveShare(id)?.pid === process.env.CLAUDE_PID);
-    if (ids.length === 0) return null;
-    const confirmed = (await Promise.all(ids.map(stopShare))).every(Boolean);
-    return tell(
-      "SessionStart",
-      confirmed
-        ? "Tap In stopped sharing because the conversation was cleared. Run /tap-in:collaborate to share the new one."
-        : `Tap In stopped sending because the conversation was cleared, ${LINKS_MAY_STILL_OPEN}`,
-    );
+  if (event.source === "clear") {
+    const key = processNoticeKey();
+    const note = key && takeNotice(key);
+    if (note) return tell("SessionStart", note);
   }
   return null;
 }
 
-/** A one-time message for the host, shown with the session's next prompt. */
-function noticePath(/** @type {string} */ sessionId) {
-  return join(tapInDir(), "notices", `${sessionId}.txt`);
+/**
+ * SessionEnd (#43): the host quit (`/exit`, Ctrl+C, a closed terminal, a
+ * signal, the end of a -p run), cleared the conversation, or switched to
+ * another with /resume. The event carries the ending conversation's id.
+ * Stop its share: mark it stop-pending now, then leave the server call to a
+ * detached process and return at once, inside the 1.5 s budget. Its output
+ * is discarded, so a /clear leaves a note for the new conversation's
+ * SessionStart, keyed by the Claude Code process.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+function sessionEnd(sessionId, event) {
+  const wasLive = liveShare(sessionId) !== null;
+  if (!markStopPending(sessionId)) return;
+  finishStopsDetached([sessionId]);
+  const key = processNoticeKey();
+  if (event.reason === "clear" && wasLive && key) {
+    writeNotice(
+      key,
+      "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one.",
+    );
+  }
 }
 
-function writeNotice(/** @type {string} */ sessionId, /** @type {string} */ message) {
+/** The notice key for this Claude Code process (CLAUDE_PID), or null. */
+function processNoticeKey() {
+  const pid = process.env.CLAUDE_PID;
+  return pid && /^\d{1,10}$/.test(pid) ? `pid-${pid}` : null;
+}
+
+/**
+ * A one-time message for the host: keyed by session id, shown with that
+ * session's next prompt; or by Claude Code process (`pid-<pid>`), shown by
+ * the next SessionStart clear.
+ */
+function noticePath(/** @type {string} */ key) {
+  return join(tapInDir(), "notices", `${key}.txt`);
+}
+
+function writeNotice(/** @type {string} */ key, /** @type {string} */ message) {
   try {
-    mkdirSync(dirname(noticePath(sessionId)), { recursive: true, mode: 0o700 });
-    writeFileSync(noticePath(sessionId), message, { mode: 0o600 });
+    mkdirSync(dirname(noticePath(key)), { recursive: true, mode: 0o700 });
+    writeFileSync(noticePath(key), message, { mode: 0o600 });
   } catch {
     // Only a message: losing it must not stop the hook.
   }
 }
 
-/** Read and delete the session's notice. @returns {string | null} */
-function takeNotice(/** @type {string} */ sessionId) {
+/** Read and delete a notice. @returns {string | null} */
+function takeNotice(/** @type {string} */ key) {
   try {
-    const message = readFileSync(noticePath(sessionId), "utf8");
-    rmSync(noticePath(sessionId), { force: true });
+    const message = readFileSync(noticePath(key), "utf8");
+    rmSync(noticePath(key), { force: true });
     return message;
   } catch {
     return null;
@@ -296,6 +374,12 @@ function tapInTool(sessionId, name, event) {
 async function handle(name, event) {
   const sessionId = event.session_id;
   if (typeof sessionId !== "string" || !UUID.test(sessionId)) return null;
+
+  // First: SessionEnd only ever stops a share, and never posts an event.
+  if (name === "SessionEnd") {
+    sessionEnd(sessionId, event);
+    return null;
+  }
 
   if (name === "SessionStart") {
     const output = await sessionStart(sessionId, event);
@@ -379,10 +463,12 @@ async function eventOutput(sessionId, name, event) {
 
 async function main() {
   try {
-    const raw = await readStdin();
+    const name = process.argv[2] ?? "";
+    if (name === FINISH_STOP) return await finishStops(process.argv.slice(3));
+    const raw = await readStdin(name === "SessionEnd" ? SESSION_END_STDIN_MS : STDIN_TIMEOUT_MS);
     const event = JSON.parse(raw);
     if (event === null || typeof event !== "object") return;
-    const output = await handle(process.argv[2] ?? "", event);
+    const output = await handle(name, event);
     if (!output) return;
     // Wait for the write: Node writes to a pipe asynchronously on macOS.
     await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
