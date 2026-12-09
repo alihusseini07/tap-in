@@ -307,6 +307,11 @@
   - `docs/data-model.md` now names `decisions.test.sql` and `answers.test.sql` among the pgTAP files that check browsers can't call the server-only functions;
   - this plan quotes the page's actual wording, "Claude has the answer.";
   - this plan no longer points at the temporary screenshot folder.
+- **Round 2 (Dec 9):** every section passed. One real gap, fixed:
+  - `claim_answers` had no row limit, so about 9 long answers waiting at once could go past Claude Code's 10,000-character cap. Claude Code would cut them off while the claim was still acked, breaking "no answer is lost".
+  - A claim now holds at most 5 answers, oldest first; the rest come at the next hook. This changes the branch's own unmerged migration.
+  - New tests: pgTAP (7 waiting answers are claimed as 5, then 2; failed before the change) and a plugin test pinning that 5 answers with every field at its limit stay under 9,500 characters.
+  - Not acted on: viewers can read `claim_id` and `claimed_at`. Harmless, since an ack also needs Claude's session id.
 - **Left for Ali:** click through answering on the brief at 390 px.
 - **Noted, no action:** `hook.test.mjs` grew to 1,374 lines (a test file; the repo doesn't flag it).
 

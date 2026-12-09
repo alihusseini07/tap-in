@@ -1258,6 +1258,29 @@ test("several answers are all delivered, and long notes are cut to stay under Cl
   assert.equal(o.systemMessage.split("\n").length, 6, "one host line per answer");
 });
 
+test("the most a claim can hold (5 answers, every field at its limit) stays under Claude Code's 10,000 characters", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const options = Array.from({ length: 5 }, (_, i) => `${i}${"o".repeat(199)}`);
+  deliverReply = claimReply(
+    ...Array.from({ length: 5 }, (_, i) =>
+      claimed({
+        question: `${i}${"q".repeat(499)}`,
+        answer: "approve",
+        note: "n".repeat(2000),
+        answered_by: "p".repeat(100),
+        recommendation: options[0],
+        options,
+        repeat: true,
+      }),
+    ),
+  );
+  const o = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout);
+  const context = o.hookSpecificOutput.additionalContext;
+  assert.ok(context.length <= 9500, `context is ${context.length} characters`);
+  for (let i = 0; i < 5; i++) assert.ok(context.includes(`${i}${"q".repeat(499)}`), `answer ${i} missing`);
+});
+
 test("a malformed reply prints nothing for the bad entries and acks only when something was printed", async () => {
   freshHome();
   seedShare(SESSION);

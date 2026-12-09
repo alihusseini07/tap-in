@@ -21,7 +21,9 @@ alter table public.decisions
   add column claimed_at timestamptz;  -- when; the lease runs 60 s from here
 
 -- Lease this live session's answered, undelivered decisions that no claim
--- holds (never claimed, or claimed over 60 seconds ago). Returns, per
+-- holds (never claimed, or claimed over 60 seconds ago): at most 5, oldest
+-- answer first, so the hook's text always fits under Claude Code's 10,000
+-- characters (the rest come with the next claim). Returns, per
 -- decision, what the hook words the answer with; `repeat` is true when an
 -- earlier claim was never acknowledged. Nothing for an unknown or ended
 -- session. `provisional` answers are #19's.
@@ -53,6 +55,8 @@ begin
        and d.status = 'answered'
        and d.delivered_at is null
        and (d.claimed_at is null or d.claimed_at < now() - interval '60 seconds')
+     order by d.answered_at, d.id
+     limit 5
        for update of d skip locked
   )
   update public.decisions d

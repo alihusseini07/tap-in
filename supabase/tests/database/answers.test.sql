@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(29);
+select plan(32);
 
 select has_function('public', 'claim_answers', array['text'], 'claim_answers exists');
 select has_function('public', 'ack_answers', array['text', 'uuid'], 'ack_answers exists');
@@ -200,6 +200,29 @@ select is(
   'answer_decision clears the claim and delivered_at');
 select is((select count(*)::int from public.claim_answers('fake-ans-session')), 1,
   'the new answer is claimable at once, as a first delivery');
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- At most 5 answers per claim, oldest first, so the hook's text always fits
+-- under Claude Code's 10,000 characters (#10, audit)
+-- ---------------------------------------------------------------------------
+
+set local role service_role;
+select start_sharing('fake-ans-many', 'many-app');
+select public.create_decision('fake-ans-many', format('Fake many %s?', i), format('toolu_fake_many_%s', i))
+  from generate_series(1, 7) i;
+update public.decisions d
+   set status = 'answered', answer = 'approve', answered_by = 'Priya',
+       answered_at = now() - make_interval(mins => 10 - (substring(d.tool_use_id from '\d+$'))::int)
+ where d.tool_use_id like 'toolu_fake_many_%';
+create temporary table claim4 on commit drop as
+  select * from public.claim_answers('fake-ans-many');
+select is((select count(*)::int from claim4), 5, 'a claim holds at most 5 answers');
+select is((select array_agg(question order by question) from claim4),
+  array['Fake many 1?', 'Fake many 2?', 'Fake many 3?', 'Fake many 4?', 'Fake many 5?'],
+  'the oldest answers first');
+select is((select count(*)::int from public.claim_answers('fake-ans-many')), 2,
+  'the rest come with the next claim');
 reset role;
 
 select * from finish();
