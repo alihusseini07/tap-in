@@ -10,7 +10,7 @@ import { useNow } from './useNow.ts'
 export default function StepItem({ step, stopped = false }: { step: Step; stopped?: boolean }) {
   if (step.kind === 'notice') {
     return (
-      <li className="text-sm text-slate-500 italic">
+      <li className="text-sm text-muted italic">
         <Summary text={step.summary} />
       </li>
     )
@@ -19,8 +19,8 @@ export default function StepItem({ step, stopped = false }: { step: Step; stoppe
   if (step.kind === 'prompt' || step.kind === 'reply') {
     const host = step.kind === 'prompt'
     return (
-      <li className={`rounded-lg p-3 ${host ? 'bg-indigo-50' : 'bg-slate-100'}`}>
-        <p className={`text-xs font-semibold tracking-wide uppercase ${host ? 'text-indigo-700' : 'text-slate-600'}`}>
+      <li className={`rounded-lg p-3 ${host ? 'bg-accent-soft' : 'bg-fill'}`}>
+        <p className={`text-xs font-semibold tracking-wide uppercase ${host ? 'text-accent-text' : 'text-muted'}`}>
           {host ? 'Host' : 'Claude'}
         </p>
         <p className="mt-0.5 font-medium break-words">
@@ -41,12 +41,12 @@ export default function StepItem({ step, stopped = false }: { step: Step; stoppe
         <p className="break-words">
           <Summary text={step.summary} />
           {step.agent_id && (
-            <span className="ml-2 rounded bg-violet-100 px-1.5 py-0.5 text-xs font-medium text-violet-700">
+            <span className="ml-2 rounded-md bg-fill px-1.5 py-0.5 text-xs font-medium text-muted">
               Subagent
             </span>
           )}
         </p>
-        <p className="text-sm text-slate-500">
+        <p className="text-sm text-muted">
           {frozen ? (
             'Still running when sharing stopped'
           ) : step.status === 'running' ? (
@@ -77,26 +77,26 @@ function StatusMark({ status }: { status: string | null }) {
       <span
         aria-label="Running"
         role="img"
-        className={`${box} animate-spin border-2 border-indigo-200 border-t-indigo-600`}
+        className={`${box} animate-spin border-2 border-accent-border border-t-accent`}
       />
     )
   }
   if (status === null) {
     return (
-      <span aria-label="Unknown" role="img" className={`${box} bg-slate-100 text-slate-500`}>
+      <span aria-label="Unknown" role="img" className={`${box} bg-fill text-muted`}>
         –
       </span>
     )
   }
   if (status === 'failed') {
     return (
-      <span aria-label="Failed" role="img" className={`${box} bg-red-100 text-red-700`}>
+      <span aria-label="Failed" role="img" className={`${box} bg-danger-soft text-danger-text`}>
         ✕
       </span>
     )
   }
   return (
-    <span aria-label="Done" role="img" className={`${box} bg-emerald-100 text-emerald-700`}>
+    <span aria-label="Done" role="img" className={`${box} bg-success-soft text-success-text`}>
       ✓
     </span>
   )

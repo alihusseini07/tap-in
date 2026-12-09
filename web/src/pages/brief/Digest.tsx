@@ -1,0 +1,266 @@
+import type { ReactNode } from 'react'
+import { Link } from 'react-router'
+import {
+  answerLabel,
+  decisionStatus,
+  parseBrief,
+  parseOptions,
+  recommendedIndex,
+  type Brief as BriefFields,
+  type DecisionStatus,
+  type Option,
+} from '../../lib/brief.ts'
+import type { Decision, SessionInfo } from '../../lib/timeline.ts'
+import { Folded, Summary } from '../session/parts.tsx'
+import { useNow } from '../session/useNow.ts'
+
+/**
+ * A decision's digest (#9, restyled in #50): why you and where it stands,
+ * then the context, what it affects and the evidence, and the options last,
+ * so the choice is read after what it depends on. No filled boxes: sections
+ * are separated by space and soft lines, and colour marks status only (Ali,
+ * Dec 9). The question itself is the page's heading. Everything renders as
+ * React text, never HTML.
+ */
+export default function Digest({
+  decision,
+  session,
+  stopped,
+  liveHref,
+}: {
+  decision: Decision
+  session: SessionInfo | null
+  stopped: boolean
+  liveHref: string
+}) {
+  const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
+  const brief = parseBrief(decision.brief)
+  const options = parseOptions(decision.options)
+  const picked = recommendedIndex(options, decision.recommendation)
+  const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
+
+  return (
+    <div className="space-y-8">
+      <div className="space-y-3">
+        {brief.whyYou && <p className="text-muted">{brief.whyYou}</p>}
+        <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
+        {stopped && (
+          <p className="flex items-center gap-2 text-sm text-muted">
+            <Dot tone="muted" />
+            The host stopped sharing. This brief is as it was then.
+          </p>
+        )}
+      </div>
+
+      <Context context={brief.context} />
+
+      {(brief.affects.length > 0 || brief.undo) && (
+        <Section title="What it affects">
+          <dl className="space-y-2">
+            {brief.undo && (
+              <Row label="Undo">
+                <span className="inline-flex items-center gap-2">
+                  <Dot tone={brief.undo === 'hard' ? 'waiting' : 'done'} />
+                  {brief.undo === 'hard' ? 'Hard to undo' : 'Easy to undo'}
+                </span>
+              </Row>
+            )}
+            {brief.affects.length > 0 && (
+              <Row label="Touches">
+                <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                  {brief.affects.map((item, i) => (
+                    <li key={i} className="min-w-0">
+                      <code className="font-mono text-sm break-all text-muted">{item}</code>
+                    </li>
+                  ))}
+                </ul>
+              </Row>
+            )}
+          </dl>
+        </Section>
+      )}
+
+      {brief.evidence.length > 0 && (
+        <Section title="Evidence">
+          {brief.evidence.map((item, i) => (
+            <Folded key={i} label={item.title} text={item.body} />
+          ))}
+        </Section>
+      )}
+
+      <Section title={options.length ? 'Options' : 'Approve or reject'}>
+        {options.length > 0 && (
+          <ol className="space-y-2">
+            {options.map((option, i) => (
+              <OptionRow
+                key={`${i}-${option.label}`}
+                option={option}
+                recommended={i === picked}
+                reason={i === picked ? decision.recommendation_reason : null}
+                chosen={answered !== null && answered === option.label}
+              />
+            ))}
+          </ol>
+        )}
+        {picked === -1 && decision.recommendation && (
+          <div className="rounded-card border border-border p-4">
+            <p className="font-medium break-words">
+              Claude recommends: <Summary text={answerLabel(decision.recommendation)} />
+            </p>
+            {decision.recommendation_reason && <Reason text={decision.recommendation_reason} />}
+          </div>
+        )}
+      </Section>
+
+      <div className="border-t border-border pt-4 text-sm">
+        <Link to={liveHref} className="font-medium text-foreground underline underline-offset-4 hover:text-muted">
+          Open the live session
+        </Link>
+        <p className="mt-0.5 text-muted">
+          See what Claude is doing{session?.host_name ? ` in ${session.host_name}'s session` : ''}
+          {session?.project ? ` (${session.project})` : ''}, and steer it.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Section({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="space-y-3 border-t border-border pt-6">
+      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      {children}
+    </section>
+  )
+}
+
+/** A label and its value: side by side on wide screens, stacked on phones. */
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="grid gap-x-6 gap-y-0.5 sm:grid-cols-[9rem_1fr]">
+      <dt className="text-sm text-muted sm:pt-0.5">{label}</dt>
+      <dd className="min-w-0 break-words">{children}</dd>
+    </div>
+  )
+}
+
+const DOTS: Record<DecisionStatus['tone'], string> = {
+  waiting: 'bg-attention',
+  continuing: 'bg-attention',
+  done: 'bg-success',
+  muted: 'bg-neutral',
+}
+
+function Dot({ tone }: { tone: DecisionStatus['tone'] }) {
+  return <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full ${DOTS[tone]}`} />
+}
+
+function StatusLine({ status, note }: { status: DecisionStatus; note: string | null }) {
+  return (
+    <div role="status" className="text-sm">
+      <p className="flex items-baseline gap-2 font-medium break-words">
+        <span className="relative -top-px">
+          <Dot tone={status.tone} />
+        </span>
+        <span>
+          <Summary text={status.text} />
+        </span>
+      </p>
+      {note && <p className="mt-1 pl-4 break-words text-muted">“{note}”</p>}
+    </div>
+  )
+}
+
+function OptionRow({
+  option,
+  recommended,
+  reason,
+  chosen,
+}: {
+  option: Option
+  recommended: boolean
+  reason: string | null
+  chosen: boolean
+}) {
+  return (
+    <li className={`rounded-card border p-4 ${chosen ? 'border-border-strong' : 'border-border'}`}>
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+        <p className="font-medium break-words">
+          <Summary text={option.label} />
+        </p>
+        {(recommended || chosen) && (
+          <span className="flex gap-3 text-xs font-medium text-muted">
+            {recommended && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-success-text">
+                <span aria-hidden>✓</span>
+                Claude recommends
+              </span>
+            )}
+            {chosen && (
+              <span className="inline-flex items-center gap-1.5">
+                <Dot tone="done" />
+                The answer
+              </span>
+            )}
+          </span>
+        )}
+      </div>
+      {option.tradeoff && (
+        <p className="mt-1 text-sm break-words text-muted">
+          <Summary text={option.tradeoff} />
+        </p>
+      )}
+      {reason && <Reason text={reason} />}
+    </li>
+  )
+}
+
+function Reason({ text }: { text: string }) {
+  return (
+    <p className="mt-2 border-l-2 border-border pl-3 text-sm break-words text-muted">
+      <Summary text={text} />
+    </p>
+  )
+}
+
+function Context({ context }: { context: BriefFields['context'] }) {
+  const { text, goal, decisionsSoFar, constraints } = context
+  if (!text && !goal && decisionsSoFar.length === 0 && constraints.length === 0) return null
+  return (
+    <Section title="Context">
+      {text && <p className="break-words whitespace-pre-line">{text}</p>}
+      {(goal || decisionsSoFar.length > 0 || constraints.length > 0) && (
+        <dl className="space-y-3">
+          {goal && (
+            <Row label="Goal">
+              <Summary text={goal} />
+            </Row>
+          )}
+          {decisionsSoFar.length > 0 && (
+            <Row label="Decided so far">
+              <ul className="space-y-1">
+                {decisionsSoFar.map((d, i) => (
+                  <li key={i}>
+                    <Summary text={d.what} />
+                    {d.by && <span className="text-subtle"> · {d.by}</span>}
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
+          {constraints.length > 0 && (
+            <Row label="Constraints">
+              <ul className="space-y-1">
+                {constraints.map((c, i) => (
+                  <li key={i}>
+                    <Summary text={c} />
+                  </li>
+                ))}
+              </ul>
+            </Row>
+          )}
+        </dl>
+      )}
+    </Section>
+  )
+}

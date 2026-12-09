@@ -162,7 +162,7 @@ describe('the brief', () => {
     expect(screen.getByText('Hard to undo')).toBeTruthy()
     expect(screen.getByText('db/schema.sql').tagName).toBe('CODE')
     expect(screen.getByText('Add sign-up')).toBeTruthy()
-    expect(listItem('Email and password only').textContent).toContain('(Jordan)')
+    expect(listItem('Email and password only').textContent).toContain('· Jordan')
     expect(screen.getByText('Ship by Friday')).toBeTruthy()
 
     const evidence = screen.getByText('Proposed table').closest('details')!

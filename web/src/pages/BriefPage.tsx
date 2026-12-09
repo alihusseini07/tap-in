@@ -4,7 +4,8 @@ import { Navigate, useParams } from 'react-router'
 import type { Database } from '../lib/database.types.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
-import Brief from './brief/Brief.tsx'
+import { forWhom } from '../lib/brief.ts'
+import Digest from './brief/Digest.tsx'
 import Layout from './Layout.tsx'
 import { Summary } from './session/parts.tsx'
 
@@ -38,8 +39,8 @@ function DecisionBrief({ client, token }: { client: SupabaseClient<Database>; to
   }
 
   return (
-    <Layout title={<Summary text={decision.question} />}>
-      <Brief decision={decision} session={state.session} stopped={state.status === 'stopped'} liveHref={`/s/${token}`} />
+    <Layout title={<Summary text={decision.question} />} kicker={`For ${forWhom(decision)}`}>
+      <Digest decision={decision} session={state.session} stopped={state.status === 'stopped'} liveHref={`/s/${token}`} />
     </Layout>
   )
 }

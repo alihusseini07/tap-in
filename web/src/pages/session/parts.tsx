@@ -6,7 +6,7 @@ export function Summary({ text }: { text: string }) {
     <>
       {codeSpans(text).map((span, i) =>
         span.code ? (
-          <code key={i} className="rounded bg-slate-100 px-1 py-0.5 font-mono text-[0.9em] text-slate-800">
+          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] text-foreground">
             {span.text}
           </code>
         ) : (
@@ -21,8 +21,8 @@ export function Summary({ text }: { text: string }) {
 export function Folded({ label, text }: { label: string; text: string }) {
   return (
     <details className="mt-1 text-sm">
-      <summary className="cursor-pointer text-slate-500 hover:text-slate-700">{label}</summary>
-      <pre className="mt-1 max-h-80 overflow-auto rounded-md bg-slate-900 p-3 font-mono text-xs whitespace-pre-wrap break-words text-slate-100">
+      <summary className="cursor-pointer text-muted hover:text-foreground">{label}</summary>
+      <pre className="mt-1 max-h-80 overflow-auto rounded-control bg-inset p-3 font-mono text-xs whitespace-pre-wrap break-words text-foreground">
         {text}
       </pre>
     </details>

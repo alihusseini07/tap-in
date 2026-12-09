@@ -10,11 +10,11 @@ import { useNow } from './useNow.ts'
 export default function DecisionItem({ decision }: { decision: Decision }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
   return (
-    <li className="rounded-lg border border-amber-300 bg-amber-50 p-3">
-      <p className="text-xs font-semibold tracking-wide text-amber-800 uppercase">Decision for {forWhom(decision)}</p>
+    <li className="rounded-card border border-attention-border bg-attention-soft p-3">
+      <p className="text-xs font-semibold tracking-wide text-attention-text uppercase">Decision for {forWhom(decision)}</p>
       <p className="mt-0.5 font-medium break-words">{decision.question}</p>
-      <p className="text-sm text-slate-700">{decisionStatus(decision, now).text}</p>
-      {decision.note && <p className="text-sm break-words text-slate-600 italic">“{decision.note}”</p>}
+      <p className="text-sm text-foreground">{decisionStatus(decision, now).text}</p>
+      {decision.note && <p className="text-sm break-words text-muted italic">“{decision.note}”</p>}
     </li>
   )
 }

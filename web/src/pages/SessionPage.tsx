@@ -61,20 +61,20 @@ function Item({ item, stopped }: { item: TimelineItem; stopped: boolean }) {
 function Header({ state, name, onChangeName }: { state: LiveState; name: string; onChangeName: () => void }) {
   const started = state.session && new Date(state.session.created_at)
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
       {state.status === 'live' && (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 font-medium text-emerald-700">
-          <span aria-hidden className="size-2 animate-pulse rounded-full bg-emerald-500" />
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-success-soft px-2 py-0.5 font-medium text-success-text">
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-success" />
           <span>Live</span>
         </span>
       )}
       {state.status === 'stopped' && (
-        <span className="rounded-full bg-slate-100 px-2 py-0.5 font-medium text-slate-600">Sharing stopped</span>
+        <span className="rounded-full bg-fill px-2 py-0.5 font-medium text-muted">Sharing stopped</span>
       )}
       {started && <span>Started {started.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>}
       <span>
         Watching as {name || 'Guest'} ·{' '}
-        <button type="button" className="underline hover:text-slate-700" onClick={onChangeName}>
+        <button type="button" className="underline hover:text-foreground" onClick={onChangeName}>
           Change name
         </button>
       </span>
@@ -84,7 +84,7 @@ function Header({ state, name, onChangeName }: { state: LiveState; name: string;
 
 function Message({ state, empty }: { state: LiveState; empty: boolean }) {
   if (state.status === 'stopped') return <p className="font-semibold">The host stopped sharing.</p>
-  if (state.status === 'live') return empty ? <p className="text-slate-500">Claude's actions will appear here as they happen.</p> : null
+  if (state.status === 'live') return empty ? <p className="text-muted">Claude's actions will appear here as they happen.</p> : null
   return <ConnectionMessage state={state} />
 }
 
@@ -125,7 +125,7 @@ function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string)
         <label className="block">
           <span className="text-sm font-medium">Your name</span>
           <input
-            className="mt-1 block w-full rounded-md border border-slate-300 px-3 py-2"
+            className="mt-1 block w-full rounded-control border border-border-strong bg-surface px-3 py-2 text-base placeholder:text-subtle"
             value={value}
             maxLength={60}
             autoFocus
@@ -133,10 +133,10 @@ function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string)
             onChange={(event) => setValue(event.target.value)}
           />
         </label>
-        <button type="submit" className="rounded-md bg-indigo-600 px-4 py-2 font-semibold text-white">
+        <button type="submit" className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-foreground hover:bg-accent-hover">
           Join
         </button>
-        <p className="text-sm text-slate-500">Leave it blank to join as Guest.</p>
+        <p className="text-sm text-muted">Leave it blank to join as Guest.</p>
       </form>
     </Layout>
   )

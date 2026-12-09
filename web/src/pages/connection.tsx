@@ -34,7 +34,7 @@ export function WithSupabase({
 export function ConnectionMessage({ state }: { state: LiveState }) {
   switch (state.status) {
     case 'connecting':
-      return <p className="text-slate-500">Connecting…</p>
+      return <p className="text-muted">Connecting…</p>
     case 'invalid-link':
       return <p>This link doesn't work. It may have been turned off.</p>
     case 'error':
