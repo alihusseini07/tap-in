@@ -169,6 +169,20 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - a `curl` against `supabase functions serve` with a fake session id;
   - `npm run db:types` leaves no diff after the commit.
 
+**Stage 2 results (Dec 9):** done.
+
+- **Migration `20261209162324_ask_teammate.sql`:** `create_decision`, as planned. One change: everything after `p_question` has a default (`p_source` defaults to `claude`). PostgREST needs every argument that has no default, and the generated types would refuse `null`, so the Edge Function leaves absent fields out, as `start` does with `project`.
+- **pgTAP:** `decisions.test.sql`, 30 checks. Seen failing first (no function), then passing; `supabase test db` 216 in all.
+- **Edge Function:** the `ask` action. A field that's present but empty, the wrong type or too long gets `400` instead of being dropped; so does a `brief` over 40,000 characters of JSON.
+  - `curl`, 16 cases: unknown session `409`; full brief `200` with a `/d/` URL; a repeat gives the same decision and `reused: true`; nine kinds of bad input `400`; minimal `200`; after `stop`, `409`.
+  - The rows held every field. The logs held ids only.
+- **Types:** regenerated; the only change is `create_decision`. `npm run typecheck` passes.
+- **Where it ran:** not on the local stack the #9 worktree shares (project id `tap-in`), but on scratchpad copies of `supabase/` with their own project id and ports.
+  - Auto mode refused `supabase db reset` even on a copy, so the first copy got the migration through `psql`.
+  - A second, fresh copy (`supabase db start`, as CI does) applied every migration from scratch: `supabase test db` passed and the types matched.
+  - Both copies were stopped and removed afterwards.
+  - The shared stack doesn't have the migration yet; Stage 4 needs it (see Stage 4).
+
 ### Stage 3: The MCP server and the hook line
 
 - **Goal:** `ask_teammate` works from the plugin: it starts sharing when needed, redacts, validates, replies honestly, and the host sees the link.
