@@ -50,14 +50,22 @@ export default function DecisionPanel({
     root.current?.querySelector<HTMLElement>('[data-question]')?.focus({ preventScroll: true })
   }, [])
 
-  // Escape closes; ← and → flip while focus is in the panel, except in a
-  // text field (#50 review).
+  // Escape closes (or, in a text field, leaves it); ← and → flip while focus
+  // is in the panel, except in a text field (#50 review).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      // The target can be the window itself, which isn't an element.
+      const target = event.target instanceof HTMLElement ? event.target : null
+      const typing = target?.closest('input, textarea, [contenteditable]') ?? null
+      if (event.key === 'Escape') {
+        // In a text field, Escape only leaves it, so a half-written answer
+        // isn't lost; a second Escape closes the panel (#50 audit).
+        if (typing instanceof HTMLElement) typing.blur()
+        else onClose()
+        return
+      }
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
-      const target = event.target as HTMLElement | null
-      if (!target || !root.current?.contains(target) || target.closest('input, textarea, [contenteditable]')) return
+      if (!target || !root.current?.contains(target) || typing) return
       event.preventDefault()
       flip(event.key === 'ArrowRight' ? 1 : -1)
     }

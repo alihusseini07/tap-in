@@ -458,6 +458,21 @@ describe('the live view around it (#50)', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: 'You: Priya' })).toBeTruthy())
   })
 
+  test('Escape in the note box leaves the box and keeps the draft; a second Escape closes', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision()))
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Two tables/ }))
+    const note = within(panel()).getByLabelText(/Note for Claude/)
+    fireEvent.change(note, { target: { value: 'Keep auth apart.' } })
+    note.focus()
+    fireEvent.keyDown(note, { key: 'Escape' })
+    expect(panel()).toBeTruthy()
+    expect(document.activeElement).not.toBe(note)
+    expect((within(panel()).getByLabelText(/Note for Claude/) as HTMLTextAreaElement).value).toBe('Keep auth apart.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+  })
+
   test('a decision answered while open keeps its place in the flip', () => {
     localStorage.setItem('tap-in:viewer-name', 'Maya')
     const later = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Ship the migration now?', created_at: '2026-12-09T10:02:00Z' })
