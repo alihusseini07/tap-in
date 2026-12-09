@@ -78,6 +78,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - UserPromptSubmit's `prompt` for plain and full names, with arguments that have extra spaces, quotes and a colon: what's kept exactly, and whether the plain name arrives as `/tap-in:ask-teammate …`.
 - **Results** go into this plan and `docs/claude-code-integration.md`.
 
+**Stage 1 results (Dec 9):** done; everything the plan relies on held. Details are in `docs/claude-code-integration.md` ("`/ask-teammate`: a skill that has Claude call the MCP tool").
+
+- **`$ARGUMENTS`** reaches the skill trimmed, inner spacing kept. **`argument-hint`** shows after the command in the autocomplete.
+- **UserPromptSubmit's `prompt`** is `/tap-in:ask-teammate` plus the words exactly as typed, for plain `/ask-teammate` picked with Tab and for the full name. So the hook's note (trimmed) equals what Claude sees.
+- **One `prompt_id`** across the command, the `ask_teammate` PreToolUse and PostToolUse, and Stop.
+- **Claude called the tool once** from the host-only skill, taking role and name from the arguments, in `-p` and interactive.
+- **The forced prompt** showed in auto mode when unshared. In `-p` it can't be answered, so the call is declined and nothing is sent.
+- **Not a blocker, but worth knowing:** typing `/ask-tea` and Tab picked a personal `/task-start` skill, so the demo should type the full `/ask-teammate`.
+- The draft skill ran as planned, and becomes Stage 2's `SKILL.md` unchanged.
+
 ### Stage 2: The plugin: skill, `source` mark, host note
 
 - **Changes:**

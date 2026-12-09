@@ -313,6 +313,18 @@ We're avoiding a file in `${CLAUDE_PLUGIN_DATA}` that holds "the" session id: tw
   - auto mode: no prompt; the call runs.
   - A PreToolUse `permissionDecision: "ask"` forces the prompt even in auto mode, and the prompt shows its `permissionDecisionReason`.
 
+### `/ask-teammate`: a skill that has Claude call the MCP tool (tested in #11, Stage 1)
+
+Tested on the pinned 2.1.337 (Dec 9), with a copy of the plugin, a stub server and a logging hook, in `-p` and interactive (driven with `expect`, auto mode):
+
+- **`$ARGUMENTS` in a plugin skill** is replaced with the host's words after the command, trimmed at the ends, inner spacing kept. Claude sees them in the skill's text; the transcript also has them as `<command-args>`.
+- **`argument-hint`** shows after the command once it's picked from the autocomplete (`/tap-in:ask-teammate [who] [what to decide, and a note for them]`). The autocomplete lists it with its `description`.
+  - Typing plain `/ask-teammate` and pressing Tab picks `/tap-in:ask-teammate`. A shorter prefix can pick another skill: `/ask-tea` matched a personal `/task-start`.
+- **UserPromptSubmit's `prompt`** is the resolved full name plus the host's words exactly as typed, inner and leading spaces included (`"/tap-in:ask-teammate   designer: … \"wizard\"?  Kerry, …"`), in `-p` and interactive.
+- **One turn, one `prompt_id`:** the command's UserPromptSubmit, Claude's ToolSearch for the deferred MCP tool, the `ask_teammate` PreToolUse and PostToolUse, and Stop all carry the same `prompt_id`. So the hook can tell that a call belongs to the host's command.
+- **`disable-model-invocation: true` doesn't stop the skill's text from steering Claude:** Claude loaded the deferred tool (ToolSearch) and called `ask_teammate` once, with the role and name taken from the arguments.
+- **The forced prompt still shows** in auto mode for a call that would start sharing, with the hook's reason. In `-p`, where nobody can answer it, the call is declined and nothing is sent, even with `--allowedTools` naming the tool; Claude tells the host so.
+
 ## Distributing the plugin to others at AXL (tested)
 
 - **Teammates who answer decisions install nothing.** They just open the link.
