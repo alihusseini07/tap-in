@@ -78,6 +78,18 @@ function redactorFor(event) {
 }
 
 /**
+ * The same redaction for text that isn't from a hook event: ask_teammate's
+ * brief (#8). Patterns, the project's .env values and secret-named
+ * environment variables become [REDACTED], then the home folder becomes ~.
+ * @param {string | null | undefined} cwd the project folder
+ * @returns {(text: string) => string}
+ */
+export function textCleaner(cwd) {
+  const scrub = redactorFor({ cwd });
+  return (text) => tildeHome(scrub(head(text, MAX_RAW)));
+}
+
+/**
  * A path as viewers may see it: relative to the project when inside it,
  * otherwise the file name only (an absolute path carries the host's username).
  * Without a project folder, the file name only.
@@ -185,6 +197,16 @@ function toolSummary(tool, input, cwd, clean) {
       return "Asking the host a question";
     case "ToolSearch":
       return "Loading a tool";
+    // Tap In's own tools (#8). Who the brief is for, not the brief: the
+    // decision row carries that, and the live page shows it.
+    case "mcp__plugin_tap-in_tapin__ask_teammate": {
+      const role = text("role", 60);
+      const assignee = text("assignee", 60);
+      if (assignee) return role ? `Asking ${assignee} (${role})` : `Asking ${assignee}`;
+      return role ? `Asking the ${role}` : "Asking a teammate";
+    }
+    case "mcp__plugin_tap-in_tapin__set_ask_prompt":
+      return "Changing when Tap In asks the host";
   }
   const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
   if (mcp) return `Using \`${cut(mcp[2] ?? "", 60)}\` (\`${cut(mcp[1] ?? "", 60)}\`)`;

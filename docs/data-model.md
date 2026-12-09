@@ -109,6 +109,23 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 
 `undo` is `easy` or `hard`. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do.
 
+**What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
+
+- `question`: up to 500 characters;
+- `role` and `assignee`: up to 100 each;
+- `options`: up to 5, each a unique `label` (up to 200) and an optional `tradeoff` (up to 500);
+- `recommendation`: one of the labels when there are options;
+- `recommendation_reason`: up to 2,000;
+- `brief.why_you`: up to 500;
+- `brief.affects`: up to 20 items of 200;
+- `brief.undo`;
+- `brief.context.goal`: up to 500;
+- `brief.context.decisions_so_far`: up to 10 items (`what` up to 300, `by` up to 100);
+- `brief.context.constraints`: up to 10 items of 300;
+- `brief.evidence`: up to 5 items (`title` up to 200, `body` up to 2,000).
+
+Empty fields are left out.
+
 ### `steers`: notes from viewers to Claude
 
 | Column | Notes |

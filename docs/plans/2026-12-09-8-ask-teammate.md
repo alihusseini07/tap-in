@@ -17,6 +17,21 @@
 - **An optional `assignee`,** so the reply reads "Sent to Maya (designer)", or "Sent to the designer" without one.
 - **Keep Claude Code's permission prompt** for `ask_teammate`, so the host sees each brief before it leaves.
 
+**Stage 1 decisions (Ali, Dec 9):**
+
+- **The tool finds its session from a per-call file.**
+  - The PreToolUse hook for `ask_teammate` (which has the true `session_id`) writes `~/.claude/tap-in/calls/<tool_use_id>.json`. It's local only; nothing is sent.
+  - The MCP server reads it by `_meta["claudecode/toolUseId"]`, so it's exact for every call, even after `/clear`.
+  - The env id is the fallback if the file is missing.
+  - On success the server adds the links to the same file, and the PostToolUse hook reads them for the host's line, then deletes the file. That avoids parsing the tool's text.
+  - Files more than a day old (denied calls) are swept at the next PreToolUse.
+- **A toggle for when Tap In asks the host,** set by asking Claude, for now. Ali later wants a web page that introduces Tap In and sets this up.
+  - `ask_only_to_start` (the default): the PreToolUse hook forces the permission prompt (`ask`) when a call would start sharing, even in auto mode.
+  - `always`: it forces the prompt for every `ask_teammate` call.
+  - Kept in `~/.claude/tap-in/settings.json` (`ask_prompt`: `"start"` or `"always"`).
+  - A second MCP tool, `set_ask_prompt`, changes it. Moving to `always` (stricter) just applies; moving back to `start` forces a prompt, so Claude can't loosen the safeguard on its own.
+- **Stage 4 may add the migration to the local stack shared with #9** (`supabase migration up`).
+
 ## Success criteria
 
 1. **From the issue:** Claude calls the tool in a real session (`claude --plugin-dir plugin`, against the local stack) and gets the non-blocking reply at once.
@@ -206,6 +221,26 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - Hook: PostToolUse for `ask_teammate` shows the link line (and the sharing line when it started); other tools are unchanged.
   - `hook.test.mjs` stays green after the extraction.
   - `npm test` on Node 20 and 24, `npm run typecheck`, `npm run validate:plugin`.
+
+**Stage 3 results (Dec 9):** done.
+
+- **`share.mjs` (new):** the share-file helpers, `post()` and `startShare()` moved out of `hook.mjs` unchanged, plus the call files and the settings file. `/tap-in:collaborate` and `ask_teammate` start sharing through the same `startShare()` and tell the host with the same `sharingMessage()`.
+- **`mcp.mjs` (new):** the server, as planned.
+  - `prepareAsk` checks and redacts the brief: fail closed, limits checked after redaction, only schema fields kept. The limits are recorded in `docs/data-model.md`.
+  - It answers `server/discover` with `-32601` (#8, Stage 1).
+  - Results are text only, since `structuredContent` would replace the text Claude sees.
+- **`.mcp.json` (new):** the server `tapin`, run with `node` directly so its parent pid is Claude Code's. `server_url` reaches it as `CLAUDE_PLUGIN_OPTION_SERVER_URL`.
+- **`hook.mjs`:** `tapInTool` handles the two tools:
+  - **PreToolUse for `ask_teammate`:** sweeps old call files, writes the call file, and forces the host's prompt when the call would start sharing, or for every brief with `ask_prompt: always`. The reason shown says what sharing means.
+  - **PostToolUse for `ask_teammate`:** shows the brief link (and the sharing message first, when the call started sharing), then deletes the call file. PostToolUseFailure deletes it too.
+  - **PreToolUse for `set_ask_prompt` to `start`:** forces the prompt.
+  - The header now says sharing starts with `/collaborate` or an approved `ask_teammate` call.
+- **`steps.mjs`:** "Asking Maya (designer)", "Asking the designer" and "Changing when Tap In asks the host". It also exports `textCleaner()`, the redactor for text that isn't from a hook event.
+- **Tests (written first and seen failing):**
+  - `mcp.test.mjs`: 33 tests (protocol, sending, starting a share, failures, redaction, 12 kinds of bad input, fail closed, the setting, a stdout that holds only JSON-RPC);
+  - 16 new tests in `hook.test.mjs`;
+  - one summary in the summaries table changed on purpose, and a generic MCP case was added.
+- **Checks:** `npm test -w plugin` 128 on Node 26 and on Node 20; `npm run typecheck`; `npm run lint`; `npm run validate:plugin` (passes; its plugin-directory notes about a README, licence and icon were there before).
 
 ### Stage 4: Real session end to end, and docs
 
