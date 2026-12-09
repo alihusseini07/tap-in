@@ -94,6 +94,16 @@
   5. **UserPromptSubmit with `additionalContext`** on a normal prompt (tested in #4 for the command; re-check with a plain prompt).
 - **Changes:** none in the repo, apart from the findings in `docs/claude-code-integration.md` and this plan.
 - **Verify:** `-p` runs and one interactive run through a pseudo-terminal, as in #4 and #13. Each check uses a unique marker word that Claude must repeat.
+- **Done (Dec 9).**
+  - **Setup:** six `-p` runs on the pinned 2.1.337, in the trusted scratch folder, with a throwaway plugin. No `--allowedTools` was needed: Read, a failing Read and a subagent run without prompts.
+  - **Results:**
+    1. **Stop `additionalContext`:** the turn continued and Claude said the word in a second message. `decision: "block"` plus `reason` did the same. Both made the next Stop arrive with `stop_hook_active: true`.
+    2. **PostToolUseFailure `additionalContext`:** reached Claude.
+    3. **A subagent's PostToolUse:** the context went to the subagent only. The main agent heard of it only because the subagent quoted it.
+    4. **PostToolUse with both fields:** each went to its place.
+    5. **UserPromptSubmit `additionalContext` on a plain prompt:** reached Claude.
+  - **So, as planned:** answers are delivered on main-agent PostToolUse, PostToolUseFailure, Stop and the host's prompt, and never on events with `agent_id`. Stop uses `additionalContext` (not `decision: "block"`), the same field as the other events.
+  - **Deviation:** the interactive run was skipped. `-p` settled every question, and the interactive display of `systemMessage` was already tested in #8. Findings are in `docs/claude-code-integration.md`, "Sending text back to Claude".
 
 ### Stage 2: server: claim with a lease, acknowledge
 

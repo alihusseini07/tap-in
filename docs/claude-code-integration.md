@@ -347,11 +347,24 @@ We're avoiding a file in `${CLAUDE_PLUGIN_DATA}` that holds "the" session id: tw
 Goes inside `hookSpecificOutput`, and is added to Claude's context as a system reminder.
 
 - SessionStart: at the start of the conversation. UserPromptSubmit: alongside the prompt.
-- PreToolUse and PostToolUse: next to the tool result.
-- Stop: at the end of the turn, and the conversation continues.
+- PreToolUse, PostToolUse and PostToolUseFailure: next to the tool result or error.
+- Stop: the turn continues, and Claude acts on it (tested in #10). The next Stop has `stop_hook_active: true`. Claude Code ends the turn after eight continuations in a row (hooks).
 - Capped at 10,000 characters per field.
 
 Tested: SessionStart, UserPromptSubmit and PostToolUse context all reached Claude, including PostToolUse after an MCP tool call.
+
+**Tested in #10, Stage 1** (Dec 9, pinned 2.1.337, `-p` with a throwaway plugin; each check gave a marker word that Claude had to repeat):
+
+| Hook output | Result |
+| --- | --- |
+| PostToolUse `additionalContext` plus `systemMessage` | Claude repeated the word; the `systemMessage` appeared in the event stream. Both work together. |
+| PostToolUseFailure `additionalContext` (a Read of a missing file) | Claude repeated the word. |
+| UserPromptSubmit `additionalContext` on a plain prompt | Claude repeated the word. |
+| Stop `hookSpecificOutput.additionalContext` | **The turn continued:** Claude answered the prompt, then wrote a second message with the word. The next Stop had `stop_hook_active: true`. |
+| Stop `decision: "block"` plus `reason` | The same: the turn continued, and the next Stop had `stop_hook_active: true`. |
+| A subagent's PostToolUse (`agent_id` set) `additionalContext` | **It went to the subagent, not the main agent.** The main agent knew the word only because the subagent quoted it in its report. The Agent tool's own PostToolUse fires in the main agent, without `agent_id`. |
+
+So Tap In delivers answers only on events without `agent_id`. Context given to a subagent would reach the main agent only if the subagent chose to repeat it.
 
 ```json
 {
