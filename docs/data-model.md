@@ -141,7 +141,9 @@ Empty fields are left out.
 | `session_id` | |
 | `body` | 1–2,000 characters, trimmed |
 | `author_name`, `author_user` | display name, browser user id |
-| `created_at`, `delivered_at` | |
+| `created_at` | |
+| `delivered_at` | when the hook acknowledged returning the steer to Claude (#14); null means not yet. The page's bubble reads "Sent to Claude" once it's set. |
+| `claim_id`, `claimed_at` | #14. The claim that holds the steer for delivery, and when it was made; the lease runs 60 s. Shares its id with the answers claimed by the same event. |
 
 ### `links` and `viewers`: access (never readable by browsers, except a browser's own `viewers` rows)
 
@@ -163,9 +165,9 @@ Each runs with the owner's rights and checks the caller itself.
 | `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
-## Server-only functions (#4, #5, #6, #8, #10, #43)
+## Server-only functions (#4, #5, #6, #8, #10, #14, #43)
 
-The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `idle_sessions.test.sql`).
+The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `steers.test.sql`, `idle_sessions.test.sql`).
 
 | Function | Does |
 | --- | --- |
@@ -175,6 +177,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 | `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id always makes a new decision; the plugin always sends one, including for the host's `/ask-teammate` (#11), which goes through `ask_teammate`. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
 | `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
 | `ack_answers(p_claude_session_id, p_claim_id)` | #10. Sets `delivered_at` on the session's answers that claim still holds; returns how many. An answer claimed again since belongs to the newer claim. Works after the session stopped. |
+| `claim_steers(p_claude_session_id, p_claim_id)` | #14. Leases the live session's undelivered steers that no claim holds (never claimed, or claimed over 60 s ago), at most 3 at a time, oldest first, under the caller's `p_claim_id` (the Edge Function passes the same id it got from `claim_answers`, so one ack covers both). Returns per steer: `steer_id`, `body`, `author_name`, `created_at` and `repeat`. One statement that skips rows another claim has locked. Nothing for an unknown or ended session; `22023` for a null claim id. |
+| `ack_steers(p_claude_session_id, p_claim_id)` | #14. Sets `delivered_at` on the session's steers that claim still holds; returns how many. Works after the session stopped. |
 | `session_last_seen(p_session_id)` | #43. When the host's plugin last wrote anything for the session: the latest of the session's `created_at`, its links' `created_at` (a new link when it's shared again), its steps' `started_at` and `finished_at`, and its decisions' `created_at`. Worked out rather than stored, so no event writes the `sessions` row (that would send every viewer a Realtime update per step). A teammate's answer or steer doesn't count. |
 | `end_idle_sessions(p_idle)` | #43. For a host who vanished without a SessionEnd hook (a crash, `kill -9`). Ends every `live` session whose `session_last_seen` is older than `p_idle`, through `stop_sharing` (links revoked, `ended`, so the #13 trigger tells open pages). Each session is locked (`skip locked`) and checked again first, so an event arriving meanwhile keeps it live; running it twice is safe. Returns how many it ended; `22023` for an interval under a minute. **`pg_cron` runs it every 5 minutes with 60 minutes** (job `end-idle-sessions`, Ali, Dec 9), so a vanished host's links close within about 65 minutes. |
 | `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
@@ -186,8 +190,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 - `start`: `{action, session_id, project}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`.
 - `stop`: `{action, session_id}` returns `{links_revoked}`.
 - `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?, kind?, summary?, result?, content?, agent_id?, prompt_id?, duration_ms?, deliver?}` returns `{}`. It records the step through `record_step` (#5, #6); SessionStart makes no step. `kind` is `prompt` or `notice` on UserPromptSubmit and `reply` on Stop. Events for a session that isn't live are ignored, and get `{"live": false}` (#43): the plugin then drops its share and tells the host, e.g. after `end_idle_sessions` ended it. An event missing what its step needs, or with the wrong kind, gets `400`. The plugin redacts every field before sending (#6).
-  - **`deliver: true` (#10)** on UserPromptSubmit, PostToolUse, PostToolUseFailure or Stop, without `agent_id`, also runs `claim_answers` and returns `{claim_id, answers: [{decision_id, question, answer, note, answered_by, recommendation, options, repeat}]}`, or `{}` when there are none. A subagent's event never claims: its context goes to the subagent, not the main agent (#10, Stage 1).
-- `ack` (#10): `{action, session_id, claim_id}` returns `{delivered}`, through `ack_answers`. The hook sends it after printing a claim's answers.
+  - **`deliver: true` (#10, #14)** on UserPromptSubmit, PostToolUse, PostToolUseFailure or Stop, without `agent_id`, also runs `claim_answers`, then `claim_steers` under the same claim id (the answers' id, or a new one). It returns `{claim_id, answers: [{decision_id, question, answer, note, answered_by, recommendation, options, repeat}], steers: [{steer_id, body, author_name, created_at, repeat}]}`, or `{}` when both are empty. If `claim_steers` fails, the answers still go out, with `steers: []`. A subagent's event never claims: its context goes to the subagent, not the main agent (#10, Stage 1).
+- `ack` (#10, #14): `{action, session_id, claim_id}` returns `{delivered, steers_delivered}`, through `ack_answers` and `ack_steers`. The hook sends it after printing a claim's answers and steers.
 - `ask` (#8): `{action, session_id, question, tool_use_id?, source?, role?, assignee?, options?, recommendation?, recommendation_reason?, brief?, blocking?}` returns `{url, decision_id, reused}`, where `url` is `TAP_IN_WEB_URL` plus `/d/<token>`. It records the decision through `create_decision`. A session that isn't live gets `409 {"error": "not live"}`: the plugin starts sharing first (Ali, Dec 9). A field that's present but empty, the wrong type or too long gets `400`, never a silent drop; so does a `brief` over 40,000 characters as JSON, and anything `create_decision` refuses (`22023`, `23514`). The plugin redacts every field before sending.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
@@ -203,7 +207,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 4. **A lost reply or ack** leaves the answer claimed but undelivered. After 60 s it's claimed again with `repeat = true`, and the hook tells Claude it may have had it already.
 
 - `provisional` answers are left to #19.
-- Steers (#14) can use the same shape.
+- **Steers (#14) use the same lease,** under the same claim id (`claim_steers`, `ack_steers`), so one ack covers both. At most 3 steers a claim (up to 2,000 characters each), and the plugin fits answers and steers into one text under Claude Code's cap. The rest come at the next hook.
 
 ## Realtime
 
@@ -234,7 +238,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #10 one-tap answer | `answer_decision` from the decision panel; `claim_answers` and `ack_answers` through the Edge Function's `event` (with `deliver`) and `ack` |
 | #11 `/ask-teammate` | The same `ask` action as #8, with `source: "host"` and `brief.host_note`; no new table, column or function |
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
-| #14 steer box | `send_steer`; delivered like #10 (a lease, then an ack) |
+| #14 steer box | `send_steer` from the note bar; `claim_steers` and `ack_steers` through the Edge Function's `event` (with `deliver`) and `ack`, under the answers' claim id (a lease, then one ack, as #10) |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 
 Storage for approvals (#16) and question cards (#17) is decided when those issues are built (Ali, Dec 8).
