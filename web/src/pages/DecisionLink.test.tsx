@@ -382,16 +382,47 @@ describe('the live view around it (#50)', () => {
     const question = () => within(panel()).getByRole('heading', { level: 2 }).textContent
     expect(question()).toBe('One users table or a separate profiles table?')
     expect(within(panel()).getByText('1 of 2')).toBeTruthy()
-    expect((within(panel()).getByRole('button', { name: 'Previous decision' }) as HTMLButtonElement).disabled).toBe(true)
+    // At the ends the arrow is marked unavailable, not disabled, so focus stays on it.
+    expect(within(panel()).getByRole('button', { name: 'Previous decision' }).getAttribute('aria-disabled')).toBe('true')
     fireEvent.click(within(panel()).getByRole('button', { name: 'Next decision' }))
     expect(within(panel()).getByText('2 of 2')).toBeTruthy()
-    expect((within(panel()).getByRole('button', { name: 'Next decision' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(panel()).getByRole('button', { name: 'Next decision' }).getAttribute('aria-disabled')).toBe('true')
 
     // The answered one, from its card in the chat: on its own, no flipping.
     fireEvent.click(screen.getByRole('button', { name: /Which font\?/ }))
     // The old one slides out first.
     await waitFor(() => expect(question()).toBe('Which font?'))
     expect(within(panel()).queryByRole('button', { name: 'Next decision' })).toBeNull()
+  })
+
+  test('arrow keys flip, focus stays on an arrow at the end, and the flip is read out', () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    const later = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Ship the `migration` now?', created_at: '2026-12-09T10:02:00Z' })
+    show({ timeline: merge(merge(emptyTimeline, 'decisions', decision()), 'decisions', later) })
+    const next = within(panel()).getByRole('button', { name: 'Next decision' })
+    next.focus()
+    fireEvent.keyDown(next, { key: 'ArrowRight' })
+    expect(within(panel()).getByText('2 of 2').parentElement!.textContent).toBe('2 of 2: Ship the migration now?')
+    expect(document.activeElement).toBe(next)
+    fireEvent.click(next) // at the end: nothing happens
+    expect(within(panel()).getByText('2 of 2')).toBeTruthy()
+    fireEvent.keyDown(next, { key: 'ArrowLeft' })
+    expect(within(panel()).getByText('1 of 2')).toBeTruthy()
+  })
+
+  test("a decision the session doesn't have is dropped from the address", () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision()), '/d/fake-token?decision=00000000-0000-4000-8000-000000000bad')
+    // Back to the link's own decision.
+    expect(within(panel()).getByRole('heading', { level: 2 }).textContent).toBe('One users table or a separate profiles table?')
+  })
+
+  test('a name given while answering shows in the viewer menu', async () => {
+    show(withDecision(decision()))
+    fireEvent.click(within(panel()).getByRole('button', { name: /^One table/ }))
+    fireEvent.change(within(panel()).getByLabelText('Your name'), { target: { value: 'Priya' } })
+    fireEvent.click(within(panel()).getByRole('button', { name: /^Send:/ }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'You: Priya' })).toBeTruthy())
   })
 
   test('a decision answered while open keeps its place in the flip', () => {
@@ -418,8 +449,8 @@ describe('the live view around it (#50)', () => {
   test('Approve and Reject carry a subtle green and red outline', () => {
     localStorage.setItem('tap-in:viewer-name', 'Maya')
     show(withDecision(decision({ options: [], recommendation: 'approve' })))
-    expect(within(panel()).getByRole('button', { name: 'Approve' }).className).toContain('border-success-border')
-    expect(within(panel()).getByRole('button', { name: 'Reject' }).className).toContain('border-danger-border')
+    expect(within(panel()).getByRole('button', { name: 'Approve' }).className).toContain('border-success-outline')
+    expect(within(panel()).getByRole('button', { name: 'Reject' }).className).toContain('border-danger-outline')
   })
 
   test('the decision in the address wins over the one the link names', () => {

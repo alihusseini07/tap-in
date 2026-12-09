@@ -24,7 +24,8 @@
  *                             status: done / real failures / running, waiting
  *                             or needs you / cancelled, didn't finish, notices.
  *                             Each has a solid, a -soft background, a -border
- *                             and a -text colour.
+ *                             and a -text colour. success and danger also have
+ *                             an -outline: Approve and Reject's subtle edge.
  *
  * Dark mode: data-theme on <html>, set before first paint by the script in
  * index.html (the saved choice, else the system setting). Dark lifts
@@ -64,11 +65,13 @@
   --success-soft: oklch(96.2% 0.03 155);
   --success-border: oklch(86% 0.08 155);
   --success-text: oklch(42% 0.11 155);
+  --success-outline: oklch(74% 0.12 155);
 
   --danger: oklch(57% 0.21 27);
   --danger-soft: oklch(96.5% 0.02 27);
   --danger-border: oklch(87% 0.06 27);
   --danger-text: oklch(47% 0.18 27);
+  --danger-outline: oklch(74% 0.12 27);
 
   --attention: oklch(76% 0.15 75);
   --attention-soft: oklch(97% 0.035 85);
@@ -109,11 +112,13 @@
   --success-soft: oklch(26% 0.045 155);
   --success-border: oklch(40% 0.08 155);
   --success-text: oklch(82% 0.12 155);
+  --success-outline: oklch(40% 0.08 155);
 
   --danger: oklch(65% 0.19 27);
   --danger-soft: oklch(27% 0.06 27);
   --danger-border: oklch(42% 0.11 27);
   --danger-text: oklch(81% 0.1 27);
+  --danger-outline: oklch(42% 0.11 27);
 
   --attention: oklch(78% 0.15 80);
   --attention-soft: oklch(27% 0.045 75);
@@ -153,10 +158,12 @@
   --color-success-soft: var(--success-soft);
   --color-success-border: var(--success-border);
   --color-success-text: var(--success-text);
+  --color-success-outline: var(--success-outline);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-danger-border: var(--danger-border);
   --color-danger-text: var(--danger-text);
+  --color-danger-outline: var(--danger-outline);
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
   --color-attention-border: var(--attention-border);

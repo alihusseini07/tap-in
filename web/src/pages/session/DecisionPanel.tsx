@@ -47,13 +47,20 @@ export default function DecisionPanel({
     root.current?.querySelector<HTMLElement>('[data-question]')?.focus({ preventScroll: true })
   }, [])
 
+  // Escape closes; ← and → flip while focus is in the panel, except in a
+  // text field (#50 review).
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') onClose()
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return
+      const target = event.target as HTMLElement | null
+      if (!target || !root.current?.contains(target) || target.closest('input, textarea, [contenteditable]')) return
+      event.preventDefault()
+      flip(event.key === 'ArrowRight' ? 1 : -1)
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [onClose])
+  })
 
   if (!decision) return null
   return (
@@ -64,8 +71,12 @@ export default function DecisionPanel({
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
+              {/* Read out with the question, so flipping says where you landed. */}
               <p aria-live="polite" className="min-w-12 text-center text-sm text-muted tabular-nums">
-                {index + 1} of {decisions.length}
+                <span>
+                  {index + 1} of {decisions.length}
+                </span>
+                <span className="sr-only">: {decision.question.replaceAll('`', '')}</span>
               </p>
               <FlipButton
                 label="Next decision"
@@ -111,14 +122,19 @@ export default function DecisionPanel({
   )
 }
 
+/**
+ * A flip arrow. At the end it's marked unavailable rather than disabled, so a
+ * keyboard user's focus stays on it instead of falling back to the page
+ * (#50 review).
+ */
 function FlipButton({ label, disabled, onClick, path }: { label: string; disabled: boolean; onClick: () => void; path: string }) {
   return (
     <button
       type="button"
       aria-label={label}
-      disabled={disabled}
-      onClick={onClick}
-      className="flex size-8 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground disabled:cursor-not-allowed disabled:text-subtle disabled:opacity-50 disabled:hover:bg-transparent"
+      aria-disabled={disabled}
+      onClick={disabled ? undefined : onClick}
+      className="flex size-8 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
     >
       <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d={path} />

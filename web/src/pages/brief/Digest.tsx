@@ -315,8 +315,8 @@ function choiceLabel(choice: string, withOptions: boolean): string {
 // the text stays neutral, and choosing one firms up the outline.
 const TONE = {
   neutral: { rest: 'border-border text-muted hover:border-border-strong hover:text-foreground', on: 'border-foreground bg-fill text-foreground' },
-  approve: { rest: 'border-success-border text-muted hover:text-foreground', on: 'border-success bg-fill text-foreground' },
-  reject: { rest: 'border-danger-border text-muted hover:text-foreground', on: 'border-danger bg-fill text-foreground' },
+  approve: { rest: 'border-success-outline text-muted hover:text-foreground', on: 'border-success bg-fill text-foreground' },
+  reject: { rest: 'border-danger-outline text-muted hover:text-foreground', on: 'border-danger bg-fill text-foreground' },
 }
 
 function ChoiceButton({

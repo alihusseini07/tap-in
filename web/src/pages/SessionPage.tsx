@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
 import { answerLabel, decisionOrder, forWhom } from '../lib/brief.ts'
@@ -34,6 +34,10 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [name, setName] = useState<string | null>(() => localStorage.getItem(NAME_KEY) ?? (viaBrief ? '' : null))
   const [editing, setEditing] = useState(false)
   const state = useLiveSession(client, token, editing ? null : name)
+  // A name given while answering from a /d/ link (#10). Shown and reused, but
+  // not joined with again here: the answer already did, and changing `name`
+  // would reconnect the page.
+  const [answeredAs, setAnsweredAs] = useState<string | null>(null)
   const items = timelineItems(state.timeline)
   const { scroller, onScroll } = useStickToBottom(items.length)
 
@@ -77,6 +81,12 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [lastOpen, setLastOpen] = useState<string | null>(null)
   const shown = selectedId ? state.timeline.decisions.get(selectedId) : undefined
   if (shown?.status === 'open' && lastOpen !== shown.id) setLastOpen(shown.id)
+  // A decision in the address this session doesn't have (an old or pasted
+  // link): drop it, rather than showing nothing (#50 review).
+  const unknown = params.has('decision') && state.status === 'live' && !state.timeline.decisions.has(params.get('decision')!)
+  useEffect(() => {
+    if (unknown) select(null, true)
+  }, [unknown, select])
   const wide = useMediaQuery('(min-width: 1024px)')
   const reduced = useReducedMotion()
   const announcement = useAnnouncements(state)
@@ -107,11 +117,15 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const missing = viaBrief && state.status === 'live' && state.decisionId !== null && !state.timeline.decisions.has(state.decisionId)
   // #10: answer under the joined name, or ask for one at answer time (a /d/
   // link in a browser with no name), then remember it.
+  const viewer = answeredAs ?? name
   const answeringFor = (d: Decision): Answering => ({
-    needsName: !name.trim(),
+    needsName: !viewer.trim(),
     send: async (answer, note, given) => {
       const result = await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note })
-      if (result.ok && given !== null) localStorage.setItem(NAME_KEY, given.trim())
+      if (result.ok && given !== null) {
+        localStorage.setItem(NAME_KEY, given.trim())
+        setAnsweredAs(given.trim())
+      }
       return result
     },
   })
@@ -124,7 +138,11 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     <DecisionPanel
       decisions={flipping}
       selectedId={selected.id}
-      onSelect={(id) => select(id, true)}
+      onSelect={(id) => {
+        select(id, true)
+        // Bring the decision's card into view in the chat, too.
+        document.getElementById(`decision-${id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
+      }}
       stopped={stopped}
       answeringFor={answeringFor}
       onClose={close}
@@ -158,7 +176,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                   onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                 />
               )}
-              <ViewerMenu name={name} onChangeName={() => setEditing(true)} />
+              <ViewerMenu name={viewer} onChangeName={() => setEditing(true)} />
             </>
           }
         >

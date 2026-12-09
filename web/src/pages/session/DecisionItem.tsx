@@ -26,9 +26,10 @@ export default function DecisionItem({
   return (
     <button
       type="button"
+      id={`decision-${decision.id}`}
       onClick={onOpen}
       aria-pressed={selected}
-      className={`my-2 block w-full rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:border-border-strong ${
+      className={`my-2 block w-full scroll-mt-4 rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:border-border-strong ${
         selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
       }`}
     >

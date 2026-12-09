@@ -61,7 +61,8 @@ export default function AnswerForm({
             value={name}
             maxLength={60}
             autoComplete="name"
-            placeholder="So everyone knows who answered"
+            name="name"
+            placeholder="So everyone knows who answered…"
             onChange={(event) => setName(event.target.value)}
           />
         </label>
@@ -73,7 +74,8 @@ export default function AnswerForm({
           rows={3}
           maxLength={2000}
           value={note}
-          placeholder="Anything Claude should know with your answer"
+          name="note"
+          placeholder="Anything Claude should know with your answer…"
           onChange={(event) => setNote(event.target.value)}
         />
       </label>
