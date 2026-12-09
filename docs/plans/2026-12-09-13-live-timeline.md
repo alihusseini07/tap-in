@@ -184,6 +184,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - This plan doc's Approach section now matches the code: no `not-configured` status, and `getSupabase()` returns the missing settings' names.
 - Checks after the fixes: web tests 47, lint, typecheck and build.
 
+**Pre-PR audit, round 3 (Dec 9):** PASS, nothing to fix; the loop stopped here. Open, not blocking:
+
+- a human click-through of `/s/<token>` before merging;
+- `supabase db reset` not run locally (blocked by Claude Code's permission check). CI applies the migrations from scratch;
+- for #9: in `@supabase/realtime-js` 2.120, `client.channel(topic)` returns an existing channel with the same topic, and `removeChannel` lets go only after the server confirms. A very fast reconnect to the same session could pick up a channel being torn down. Read in the library, not reproduced; "Change name" (the only reconnect today) worked in Chrome.
+
 ## Tests first
 
 - `web/src/lib/timeline.test.ts`, written before `timeline.ts`:
