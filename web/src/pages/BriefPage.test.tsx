@@ -67,6 +67,8 @@ function decision(patch: Partial<Decision> = {}): Decision {
     answered_by_user: null,
     answered_at: null,
     delivered_at: null,
+    claim_id: null,
+    claimed_at: null,
     created_at: '2026-12-09T10:01:00Z',
     ...patch,
   }

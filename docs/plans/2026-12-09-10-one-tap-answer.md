@@ -126,6 +126,22 @@
     - browsers (`anon`, `authenticated`) can't execute either function.
   - `supabase test db`, which also re-runs the existing `answer_decision` tests in `access.test.sql`.
   - curl against `supabase functions serve`: an event with `deliver` returns the seeded answer, a second one returns `{}`, and `ack` returns `{delivered: 1}`.
+- **Done (Dec 9).**
+  - **Built:**
+    - migration `20261209181227_claim_answers.sql`: the two columns, `claim_answers`, `ack_answers`, and `answer_decision` re-created to clear the claim;
+    - the Edge Function's `deliver` flag and `ack` action;
+    - regenerated types;
+    - `docs/data-model.md`.
+  - **pgTAP:** `answers.test.sql` (29 checks) failed before the migration (no functions). After it, all 245 checks across 6 files pass. The migration was applied with `supabase migration up`, not a reset.
+  - **Concurrency:** one transaction held a claim for 3 s while a second claimed. The second got 0 rows at once, without waiting (`skip locked`).
+  - **curl** (`supabase functions serve`):
+    - a subagent event, a PreToolUse and an event without `deliver` each returned `{}`;
+    - PostToolUse with `deliver` returned the answer with `claim_id`, `options` and `repeat: false`;
+    - the next Stop returned `{}`;
+    - `ack` with a bad id gave 400; `ack` gave `{delivered: 1}`, and `delivered_at` was set.
+  - **Deviations:**
+    - the server also refuses to claim for PreToolUse and SessionStart, and whenever `agent_id` is set, not just when the plugin leaves `deliver` off;
+    - the three web test fixtures that list every decision column got the two new columns (typecheck caught them).
 
 ### Stage 3: plugin: print the answers
 

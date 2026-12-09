@@ -1,7 +1,7 @@
 // Receives Tap In requests from the plugin's hook script (#4, #5, #6) and its
 // MCP server (#8). Plans: docs/plans/2026-12-08-4-collaborate.md,
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
-// docs/plans/2026-12-09-8-ask-teammate.md.
+// docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -10,9 +10,18 @@
 //     -> {"links_revoked": n}
 //   {"action": "event", "session_id": "<uuid>", "hook_event_name": "...",
 //    "tool_use_id"?, "tool_name"?, "kind"?, "summary"?, "result"?,
-//    "content"?, "agent_id"?, "prompt_id"?, "duration_ms"?}
-//     -> {}   (records a step through record_step; returning answers and
-//              steers is #10 and #14)
+//    "content"?, "agent_id"?, "prompt_id"?, "duration_ms"?, "deliver"?}
+//     -> {}   (records a step through record_step)
+//     With "deliver": true on UserPromptSubmit, PostToolUse,
+//     PostToolUseFailure or Stop, without agent_id (#10): also leases the
+//     session's pending answers (claim_answers) and returns them:
+//     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
+//         "answer", "note", "answered_by", "recommendation", "options",
+//         "repeat"}]}   or {} when there are none.
+//   {"action": "ack", "session_id": "<uuid>", "claim_id": "<uuid>"}
+//     -> {"delivered": n}   (#10: the hook printed that claim's answers;
+//        ack_answers marks them delivered. An answer never acked is claimed
+//        again after 60 s, with "repeat": true.)
 //   {"action": "ask", "session_id": "<uuid>", "tool_use_id"?, "source"?,
 //    "role"?, "assignee"?, "question", "options"?, "recommendation"?,
 //    "recommendation_reason"?, "brief"?, "blocking"?}
@@ -43,6 +52,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const EVENTS = new Set(["SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"]);
 /** Events that make or close a step. SessionStart only arrives as an envelope. */
 const STEP_EVENTS = new Set(["UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "Stop"]);
+/** Events whose additionalContext reaches Claude (#10, Stage 1), so answers can be handed out. */
+const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
 
 type Body = Record<string, unknown>;
 
@@ -142,7 +153,38 @@ export default {
         if (error) return serverError("event", error);
         // data is null when the session isn't live (never shared, or stopped).
         console.log(JSON.stringify({ action: "event", event, step: data }));
-        return Response.json({});
+
+        // #10: lease pending answers, on events whose context reaches the
+        // main agent (never a subagent's: its context stays in the subagent).
+        if (body.deliver !== true || !DELIVERY_EVENTS.has(event) || (body.agent_id !== undefined && body.agent_id !== null)) return Response.json({});
+        const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
+        if (claimed.error) return serverError("claim", claimed.error);
+        const rows = claimed.data ?? [];
+        if (rows.length === 0) return Response.json({});
+        console.log(JSON.stringify({ action: "claim", claim: rows[0].claim_id, answers: rows.length }));
+        return Response.json({
+          claim_id: rows[0].claim_id,
+          answers: rows.map((r) => ({
+            decision_id: r.decision_id,
+            question: r.question,
+            answer: r.answer,
+            note: r.note,
+            answered_by: r.answered_by,
+            recommendation: r.recommendation,
+            options: r.option_labels ?? [],
+            repeat: r.repeat,
+          })),
+        });
+      }
+
+      case "ack": {
+        // #10: the hook printed a claim's answers; mark them delivered.
+        const claimId = shortString(body, "claim_id");
+        if (!claimId || !UUID.test(claimId)) return badRequest();
+        const { data, error } = await db.rpc("ack_answers", { p_claude_session_id: sessionId, p_claim_id: claimId });
+        if (error) return serverError("ack", error);
+        console.log(JSON.stringify({ action: "ack", claim: claimId, delivered: data }));
+        return Response.json({ delivered: data });
       }
 
       case "ask": {
