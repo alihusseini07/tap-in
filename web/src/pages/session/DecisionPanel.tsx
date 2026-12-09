@@ -158,6 +158,8 @@ function DecisionView({
   answering?: Answering
   hostName: string | null
 }) {
+  // The tray takes at most 40% of a phone's height (60% on desktop), so the
+  // brief above it, the host's note included, stays readable.
   // Picking an option opens the note form below the options. The tray keeps
   // the height it had (its options scroll down to the form) instead of
   // jumping up (Ali, Dec 9).
@@ -183,7 +185,7 @@ function DecisionView({
       <div
         ref={tray}
         style={held === null ? undefined : { height: held }}
-        className="flex max-h-[60%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background"
+        className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
       >
         <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
       </div>

@@ -288,10 +288,14 @@ function HostNote({ note, hostName }: { note: string; hostName: string | null })
   return (
     <figure aria-label={`Note from ${who}`}>
       <figcaption className="text-sm text-muted">From {who}</figcaption>
-      <div className="relative mt-1.5 ml-1.5 rounded-card bg-fill px-4 py-3">
+      <div className="relative mt-1.5 ml-1.5 rounded-card border border-border-strong bg-fill px-4 py-3">
         {/* The bubble's pointer, on its left like a chat bubble's: a small rounded
-            square turned 45°, half tucked under the bubble. */}
-        <span aria-hidden className="absolute top-3.5 -left-1.5 size-3 rotate-45 rounded-[3px] bg-fill" />
+            square turned 45°, half over the bubble's edge. Its two outer sides
+            carry the outline on; its fill hides the bubble's edge behind it. */}
+        <span
+          aria-hidden
+          className="absolute top-3.5 -left-[7px] size-3 rotate-45 rounded-[3px] border-b border-l border-border-strong bg-fill"
+        />
         <blockquote className="relative break-words whitespace-pre-line text-foreground">{note}</blockquote>
       </div>
     </figure>
