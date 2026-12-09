@@ -177,10 +177,17 @@ Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, 
   - `cron.job_run_details` showed the job succeeding at 22:20 UTC on the local stack.
   - Not run separately: CI's `supabase db start`. It uses the same Postgres image, which preloads `pg_cron`.
 
-### Stage 4: Docs
+### Stage 4: Docs ✅
 
 - **Changes:** CLAUDE.md (key behaviours, hook list, status line), `docs/claude-code-integration.md` (SessionEnd row in the hook table and the Stage 1 findings), `docs/data-model.md` (`last_seen_at`, `end_idle_sessions`), `docs/plan.md` (when a session ends), this plan's results.
 - **Verify:** docs read against the code; `/pre-pr-audit` and `/pr-architecture-review` suggested to Ali.
+
+#### Stage 4 results (done, Dec 9)
+
+- **CLAUDE.md:** the status line; SessionEnd in the hook list; how a session stops sharing when it ends (the detached finisher, the next launch's retry, the `/clear` note); the idle timeout and `{"live": false}` under "Stopping sharing"; `hooks.json` now has seven hooks; the Edge Function's `event` reply; the pgTAP list; a `-p` share ends with the run.
+- **`docs/claude-code-integration.md`:** SessionEnd's input fields, its row in the hook table, the SessionStart row, a "SessionEnd" section with Stage 1's results and what Tap In does, and its 1.5 s budget under "Timeouts".
+- **`docs/data-model.md`:** `session_last_seen` and `end_idle_sessions` (with the `pg_cron` job), `stop_sharing`'s callers, and the `event` action's `{"live": false}`.
+- **`docs/plan.md`:** the decisions (a session ends when the host quits; the server ends one idle for 60 minutes, with the trade-off) and SessionEnd in the hook list.
 
 ## Tests first
 
@@ -197,7 +204,7 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 ## Manual steps for Ali
 
 1. **Optional, after Stage 2:** check one real terminal-window close by hand. Run `claude --plugin-dir plugin` in a Terminal window, `/tap-in:collaborate`, open the link, then close the window (⌘W, confirm "Terminate"). Done when: the page shows "The host stopped sharing" within a few seconds. Stage 1 simulates this with SIGHUP; this confirms it with a real window.
-2. **For #32 (hosted project), not now:** `pg_cron` must be enabled there (Database → Extensions → `pg_cron`), unless the migration's `create extension` does it. Stage 3 notes which.
+2. **For #32 (hosted project), not now:** the migration enables `pg_cron` itself (`create extension if not exists pg_cron with schema pg_catalog`, the form Supabase documents) and schedules the job. After the first deploy, check it under Integrations → Cron (or `select jobname, schedule from cron.job;` in the SQL editor). Done when: `end-idle-sessions` is listed with `*/5 * * * *`, and its runs show "succeeded".
 
 ## Out of scope
 
