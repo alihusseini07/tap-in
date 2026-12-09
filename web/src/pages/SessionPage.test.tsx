@@ -386,6 +386,8 @@ describe('the session page', () => {
 
     const second = show({ status: 'invalid-link', session: null })
     expect(screen.getByText("This link doesn't work. It may have been turned off.")).toBeTruthy()
+    // Just the message: no empty chat or note bar under it.
+    expect(screen.queryByLabelText('Note to Claude')).toBeNull()
     second.unmount()
 
     show({ status: 'error', session: null, error: 'connection failure' })

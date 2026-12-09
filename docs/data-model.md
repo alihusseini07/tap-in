@@ -1,6 +1,6 @@
 # Data model
 
-The tables in Supabase that the plugin, the live session page and the decision brief page share, plus who can read and write them. Built in #3; the schema is `supabase/migrations/20261208191018_init_schema.sql`, the plan is `docs/plans/2026-12-08-3-schema.md`.
+The tables in Supabase that the plugin and the web app (the live session page, with its decision panel) share, plus who can read and write them. Built in #3; the schema is `supabase/migrations/20261208191018_init_schema.sql`, the plan is `docs/plans/2026-12-08-3-schema.md`.
 
 ## Who reads and writes
 

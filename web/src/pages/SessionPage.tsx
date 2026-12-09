@@ -107,6 +107,15 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // A session link opened at /d/ has no decision: show it at its own address.
   const joined = state.status === 'live' || state.status === 'stopped'
   if (viaBrief && joined && state.decisionId === null) return <Navigate to={`/s/${token}`} replace />
+  // Until the session has loaded (connecting, a link that doesn't work, an
+  // error), just the message: no empty chat or note bar (#50 review).
+  if (!joined) {
+    return (
+      <Layout title="Live session">
+        <ConnectionMessage state={state} />
+      </Layout>
+    )
+  }
 
   const entries = groupMinorSteps(items)
   const stopped = state.status === 'stopped'
@@ -376,12 +385,7 @@ function NoteBar() {
 function Message({ state, empty, missing }: { state: LiveState; empty: boolean; missing: boolean }) {
   if (missing) return <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>
   if (state.status === 'stopped') return <p className="mb-4 text-center text-sm font-medium text-muted">The host stopped sharing.</p>
-  if (state.status === 'live') return empty ? <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p> : null
-  return (
-    <div className="py-12 text-center text-muted">
-      <ConnectionMessage state={state} />
-    </div>
-  )
+  return empty ? <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p> : null
 }
 
 /**
@@ -421,7 +425,12 @@ function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string)
             value={value}
             maxLength={60}
             autoFocus
-            placeholder="So others know who's watching"
+            // A display name, not a login: keep password managers out of it.
+            autoComplete="off"
+            data-1p-ignore
+            data-lpignore="true"
+            name="display-name"
+            placeholder="So others know who's watching…"
             onChange={(event) => setValue(event.target.value)}
           />
         </label>

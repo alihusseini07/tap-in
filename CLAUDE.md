@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); a decision's brief shows live with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the web app has one clean, rounded look in light and dark, with the live session as a full-width chat and decisions in a panel beside it that `/d/` links open (#50).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -45,7 +45,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **The plugin sends no secret either.** The function runs with `auth: 'none'`, and Claude's `session_id` is the proof (Ali, Dec 8, #4). Keep that id out of anything viewers can read.
   - Teammates never log in: the page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
   - Browsers write only through `answer_decision` and `send_steer`. Details: `docs/data-model.md`.
-- **Web app:** the live session page (opened from the `/collaborate` link) and the decision brief page, on one data model.
+- **Web app:** one page, the live session (opened from the `/collaborate` link), with decisions in a panel beside it. A decision's `/d/` link opens that page with the panel on its decision (#50).
 
 How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-code-integration.md`.
 
@@ -125,18 +125,21 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
   - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), of leasing and acknowledging answers (#10), and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
-  - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
+  - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link (`full` adds two more decisions to flip through; `minimal`, `plain`; `step` posts a live step to the newest one; `clean` deletes them) (#9, #50).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8) and `ack` (#10). `event` records steps through `record_step` (#5), and with `deliver: true` also leases pending answers (`claim_answers`, #10); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim delivered (`ack_answers`). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
-- `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
+- `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages: `/s/<token>` (live session) and `/d/<token>` (the same page with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50).
+  - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale. Components use only these, never palette classes or `dark:`, so a restyle is a token change. `index.html` sets the theme before first paint; `src/lib/theme.ts` keeps it and the browser bar in step.
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
   - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13); keeps the decision a `/d/` link opens (#9). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
-  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), and words its status line (#9).
+  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), words its status line (#9), and orders decisions for the panel (`decisionOrder`, #50).
+  - `src/lib/steps.ts` — how the page words and groups steps (#50): past tense once finished (`pastTense`), an icon per tool, and runs of finished reads and searches folded into one row (`groupMinorSteps`).
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
-  - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
-  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
+  - `src/pages/SessionPage.tsx` — the live page: a full-width chat (host prompts and steers as bubbles on the right; Claude's replies and action rows on the left), the disabled note bar (#14 turns it on), and the decision panel beside it on desktop or full screen on phones (#50).
+  - `src/pages/session/` — the live page's parts: entries (`StepItem` with `StepGroup`, `DecisionItem`, `SteerItem`), `DecisionPanel` (flips through open decisions), `ViewerMenu` (name and theme), icons and helpers.
+  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, status, context, what it affects, evidence) and `DecisionControls` (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -159,7 +162,7 @@ supabase stop                # stop the local stack
 supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed (local; 4 anonymous sign-ins per run)
-node supabase/tests/seed-brief.mjs      # a fake decision brief on the local stack; prints its /d/ link (also: minimal, plain, clean)
+node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 
 claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder
