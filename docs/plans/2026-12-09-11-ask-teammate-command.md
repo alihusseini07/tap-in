@@ -217,3 +217,10 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
   - A denied `ask_teammate` call leaves its call file (with the raw note, 0600) until the day-old sweep, as #8's call files do.
 - **Also from the audit:** plugin tests 163 on Node 26 and on Node 20 (Docker); web 106; gitleaks clean over the branch.
 - **Ali's call:** the PR body's line on `hook.mjs` at about 440 lines; `/pr-architecture-review`.
+
+**Round 3 (Dec 9):** every section passes; only nits. The loop stops here.
+
+- **Fixed (nit):** `SKILL.md` said the note goes "word for word"; the host reads that in the autocomplete, so it now says secrets are redacted and it's cut to 280 characters.
+- **Accepted edge:** an `ask_teammate` call a subagent makes in the `/ask-teammate` turn is marked as the host's, with the note, like a second call in that turn. It still answers the host's request; only labels.
+- **Not acted on:** the new `/** @type {any} */` casts in `mcp.test.mjs` follow that file's pattern (reading fields of the recorded request).
+- **Already done:** the brief page click-through with a real note (Stage 4, 390×844).
