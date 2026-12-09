@@ -121,6 +121,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - component tests (Vitest, with `useLiveSession` mocked): a running step shows as running; done and failed show their results; code spans render as text (a `<script>` summary stays text); `content` starts folded; a subagent step is tagged; an answered decision shows the answer and who made it; a steer shows its author; the invalid-link and stopped messages show;
   - in the browser: the fake-event script from Stage 1, extended with a prompt, a failed step, a subagent step and a reply. A fake decision and a fake steer are inserted as the server, then the decision is answered by a second fake viewer through `answer_decision`. Screenshots in the stage report, on a phone-width window too.
 
+**Stage 2 results (Dec 9).** Done, except the phone-width check (below).
+
+- **Files:** `web/src/pages/session/` holds `StepItem.tsx`, `DecisionItem.tsx`, `SteerItem.tsx`, `parts.tsx` (`Summary` with code spans, `Folded` for content), `useNow.ts` (the ticking clock for running steps) and `format.ts` (durations). `SessionPage.tsx` has the header, the messages and auto-scroll. The plan named only the three items and the header; the small helpers are split out so each file exports components only (the linter's fast-refresh rule).
+- **What each entry shows:**
+  - host prompt and Claude's reply: a "Host" or "Claude" card, the first line, and the full text folded when it's longer;
+  - notice: a grey line;
+  - tool step: a spinner with "Running for 3 s" while running, then a tick or a cross with the result and duration ("84 lines · <0.1 s", "Failed (exit 1)"), a "Subagent" tag, and the output or error folded;
+  - decision: "Decision for Maya (designer)", the question, then "Waiting for an answer" or "Priya answered: Two-step" with the note. Provisional, escalated and cancelled each have a line. Options aren't listed (the minimal line Ali chose);
+  - steer: "Priya steered", the note, and "Waiting for Claude's next step" or "Sent to Claude" (`delivered_at`, set by #14).
+- **Header:** the project, a "Live" or "Sharing stopped" badge, when it started, "Watching as … · Change name". An empty live session says "Claude's actions will appear here as they happen."
+- **Durations under 0.1 s show "<0.1 s"**, not "0.0 s" (seen in the browser check). Running time ticks in whole seconds and never goes below 0, in case the browser's clock is a little behind the database's.
+- **Auto-scroll:** the page follows new entries only while the viewer is within 80 px of the bottom. Not exercised by a test (jsdom can't scroll) or in the browser check (the timeline fit the window).
+- **In Chrome** (`full.mjs` in the scratchpad: fake hook events, a decision inserted as the server, and a second fake viewer who steered and then answered through `send_steer` and `answer_decision`): every entry appeared live with no refresh. The running `sleep 5` showed "Running for 1 s", then "0 lines · 5.0 s". The decision changed from "Waiting for an answer" to "Priya (fake) answered: Two-step" with the note. The prompt, error and reply folds opened with their line breaks kept.
+- **Not checked:** phone width. Chrome ignored the window resize, probably because the window was maximized. The page is a single `max-w-xl` column. A phone can't open a localhost link until #32, so the check is Chrome's device toolbar (DevTools, Cmd+Shift+M) in Stage 3.
+- **Checks:** web tests 44 (page 14, format 2, timeline 12, connection 13, app 3), lint, typecheck, build.
+
 ### Stage 3: A real session, two browsers, and the docs
 
 - **Goal:** the issue's "done when", in a real Claude Code session, and the docs up to date.
