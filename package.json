@@ -9,6 +9,7 @@
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck:functions": "sh supabase/tests/check-functions.sh",
     "validate:plugin": "claude plugin validate --strict plugin && claude plugin validate --strict .",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
