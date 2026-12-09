@@ -236,6 +236,3 @@ export default {
     --data '{"action":"start","session_id":"00000000-0000-4000-8000-000000000001","project":"demo"}'
 
 */
-
-const broken: number = "not a number";
-console.log(broken);
