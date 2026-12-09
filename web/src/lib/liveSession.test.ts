@@ -40,7 +40,9 @@ class FakeChannel {
   }
 }
 
-function fakeClient(opts: { signedIn?: boolean; joinError?: { code: string; message: string } } = {}) {
+function fakeClient(
+  opts: { signedIn?: boolean; joinError?: { code: string; message: string }; decisionId?: string } = {},
+) {
   let signedIn = opts.signedIn ?? false
   const calls = { signIn: 0, join: [] as unknown[], loads: 0 }
   const channels: FakeChannel[] = []
@@ -78,7 +80,7 @@ function fakeClient(opts: { signedIn?: boolean; joinError?: { code: string; mess
       calls.join.push(args)
       return opts.joinError
         ? { data: null, error: opts.joinError }
-        : { data: [{ session_id: SESSION_ID, decision_id: null }], error: null }
+        : { data: [{ session_id: SESSION_ID, decision_id: opts.decisionId ?? null }], error: null }
     },
     channel: (name: string) => {
       const channel = new FakeChannel(name)
@@ -148,6 +150,21 @@ describe('connectLiveSession', () => {
     await f.flush()
     expect(w.last().status).toBe('invalid-link')
     expect(f.channels).toEqual([])
+  })
+
+  test('keeps the decision a /d/ link opens (#9), and null for a session link', async () => {
+    const decisionLink = fakeClient({ decisionId: '00000000-0000-4000-8000-0000000000d1' })
+    const d = watch(decisionLink.client)
+    await decisionLink.flush()
+    decisionLink.live().status?.('SUBSCRIBED')
+    await decisionLink.releaseLoads()
+    expect(d.last().status).toBe('live')
+    expect(d.last().decisionId).toBe('00000000-0000-4000-8000-0000000000d1')
+
+    const sessionLink = fakeClient()
+    const s = watch(sessionLink.client)
+    await sessionLink.flush()
+    expect(s.last().decisionId).toBeNull()
   })
 
   test('another join error is an error', async () => {

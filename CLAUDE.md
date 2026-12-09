@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); the decision brief page shows a decision's brief at phone width, live, with no name form (#9).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -113,13 +113,17 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
   - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
+  - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
+  - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4); `event` records steps through `record_step` (#5). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
-  - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
+  - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13); keeps the decision a `/d/` link opens (#9). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
+  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), and words its status line (#9).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
+  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -142,6 +146,7 @@ supabase stop                # stop the local stack
 supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed (local; 4 anonymous sign-ins per run)
+node supabase/tests/seed-brief.mjs      # a fake decision brief on the local stack; prints its /d/ link (also: minimal, plain, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 
 claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder

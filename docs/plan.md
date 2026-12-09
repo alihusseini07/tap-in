@@ -40,6 +40,10 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **A resumed or cleared session stops sharing.** The host runs `/collaborate` again to share it. This may change later.
 - **#4 stays on the local Supabase stack.** The hosted project comes with #32.
 
+**Also decided Dec 9 (Ali, during #9):**
+
+- **The brief page asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
+
 ## The idea
 
 A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop and types `/collaborate` to get a share link. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.
