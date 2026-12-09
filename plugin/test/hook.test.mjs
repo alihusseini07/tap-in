@@ -608,6 +608,40 @@ test("canary: a fake secret planted in every field never leaves the laptop, in a
   }
 });
 
+test("a failed Write or Edit sends no error text: it can quote the file's text (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const tool_name of ["Edit", "MultiEdit", "Write", "NotebookEdit"]) {
+    await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", {
+      tool_name,
+      tool_input: { file_path: `${CWD}/notes.txt`, old_string: LOCAL_FILE_BODY },
+      error: `String to replace not found in file.\nString: ${LOCAL_FILE_BODY}`,
+    }));
+  }
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { tool_name: "WebFetch", tool_input: {}, error: ERROR_TEXT }));
+  assert.deepEqual(requests.map((q) => q.body.content), [undefined, undefined, undefined, undefined, ERROR_TEXT]);
+  assert.ok(!JSON.stringify(requests.map((q) => q.body)).includes(LOCAL_FILE_BODY));
+});
+
+test("the host's home folder becomes ~ in commands, output, prompts and replies (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const home = homedir();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `look at ${home}/projects/demo/notes.txt` }));
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { command: `cd ${home}/projects/demo && npm test` } }));
+  await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name: "Bash", tool_input: { command: "pwd" }, tool_response: { stdout: `${home}/projects/demo\n`, stderr: "" } }));
+  await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure", { error: `Exit code 1\nls: ${home}/nope: No such file` }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: `Saved to ${home}/projects/demo/out.txt, not ${home}ish/x` }));
+  const bodies = requests.map((q) => q.body);
+  assert.deepEqual(bodies.map((b) => b.content ?? b.summary), [
+    "look at ~/projects/demo/notes.txt",
+    "Running `cd ~/projects/demo && npm test`",
+    "~/projects/demo",
+    "Exit code 1\nls: ~/nope: No such file",
+    `Saved to ~/projects/demo/out.txt, not ${home}ish/x`,
+  ]);
+});
+
 test("the project name sent with /tap-in:collaborate is redacted too", async () => {
   freshHome();
   const folder = "ghp_" + "Ab1".repeat(12);

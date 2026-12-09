@@ -67,6 +67,21 @@ test("Bearer tokens and Authorization headers keep their label", () => {
   assert.equal(redact(`bearer ${token}`), `bearer ${REDACTED}`);
   // Prose stays.
   assert.equal(redact("the bearer instruments were sold"), "the bearer instruments were sold");
+  // A bare Basic credential (#6, audit).
+  assert.equal(redact(`send Basic ${mixed(20)}== to it`), `send Basic ${REDACTED} to it`);
+  assert.equal(redact("Basic understanding of the code"), "Basic understanding of the code");
+});
+
+test("passwords in curl -u and mysql -p (#6, audit)", () => {
+  const pw = mixed(14);
+  assert.equal(redact(`curl -u admin:${pw} https://api.example.com`), `curl -u admin:${REDACTED} https://api.example.com`);
+  assert.equal(redact(`curl --user admin:${pw} -s x`), `curl --user admin:${REDACTED} -s x`);
+  assert.equal(redact(`mysql -uroot -p${pw} app_db`), `mysql -uroot -p${REDACTED} app_db`);
+  assert.equal(redact(`mysqldump -h db -p${pw} app_db > out.sql`), `mysqldump -h db -p${REDACTED} app_db > out.sql`);
+  // A bare -p elsewhere (mkdir -p, -p 8080) isn't a password.
+  for (const keep of ["mkdir -p src/lib", "docker run -p 8080:80 img", "curl -u admin https://x", "mysql -p app_db"]) {
+    assert.equal(redact(keep), keep, keep);
+  }
 });
 
 test("secret-named assignments: .env, export, YAML, JSON, headers and flags", () => {
@@ -239,6 +254,9 @@ test("fast on adversarial input: every pattern over 16 KB in well under 100 ms",
     "https://a:".repeat(n / 10),
     "Bearer ".repeat(n / 7),
     "--token ".repeat(n / 8),
+    "mysql -p".repeat(n / 8),
+    "curl -u a:".repeat(n / 10),
+    "Basic ".repeat(n / 6),
     "a.".repeat(n / 2),
     "a-".repeat(n / 2),
     "x-api-key: ".repeat(n / 11),

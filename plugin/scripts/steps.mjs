@@ -26,6 +26,20 @@ const MAX_CONTENT = 4000;
 const MAX_REPLY = 8000;
 /** Raw text looked at before redacting: enough for any field, and fast. */
 const MAX_RAW = 16000;
+/** Tools whose error text can quote the file text being written (#6, audit). */
+const FILE_WRITERS = new Set(["Write", "Edit", "MultiEdit", "NotebookEdit"]);
+
+/**
+ * The host's home folder shown as ~, so commands, output, prompts and replies
+ * don't carry the username (#6, audit). Only a whole path part matches:
+ * /Users/ali doesn't touch /Users/alice.
+ */
+function tildeHome(/** @type {string} */ text) {
+  const home = homedir();
+  if (home.length < 2 || !text.includes(home)) return text;
+  const escaped = home.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return text.replace(new RegExp(String.raw`${escaped}(?=$|[/\s"'\x60:;,)\]])`, "g"), "~");
+}
 
 /** A trimmed string field, or null. */
 function str(/** @type {unknown} */ value) {
@@ -207,7 +221,7 @@ function toolResult(tool, response) {
 
 /**
  * A failed tool's result: the exit code if the error starts with one. The
- * error text itself stays local.
+ * error text goes separately, redacted, as content (rawContent).
  * @param {Record<string, unknown>} event
  */
 function failureResult(event) {
@@ -225,7 +239,8 @@ function failureResult(event) {
  */
 function rawContent(name, event, tool) {
   if (name === "UserPromptSubmit") return str(event.prompt);
-  if (name === "PostToolUseFailure") return str(event.error);
+  // A failed Write or Edit can quote the text it was writing, which stays local.
+  if (name === "PostToolUseFailure") return FILE_WRITERS.has(tool) ? null : str(event.error);
   if (name === "Stop") return str(event.last_assistant_message);
   if (name === "PostToolUse" && tool === "Bash") {
     const r = event.tool_response;
@@ -256,7 +271,7 @@ function firstLine(/** @type {string} */ text) {
  */
 export function stepFor(sessionId, name, event, scrub = redactorFor(event)) {
   try {
-    return buildStep(sessionId, name, event, (text) => (text ? scrub(head(text, MAX_RAW)) : null));
+    return buildStep(sessionId, name, event, (text) => (text ? scrub(tildeHome(head(text, MAX_RAW))) : null));
   } catch {
     return buildStep(sessionId, name, event, () => null);
   }

@@ -10,7 +10,7 @@
 2. **Patterns covered** (the issue's list, plus forms common in tool output):
    - **Private key blocks:** `BEGIN … PRIVATE KEY` through `END …`, or to the end of the text if there's no END line.
    - **Known key prefixes:** Anthropic, OpenAI, GitHub (classic and fine-grained), Slack, AWS access key ids, Google API keys, Stripe, Supabase secret keys, npm, and JWTs (which also covers Supabase's legacy keys).
-   - **Auth headers:** `Bearer …`, `Basic …`, and `Authorization: …`.
+   - **Auth headers:** `Bearer …`, `Basic …`, and `Authorization: …`; passwords in `curl -u user:pass` and `mysql -p<pass>` (pre-PR audit).
    - **Secret-named assignments:** `NAME=value`, `export NAME=value`, YAML `name: value`, JSON `"name": "value"` and CLI flags `--password value` / `--token=value`, where the name looks like a key, token, secret, password or credential. Numbers, booleans and `null` are left alone, so `"input_tokens": 12` stays.
    - **URL credentials:** `scheme://user:pass@host`, and secret-named query parameters (`token`, `key`, `sig`, `X-Amz-Signature`, …).
    - **Known values** (Ali, Dec 8):
@@ -76,14 +76,15 @@ One module, no dependencies, Node 20+. It exports:
   - It adds secret-named environment variables.
   - Longest values are replaced first. If reading fails, the patterns still apply.
 
-Order inside `redact`:
+Order inside `redact` (as built):
 
 1. private key blocks;
 2. known values;
-3. key prefixes and JWTs;
-4. auth headers;
-5. URL credentials;
-6. secret-named assignments.
+3. `Authorization` and `Cookie` headers (their whole value);
+4. key prefixes and JWTs;
+5. `Bearer` and `Basic`;
+6. URL credentials, then `curl -u` and `mysql -p` passwords;
+7. secret-named assignments (`=`, `:`, then `--flag value`).
 
 `[REDACTED]` matches none of these, so running it twice changes nothing.
 
@@ -234,6 +235,14 @@ Done. The session was a real interactive one: pinned CLI 2.1.337, `--plugin-dir 
   - **`docs/claude-code-integration.md`:** the hooks table (Stop posts the reply), and "Running `npm test`" without the #6 caveat.
   - **`docs/plan.md`:** the schedule line.
   - **`docs/plans/2026-12-08-5-log-steps.md`:** untouched. It's #5's record.
+
+### Pre-PR audit, round 1
+
+- **A failed Write or Edit's error text could quote the file's text.** The pinned CLI's Edit error includes the `old_string`. Such tools' error text now stays local; other failed tools still send theirs, as Ali chose. Tested.
+- **Absolute paths in commands, output, prompts and replies carried the username.** The host's home folder now becomes `~` before redaction. Only a whole path part matches, so `/Users/ali` leaves `/Users/alice` alone. Tested.
+- **Redaction gaps:** a bare `Basic <base64>` (listed in criterion 2 but not built), and passwords in `curl -u user:pass` and `mysql -p<pass>`. All three are now redacted, with near misses (`mkdir -p`, `docker run -p 8080:80`, "Basic understanding") left alone. Tested, timing included.
+- **Stale lines:** the integration doc said PostToolUseFailure's error text isn't sent, and so did `failureResult`'s comment. The CLAUDE.md layout missed `isSecretName`. This plan's "Order inside `redact`" didn't match the code. All fixed.
+- **Not acted on:** re-running `/tap-in:collaborate` while already sharing and with the server down doesn't update the stored prompt id. That turn's reply, Claude repeating the link, could then be sent. Harmless.
 
 ## Tests first
 

@@ -99,7 +99,7 @@ Extra fields we saw per event (tested):
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
 | PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
-| PostToolUseFailure | Mark the step failed (#5). The error text isn't sent. |
+| PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). If answers or steers are queued, keep Claude working. |
 
 Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.

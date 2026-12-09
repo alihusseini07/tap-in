@@ -52,9 +52,9 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - A shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5, #6):
     - a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`", "Searching the code for `<pattern>`");
     - a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration;
-    - as `content`, the host's prompt, Bash output, a failed tool's error text, and Claude's final reply for each turn (at Stop).
+    - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
-  - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
+  - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
@@ -101,7 +101,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6). Imported by `hook.mjs`.
-  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `hook.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `isSecretName`, `head`. Used by `steps.mjs` and `hook.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.

@@ -83,6 +83,15 @@ const SECRET_HEADER = /(?<![\w-])((?:proxy-)?authorization|(?:set-)?cookie)([ \t
 /** "Bearer <token>" anywhere. */
 const BEARER = /\b(bearer)(\s+)([A-Za-z0-9._~+/-]{8,}=*)/gi;
 
+/** "Basic <base64>" anywhere (inside an Authorization header it's already gone). */
+const BASIC = /\b(Basic)(\s+)([A-Za-z0-9+/]{8,}={0,2})(?![\w+/=])/g;
+
+/** curl -u user:password, --user user:password. */
+const CURL_USER = /(?<![\w-])(-u|--user)([ \t]+|=)([^\s:"']+):([^\s"'[][^\s"']*)/g;
+
+/** mysql -p<password> (the password joined to the flag). */
+const MYSQL_PASSWORD = /(\bmysql(?:dump|admin|import|show|slap)?\b[^\n|;&]{0,200}?\s)-p(?=[^\s[-])(\S+)/g;
+
 /** user:password@ in a URL. */
 const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s:@/]+:[^\s@/]+@/gi;
 
@@ -126,7 +135,10 @@ export function redact(text, known = []) {
       const dot = token.endsWith(".") ? "." : "";
       return `${word}${space}${REDACTED}${dot}`;
     })
+    .replace(BASIC, (all, word, space, value) => (/^[a-z]+$/.test(value) ? all : `${word}${space}${REDACTED}`))
     .replace(URL_CREDENTIALS, `$1${REDACTED}@`)
+    .replace(CURL_USER, (all, flag, sep, user, pass) => (harmless(pass) ? all : `${flag}${sep}${user}:${REDACTED}`))
+    .replace(MYSQL_PASSWORD, `$1-p${REDACTED}`)
     .replace(ASSIGN, (all, name, sep, value) => (isSecretName(name) ? `${name}${sep}${hide(value)}` : all))
     .replace(COLON, (all, q, name, sep, value) => (isSecretName(name) ? `${q}${name}${q}${sep}${hide(value)}` : all))
     .replace(FLAG, (all, dashes, name, sep, value) => (isSecretName(name) ? `${dashes}${name}${sep}${hide(value)}` : all));
