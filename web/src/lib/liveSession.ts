@@ -30,11 +30,18 @@ export interface LiveState {
   status: LiveStatus
   session: SessionInfo | null
   timeline: Timeline
+  /** The decision a `/d/` link opens (#9); null for an `/s/` link. */
+  decisionId: string | null
   /** For `error`: a short message. */
   error?: string
 }
 
-export const initialState: LiveState = { status: 'connecting', session: null, timeline: emptyTimeline }
+export const initialState: LiveState = {
+  status: 'connecting',
+  session: null,
+  timeline: emptyTimeline,
+  decisionId: null,
+}
 
 // One sign-in per client at a time, so two pages at once (or React's
 // StrictMode running an effect twice) don't use two of the anonymous sign-ins
@@ -147,6 +154,7 @@ export function connectLiveSession(
       if (error) return set({ status: 'error', error: error.message })
       const sessionId = data[0].session_id
       joined = sessionId
+      set({ decisionId: data[0].decision_id })
 
       const live = client.channel(`live:${sessionId}`)
       for (const table of ['sessions', 'steps', 'decisions', 'steers'] as const) {

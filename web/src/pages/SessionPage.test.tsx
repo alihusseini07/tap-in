@@ -100,7 +100,7 @@ function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer
 }
 
 function show(state: Partial<LiveState>) {
-  liveState = { status: 'live', session, timeline: emptyTimeline, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, ...state }
   return render(
     <MemoryRouter initialEntries={['/s/fake-token']}>
       <Routes>

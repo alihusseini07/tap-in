@@ -58,6 +58,24 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `App.test.tsx`: the `/d/` placeholder test becomes a missing-settings test, as `/s/`'s is.
 - **Verify:** `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`. Local stack, `npm run dev:web`, Chrome: the seeded `/d/` link shows the decision; answering it with `answer_decision` from a second browser user (or the SQL editor) updates the page live; stopping sharing shows "The host stopped sharing"; `/s/<the /d/ token>` opens the live session; a made-up token shows the invalid-link message.
 
+**Stage 1 results (Dec 9).** Done.
+
+- **Built as planned:** `decisionId` on `LiveState` (set right after the join); `web/src/lib/brief.ts` (`parseBrief`, `parseOptions`, `recommendedIndex`) with 16 tests, written and seen failing first; `supabase/tests/seed-brief.mjs` (`full`, `minimal`, `plain`, `clean`); a bare `BriefPage.tsx`.
+- **Small calls made:**
+  - option labels are kept exactly (not trimmed), since `answer_decision` needs the answer to match one (#10); trade-offs and other text are trimmed;
+  - evidence bodies keep their indentation; only blank lines at the ends go. Evidence with no title is titled "Evidence"; one with no body drops out;
+  - a `context` written as plain text is kept as `context.text`, so a string from #8 still shows;
+  - the recommendation matches an option ignoring case and outer spaces;
+  - the shared bits moved to `web/src/pages/connection.tsx`: `WithSupabase` (the settings check), `ConnectionMessage` (connecting, link doesn't work, error) and `NAME_KEY`. The live page uses them too, with no change in what it shows.
+- **In Chrome against the local stack** (seeded fake data):
+  - the full brief loads and every field parses;
+  - a second fake browser answered with `answer_decision`: "answered … by Fake Reviewer" appeared without a refresh;
+  - `stop_sharing` on the seeded session: "The host stopped sharing." within 2 seconds, with the brief still readable as last loaded;
+  - `/s/<a /d/ token>` opens the live session (so "Open the live session" needs no second token); a session link opened at `/d/` lands on the live page; a made-up token says the link doesn't work; the `minimal` brief loads with every brief section empty;
+  - the brief page joined under the name the browser remembered from the live page, with no form; no console errors.
+- **Checks:** web tests 64 (brief 16, connection 15, live page 16, timeline 12, app 3, format 2), plugin 79, lint, typecheck, build.
+- **#8:** not pushed yet when Stage 1 finished; the parser follows `docs/data-model.md`.
+
 ### Stage 2: The brief at phone width
 
 - **Goal:** the page Ali would hand a teammate: every section in `docs/plan.md`'s order, the status line, readable in under a minute on a phone.
