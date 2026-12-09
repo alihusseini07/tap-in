@@ -120,6 +120,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - In `node:24` with Deno 2.1.4, the npm script exits 0 when clean, 1 on a type error in `hook/`, and 1 on a second, broken function `aaa/`.
     - Run from `web/`, it still passes.
     - No `deno.lock` was written.
+  - **Proved again on GitHub with the script (Ali asked, Dec 9):**
+    - All 7 checks were green on 3c94298.
+    - On 1b7b1db (the same throwaway type error), `edge-functions` ran `sh supabase/tests/check-functions.sh` and failed with `TS2322` at `hook/index.ts:240:7`, exit code 1.
+    - On the revert, 5e7f116, all 7 passed again; the tree matches 3c94298.
 
 ## Tests first
 
