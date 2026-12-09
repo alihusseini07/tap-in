@@ -148,6 +148,7 @@ Run from the repo root. Development needs Node 22.22+, 24.15+ or 26+ (for Vitest
 npm install                  # install everything (workspaces), including the pinned Claude Code CLI (~400 MB)
 npm test                     # plugin (node --test) + web (Vitest)
 npm run typecheck            # plugin (tsc --checkJs) + web (tsc -b)
+npm run typecheck:functions  # deno check on each Edge Function (needs Deno 2.1.4; Docker form below)
 npm run lint                 # web (oxlint)
 npm run build                # web production build to web/dist
 npm run dev:web              # web dev server at http://localhost:5173
@@ -167,7 +168,7 @@ claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this 
 
 For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a host would: `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.
 
-**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` become required to merge once branch protection on `main` is set (#31, manual step 4).
+**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42).
 
 - **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed).
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
@@ -178,9 +179,14 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
 - **`supabase`:** `supabase db start` (database only; applies `migrations/`; no Realtime service, so `session_ended.test.sql`'s message checks skip), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
+- **`edge-functions`:** Deno 2.1.4, then `npm run typecheck:functions`, with no `npm ci` (#42).
+  - The edge runtime strips types without checking them, and `npm run typecheck` doesn't cover `supabase/functions/`, so this is the only type check the functions get.
+  - It checks every `supabase/functions/*/index.ts` with that function's `deno.json`, so a new function is covered without changing CI.
+  - Deno is pinned to the version inside the edge runtime the pinned Supabase CLI runs (`edge-runtime --version` in `edge-runtime:v1.77.8` prints `deno 2.1.4`). Move it with the CLI pin.
+  - `--no-lock`: no `deno.lock` is written or committed, so the imports' ranges in `deno.json` resolve fresh, as on deploy. A new upstream release can fail it with no code change; pin that import in `deno.json` if so.
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included).
+To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh -c 'for f in supabase/functions/*/index.ts; do deno check --no-lock --config "$(dirname "$f")/deno.json" "$f" || exit 1; done'`.
 
 ## Docs
 

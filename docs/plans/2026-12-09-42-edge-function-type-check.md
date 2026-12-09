@@ -82,6 +82,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - On a scratch copy with a type error added to `hook/index.ts`, the Docker form exits 1 with the TS error.
   - actionlint 1.7.12 passes locally (`docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.12 -color`), so the new job and its `run:` line are linted (with shellcheck).
   - `npm run lint`, `npm run typecheck` and `npm test` still pass.
+- **Done (Dec 9, under /let-go). Results:**
+  - **The Docker form on this branch:** passes (exit 0). The worktree was mounted read-only, and `git status` showed only the three edited files afterwards.
+  - **What CI runs:** `npm run typecheck:functions` was run in `node:24` with the Deno 2.1.4 binary from `denoland/deno:2.1.4` on `PATH`, against a scratch copy:
+    - clean: exit 0;
+    - with a type error added to `hook/index.ts`: exit 1, `TS2322` at line 240;
+    - with a second, fake function `aaa/` that has a type error (and `hook/` clean): exit 1 on `aaa/index.ts`. So a new function is picked up and a failure in any function stops the run;
+    - no `deno.lock` was written in any case.
+  - **actionlint 1.7.12:** passes, exit 0.
+  - **The usual checks:** `npm run lint`, `npm run typecheck` and `npm test` pass (plugin 144/144, web 102/102).
+  - **Deviation:** none. One detail: CLAUDE.md's CI intro now says the jobs "are required" rather than "become required once branch protection is set", because #31's protection is in place. `edge-functions` is required only after manual step 4.
 
 ### Stage 2: Prove it on GitHub
 

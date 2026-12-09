@@ -9,6 +9,7 @@
   "scripts": {
     "test": "npm test --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
+    "typecheck:functions": "for f in supabase/functions/*/index.ts; do deno check --no-lock --config \"$(dirname \"$f\")/deno.json\" \"$f\" || exit 1; done",
     "validate:plugin": "claude plugin validate --strict plugin && claude plugin validate --strict .",
     "dev:web": "npm run dev -w web",
     "build": "npm run build -w web",
