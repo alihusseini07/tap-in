@@ -96,6 +96,8 @@ function steer(patch: Partial<Steer>): Steer {
     author_user: null,
     created_at: '2026-12-09T10:02:00Z',
     delivered_at: null,
+    claim_id: null,
+    claimed_at: null,
     ...patch,
   }
 }
