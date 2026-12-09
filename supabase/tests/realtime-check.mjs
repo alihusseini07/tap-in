@@ -1,6 +1,7 @@
 // Realtime access check (#3): live updates reach only browsers that joined
-// with a link. pgTAP (`supabase test db`) covers reads and writes; it can't
-// open a Realtime subscription, so this script does, against the local stack.
+// with a link, and stopping sharing pushes `ended` to them (#13). pgTAP
+// (`supabase test db`) covers reads and writes; it can't open a Realtime
+// subscription, so this script does, against the local stack.
 //
 // Run from the repo root, with the local stack up (`supabase start`):
 //
@@ -45,12 +46,30 @@ function must(result, what) {
   return result.data;
 }
 
+/** Subscribes a channel, failing after 10 s. */
+function subscribe(channel, name) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${name}: subscribe timed out`)), 10000);
+    channel.subscribe((status, err) => {
+      if (status === "SUBSCRIBED") {
+        clearTimeout(timer);
+        resolve(undefined);
+      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        clearTimeout(timer);
+        reject(new Error(`${name}: ${status} ${err?.message ?? ""}`));
+      }
+    });
+  });
+}
+
 /**
  * A fake teammate's browser: signs in anonymously, optionally joins with a
- * link token, and records every Realtime change it receives. It's added to
- * `browsers` as soon as it signs in, so a failure later still cleans it up.
+ * link token, and records every Realtime change it receives. With a session
+ * id, it also listens on that session's `session:<id>` Broadcast topic for
+ * `ended`, as the live page does (#13). It's added to `browsers` as soon as
+ * it signs in, so a failure later still cleans it up.
  */
-async function openBrowser(name, keys, token, browsers) {
+async function openBrowser(name, keys, token, browsers, sessionId) {
   const client = createClient(keys.url, keys.publishable, NO_SESSION);
   const { session, user } = must(await client.auth.signInAnonymously(), `${name}: sign in`);
   /** @type {{ table: string, type: string, row: Record<string, unknown> }[]} */
@@ -67,18 +86,15 @@ async function openBrowser(name, keys, token, browsers) {
       events.push({ table, type: change.eventType, row: change.new });
     });
   }
-  await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error(`${name}: subscribe timed out`)), 10000);
-    channel.subscribe((status, err) => {
-      if (status === "SUBSCRIBED") {
-        clearTimeout(timer);
-        resolve(undefined);
-      } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-        clearTimeout(timer);
-        reject(new Error(`${name}: ${status} ${err?.message ?? ""}`));
-      }
+  await subscribe(channel, name);
+
+  if (sessionId) {
+    const topic = client.channel(`session:${sessionId}`);
+    topic.on("broadcast", { event: "ended" }, () => {
+      events.push({ table: "broadcast", type: "ended", row: { session_id: sessionId } });
     });
-  });
+    await subscribe(topic, name);
+  }
   return browser;
 }
 
@@ -148,9 +164,9 @@ async function main() {
 
     // --- Four fake browsers subscribe --------------------------------------
     const maya = await openBrowser("maya-session-link", keys, sessionLinkA, browsers);
-    const priya = await openBrowser("priya-decision-link", keys, decisionLinkA, browsers);
+    const priya = await openBrowser("priya-decision-link", keys, decisionLinkA, browsers, a.id);
     const eve = await openBrowser("eve-no-link", keys, null, browsers);
-    const omar = await openBrowser("omar-other-session", keys, sessionLinkB, browsers);
+    const omar = await openBrowser("omar-other-session", keys, sessionLinkB, browsers, b.id);
     await sleep(1000); // let the subscriptions settle on the server
 
     // --- The server writes, as the hooks will -----------------------------
@@ -218,6 +234,19 @@ async function main() {
     check(`${eve.name}: gets steps once she joins (same subscription)`, gotLate(eve));
     check(`${maya.name}: gets nothing once her link is revoked`, !gotLate(maya));
     check(`${priya.name}: still gets steps (her link is live)`, gotLate(priya));
+
+    // --- Phase 3: the host stops sharing session A (#13) ------------------
+    // stop_sharing revokes the links as it ends the session, so Priya gets no
+    // update to `ended`. The trigger pushes `ended` on session:<id> instead.
+    must(await server.rpc("stop_sharing", { p_claude_session_id: `fake-realtime-check-${run}-a` }), "stop sharing A");
+    await sleep(SETTLE_MS);
+
+    check(`${priya.name}: gets the ended broadcast when sharing stops`, got(priya, "broadcast", "ended", a.id));
+    check(
+      `${priya.name}: gets no update to ended (why the broadcast is needed)`,
+      !priya.events.some((e) => e.table === "sessions" && e.row.status === "ended"),
+    );
+    check(`${omar.name}: gets no ended broadcast (session B is still live)`, !got(omar, "broadcast", "ended", b.id));
 
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     const failed = results.filter((r) => !r.ok).length;

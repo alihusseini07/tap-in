@@ -1,0 +1,177 @@
+// Connects a browser to one shared session (#13), following the Realtime
+// rules in docs/data-model.md:
+//
+//   1. sign in anonymously (once per browser; a refresh reuses the user);
+//   2. join with the link's token: RLS and Realtime then show this session;
+//   3. subscribe to the session's rows, and to its `session:<id>` Broadcast
+//      topic, where a trigger pushes `ended` when sharing stops;
+//   4. on every SUBSCRIBED (the first and after a reconnect), and on every
+//      `ended` push, load the rows.
+//      Events that arrive during a load are held and merged after it.
+//
+// Plain functions, no React, so the tests can drive them with a fake client.
+import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from './database.types.ts'
+import {
+  emptyTimeline,
+  merge,
+  remove,
+  SESSION_COLUMNS,
+  type SessionInfo,
+  type Table,
+  type Timeline,
+} from './timeline.ts'
+
+type Client = SupabaseClient<Database>
+
+export type LiveStatus = 'connecting' | 'live' | 'invalid-link' | 'stopped' | 'error'
+
+export interface LiveState {
+  status: LiveStatus
+  session: SessionInfo | null
+  timeline: Timeline
+  /** For `error`: a short message. */
+  error?: string
+}
+
+export const initialState: LiveState = { status: 'connecting', session: null, timeline: emptyTimeline }
+
+// One sign-in per client at a time, so two pages at once (or React's
+// StrictMode running an effect twice) don't use two of the anonymous sign-ins
+// Supabase allows per IP (docs/data-model.md).
+const signingIn = new WeakMap<Client, Promise<void>>()
+
+function ensureSignedIn(client: Client): Promise<void> {
+  let pending = signingIn.get(client)
+  if (!pending) {
+    pending = (async () => {
+      const { data } = await client.auth.getSession()
+      if (data.session) return
+      const { error } = await client.auth.signInAnonymously()
+      if (error) throw error
+    })().finally(() => signingIn.delete(client))
+    signingIn.set(client, pending)
+  }
+  return pending
+}
+
+type Change = { table: Table | 'sessions'; eventType: string; row: Record<string, unknown>; oldId: unknown }
+
+/**
+ * Watches the session behind `token`, joining as `name` (blank: "Guest").
+ * Calls `onChange` with each new state; returns a function that stops.
+ */
+export function connectLiveSession(
+  client: Client,
+  token: string,
+  name: string,
+  onChange: (state: LiveState) => void,
+): () => void {
+  let closed = false
+  let state = initialState
+  const channels: RealtimeChannel[] = []
+
+  const set = (patch: Partial<LiveState>) => {
+    if (closed) return
+    // Stopped is final: a load that raced the `ended` push can't undo it.
+    if (state.status === 'stopped' && patch.status && patch.status !== 'stopped') patch = { ...patch, status: 'stopped' }
+    state = { ...state, ...patch }
+    onChange(state)
+  }
+
+  const applyTo = (timeline: Timeline, change: Change): Timeline => {
+    if (change.table === 'sessions') return timeline
+    if (change.eventType === 'DELETE') return remove(timeline, change.table, change.oldId as never)
+    return merge(timeline, change.table, change.row as never)
+  }
+
+  const applySession = (change: Change) => {
+    if (change.eventType === 'DELETE') return set({ status: 'stopped' })
+    const row = change.row as SessionInfo
+    set({ session: row, ...(row.status === 'ended' ? { status: 'stopped' as const } : {}) })
+  }
+
+  let held: Change[] | null = null // events that arrived during a load
+  let loads = 0
+
+  const onEvent = (change: Change) => {
+    if (held) held.push(change)
+    else if (change.table === 'sessions') applySession(change)
+    else set({ timeline: applyTo(state.timeline, change) })
+  }
+
+  async function load(sessionId: string) {
+    const mine = ++loads
+    held ??= []
+    const [session, steps, decisions, steers] = await Promise.all([
+      client.from('sessions').select(SESSION_COLUMNS).eq('id', sessionId).maybeSingle(),
+      client.from('steps').select('*').eq('session_id', sessionId).order('id'),
+      client.from('decisions').select('*').eq('session_id', sessionId),
+      client.from('steers').select('*').eq('session_id', sessionId),
+    ])
+    if (closed || mine !== loads) return // a newer load is on its way
+    const pending = held ?? []
+    held = null
+
+    const failed = session.error ?? steps.error ?? decisions.error ?? steers.error
+    if (failed) return set({ status: 'error', error: failed.message })
+
+    let timeline = state.timeline
+    for (const row of steps.data ?? []) timeline = merge(timeline, 'steps', row)
+    for (const row of decisions.data ?? []) timeline = merge(timeline, 'decisions', row)
+    for (const row of steers.data ?? []) timeline = merge(timeline, 'steers', row)
+    for (const change of pending) if (change.table !== 'sessions') timeline = applyTo(timeline, change)
+
+    // No row: this browser's link was revoked, so the host stopped sharing.
+    const info = session.data as SessionInfo | null
+    set({ session: info ?? state.session, timeline, status: !info || info.status === 'ended' ? 'stopped' : 'live' })
+    for (const change of pending) if (change.table === 'sessions') applySession(change)
+  }
+
+  void (async () => {
+    try {
+      await ensureSignedIn(client)
+      // supabase-js passes token changes to Realtime on its own, from an auth
+      // event; this makes sure it's done before the channels join.
+      await client.realtime.setAuth()
+      if (closed) return
+      const { data, error } = await client.rpc('join_session', { p_token: token, p_display_name: name })
+      if (closed) return
+      if (error?.code === 'P0002' || (!error && !data?.[0])) return set({ status: 'invalid-link' })
+      if (error) return set({ status: 'error', error: error.message })
+      const sessionId = data[0].session_id
+
+      const live = client.channel(`live:${sessionId}`)
+      for (const table of ['sessions', 'steps', 'decisions', 'steers'] as const) {
+        const filter = table === 'sessions' ? `id=eq.${sessionId}` : `session_id=eq.${sessionId}`
+        live.on('postgres_changes', { event: '*', schema: 'public', table, filter }, (payload) =>
+          onEvent({
+            table,
+            eventType: payload.eventType,
+            row: payload.new as Record<string, unknown>,
+            oldId: (payload.old as { id?: unknown }).id,
+          }),
+        )
+      }
+      const reload = () => void load(sessionId).catch((e: unknown) => set({ status: 'error', error: String(e) }))
+      live.subscribe((status) => {
+        if (status === 'SUBSCRIBED') reload()
+      })
+
+      // The push is only a hint: the topic is public, so anyone who knows the
+      // session id can send `ended`. Reloading checks it: the session row is
+      // gone (links revoked) or `ended` only if sharing really stopped.
+      const topic = client.channel(`session:${sessionId}`)
+      topic.on('broadcast', { event: 'ended' }, reload)
+      topic.subscribe()
+      channels.push(live, topic)
+    } catch (e) {
+      set({ status: 'error', error: e instanceof Error ? e.message : String(e) })
+    }
+  })()
+
+  return () => {
+    closed = true
+    for (const channel of channels) void client.removeChannel(channel)
+  }
+}

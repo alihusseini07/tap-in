@@ -17,7 +17,7 @@
 5. **Decisions and steers inline, read-only** (Ali, Dec 9):
    - a decision is one line where it was asked: the question, who it's for, its status, and once answered, the answer and who made it. The full brief and answering are #9 and #10;
    - a steer shows who sent it and the note. The steer box is #14.
-6. **The viewer gives a name** (Ali, Dec 9): a name field before joining, remembered in that browser and filled in next time. Blank joins as "Guest". A better way to identify viewers is for later (see Out of scope).
+6. **The viewer gives a name** (Ali, Dec 9): a name field before joining, remembered in that browser. A returning viewer joins straight away under that name, with a "Change name" link (Ali, Dec 9, Stage 1). Blank joins as "Guest". A better way to identify viewers is for later (see Out of scope).
 7. **The page follows the Realtime rules in `docs/data-model.md`:**
    - subscribe first, then load the rows, and load them again after a reconnect;
    - merge rows by id, so an insert, an update and the first load can arrive in any order without duplicates, and a finished step never goes back to running;
@@ -45,12 +45,13 @@
   2. Calls `join_session(token, name)`. `P0002` means the link doesn't work.
   3. Opens one channel with `postgres_changes` on `steps`, `decisions` and `steers` (filtered `session_id=eq.<id>`) and `sessions` (filtered `id=eq.<id>`). RLS still applies on top of the filters.
   4. Opens a second channel on the Broadcast topic `session:<id>` and listens for `ended`.
-  5. On every `SUBSCRIBED`, including after a reconnect, it loads the session (named columns), steps, decisions and steers. Events that arrive during the load are held, then merged after it. No session row (the link was revoked) or `status = 'ended'` means stopped.
+  5. On every `SUBSCRIBED`, including after a reconnect, and on every `ended` push, it loads the session (named columns), steps, decisions and steers. Events that arrive during the load are held, then merged after it. No session row (the link was revoked) or `status = 'ended'` means stopped.
   6. Removes both channels when the page closes.
 - **Why a push is needed.** `stop_sharing` revokes the links in the same transaction that sets the session `ended`, and Realtime checks RLS after the commit. So a viewer most likely receives no `postgres_changes` event at all when sharing stops (confirmed or not in Stage 1), and the page would look live forever.
 - **The push: a trigger on `sessions`** (new migration, `supabase migration new session_ended_broadcast`).
   - `after update of status on sessions`, when the status turns `ended`: `realtime.send('{}'::jsonb, 'ended', 'session:' || id, false)`.
-  - The topic is public: Broadcast can't check access when the message is sent, because by then the stop has revoked it. Anyone who knows a session's random id could hear that it ended, and nothing else. The payload is empty.
+  - The topic is public, so it needs no Realtime policies. Anyone who knows a session's random id could hear that it ended, and nothing else; the payload is empty.
+  - **Anyone can also send `ended` on a public topic** (found in Stage 1: a signed-in stranger with no link could, and the viewer received it). So the push is only a hint: the page reloads its session row, and only a missing row (links revoked) or `status = 'ended'` means stopped. A fake push just costs one reload.
   - The trigger function is server-only: `revoke execute … from public, anon, authenticated`, as the migration rules in `docs/data-model.md` require.
   - It covers every path that ends a session, today's and later ones (#43), with nothing for the Edge Function to remember.
 - **The name field.** Before joining, the page asks "Your name" (up to 60 characters, as `viewers.display_name` allows). It's kept in `localStorage` and filled in next time. Blank joins as "Guest".
@@ -68,7 +69,7 @@
 - **Load first, then subscribe.** Anything written between the two is lost. The data-model doc says to subscribe first.
 - **Re-read the session every 30 seconds to notice a stop.** Works, but it's polling (Ali, Dec 9: push instead).
 - **Send the "ended" broadcast from the Edge Function's `stop` action.** No migration, but any other path that ends a session (#43) would have to remember to send it.
-- **A private Broadcast topic.** Its access check runs when the message is sent, and the stop has already revoked the viewer's link by then.
+- **A private Broadcast topic.** It would stop strangers sending, but needs Realtime policies on `realtime.messages`, and whether a viewer whose link was just revoked still receives the message was not tried. The reload makes a fake push harmless anyway.
 
 ## Stages
 
@@ -90,6 +91,27 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - first, before adding the trigger: record whether the page got any event when sharing stopped (the reason for the push);
   - a refresh reuses the same anonymous user (no new user in `auth.users`), and keeps the name;
   - a bad token shows the invalid-link message.
+
+**Stage 1 results (Dec 9).** Done.
+
+- **The stop is invisible without the push (confirmed).** A probe viewer, joined and subscribed, received a control step, then nothing at all when `stop_sharing` ran. With the trigger, it receives `ended` on `session:<id>`.
+- **`realtime.send()` exists only where the Realtime service runs.** It and `realtime.messages` come from Realtime's own migrations (`realtime.schema_migrations`), not the database image. CI starts the database only, so there:
+  - the trigger catches `undefined_function`, so stopping still works. Simulated, not run on a database-only stack: `realtime.send` was renamed inside a rolled-back transaction, and the stop checks passed while the message checks skipped;
+  - the pgTAP message checks `skip()` (12 checks; all 12 run on the full local stack);
+  - the end-to-end check is in `supabase/tests/realtime-check.mjs` instead, which already needs the full stack: a viewer gets `ended` when sharing stops, gets no update to `ended` (why the push is needed), and a viewer of another session gets nothing. 21 of 21 pass.
+- **Anyone can send `ended` on the public topic (found by a probe).** A signed-in stranger with no link sent `ended` on `session:<id>`, and the viewer received it. Had the page trusted the push, any viewer could have made everyone's page say "The host stopped sharing". Fixed: the push only makes the page reload its session row, and only a missing row (links revoked) or `ended` status means stopped. Tested both ways (a fake push with the session still live stays live; a push after the links are revoked stops), and in Chrome (a stranger's fake push left the page live).
+- **Split from the plan:** the connection logic is `web/src/lib/liveSession.ts` (`connectLiveSession`, a plain function tested with a fake client: 13 tests), and `useLiveSession.ts` is a small React wrapper. The plan had both in the hook.
+- **Name:** remembered in `localStorage` (`tap-in:viewer-name`). A returning viewer joins straight away, with "Watching as Maya · Change name", rather than seeing the form filled in (Ali confirmed, Dec 9).
+- **In Chrome against the local stack** (fake hook events posted to the Edge Function, as the plugin would):
+  - "Running `sleep 5`" showed as running, then done ("0 lines") about 5 seconds later, with no refresh;
+  - a refresh kept the same anonymous user (1 user in `auth.users` before and after) and the name;
+  - stopping showed "The host stopped sharing." within 2 seconds, with no refresh;
+  - a made-up token showed "This link doesn't work. It may have been turned off.";
+  - "Change name" re-joined under the new name, and the next step still arrived live;
+  - **a real reconnect:** with the Realtime container stopped, a step was posted, then Realtime was started again. The page reconnected on its own and showed the step. A stop made during a gap the same way showed "The host stopped sharing." after the reconnect;
+  - no console errors.
+- **Checks:** web tests 28 (timeline 12, connection 13, app 3), plugin 79, lint, typecheck, build (with the `/s/` test stubbing the `VITE_` settings empty, as in CI), `supabase test db` 186, the Realtime check 21, `db:types` unchanged (trigger functions aren't in the types). Not yet run: `validate:plugin` (the plugin is unchanged) and gitleaks (nothing committed yet); both are in Stage 3's full set.
+- **Seen again:** the first probe run of the day received nothing at all, not even the control step (the #3 note about the first subscriber). Every later run was fine. The page loads on every `SUBSCRIBED`, but can't detect a subscription that silently gets nothing.
 
 ### Stage 2: The timeline
 
@@ -146,7 +168,8 @@ Nothing else: the local stack is already up, and I create the gitignored `.env` 
 - **Order:** #13 first but lean, since #9's brief page reuses its connection layer; then M3 (#8, #9, #10, #11); then #14–#17, reusing #10's answer channel.
 - **Decisions inline:** a minimal read-only line now; the full brief stays in #9.
 - **Steers:** shown read-only now; the box is #14.
-- **Viewer name:** ask for a name now; a better solution later (brainstorm).
+- **Viewer name:** ask for a name now; a better solution later (brainstorm). A returning viewer joins straight away under the remembered name (Stage 1).
+- **Key findings** (Stage 1): the stop is invisible to viewers' table subscriptions; the first-subscriber glitch recurred without a reset.
 - **Sharing stopped:** pushed by a database trigger over Realtime Broadcast, not polled.
 
 ## Open questions
