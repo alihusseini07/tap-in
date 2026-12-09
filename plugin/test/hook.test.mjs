@@ -415,6 +415,24 @@ test("paths: relative inside the project, the file name only outside it", async 
   ]);
 });
 
+test("without a project folder (no cwd): the file name only", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const cwd of [undefined, "relative/folder"]) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { cwd, tool_input: { file_path: "/Users/fake-host/.zshrc" } }));
+  }
+  assert.deepEqual(requests.map((q) => q.body.summary), ["Reading `.zshrc`", "Reading `.zshrc`"]);
+});
+
+test("a Glob pattern with absolute paths inside braces: no pattern sent", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const pattern of ["{/Users/fake-host/a,/Users/fake-host/b}/*.ts", "src/{a, ~/b}/*.ts"]) {
+    await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: "Glob", tool_input: { pattern } }));
+  }
+  assert.deepEqual(requests.map((q) => q.body.summary), ["Finding files", "Finding files"]);
+});
+
 test("long fields are cut, so a summary stays short", async () => {
   freshHome();
   seedShare(SESSION);

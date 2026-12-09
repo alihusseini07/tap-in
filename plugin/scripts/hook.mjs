@@ -21,8 +21,9 @@
 //   `src/signup.tsx`", a count-only result, ids and the duration. Paths are
 //   relative to the project, or the file name only. /tap-in:collaborate also
 //   sends the project's folder name. Never prompt text, raw commands, Grep
-//   patterns, file bodies, tool output, error text, replies, absolute paths
-//   or the transcript.
+//   patterns, file bodies, tool output, error text, replies or the
+//   transcript. Claude's free text (Bash and subagent descriptions, WebSearch
+//   queries) goes as written until #6.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -156,10 +157,12 @@ function cut(/** @type {string} */ text, max = MAX_LINE) {
 /**
  * A path as viewers may see it: relative to the project when inside it,
  * otherwise the file name only (an absolute path carries the host's username).
+ * Without a project folder, the file name only.
  * @param {string} path
- * @param {string} cwd
+ * @param {string | null} cwd
  */
 function shownPath(path, cwd) {
+  if (!cwd) return basename(path) || ".";
   const full = resolve(cwd, path);
   const rel = relative(cwd, full);
   if (rel === "") return ".";
@@ -171,7 +174,7 @@ function shownPath(path, cwd) {
  * The one-line summary of a tool call, from an allowed list of fields only.
  * @param {string} tool
  * @param {Record<string, unknown>} input
- * @param {string} cwd
+ * @param {string | null} cwd
  */
 function toolSummary(tool, input, cwd) {
   const path = (/** @type {string} */ key) => {
@@ -203,6 +206,9 @@ function toolSummary(tool, input, cwd) {
       return where ? `Searching the code in ${where}` : "Searching the code";
     }
     case "Glob": {
+      // An absolute path inside braces ({/a,/b}/*.ts) isn't cut like a path.
+      const raw = str(input.pattern);
+      if (raw && /[{,]\s*[/~]/.test(raw)) return "Finding files";
       const pattern = path("pattern");
       return pattern ? `Finding files matching ${pattern}` : "Finding files";
     }
@@ -307,7 +313,7 @@ function stepFor(sessionId, name, event) {
   if (name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure") {
     const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? event.tool_input : {};
-    const cwd = typeof event.cwd === "string" && isAbsolute(event.cwd) ? event.cwd : "/";
+    const cwd = typeof event.cwd === "string" && isAbsolute(event.cwd) ? event.cwd : null;
     body.summary = cut(toolSummary(tool, /** @type {Record<string, unknown>} */ (input), cwd));
     if (name !== "PreToolUse") {
       const result = name === "PostToolUse" ? toolResult(tool, event.tool_response) : failureResult(event);

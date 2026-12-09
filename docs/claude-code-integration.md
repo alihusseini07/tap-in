@@ -110,7 +110,7 @@ Nothing is sent anywhere until the host runs `/collaborate`. Until then, every h
 
 - "Reading `src/signup.tsx`" (Read, `file_path`)
 - "Searching the web for 'OAuth PKCE'" (WebSearch, `query`)
-- "Fetching https://…" (WebFetch, `url`)
+- "Fetching https://…" (WebFetch, `url`). Tap In sends the host only ("Fetching docs.example.com"): paths and query strings can carry tokens.
 - "Editing `api/users.ts`" (Edit or Write, `file_path`)
 - "Running `npm test`" (Bash, `command`). Until redaction (#6), Tap In shows Bash's `description` instead: "Running: Run the tests".
 
