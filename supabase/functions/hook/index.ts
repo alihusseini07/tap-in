@@ -1,6 +1,7 @@
-// Receives Tap In requests from the plugin's hook script (#4, #5, #6).
-// Plans: docs/plans/2026-12-08-4-collaborate.md, docs/plans/2026-12-08-5-log-steps.md,
-// docs/plans/2026-12-08-6-redact-secrets.md.
+// Receives Tap In requests from the plugin's hook script (#4, #5, #6) and its
+// MCP server (#8). Plans: docs/plans/2026-12-08-4-collaborate.md,
+// docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
+// docs/plans/2026-12-09-8-ask-teammate.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -12,6 +13,12 @@
 //    "content"?, "agent_id"?, "prompt_id"?, "duration_ms"?}
 //     -> {}   (records a step through record_step; returning answers and
 //              steers is #10 and #14)
+//   {"action": "ask", "session_id": "<uuid>", "tool_use_id"?, "source"?,
+//    "role"?, "assignee"?, "question", "options"?, "recommendation"?,
+//    "recommendation_reason"?, "brief"?, "blocking"?}
+//     -> {"url": "<web>/d/<token>", "decision_id": "<uuid>", "reused": bool}
+//        409 {"error": "not live"} when the session isn't shared (#8: the
+//        plugin starts sharing first). Redacted on the laptop like events.
 //   `kind` is "prompt" or "notice" on UserPromptSubmit, and "reply" on Stop
 //   (Claude's final reply for the turn, #6).
 //   The plugin builds every field on the laptop and redacts secrets in it
@@ -49,6 +56,22 @@ function shortString(body: Body, key: string, max = 200): string | undefined {
 function durationMs(body: Body): number | undefined {
   const v = body.duration_ms;
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 2_147_483_647 ? v : undefined;
+}
+
+/** Longest brief accepted, as JSON (the plugin caps each field well below this). */
+const MAX_BRIEF_JSON = 40_000;
+
+/**
+ * An optional string field: null when absent, the string when valid, or
+ * undefined when present but empty, the wrong type or too long (a 400).
+ */
+function optionalString(body: Body, key: string, max: number): string | null | undefined {
+  return body[key] === undefined || body[key] === null ? null : shortString(body, key, max);
+}
+
+/** A JSON object (not an array or null), or undefined. */
+function plainObject(v: unknown): Record<string, unknown> | undefined {
+  return v !== null && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : undefined;
 }
 
 const badRequest = () => Response.json({ error: "bad request" }, { status: 400 });
@@ -120,6 +143,48 @@ export default {
         // data is null when the session isn't live (never shared, or stopped).
         console.log(JSON.stringify({ action: "event", event, step: data }));
         return Response.json({});
+      }
+
+      case "ask": {
+        const question = shortString(body, "question", 500);
+        const fields = {
+          p_tool_use_id: optionalString(body, "tool_use_id", 200),
+          p_role: optionalString(body, "role", 100),
+          p_assignee: optionalString(body, "assignee", 100),
+          p_recommendation: optionalString(body, "recommendation", 200),
+          p_recommendation_reason: optionalString(body, "recommendation_reason", 2000),
+        };
+        if (!question || Object.values(fields).includes(undefined)) return badRequest();
+        const options = body.options ?? [];
+        if (!Array.isArray(options) || !options.every((o) => plainObject(o))) return badRequest();
+        const brief = body.brief ?? {};
+        if (!plainObject(brief) || JSON.stringify(brief).length > MAX_BRIEF_JSON) return badRequest();
+        if (body.blocking !== undefined && typeof body.blocking !== "boolean") return badRequest();
+        const source = body.source ?? "claude";
+        if (source !== "claude" && source !== "host") return badRequest();
+        // create_decision checks labels, lengths and the recommendation
+        // (22023 / 23514 -> 400 below).
+        const { data, error } = await db
+          .rpc("create_decision", {
+            p_claude_session_id: sessionId,
+            p_question: question,
+            p_source: source,
+            // Absent fields are left out, so the function's defaults (null) apply.
+            p_tool_use_id: fields.p_tool_use_id ?? undefined,
+            p_role: fields.p_role ?? undefined,
+            p_assignee: fields.p_assignee ?? undefined,
+            p_recommendation: fields.p_recommendation ?? undefined,
+            p_recommendation_reason: fields.p_recommendation_reason ?? undefined,
+            p_options: options,
+            p_brief: brief,
+            p_blocking: body.blocking === true,
+          })
+          .maybeSingle<{ decision_id: string; token: string; reused: boolean }>();
+        if (error?.code === "22023" || error?.code === "23514") return badRequest();
+        if (error) return serverError("ask", error);
+        if (!data) return Response.json({ error: "not live" }, { status: 409 });
+        console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused }));
+        return Response.json({ url: `${WEB_URL}/d/${data.token}`, decision_id: data.decision_id, reused: data.reused });
       }
 
       default:

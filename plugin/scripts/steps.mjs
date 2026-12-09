@@ -17,6 +17,7 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact } from "./redact.mjs";
+import { ASK_TOOL, SET_PROMPT_TOOL, forWhom } from "./share.mjs";
 
 /** Longest summary or result sent (the table allows 500). */
 const MAX_LINE = 200;
@@ -75,6 +76,18 @@ function redactorFor(event) {
   /** @type {string[] | null} */
   let known = null;
   return (text) => redact(text, (known ??= knownValues(projectDir(event.cwd), process.env)));
+}
+
+/**
+ * The same redaction for text that isn't from a hook event: ask_teammate's
+ * brief (#8). Patterns, the project's .env values and secret-named
+ * environment variables become [REDACTED], then the home folder becomes ~.
+ * @param {string | null | undefined} cwd the project folder
+ * @returns {(text: string) => string}
+ */
+export function textCleaner(cwd) {
+  const scrub = redactorFor({ cwd });
+  return (text) => tildeHome(scrub(head(text, MAX_RAW)));
 }
 
 /**
@@ -185,6 +198,12 @@ function toolSummary(tool, input, cwd, clean) {
       return "Asking the host a question";
     case "ToolSearch":
       return "Loading a tool";
+    // Tap In's own tools (#8). Who the brief is for, not the brief: the
+    // decision row carries that, and the live page shows it.
+    case ASK_TOOL:
+      return `Asking ${forWhom(text("role", 60), text("assignee", 60))}`;
+    case SET_PROMPT_TOOL:
+      return "Changing when Tap In asks the host";
   }
   const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
   if (mcp) return `Using \`${cut(mcp[2] ?? "", 60)}\` (\`${cut(mcp[1] ?? "", 60)}\`)`;

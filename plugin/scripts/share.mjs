@@ -1,0 +1,268 @@
+// @ts-check
+// Local state and the server call, shared by the hook script (hook.mjs) and
+// the MCP server (mcp.mjs, #8). Nothing here runs on import.
+//
+// - Sharing is on while a share file exists for the session (#4):
+//   ~/.claude/tap-in/sharing/<session_id>.json. TAP_IN_HOME overrides the
+//   folder in tests.
+// - A call file per ask_teammate call (#8): calls/<tool_use_id>.json. The
+//   PreToolUse hook writes the session id there, because the MCP server's
+//   CLAUDE_CODE_SESSION_ID goes stale after /clear (#8, Stage 1). The server
+//   adds what it sent, for the PostToolUse hook's line to the host.
+// - settings.json (#8): when Tap In forces the host's permission prompt for
+//   ask_teammate ("start" or "always").
+
+import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, dirname, join } from "node:path";
+import { redact } from "./redact.mjs";
+
+/** Longest starting or stopping may take (the first call can be a cold start). */
+export const COMMAND_TIMEOUT_MS = 6000;
+
+/** The local stack's function, used until the host sets server_url (#32 sets a hosted default). */
+const DEFAULT_SERVER_URL = "http://127.0.0.1:54321/functions/v1/hook";
+
+export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The plugin's MCP tools, as hooks see them (server "tapin", #8). */
+export const ASK_TOOL = "mcp__plugin_tap-in_tapin__ask_teammate";
+export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
+
+/**
+ * What's stored while a session is shared. `stop_pending` means sharing was
+ * stopped here but the server hasn't confirmed the links are off yet: nothing
+ * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
+ * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
+ * link) isn't sent.
+ * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
+ */
+
+/** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
+export function tapInDir() {
+  return process.env.TAP_IN_HOME || join(homedir(), ".claude", "tap-in");
+}
+
+/** Where "this session is shared" files live. */
+function sharingDir() {
+  return join(tapInDir(), "sharing");
+}
+
+/** Only UUID-shaped ids are used, so an id can never point outside the folder. */
+function sharePath(/** @type {string} */ sessionId) {
+  return join(sharingDir(), `${sessionId}.json`);
+}
+
+/** The stored share, live or stop-pending. @returns {Share | null} */
+export function readShare(/** @type {string} */ sessionId) {
+  try {
+    return JSON.parse(readFileSync(sharePath(sessionId), "utf8"));
+  } catch {
+    return null;
+  }
+}
+
+/** The share only if it's live: events are sent and the reminder shows. */
+export function liveShare(/** @type {string} */ sessionId) {
+  const share = readShare(sessionId);
+  return share && !share.stop_pending ? share : null;
+}
+
+/** Session ids with a stored share, live or stop-pending. */
+export function storedShareIds() {
+  return safeReaddir(sharingDir())
+    .map((file) => file.replace(/\.json$/, ""))
+    .filter((id) => UUID.test(id));
+}
+
+/** A private file in a private folder under tapInDir(). */
+function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
+  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
+}
+
+export function writeShare(/** @type {string} */ sessionId, /** @type {Share} */ share) {
+  writePrivate(sharePath(sessionId), share);
+}
+
+export function deleteShare(/** @type {string} */ sessionId) {
+  rmSync(sharePath(sessionId), { force: true });
+}
+
+/** @returns {string[]} */
+export function safeReaddir(/** @type {string} */ dir) {
+  try {
+    return readdirSync(dir);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * POST one request to the Edge Function. Returns its JSON reply, or null if
+ * the server is unreachable, slow, or says no.
+ * @param {Record<string, unknown>} body
+ * @param {number} timeoutMs
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+export async function post(body, timeoutMs) {
+  try {
+    const res = await fetch(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL || DEFAULT_SERVER_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    if (!res.ok) return null;
+    const reply = await res.json();
+    return reply !== null && typeof reply === "object" ? reply : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Who a brief is for: "Maya (designer)", "Maya", "the designer" or "a
+ * teammate". Used for the host's prompt and lines (hook.mjs), the tool's
+ * reply (mcp.mjs) and the live page's step (steps.mjs). Callers redact and
+ * shorten the values first, as their output needs.
+ * @param {string | null | undefined} role
+ * @param {string | null | undefined} assignee
+ */
+export function forWhom(role, assignee) {
+  if (assignee) return role ? `${assignee} (${role})` : assignee;
+  return role ? `the ${role}` : "a teammate";
+}
+
+/** An http(s) link from a reply or a local file, or null. */
+export function httpUrl(/** @type {unknown} */ value) {
+  return typeof value === "string" && /^https?:\/\/\S+$/.test(value) ? value : null;
+}
+
+/**
+ * Start sharing: ask the server for the session's link and store the share.
+ * Used by /tap-in:collaborate (hook.mjs) and by ask_teammate (mcp.mjs).
+ * The project's folder name is redacted before it's sent.
+ * @param {string} sessionId
+ * @param {unknown} cwd the project folder, or nothing
+ * @param {{ pid: string | null, promptId?: string }} who the Claude Code process, and the command's turn
+ * @returns {Promise<string | null>} the link, or null if the server didn't give one
+ */
+export async function startShare(sessionId, cwd, { pid, promptId }) {
+  const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
+  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
+  const url = httpUrl(reply?.url);
+  if (!url) return null;
+  /** @type {Share} */
+  const share = { url, pid, started_at: new Date().toISOString() };
+  if (promptId !== undefined) share.command_prompt_id = promptId;
+  writeShare(sessionId, share);
+  return url;
+}
+
+/** What the host is told when sharing starts, by /collaborate or ask_teammate. */
+export function sharingMessage(/** @type {string} */ url) {
+  return `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+}
+
+// ---------------------------------------------------------------------------
+// Call files (#8)
+// ---------------------------------------------------------------------------
+
+/** Claude Code's call ids are toolu_… ; anything else never names a file. */
+const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
+/** Call files older than this belong to calls that never ran (denied). */
+const CALL_FILE_MAX_AGE_MS = 24 * 3600 * 1000;
+
+function callsDir() {
+  return join(tapInDir(), "calls");
+}
+
+/** The call file's path, or null for an id that isn't safe as a file name. */
+function callPath(/** @type {unknown} */ toolUseId) {
+  return typeof toolUseId === "string" && CALL_ID.test(toolUseId) ? join(callsDir(), `${toolUseId}.json`) : null;
+}
+
+/**
+ * What a call file holds: the session (from the PreToolUse hook); whether
+ * the call may start sharing (`may_start`: the hook made Claude Code ask the
+ * host because the session wasn't shared); and, once the brief went out,
+ * what was sent (from the MCP server).
+ * @typedef {{ session_id: string, may_start?: boolean, sent?: { who: string, brief_url: string, session_url?: string } }} CallRecord
+ */
+
+/** @returns {CallRecord | null} */
+export function readCall(/** @type {unknown} */ toolUseId) {
+  const path = callPath(toolUseId);
+  if (!path) return null;
+  try {
+    const record = JSON.parse(readFileSync(path, "utf8"));
+    return record !== null && typeof record === "object" ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @returns {boolean} whether it was written */
+export function writeCall(/** @type {unknown} */ toolUseId, /** @type {CallRecord} */ record) {
+  const path = callPath(toolUseId);
+  if (!path) return false;
+  writePrivate(path, record);
+  return true;
+}
+
+export function deleteCall(/** @type {unknown} */ toolUseId) {
+  const path = callPath(toolUseId);
+  if (path) rmSync(path, { force: true });
+}
+
+/** Delete call files left by calls that never ran. */
+export function sweepCalls() {
+  const now = Date.now();
+  for (const file of safeReaddir(callsDir())) {
+    try {
+      const path = join(callsDir(), file);
+      if (now - statSync(path).mtimeMs > CALL_FILE_MAX_AGE_MS) rmSync(path, { force: true });
+    } catch {
+      // Gone already.
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Settings (#8)
+// ---------------------------------------------------------------------------
+
+/**
+ * When Tap In forces the host's permission prompt for ask_teammate (Ali,
+ * Dec 9): "start" (the default) only when the call would start sharing;
+ * "always" for every brief.
+ * @returns {"start" | "always"}
+ */
+export function askPrompt() {
+  return readSettings().ask_prompt === "always" ? "always" : "start";
+}
+
+/** Keeps any other settings already in the file. */
+export function setAskPrompt(/** @type {"start" | "always"} */ value) {
+  writePrivate(settingsPath(), { ...readSettings(), ask_prompt: value });
+}
+
+function settingsPath() {
+  return join(tapInDir(), "settings.json");
+}
+
+/** The settings file as an object; {} when it's missing or not an object. */
+function readSettings() {
+  try {
+    const settings = JSON.parse(readFileSync(settingsPath(), "utf8"));
+    return isRecord(settings) ? settings : {};
+  } catch {
+    return {};
+  }
+}
+
+/** @returns {value is Record<string, unknown>} */
+function isRecord(/** @type {unknown} */ value) {
+  return value !== null && typeof value === "object" && !Array.isArray(value);
+}

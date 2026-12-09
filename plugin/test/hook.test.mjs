@@ -14,7 +14,7 @@ import { after, afterEach, before, test } from "node:test";
 import { stepFor } from "../scripts/steps.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -437,7 +437,9 @@ const SUMMARIES = [
   ["TodoWrite", { todos: [{ content: LOCAL_TOOL_INPUT }] }, "Updating the to-do list"],
   ["AskUserQuestion", { questions: [{ question: LOCAL_TOOL_INPUT }] }, "Asking the host a question"],
   ["ToolSearch", { query: "select:WebSearch" }, "Loading a tool"],
-  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: LOCAL_TOOL_INPUT }, "Using `ask_teammate` (`plugin_tap-in_tapin`)"],
+  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: LOCAL_TOOL_INPUT }, "Asking a teammate"],
+  ["mcp__plugin_tap-in_tapin__set_ask_prompt", { prompt: "always" }, "Changing when Tap In asks the host"],
+  ["mcp__fake_server__do_thing", { anything: LOCAL_TOOL_INPUT }, "Using `do_thing` (`fake_server`)"],
   ["SomeNewTool", { anything: LOCAL_TOOL_INPUT }, "Using `SomeNewTool`"],
 ];
 
@@ -930,6 +932,181 @@ test("SessionStart clear with nothing shared: sends nothing", async () => {
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { session_id: NEW_SESSION, source: "clear" }));
   assert.equal(r.stdout, "");
   assert.equal(requests.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// ask_teammate and set_ask_prompt (#8)
+// ---------------------------------------------------------------------------
+
+const ASK_TOOL = "mcp__plugin_tap-in_tapin__ask_teammate";
+const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
+const ASK_ID = "toolu_fake_ask_0001";
+const BRIEF_URL = "http://localhost:5173/d/fake-brief-token-0001";
+const callFile = (/** @type {string} */ id) => join(home, "calls", `${id}.json`);
+const askEvent = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) =>
+  sampleEvent(name, {
+    tool_name: ASK_TOOL,
+    tool_use_id: ASK_ID,
+    tool_input: { question: "One-step or two-step sign-up?", role: "designer", assignee: "Maya" },
+    tool_response: [{ type: "text", text: "Sent to Maya (designer)." }],
+    ...extra,
+  });
+const writeSettings = (/** @type {Record<string, unknown>} */ settings) => {
+  writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
+};
+
+test("ask_teammate PreToolUse, not shared: records the call's session (0600), marked may_start with the forced prompt", async () => {
+  freshHome();
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION, may_start: true });
+  assert.equal(statSync(callFile(ASK_ID)).mode & 0o777, 0o600);
+});
+
+test("ask_teammate PreToolUse, shared: records the call's session without may_start", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION });
+});
+
+test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it starts sharing; sends nothing", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", askEvent("PreToolUse"));
+  const o = out(r.stdout);
+  assert.equal(o.hookSpecificOutput.hookEventName, "PreToolUse");
+  assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /start sharing this session/);
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Maya \(designer\)/);
+  assert.equal(requests.length, 0);
+});
+
+test("ask_teammate PreToolUse, a stop-pending share counts as not shared: forces the prompt", async () => {
+  freshHome();
+  mkdirSync(join(home, "sharing"), { recursive: true });
+  writeFileSync(shareFile(SESSION), JSON.stringify({ url: FAKE_URL, pid: "4242", started_at: "x", stop_pending: true }));
+  const r = await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.equal(out(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+});
+
+test("ask_teammate PreToolUse, shared (default setting): no forced prompt; the step reads Asking Maya (designer)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.equal(r.stdout, "");
+  assert.equal(requests[0]?.body.summary, "Asking Maya (designer)");
+});
+
+test("ask_teammate PreToolUse, shared, ask_prompt always: forces the prompt for every brief", async () => {
+  freshHome();
+  seedShare(SESSION);
+  writeSettings({ ask_prompt: "always" });
+  const r = await runHook("PreToolUse", askEvent("PreToolUse"));
+  const o = out(r.stdout);
+  assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Send this brief to Maya \(designer\)/);
+  assert.equal(requests.length, 1, "the step is still sent");
+});
+
+test("ask_teammate step without an assignee reads Asking the designer; the role is redacted", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PreToolUse", askEvent("PreToolUse", { tool_input: { question: "Q?", role: "designer" } }));
+  assert.equal(requests[0]?.body.summary, "Asking the designer");
+  requests = [];
+  const key = fakeKey("r");
+  await runHook("PreToolUse", askEvent("PreToolUse", { tool_input: { question: "Q?", role: key } }));
+  assert.ok(!JSON.stringify(requests[0]?.body).includes(key));
+});
+
+test("a call id that isn't safe as a file name: no call file", async () => {
+  freshHome();
+  await runHook("PreToolUse", askEvent("PreToolUse", { tool_use_id: "../../escape" }));
+  assert.equal(existsSync(join(home, "calls")) && readdirSync(join(home, "calls")).length > 0, false);
+});
+
+test("call files over a day old (denied calls) are swept at the next ask_teammate PreToolUse", async () => {
+  freshHome();
+  mkdirSync(join(home, "calls"), { recursive: true });
+  const old = callFile("toolu_fake_old");
+  writeFileSync(old, "{}");
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+  utimesSync(old, twoDaysAgo, twoDaysAgo);
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.equal(existsSync(old), false);
+  assert.equal(existsSync(callFile(ASK_ID)), true);
+});
+
+test("ask_teammate PostToolUse: shows the host the brief link, then deletes the call file", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL } }));
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"));
+  assert.equal(out(r.stdout).systemMessage, `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
+  assert.equal(existsSync(callFile(ASK_ID)), false);
+  assert.equal(requests.length, 1, "the step is still sent");
+});
+
+test("ask_teammate PostToolUse after starting sharing: the sharing line first, then the brief link", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(
+    callFile(ASK_ID),
+    JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: FAKE_URL } }),
+  );
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"));
+  const lines = out(r.stdout).systemMessage.split("\n");
+  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch and steer: /);
+  assert.ok(lines[0].includes(FAKE_URL));
+  assert.match(lines[0], /secrets redacted/);
+  assert.equal(lines[1], `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
+});
+
+test("ask_teammate PostToolUse when nothing was sent: no message, the call file is deleted", async () => {
+  freshHome();
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION }));
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"));
+  assert.equal(r.stdout, "");
+  assert.equal(existsSync(callFile(ASK_ID)), false);
+});
+
+test("ask_teammate PostToolUseFailure: the call file is deleted", async () => {
+  freshHome();
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION }));
+  await runHook("PostToolUseFailure", askEvent("PostToolUseFailure", { error: "fake error" }));
+  assert.equal(existsSync(callFile(ASK_ID)), false);
+});
+
+test("a call file links never reach the host unless they're http(s) links", async () => {
+  freshHome();
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya", brief_url: "javascript:alert(1)" } }));
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"));
+  assert.equal(r.stdout, "");
+});
+
+test("set_ask_prompt to start (looser): forces the host's prompt", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: SET_PROMPT_TOOL, tool_input: { prompt: "start" } }));
+  const o = out(r.stdout);
+  assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /stop asking before each brief/);
+});
+
+test("set_ask_prompt to always (stricter): no forced prompt", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: SET_PROMPT_TOOL, tool_input: { prompt: "always" } }));
+  assert.equal(r.stdout, "");
+});
+
+test("a tool from another plugin named ask_teammate gets none of this", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", askEvent("PreToolUse", { tool_name: "mcp__other__ask_teammate" }));
+  assert.equal(r.stdout, "");
+  assert.equal(existsSync(callFile(ASK_ID)), false);
 });
 
 // ---------------------------------------------------------------------------

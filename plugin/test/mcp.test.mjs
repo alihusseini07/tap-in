@@ -1,0 +1,615 @@
+// @ts-check
+// The MCP server (#8): ask_teammate and set_ask_prompt, over stdio JSON-RPC.
+// - ask_teammate finds its session from the per-call file the PreToolUse
+//   hook writes (falling back to CLAUDE_CODE_SESSION_ID), starts sharing if
+//   the session isn't shared (Ali, Dec 9), redacts every field on the laptop,
+//   sends the brief, and says "Sent" only when the server confirms it.
+// - set_ask_prompt changes when Tap In forces the host's permission prompt.
+//
+// A local HTTP listener stands in for the Edge Function and records every
+// request. TAP_IN_HOME points at a temp folder. All data is fake.
+import { after, afterEach, before, test } from "node:test";
+import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { homedir, tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { prepareAsk } from "../scripts/brief.mjs";
+
+const mcpMjs = fileURLToPath(new URL("../scripts/mcp.mjs", import.meta.url));
+
+const SESSION = "00000000-0000-4000-8000-000000000001";
+const STALE_SESSION = "00000000-0000-4000-8000-000000000002";
+const TOOL_USE_ID = "toolu_fake_ask_0001";
+const SHARE_URL = "http://localhost:5173/s/fake-share-token-0001";
+const BRIEF_URL = "http://localhost:5173/d/fake-brief-token-0001";
+
+/** Fake keys, built at runtime (CLAUDE.md, Rules). */
+const fakeKey = (/** @type {string} */ c) => "sk-ant-api03-" + c.repeat(93) + "AA";
+
+/** A full, valid brief, as Claude would send it. */
+function fullArgs(/** @type {Record<string, unknown>} */ extra = {}) {
+  return {
+    question: "One-step or two-step sign-up?",
+    role: "designer",
+    assignee: "Maya",
+    options: [
+      { label: "One-step", tradeoff: "Faster, but a longer form" },
+      { label: "Two-step", tradeoff: "Shorter screens, one more tap" },
+    ],
+    recommendation: "One-step",
+    recommendation_reason: "Fewer drop-offs in the fake test data.",
+    why_you: "You own the sign-up flow.",
+    affects: ["src/signup.tsx"],
+    undo: "easy",
+    context: {
+      goal: "Add sign-up",
+      decisions_so_far: [{ what: "Email and password", by: "Ali" }],
+      constraints: ["Ship by Friday"],
+    },
+    evidence: [{ title: "Fake mockup", body: "fake evidence body" }],
+    blocking: false,
+    ...extra,
+  };
+}
+
+// ---------------------------------------------------------------------------
+// The fake Edge Function
+// ---------------------------------------------------------------------------
+
+/** @type {Record<string, unknown>[]} */
+let requests = [];
+/** "ok"; "error" (500 on everything); "not-live" (409 on ask); "hang". */
+let mode = "ok";
+const server = createServer((req, res) => {
+  let raw = "";
+  req.on("data", (c) => (raw += c));
+  req.on("end", () => {
+    const body = JSON.parse(raw);
+    requests.push(body);
+    if (mode === "hang") return;
+    if (mode === "error") return res.writeHead(500).end('{"error":"server error"}');
+    if (body.action === "ask" && mode === "not-live") return res.writeHead(409).end('{"error":"not live"}');
+    const reply =
+      body.action === "start"
+        ? { url: SHARE_URL, reused: false }
+        : body.action === "ask"
+          ? { url: BRIEF_URL, decision_id: "00000000-0000-4000-8000-0000000000d1", reused: false }
+          : {};
+    res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
+  });
+});
+let serverUrl = "";
+before(async () => {
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", () => resolve(undefined)));
+  const addr = server.address();
+  if (!addr || typeof addr === "string") throw new Error("no port");
+  serverUrl = `http://127.0.0.1:${addr.port}/functions/v1/hook`;
+});
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+const DOWN_URL = "http://127.0.0.1:9/functions/v1/hook";
+
+let home = "";
+let project = "";
+afterEach(() => {
+  requests = [];
+  mode = "ok";
+  for (const dir of [home, project]) if (dir) rmSync(dir, { recursive: true, force: true });
+  home = "";
+  project = "";
+});
+
+/** A fresh TAP_IN_HOME and project folder (demo-app) for one test. */
+function fresh() {
+  home = mkdtempSync(join(tmpdir(), "tap-in-home-"));
+  project = join(mkdtempSync(join(tmpdir(), "tap-in-project-")), "demo-app");
+  mkdirSync(project);
+}
+const shareFile = (/** @type {string} */ id) => join(home, "sharing", `${id}.json`);
+const callFile = (/** @type {string} */ id) => join(home, "calls", `${id}.json`);
+
+/** Pretend /collaborate already ran for `id`. */
+function seedShare(/** @type {string} */ id, extra = {}) {
+  mkdirSync(join(home, "sharing"), { recursive: true });
+  writeFileSync(shareFile(id), JSON.stringify({ url: SHARE_URL, pid: "4242", started_at: "2026-12-09T00:00:00.000Z", ...extra }));
+}
+
+/**
+ * Pretend the PreToolUse hook ran for this call. It marks `may_start` only
+ * when it made Claude Code ask the host because the call would start sharing.
+ */
+function seedCall(/** @type {string} */ sessionId, { toolUseId = TOOL_USE_ID, mayStart = true } = {}) {
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(toolUseId), JSON.stringify(mayStart ? { session_id: sessionId, may_start: true } : { session_id: sessionId }));
+}
+
+// ---------------------------------------------------------------------------
+// A tiny MCP client
+// ---------------------------------------------------------------------------
+
+/**
+ * Start the server. Returns helpers to send requests and notifications.
+ * @param {{ url?: string, env?: Record<string, string | undefined> }} [opts]
+ */
+function startMcp({ url = serverUrl, env: extra = {} } = {}) {
+  /** @type {Record<string, string | undefined>} */
+  const env = {
+    ...process.env,
+    TAP_IN_HOME: home,
+    CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
+    CLAUDE_PROJECT_DIR: project,
+    CLAUDE_CODE_SESSION_ID: undefined,
+    ...extra,
+  };
+  for (const key of Object.keys(env)) if (env[key] === undefined) delete env[key];
+  const child = spawn(process.execPath, [mcpMjs], { env, cwd: project });
+  let stdout = "";
+  let stderr = "";
+  /** @type {Map<unknown, (msg: any) => void>} */
+  const waiting = new Map();
+  /** @type {any[]} */
+  const received = [];
+  child.stdout.on("data", (chunk) => {
+    stdout += chunk;
+    let nl;
+    while ((nl = stdout.indexOf("\n")) >= 0) {
+      const line = stdout.slice(0, nl);
+      stdout = stdout.slice(nl + 1);
+      const msg = JSON.parse(line); // throws (failing the test) on anything but JSON
+      received.push(msg);
+      waiting.get(msg.id)?.(msg);
+    }
+  });
+  child.stderr.on("data", (c) => (stderr += c));
+  let nextId = 1;
+  return {
+    received,
+    stderr: () => stderr,
+    /** @returns {Promise<any>} */
+    request(/** @type {string} */ method, /** @type {unknown} */ params = {}) {
+      const id = nextId++;
+      return new Promise((resolve) => {
+        waiting.set(id, resolve);
+        child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n");
+      });
+    },
+    notify(/** @type {string} */ method) {
+      child.stdin.write(JSON.stringify({ jsonrpc: "2.0", method }) + "\n");
+    },
+    raw(/** @type {string} */ line) {
+      child.stdin.write(line + "\n");
+    },
+    /** Call a tool as Claude Code does, with the call's id in _meta. */
+    call(/** @type {string} */ name, /** @type {unknown} */ args, toolUseId = TOOL_USE_ID) {
+      return this.request("tools/call", { name, arguments: args, _meta: { "claudecode/toolUseId": toolUseId, progressToken: 1 } });
+    },
+    close() {
+      child.stdin.end();
+      return new Promise((resolve) => child.on("close", resolve));
+    },
+  };
+}
+
+const text = (/** @type {any} */ res) => res.result.content.map((/** @type {any} */ c) => c.text).join("\n");
+
+// ---------------------------------------------------------------------------
+// Protocol
+// ---------------------------------------------------------------------------
+
+test("initialize: echoes a supported protocol version, offers tools, names itself", async () => {
+  fresh();
+  const mcp = startMcp();
+  const res = await mcp.request("initialize", { protocolVersion: "2025-11-25", capabilities: {}, clientInfo: { name: "test" } });
+  assert.equal(res.result.protocolVersion, "2025-11-25");
+  assert.deepEqual(res.result.capabilities, { tools: {} });
+  assert.equal(res.result.serverInfo.name, "tap-in");
+  const old = await mcp.request("initialize", { protocolVersion: "2024-11-05" });
+  assert.equal(old.result.protocolVersion, "2024-11-05");
+  const unknown = await mcp.request("initialize", { protocolVersion: "1999-01-01" });
+  assert.equal(unknown.result.protocolVersion, "2025-11-25", "an unknown version gets our latest");
+  await mcp.close();
+});
+
+test("server/discover and unknown methods: -32601; ping: {}; notifications get no reply", async () => {
+  fresh();
+  const mcp = startMcp();
+  assert.equal((await mcp.request("server/discover")).error.code, -32601);
+  assert.equal((await mcp.request("no/such/method")).error.code, -32601);
+  mcp.notify("notifications/initialized");
+  assert.deepEqual((await mcp.request("ping")).result, {});
+  assert.equal(mcp.received.length, 3, "the notification got no reply");
+  await mcp.close();
+});
+
+test("a line that isn't JSON: a parse error, and the server keeps going", async () => {
+  fresh();
+  const mcp = startMcp();
+  mcp.raw("{not json");
+  assert.deepEqual((await mcp.request("ping")).result, {});
+  assert.equal(mcp.received[0].error.code, -32700);
+  assert.equal(mcp.received[0].id, null);
+  await mcp.close();
+});
+
+test("tools/list: ask_teammate (question and role required) and set_ask_prompt", async () => {
+  fresh();
+  const mcp = startMcp();
+  const { tools } = (await mcp.request("tools/list")).result;
+  const names = tools.map((/** @type {any} */ t) => t.name);
+  assert.deepEqual(names, ["ask_teammate", "set_ask_prompt"]);
+  const ask = tools[0];
+  assert.deepEqual(ask.inputSchema.required, ["question", "role"]);
+  for (const key of ["assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "context", "evidence", "blocking"]) {
+    assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
+  }
+  assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
+  assert.deepEqual(tools[1].inputSchema.properties.prompt.enum, ["always", "start"]);
+  await mcp.close();
+});
+
+test("an unknown tool: an error, nothing sent", async () => {
+  fresh();
+  const mcp = startMcp();
+  const res = await mcp.call("no_such_tool", {});
+  assert.ok(res.error || res.result.isError);
+  assert.equal(requests.length, 0);
+  await mcp.close();
+});
+
+// ---------------------------------------------------------------------------
+// ask_teammate: a shared session
+// ---------------------------------------------------------------------------
+
+test("shared: one ask request holding every brief field; the reply says Sent and not to decide", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal(requests.length, 1);
+  const body = requests[0] ?? {};
+  assert.deepEqual(body, {
+    action: "ask",
+    session_id: SESSION,
+    tool_use_id: TOOL_USE_ID,
+    source: "claude",
+    question: "One-step or two-step sign-up?",
+    role: "designer",
+    assignee: "Maya",
+    options: [
+      { label: "One-step", tradeoff: "Faster, but a longer form" },
+      { label: "Two-step", tradeoff: "Shorter screens, one more tap" },
+    ],
+    recommendation: "One-step",
+    recommendation_reason: "Fewer drop-offs in the fake test data.",
+    brief: {
+      why_you: "You own the sign-up flow.",
+      affects: ["src/signup.tsx"],
+      undo: "easy",
+      context: {
+        goal: "Add sign-up",
+        decisions_so_far: [{ what: "Email and password", by: "Ali" }],
+        constraints: ["Ship by Friday"],
+      },
+      evidence: [{ title: "Fake mockup", body: "fake evidence body" }],
+    },
+    blocking: false,
+  });
+
+  const reply = text(res);
+  assert.match(reply, /^Sent to Maya \(designer\)\./);
+  assert.ok(reply.includes(BRIEF_URL), "the reply carries the brief link");
+  assert.match(reply, /Don't make this decision yourself; continue with work that doesn't depend on it\./);
+  assert.doesNotMatch(reply, /started sharing/);
+
+  // For the PostToolUse hook's line.
+  const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
+  assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL });
+});
+
+test("without an assignee: Sent to the designer; only set fields are sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", { question: "Ship it?", role: "team lead" });
+  await mcp.close();
+  assert.match(text(res), /^Sent to the team lead\./);
+  assert.deepEqual(requests[0], {
+    action: "ask",
+    session_id: SESSION,
+    tool_use_id: TOOL_USE_ID,
+    source: "claude",
+    question: "Ship it?",
+    role: "team lead",
+    options: [],
+    brief: {},
+    blocking: false,
+  });
+});
+
+test("the per-call file wins over a stale env id (after /clear the server keeps the old one)", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp({ env: { CLAUDE_CODE_SESSION_ID: STALE_SESSION } });
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(requests[0]?.session_id, SESSION);
+});
+
+test("no per-call file: falls back to CLAUDE_CODE_SESSION_ID", async () => {
+  fresh();
+  seedShare(SESSION);
+  const mcp = startMcp({ env: { CLAUDE_CODE_SESSION_ID: SESSION } });
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal(requests[0]?.session_id, SESSION);
+});
+
+test("no call file and not shared: never starts sharing on the env id alone (the host wasn't asked)", async () => {
+  fresh();
+  const mcp = startMcp({ env: { CLAUDE_CODE_SESSION_ID: SESSION } });
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.match(text(res), /\/tap-in:collaborate/);
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("a call file without may_start (the hook saw it shared) never starts sharing if the share has since stopped", async () => {
+  fresh();
+  seedCall(SESSION, { mayStart: false });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.equal(requests.length, 0);
+});
+
+test("no session id at all: not sent, nothing requested", async () => {
+  fresh();
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.equal(requests.length, 0);
+});
+
+// ---------------------------------------------------------------------------
+// ask_teammate: starting sharing (Ali, Dec 9)
+// ---------------------------------------------------------------------------
+
+test("not shared: starts sharing (start, share file as /collaborate writes it), then asks; says so", async () => {
+  fresh();
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+
+  assert.deepEqual(
+    requests.map((r) => r.action),
+    ["start", "ask"],
+  );
+  assert.deepEqual(requests[0], { action: "start", session_id: SESSION, project: "demo-app" });
+  const share = JSON.parse(readFileSync(shareFile(SESSION), "utf8"));
+  assert.equal(share.url, SHARE_URL);
+  assert.equal(share.pid, String(process.pid), "the share's pid is Claude Code's: the server's parent");
+  assert.ok(!Number.isNaN(Date.parse(share.started_at)));
+
+  const reply = text(res);
+  assert.match(reply, /^Sent to Maya \(designer\)\./);
+  assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
+  assert.match(reply, /started sharing this session/);
+  assert.match(reply, /\/tap-in:stop-sharing/);
+  const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
+  assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: SHARE_URL });
+});
+
+test("a stopped share (stop_pending) starts again", async () => {
+  fresh();
+  seedShare(SESSION, { stop_pending: true });
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.deepEqual(
+    requests.map((r) => r.action),
+    ["start", "ask"],
+  );
+  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).stop_pending, undefined);
+  assert.match(text(res), /started sharing this session/);
+});
+
+test("starting fails: nothing else sent, no share file, not sent and nothing shared", async () => {
+  fresh();
+  seedCall(SESSION);
+  mode = "error";
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.match(text(res), /Nothing from this session was shared/);
+  assert.deepEqual(
+    requests.map((r) => r.action),
+    ["start"],
+  );
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("shared, but the server says the session isn't live: not sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  mode = "not-live";
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent, undefined);
+});
+
+test("server down: not sent, quickly", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp({ url: DOWN_URL });
+  const started = Date.now();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.ok(Date.now() - started < 5000);
+});
+
+// ---------------------------------------------------------------------------
+// ask_teammate: redaction and input checks
+// ---------------------------------------------------------------------------
+
+test("secrets in any field arrive as [REDACTED]; the home folder becomes ~", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const key = fakeKey("q");
+  const mcp = startMcp();
+  const res = await mcp.call(
+    "ask_teammate",
+    fullArgs({
+      question: `Rotate ${key}?`,
+      assignee: `Maya ${key}`,
+      options: [
+        { label: "Rotate", tradeoff: `uses ${key}` },
+        { label: "Keep", tradeoff: "fine" },
+      ],
+      recommendation: "Rotate",
+      recommendation_reason: `because ${key}`,
+      why_you: `token=${key}`,
+      affects: [`${homedir()}/fake-project/src/a.ts`],
+      context: { goal: key, decisions_so_far: [{ what: key, by: key }], constraints: [key] },
+      evidence: [{ title: key, body: `export API_KEY=${key}\nsee ${homedir()}/fake-project/.env` }],
+    }),
+  );
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  const sent = JSON.stringify(requests[0]);
+  assert.ok(!sent.includes(key), "no key in the request");
+  assert.ok(!sent.includes(homedir()), "no home folder in the request");
+  assert.ok(sent.includes("[REDACTED]"));
+  assert.ok(sent.includes("~/fake-project/.env"));
+});
+
+test("values from the project's .env are redacted wherever they appear", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const secret = "fake-env-value-" + "z9".repeat(6);
+  writeFileSync(join(project, ".env"), `DATABASE_THING=${secret}\n`);
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs({ evidence: [{ title: "Config", body: `uses ${secret}` }] }));
+  await mcp.close();
+  assert.ok(!JSON.stringify(requests[0]).includes(secret));
+});
+
+test("input outside the schema is never sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const local = "fake extra input that must stay local";
+  const mcp = startMcp();
+  await mcp.call(
+    "ask_teammate",
+    fullArgs({ extra: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
+  );
+  await mcp.close();
+  assert.ok(!JSON.stringify(requests[0]).includes(local));
+});
+
+const BAD_INPUT = [
+  ["no question", { question: undefined }, /question/],
+  ["a blank question", { question: "   " }, /question/],
+  ["no role", { role: undefined }, /role/],
+  ["a question over 500 characters", { question: "q".repeat(501) }, /question/],
+  ["six options", { options: Array.from({ length: 6 }, (_, i) => ({ label: `O${i}` })), recommendation: undefined }, /options/],
+  ["a blank label", { options: [{ label: " " }], recommendation: undefined }, /label/],
+  ["two options with one label", { options: [{ label: "A" }, { label: "A" }], recommendation: undefined }, /label/],
+  ["a recommendation that isn't a label", { recommendation: "Three-step" }, /recommendation/],
+  ["undo that isn't easy or hard", { undo: "maybe" }, /undo/],
+  ["blocking that isn't true or false", { blocking: "yes" }, /blocking/],
+  ["an evidence body over 2,000 characters", { evidence: [{ title: "t", body: "b".repeat(2001) }] }, /evidence/],
+  ["options that aren't a list", { options: "One-step", recommendation: undefined }, /options/],
+];
+for (const [name, extra, field] of BAD_INPUT) {
+  test(`bad input (${name}): an error naming it, nothing sent`, async () => {
+    fresh();
+    seedShare(SESSION);
+    seedCall(SESSION);
+    const mcp = startMcp();
+    const res = await mcp.call("ask_teammate", fullArgs(/** @type {Record<string, unknown>} */ (extra)));
+    await mcp.close();
+    assert.equal(res.result.isError, true);
+    assert.match(text(res), /^Not sent/);
+    assert.match(text(res), /** @type {RegExp} */ (field));
+    assert.equal(requests.length, 0);
+  });
+}
+
+test("fail closed: if redaction throws, nothing is prepared to send", () => {
+  const prepared = prepareAsk(fullArgs(), () => {
+    throw new Error("redactor broke");
+  });
+  assert.ok(!("fields" in prepared), "nothing to send");
+  assert.match("problems" in prepared ? prepared.problems.join(" ") : "", /secrets/);
+});
+
+// ---------------------------------------------------------------------------
+// set_ask_prompt
+// ---------------------------------------------------------------------------
+
+test("set_ask_prompt: writes the setting locally, sends nothing", async () => {
+  fresh();
+  const settings = join(home, "settings.json");
+  writeFileSync(settings, JSON.stringify({ other_setting: "kept" }));
+  const mcp = startMcp();
+  const always = await mcp.call("set_ask_prompt", { prompt: "always" });
+  assert.equal(always.result.isError, undefined);
+  assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "always");
+  assert.match(text(always), /every brief/);
+  const start = await mcp.call("set_ask_prompt", { prompt: "start" });
+  assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "start");
+  assert.match(text(start), /start sharing/);
+  const bad = await mcp.call("set_ask_prompt", { prompt: "never" });
+  assert.equal(bad.result.isError, true);
+  assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "start");
+  assert.equal(JSON.parse(readFileSync(settings, "utf8")).other_setting, "kept", "other settings are kept");
+  await mcp.close();
+  assert.equal(requests.length, 0);
+});
+
+test("stdout holds only JSON-RPC messages", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  await mcp.request("initialize", { protocolVersion: "2025-11-25" });
+  await mcp.request("tools/list");
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.call("ask_teammate", { question: "" });
+  await mcp.close();
+  // Every line parsed as JSON (the client throws otherwise); each is JSON-RPC.
+  for (const msg of mcp.received) assert.equal(msg.jsonrpc, "2.0");
+  assert.equal(mcp.received.length, 4);
+});

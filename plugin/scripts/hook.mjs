@@ -5,17 +5,20 @@
 // Contract with Claude Code: event JSON on stdin; exit 0; stdout is either
 // empty or a single JSON object for Claude Code to apply.
 //
-// Rules (CLAUDE.md; plans: docs/plans/2026-12-08-4-collaborate.md and
-// docs/plans/2026-12-08-5-log-steps.md):
-// - Nothing is sent until the host runs /collaborate. Sharing is a local file
-//   per session (sharingDir()); without it a hook returns before any network
-//   call. The only exception: when a session that was shared is resumed or
-//   cleared, its share is stopped on the server (session id only).
-// - The host starts and stops sharing by typing /tap-in:collaborate or
-//   /tap-in:stop-sharing. UserPromptSubmit sees the command before the skill
-//   runs. It fires for prompts the host submits, and for Claude Code's own
-//   <task-notification> prompts, which can't match the anchored commands, so
-//   Claude can't start sharing.
+// Rules (CLAUDE.md; plans: docs/plans/2026-12-08-4-collaborate.md,
+// docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-09-8-ask-teammate.md):
+// - Nothing is sent until sharing starts. Sharing is a local file per session
+//   (share.mjs); without it a hook returns before any network call. The only
+//   exception: when a session that was shared is resumed or cleared, its
+//   share is stopped on the server (session id only).
+// - Sharing starts when the host types /tap-in:collaborate, or approves an
+//   ask_teammate call that the MCP server (mcp.mjs) starts it for (#8, Ali,
+//   Dec 9). UserPromptSubmit sees the command before the skill runs. It
+//   fires for prompts the host submits, and for Claude Code's own
+//   <task-notification> prompts, which can't match the anchored commands.
+//   An ask_teammate call that would start sharing makes Claude Code ask the
+//   host first, even in auto mode (tapInTool), so Claude can't start sharing
+//   on its own. /tap-in:stop-sharing stops it.
 // - While shared, each event sends only the step that stepFor (steps.mjs)
 //   builds from an allowed list of fields, with secrets redacted on the
 //   laptop (redact.mjs, #6): a one-line summary, a count-only result, ids,
@@ -26,34 +29,39 @@
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
 
-import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { basename, dirname, join } from "node:path";
-import { redact } from "./redact.mjs";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  ASK_TOOL,
+  COMMAND_TIMEOUT_MS,
+  SET_PROMPT_TOOL,
+  UUID,
+  askPrompt,
+  deleteCall,
+  deleteShare,
+  forWhom,
+  httpUrl,
+  liveShare,
+  post,
+  readCall,
+  readShare,
+  sharingMessage,
+  startShare,
+  storedShareIds,
+  sweepCalls,
+  tapInDir,
+  writeCall,
+  writeShare,
+} from "./share.mjs";
 import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
 /** Longest an event POST may take. Hooks time out at 10 s (hooks.json). */
 const EVENT_TIMEOUT_MS = 3000;
-/** Longest starting or stopping may take (the first call can be a cold start). */
-const COMMAND_TIMEOUT_MS = 6000;
 
-/** The local stack's function, used until the host sets server_url (#32 sets a hosted default). */
-const DEFAULT_SERVER_URL = "http://127.0.0.1:54321/functions/v1/hook";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
-
-/**
- * What's stored while a session is shared. `stop_pending` means sharing was
- * stopped here but the server hasn't confirmed the links are off yet: nothing
- * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
- * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
- * link) isn't sent.
- * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
- */
 
 /** @returns {Promise<string>} */
 function readStdin() {
@@ -71,75 +79,6 @@ function readStdin() {
       resolve(data);
     });
   });
-}
-
-/** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
-function tapInDir() {
-  return process.env.TAP_IN_HOME || join(homedir(), ".claude", "tap-in");
-}
-
-/** Where "this session is shared" files live. */
-function sharingDir() {
-  return join(tapInDir(), "sharing");
-}
-
-/** Only UUID-shaped ids are used, so an id can never point outside the folder. */
-function sharePath(/** @type {string} */ sessionId) {
-  return join(sharingDir(), `${sessionId}.json`);
-}
-
-/** The stored share, live or stop-pending. @returns {Share | null} */
-function readShare(/** @type {string} */ sessionId) {
-  try {
-    return JSON.parse(readFileSync(sharePath(sessionId), "utf8"));
-  } catch {
-    return null;
-  }
-}
-
-/** The share only if it's live: events are sent and the reminder shows. */
-function liveShare(/** @type {string} */ sessionId) {
-  const share = readShare(sessionId);
-  return share && !share.stop_pending ? share : null;
-}
-
-/** Session ids with a stored share, live or stop-pending. */
-function storedShareIds() {
-  return safeReaddir(sharingDir())
-    .map((file) => file.replace(/\.json$/, ""))
-    .filter((id) => UUID.test(id));
-}
-
-function writeShare(/** @type {string} */ sessionId, /** @type {Share} */ share) {
-  mkdirSync(sharingDir(), { recursive: true, mode: 0o700 });
-  writeFileSync(sharePath(sessionId), JSON.stringify(share), { mode: 0o600 });
-}
-
-function deleteShare(/** @type {string} */ sessionId) {
-  rmSync(sharePath(sessionId), { force: true });
-}
-
-/**
- * POST one request to the Edge Function. Returns its JSON reply, or null if
- * the server is unreachable, slow, or says no.
- * @param {Record<string, unknown>} body
- * @param {number} timeoutMs
- * @returns {Promise<Record<string, unknown> | null>}
- */
-async function post(body, timeoutMs) {
-  try {
-    const res = await fetch(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL || DEFAULT_SERVER_URL, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return null;
-    const reply = await res.json();
-    return reply !== null && typeof reply === "object" ? reply : null;
-  } catch {
-    return null;
-  }
 }
 
 /**
@@ -180,10 +119,9 @@ function tell(name, message) {
  * @param {Record<string, unknown>} event
  */
 async function startSharing(sessionId, event) {
-  const project = typeof event.cwd === "string" ? redact(basename(event.cwd)) : undefined;
-  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
-  const url = reply?.url;
-  if (typeof url !== "string" || !/^https?:\/\//.test(url)) {
+  const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
+  const url = await startShare(sessionId, event.cwd, { pid: process.env.CLAUDE_PID || null, promptId });
+  if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
     if (share) {
@@ -197,14 +135,7 @@ async function startSharing(sessionId, event) {
       "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
     );
   }
-  /** @type {Share} */
-  const share = { url, pid: process.env.CLAUDE_PID || null, started_at: new Date().toISOString() };
-  if (typeof event.prompt_id === "string") share.command_prompt_id = event.prompt_id;
-  writeShare(sessionId, share);
-  return tell(
-    "UserPromptSubmit",
-    `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
-  );
+  return tell("UserPromptSubmit", sharingMessage(url));
 }
 
 /**
@@ -285,13 +216,62 @@ function takeNotice(/** @type {string} */ sessionId) {
   }
 }
 
-/** @returns {string[]} */
-function safeReaddir(/** @type {string} */ dir) {
-  try {
-    return readdirSync(dir);
-  } catch {
-    return [];
+/** PreToolUse's answer that makes Claude Code ask the host first, even in auto mode. */
+function askHost(/** @type {string} */ reason) {
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } };
+}
+
+/**
+ * The plugin's own MCP tools (#8). All local: nothing here is sent.
+ * - ask_teammate, PreToolUse: record the call's session for the MCP server
+ *   (its own session id goes stale after /clear), and make Claude Code ask
+ *   the host first when the call would start sharing, or for every brief if
+ *   the host chose that (Ali, Dec 9).
+ * - ask_teammate, PostToolUse: show the host the brief link (and the share
+ *   link, if the call started sharing), then forget the call.
+ * - set_ask_prompt, PreToolUse: loosening the setting needs the host's OK.
+ * @param {string} sessionId
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ * @returns {object | null}
+ */
+function tapInTool(sessionId, name, event) {
+  const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
+  if (event.tool_name === SET_PROMPT_TOOL) {
+    if (name !== "PreToolUse" || input.prompt !== "start") return null;
+    return askHost("Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.");
   }
+  if (event.tool_name !== ASK_TOOL) return null;
+
+  if (name === "PreToolUse") {
+    sweepCalls();
+    // For the host's own prompt: local only, so not redacted.
+    const short = (/** @type {unknown} */ v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null);
+    const who = forWhom(short(input.role), short(input.assignee));
+    if (!liveShare(sessionId)) {
+      // The only way the MCP server may start sharing: the host is asked.
+      writeCall(event.tool_use_id, { session_id: sessionId, may_start: true });
+      return askHost(
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch and steer; prompts, commands, command output and Claude's replies are shared, with secrets redacted.`,
+      );
+    }
+    writeCall(event.tool_use_id, { session_id: sessionId });
+    if (askPrompt() === "always") return askHost(`Tap In: Send this brief to ${who}?`);
+    return null;
+  }
+
+  if (name === "PostToolUse" || name === "PostToolUseFailure") {
+    const sent = readCall(event.tool_use_id)?.sent;
+    deleteCall(event.tool_use_id);
+    const briefUrl = httpUrl(sent?.brief_url);
+    if (name !== "PostToolUse" || !sent || !briefUrl) return null;
+    const lines = [];
+    const sessionUrl = httpUrl(sent.session_url);
+    if (sessionUrl) lines.push(sharingMessage(sessionUrl));
+    lines.push(`Tap In sent a brief to ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}: ${briefUrl}`);
+    return { systemMessage: lines.join("\n") };
+  }
+  return null;
 }
 
 /**
@@ -318,7 +298,12 @@ async function handle(name, event) {
     return { ...merged, systemMessage: merged.systemMessage ? `${notice}\n${merged.systemMessage}` : notice };
   }
 
-  return eventOutput(sessionId, name, event);
+  // The plugin's own tools first: a PreToolUse may need to know whether the
+  // session was shared before this call.
+  const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
+  const output = await eventOutput(sessionId, name, event);
+  // Both kinds can come back once #10 returns answers on PostToolUse: keep both.
+  return toolOutput && output ? { ...output, ...toolOutput } : (toolOutput ?? output);
 }
 
 /**

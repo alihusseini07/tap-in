@@ -189,6 +189,11 @@ isOneToOne: false
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
+"create_decision":
+{ Args: { "p_assignee"?: string,"p_blocking"?: boolean,"p_brief"?: Json,"p_claude_session_id": string,"p_options"?: Json,"p_question": string,"p_recommendation"?: string,"p_recommendation_reason"?: string,"p_role"?: string,"p_source"?: string,"p_tool_use_id"?: string }; Returns: {
+              "decision_id": string,"reused": boolean,"token": string
+            }[]
+                           },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string

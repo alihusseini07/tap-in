@@ -1,0 +1,210 @@
+// @ts-check
+// Tap In's MCP server (#8): ask_teammate and set_ask_prompt, over stdio.
+// Plan: docs/plans/2026-12-09-8-ask-teammate.md.
+//
+// MCP over stdio is newline-delimited JSON-RPC 2.0. We answer the few
+// methods Claude Code uses (initialize, tools/list, tools/call, ping) by
+// hand: installed plugins get no `npm install`, so no SDK (#2). Only
+// JSON-RPC goes to stdout.
+//
+// ask_teammate:
+// - finds its session from the call file the PreToolUse hook wrote (the
+//   server's own CLAUDE_CODE_SESSION_ID goes stale after /clear, #8 Stage 1),
+//   falling back to that env id;
+// - checks the brief and redacts every field on the laptop, fail closed
+//   (prepareAsk, brief.mjs);
+// - starts sharing if the session isn't shared (Ali, Dec 9), but only when
+//   the call file says the hook made Claude Code ask the host for this call
+//   (`may_start`). The hook can fail open, so the server checks;
+// - sends the brief to the Edge Function, and says "Sent" only when the
+//   server confirms the decision. Fields outside the schema are never sent.
+// set_ask_prompt: changes when the hook asks the host (settings.json).
+
+import { createInterface } from "node:readline";
+import { TOOLS, isObject, prepareAsk } from "./brief.mjs";
+import {
+  COMMAND_TIMEOUT_MS,
+  UUID,
+  forWhom,
+  httpUrl,
+  liveShare,
+  post,
+  readCall,
+  setAskPrompt,
+  startShare,
+  writeCall,
+} from "./share.mjs";
+import { textCleaner } from "./steps.mjs";
+
+/** Protocol versions we speak, newest first. Claude Code 2.1.337 asks for 2025-11-25. */
+const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+
+
+// ---------------------------------------------------------------------------
+// The tools
+// ---------------------------------------------------------------------------
+
+/** A tool result for Claude. Text only: structuredContent would replace it (#8, Stage 1). */
+function result(/** @type {string} */ message, isError = false) {
+  return isError ? { content: [{ type: "text", text: message }], isError: true } : { content: [{ type: "text", text: message }] };
+}
+
+const NOT_YOURS = "Tell the host, and don't make this decision yourself.";
+
+/**
+ * @param {unknown} args
+ * @param {unknown} toolUseId the call's id, from _meta
+ */
+async function askTeammate(args, toolUseId) {
+  const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const prepared = prepareAsk(args, textCleaner(projectDir));
+  if (!("fields" in prepared)) {
+    return result(`Not sent: ${prepared.problems.join("; ")}. Fix the brief and call ask_teammate again.`, true);
+  }
+  const { fields } = prepared;
+
+  const call = readCall(toolUseId);
+  const fromCall = call?.session_id;
+  const fromEnv = process.env.CLAUDE_CODE_SESSION_ID;
+  const sessionId = typeof fromCall === "string" && UUID.test(fromCall) ? fromCall : fromEnv && UUID.test(fromEnv) ? fromEnv : null;
+  if (!sessionId) return result(`Not sent: Tap In couldn't tell which Claude Code session this is. ${NOT_YOURS}`, true);
+
+  /** @type {string | null} */
+  let started = null;
+  if (!liveShare(sessionId)) {
+    // Start sharing only if the hook asked the host for this call (it marks
+    // may_start). Without that (the hook didn't run, or saw the session
+    // shared), never start: the env id alone may be stale, and nobody asked.
+    if (call?.may_start !== true) {
+      return result(
+        `Not sent: this session isn't shared, and Tap In couldn't confirm sharing it with the host. Ask the host to run /tap-in:collaborate, then call ask_teammate again. ${NOT_YOURS}`,
+        true,
+      );
+    }
+    // Claude Code's pid is our parent's (#8, Stage 1): /clear then stops it.
+    started = await startShare(sessionId, projectDir, { pid: String(process.ppid) });
+    if (!started) {
+      return result(
+        `Not sent: Tap In couldn't reach its server to start sharing this session, so the brief wasn't sent. Nothing from this session was shared. ${NOT_YOURS}`,
+        true,
+      );
+    }
+  }
+
+  const reply = await post(
+    {
+      action: "ask",
+      session_id: sessionId,
+      tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
+      source: "claude",
+      ...fields,
+    },
+    COMMAND_TIMEOUT_MS,
+  );
+  const briefUrl = httpUrl(reply?.url);
+  if (!briefUrl) {
+    const shared = started ? ` Tap In did start sharing this session: ${started} (stop with /tap-in:stop-sharing).` : "";
+    return result(`Not sent: Tap In's server didn't accept the brief or couldn't be reached.${shared} ${NOT_YOURS}`, true);
+  }
+
+  const who = forWhom(fields.role, fields.assignee);
+  writeCall(toolUseId, {
+    session_id: sessionId,
+    sent: started ? { who, brief_url: briefUrl, session_url: started } : { who, brief_url: briefUrl },
+  });
+  const lines = [
+    `Sent to ${who}. Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.`,
+    `Give the host this brief link to pass on: ${briefUrl}`,
+  ];
+  if (started) {
+    lines.push(
+      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output and your replies are now shared, with secrets redacted, and that they can stop with /tap-in:stop-sharing.`,
+    );
+  }
+  return result(lines.join("\n"));
+}
+
+/** @param {unknown} args */
+function setAskPromptTool(args) {
+  const prompt = isObject(args) ? args.prompt : undefined;
+  if (prompt !== "always" && prompt !== "start") return result('Not changed: prompt must be "always" or "start".', true);
+  setAskPrompt(prompt);
+  return result(
+    prompt === "always"
+      ? "Tap In will now ask the host before every brief is sent."
+      : "Tap In will now ask the host only when a brief would start sharing this session.",
+  );
+}
+
+// ---------------------------------------------------------------------------
+// JSON-RPC over stdio
+// ---------------------------------------------------------------------------
+
+/**
+ * The reply to one message, or null for a notification.
+ * @param {unknown} message
+ * @returns {Promise<object | null>}
+ */
+async function reply(message) {
+  const msg = isObject(message) ? message : {};
+  const id = msg.id;
+  if (id === undefined || id === null) return null; // a notification: no reply
+  const ok = (/** @type {unknown} */ res) => ({ jsonrpc: "2.0", id, result: res });
+  const fail = (/** @type {number} */ code, /** @type {string} */ message) => ({ jsonrpc: "2.0", id, error: { code, message } });
+  const params = isObject(msg.params) ? msg.params : {};
+  switch (msg.method) {
+    case "initialize": {
+      const asked = params.protocolVersion;
+      const version = typeof asked === "string" && PROTOCOL_VERSIONS.includes(asked) ? asked : PROTOCOL_VERSIONS[0];
+      return ok({ protocolVersion: version, capabilities: { tools: {} }, serverInfo: { name: "tap-in", version: "0.1.0" } });
+    }
+    case "ping":
+      return ok({});
+    case "tools/list":
+      return ok({ tools: TOOLS });
+    case "tools/call": {
+      const meta = isObject(params._meta) ? params._meta : {};
+      if (params.name === "ask_teammate") return ok(await askTeammate(params.arguments, meta["claudecode/toolUseId"]));
+      if (params.name === "set_ask_prompt") return ok(setAskPromptTool(params.arguments));
+      return fail(-32602, "Unknown tool");
+    }
+    default:
+      return fail(-32601, "Method not found");
+  }
+}
+
+function send(/** @type {object} */ message) {
+  process.stdout.write(JSON.stringify(message) + "\n");
+}
+
+function main() {
+  /** @type {Set<Promise<void>>} */
+  const pending = new Set();
+  const lines = createInterface({ input: process.stdin });
+  lines.on("line", (line) => {
+    if (!line.trim()) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      send({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Parse error" } });
+      return;
+    }
+    const task = reply(msg)
+      .then((out) => {
+        if (out) send(out);
+      })
+      .catch(() => {
+        const id = isObject(msg) ? msg.id : undefined;
+        if (id !== undefined && id !== null) send({ jsonrpc: "2.0", id, error: { code: -32603, message: "Internal error" } });
+      })
+      .finally(() => pending.delete(task));
+    pending.add(task);
+  });
+  // Claude Code closes stdin to stop us: finish what's in flight, then exit.
+  lines.on("close", () => {
+    Promise.allSettled([...pending]).then(() => process.exit(0));
+  });
+}
+
+main();

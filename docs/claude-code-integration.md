@@ -97,12 +97,12 @@ Extra fields we saw per event (tested):
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Timeout is lowered to 30 s here. |
-| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
-| PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
+| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. |
+| PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). If answers or steers are queued, keep Claude working. |
 
-Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
+Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt.
 
 **UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
 
@@ -280,19 +280,38 @@ During development, load the plugin straight from its folder with `claude --plug
 
 ### How `ask_teammate` knows which session it's in
 
-The hooks get `session_id` on stdin. The docs don't say how an MCP server would learn it; they only mention `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`. We tested what the server actually gets:
+The hooks get `session_id` on stdin. The docs don't say how an MCP server would learn it; they only mention `CLAUDE_PROJECT_DIR`, `CLAUDE_PLUGIN_ROOT` and `CLAUDE_PLUGIN_DATA`. We tested what the server actually gets in #1 (2.1.339), and again in #8, Stage 1 (Dec 9, on the pinned 2.1.337, `-p` and interactive, in default and auto modes, with a throwaway plugin):
 
 - **`CLAUDE_CODE_SESSION_ID`** (undocumented): present in the MCP server's environment and equal to the hooks' `session_id`.
-- **The tool-call id** (undocumented): every tool call's `_meta` carries `"claudecode/toolUseId"`, and it matches `tool_use_id` in the PostToolUse hook for that same call (both ids compared directly in a rerun).
+  - **It goes stale after `/clear` (#8).** The MCP server keeps running across `/clear` (same pid, no restart), so its environment still holds the old conversation's id while the hooks get the new one.
+  - After `--continue` or `--resume`, Claude Code is a new process, so the server starts again with the resumed id.
+- **The tool-call id** (undocumented): every tool call's `_meta` carries `"claudecode/toolUseId"` (next to a `progressToken`). It matches `tool_use_id` in PreToolUse and PostToolUse for that same call.
+- **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
+- **Order:** PreToolUse fires before the call reaches the server, and before the permission prompt.
 
-Plan for #8:
+So the env id alone isn't enough once the tool can start sharing: after `/clear` it would share the old conversation. **What #8 does:**
 
-1. `ask_teammate` tags the decision with `CLAUDE_CODE_SESSION_ID` if it's present, and always stores the tool-call id.
-2. The PostToolUse hook for `ask_teammate` (which has both `session_id` and `tool_use_id`) confirms the link on the server.
+- The PreToolUse hook for `ask_teammate`, which has the true `session_id`, writes `~/.claude/tap-in/calls/<tool_use_id>.json`. It's local only.
+- The MCP server reads that file by the call's `_meta` id, and falls back to the env id only if the file is missing.
+- The hook marks the file `may_start` only when it forces the host's prompt because the session isn't shared. The server starts sharing only with that mark. So if the hook didn't run (it fails open), or the env id is all there is, the server can send to a session that's already shared, but never start sharing one (#8, audit).
+- On success the server adds the links to the file. PostToolUse reads them for the host's line, then deletes the file.
+- Files from calls that never ran (denied) are swept after a day.
+- Details are in `docs/plans/2026-12-09-8-ask-teammate.md`.
 
-This keeps working if the environment variable disappears in a later version, or if the session id changes while the MCP server keeps running (for example after `/clear`).
+We're avoiding a file in `${CLAUDE_PLUGIN_DATA}` that holds "the" session id: two sessions running at once would overwrite each other.
 
-We're avoiding the fallback of having SessionStart write the id to a file in `${CLAUDE_PLUGIN_DATA}`: two sessions running at once would overwrite each other.
+### MCP tool results and permissions (tested in #8, Stage 1)
+
+- **The handshake (2.1.337):** Claude Code sends `server/discover` first (answer it with "method not found", `-32601`), then `initialize` with `protocolVersion: "2025-11-25"`, then `notifications/initialized` and `tools/list`.
+- **`structuredContent` replaces the text for Claude.** When a `tools/call` result has both `content` (text) and `structuredContent`, Claude is given the `structuredContent` JSON and not the text. So a tool whose text matters returns text only.
+- **What PostToolUse's `tool_response` holds for an MCP tool:**
+  - with `structuredContent`: that object, as a JSON string;
+  - text only: the content array, e.g. `[{"type": "text", "text": "…"}]`.
+- **PostToolUse's `systemMessage` shows under the call,** as `PostToolUse:mcp__plugin_<plugin>_<server>__<tool> says: …`.
+- **Permission prompts for an MCP tool:**
+  - default mode: "Do you want to proceed?";
+  - auto mode: no prompt; the call runs.
+  - A PreToolUse `permissionDecision: "ask"` forces the prompt even in auto mode, and the prompt shows its `permissionDecisionReason`.
 
 ## Distributing the plugin to others at AXL (tested)
 

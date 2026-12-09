@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); the decision brief page shows a decision's brief at phone width, live, with no name form (#9).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -25,15 +25,19 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - For each event, the script reads the event on stdin, redacts secrets, adds transcript context, POSTs to a Supabase Edge Function, and prints the reply back to Claude Code.
     - It fails open: if anything goes wrong, it prints nothing and exits 0.
     - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
-  - **`/collaborate` slash command:** turns sharing on for this session and prints the link. **`/tap-in:stop-sharing`** turns it off and revokes every link (#4).
+  - **`/collaborate` slash command:** turns sharing on for this session and prints the link. **`/tap-in:stop-sharing`** turns it off and revokes every link (#4). An approved `ask_teammate` call also turns sharing on (#8, below).
     - **The UserPromptSubmit hook does the work.** It sees the host's `/tap-in:collaborate` or `/tap-in:stop-sharing` prompt before the skill runs. The skill only has Claude repeat the hook's result (#4, Stage 1).
     - **Sharing on is a local file per session:** `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides it in tests). Without it, a hook makes no network call.
     - **While sharing,** every prompt shows a one-line reminder with the link.
     - **A resumed session stops sharing;** so does a cleared one (`/clear`), found by `CLAUDE_PID` (Ali, Dec 8). Claude Code doesn't show SessionStart messages on resume, so the next prompt says sharing stopped (a one-time note in `~/.claude/tap-in/notices/`).
-  - **A small MCP server exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (e.g. `/ask-teammate`) so the host can send a decision by hand.
+  - **A small MCP server (`scripts/mcp.mjs`, server `tapin`, #8) exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (`/ask-teammate`, #11) so the host can send a decision by hand.
+    - **It finds its session from a per-call file** that the PreToolUse hook writes (`~/.claude/tap-in/calls/<tool_use_id>.json`). The server's own `CLAUDE_CODE_SESSION_ID` goes stale after `/clear`, because the server keeps running (#8, Stage 1).
+    - **If the session isn't shared, it starts sharing first** (Ali, Dec 9), through the same `startShare` as `/collaborate` (`scripts/share.mjs`). It does so only when the call file says the hook asked the host for this call (`may_start`). The hook fails open, so without that mark the server never starts sharing.
+    - **The host's permission prompt is the consent.** The PreToolUse hook forces it (`ask`) when a call would start sharing, even in auto mode, or for every brief if the host chose that. `set_ask_prompt` switches between the two (`settings.json`); loosening it forces the prompt too.
+    - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
   - **Plugin commands and tools carry the plugin's name:**
-    - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can never start sharing by itself.
-    - tools: `mcp__plugin_tap-in_<server>__ask_teammate`.
+    - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
+    - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
@@ -47,13 +51,15 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 ## Key behaviours (don't break these)
 
-- **Nothing is sent until the host runs `/collaborate`.** Before that, the hooks do nothing remote.
+- **Nothing is sent until sharing starts:** the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8, Ali, Dec 9). Before that, the hooks do nothing remote.
+  - A call that would start sharing makes Claude Code ask the host first, even in auto mode. The prompt says what sharing means.
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
   - A shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5, #6):
     - a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`", "Searching the code for `<pattern>`");
     - a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration;
     - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
+  - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/brief.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
@@ -77,7 +83,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Rules
 
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
-- Privacy: sharing is off until the host runs `/collaborate`, and its message says what's shared. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent (`redact.mjs`, #6). Redaction is best effort, so the allowed list of fields stays the first line of defence. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
+- Privacy: sharing is off until the host runs `/collaborate` or approves an `ask_teammate` call that starts it, and the message says what's shared. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent (`redact.mjs`, #6). Redaction is best effort, so the allowed list of fields stays the first line of defence. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - Tests build fake keys at runtime (e.g. `'sk-ant-api03-' + 'x'.repeat(93) + 'AA'`), never as one literal. CI's secret scan has no allowlist, so a key-shaped literal anywhere fails the PR, and a real key pasted into a test is still caught (#31).
 - The host's laptop must stay awake; only the host runs the agent.
@@ -103,19 +109,21 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the six hooks, each running `scripts/hook.sh <Event>`.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6). Imported by `hook.mjs`.
-  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `hook.mjs`.
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8).
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8). Imported by `hook.mjs` and `mcp.mjs`.
+  - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
+  - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
-  - The MCP server (#8) will be one more plain-JS file with no SDK.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
+  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
-  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4); `event` records steps through `record_step` (#5). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
+  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), and `ask` (#8). `event` records steps through `record_step` (#5); `ask` creates a decision and its `/d/` link through `create_decision`. It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
