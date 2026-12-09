@@ -95,6 +95,11 @@ function sampleEvent(/** @type {string} */ name, /** @type {Record<string, unkno
 let requests = [];
 /** "ok" answers like the real function; "error" returns 500; "hang" never answers. */
 let mode = "ok";
+/** #10: the reply to an event sent with `deliver: true` (claimed answers), or null for `{}`. */
+/** @type {unknown} */
+let deliverReply = null;
+/** #10: the `ack` request never gets an answer. */
+let ackHangs = false;
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -106,8 +111,17 @@ const server = createServer((req, res) => {
       return;
     }
     const body = requests.at(-1)?.body ?? {};
+    if (body.action === "ack" && ackHangs) return;
     const reply =
-      body.action === "start" ? { url: FAKE_URL, reused: false } : body.action === "stop" ? { links_revoked: 1 } : {};
+      body.action === "start"
+        ? { url: FAKE_URL, reused: false }
+        : body.action === "stop"
+          ? { links_revoked: 1 }
+          : body.action === "ack"
+            ? { delivered: 1 }
+            : body.action === "event" && body.deliver === true && deliverReply
+              ? deliverReply
+              : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
   });
 });
@@ -130,6 +144,8 @@ let home = "";
 afterEach(() => {
   requests = [];
   mode = "ok";
+  deliverReply = null;
+  ackHangs = false;
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
 });
@@ -284,12 +300,16 @@ test("/tap-in:collaborate, server never answers: gives up in time, stores nothin
 // While shared: one step per event, plus the reminder
 // ---------------------------------------------------------------------------
 
-/** What every event sends while shared. */
+/**
+ * What every event sends while shared. The main agent's prompt, PostToolUse,
+ * PostToolUseFailure and Stop also ask for teammates' answers (#10).
+ */
 const base = (/** @type {string} */ name) => ({
   action: "event",
   session_id: SESSION,
   hook_event_name: name,
   prompt_id: PROMPT_ID,
+  ...(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"].includes(name) ? { deliver: true } : {}),
 });
 
 test("PreToolUse, shared: a started step with the concrete action, prints nothing", async () => {
@@ -1107,6 +1127,186 @@ test("a tool from another plugin named ask_teammate gets none of this", async ()
   const r = await runHook("PreToolUse", askEvent("PreToolUse", { tool_name: "mcp__other__ask_teammate" }));
   assert.equal(r.stdout, "");
   assert.equal(existsSync(callFile(ASK_ID)), false);
+});
+
+// ---------------------------------------------------------------------------
+// Answers delivered back to Claude (#10)
+// ---------------------------------------------------------------------------
+
+const CLAIM_ID = "00000000-0000-4000-8000-0000000c1a10";
+/** A claimed answer, as the Edge Function returns it. All fake. */
+const claimed = (/** @type {Record<string, unknown>} */ patch = {}) => ({
+  decision_id: "00000000-0000-4000-8000-0000000dec01",
+  question: "One-step or two-step sign-up?",
+  answer: "Two-step",
+  note: "Keep the email check on step one.",
+  answered_by: "Priya",
+  recommendation: "One-step",
+  options: ["One-step", "Two-step"],
+  repeat: false,
+  ...patch,
+});
+const claimReply = (/** @type {unknown[]} */ ...answers) => ({ claim_id: CLAIM_ID, answers });
+const acks = () => requests.filter((q) => q.body.action === "ack").map((q) => q.body);
+
+test("delivery events ask for answers (deliver: true); PreToolUse and a subagent's events don't", async () => {
+  freshHome();
+  seedShare(SESSION);
+  for (const name of ["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop", "PreToolUse"]) {
+    await runHook(name, sampleEvent(name));
+  }
+  await runHook("PostToolUse", sampleEvent("PostToolUse", { agent_id: "fake-agent-1", agent_type: "Explore" }));
+  assert.deepEqual(
+    requests.map((q) => [q.body.hook_event_name, q.body.deliver ?? null]),
+    [
+      ["UserPromptSubmit", true],
+      ["PostToolUse", true],
+      ["PostToolUseFailure", true],
+      ["Stop", true],
+      ["PreToolUse", null],
+      ["PostToolUse", null],
+    ],
+  );
+});
+
+test("PostToolUse with an answer: Claude gets it as additionalContext, the host a line, then the claim is acked", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed());
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.status, 0, r.stderr);
+  const o = out(r.stdout);
+  assert.equal(o.hookSpecificOutput.hookEventName, "PostToolUse");
+  const context = o.hookSpecificOutput.additionalContext;
+  for (const part of ["One-step or two-step sign-up?", "Two-step", "Priya", "Keep the email check on step one."]) {
+    assert.ok(context.includes(part), `missing ${part}: ${context}`);
+  }
+  assert.match(context, /not from the host/);
+  assert.equal(o.systemMessage, 'Tap In: Priya answered "One-step or two-step sign-up?": Two-step');
+  assert.deepEqual(acks(), [{ action: "ack", session_id: SESSION, claim_id: CLAIM_ID }]);
+  assert.equal(requests.at(-1)?.body.action, "ack", "the ack comes last, after the output");
+});
+
+test("no answers: prints nothing and sends no ack", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.stdout, "");
+  assert.deepEqual(acks(), []);
+});
+
+test("Stop and PostToolUseFailure deliver too, each under its own event name; Stop even when stop_hook_active", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed());
+  const stop = out((await runHook("Stop", sampleEvent("Stop", { stop_hook_active: true }))).stdout);
+  assert.equal(stop.hookSpecificOutput.hookEventName, "Stop");
+  assert.match(stop.hookSpecificOutput.additionalContext, /Two-step/);
+  const failure = out((await runHook("PostToolUseFailure", sampleEvent("PostToolUseFailure"))).stdout);
+  assert.equal(failure.hookSpecificOutput.hookEventName, "PostToolUseFailure");
+  assert.equal(acks().length, 2);
+});
+
+test("the host's prompt delivers too: the sharing reminder and the answer line, plus Claude's context", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed());
+  const o = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"))).stdout);
+  assert.equal(
+    o.systemMessage,
+    `Tap In is sharing this session: ${FAKE_URL} · Stop with /tap-in:stop-sharing\nTap In: Priya answered "One-step or two-step sign-up?": Two-step`,
+  );
+  assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
+  assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
+});
+
+test("approve and reject are spelled out: with options, approve means Claude's recommendation", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const contextFor = async (/** @type {Record<string, unknown>} */ patch) => {
+    deliverReply = claimReply(claimed(patch));
+    return out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout).hookSpecificOutput.additionalContext;
+  };
+  assert.match(await contextFor({ answer: "approve" }), /Approve: go with your recommendation, "One-step"/);
+  assert.match(await contextFor({ answer: "reject" }), /Reject: none of the options/);
+  assert.match(await contextFor({ answer: "approve", options: [], recommendation: null }), /Answer: Approve\./);
+  assert.match(await contextFor({ answer: "reject", options: [], recommendation: null, note: null }), /Answer: Reject\./);
+  deliverReply = claimReply(claimed({ answer: "approve" }));
+  const host = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout).systemMessage;
+  assert.equal(host, 'Tap In: Priya answered "One-step or two-step sign-up?": Approve (One-step)');
+});
+
+test("an answer offered again (its lease ran out) says Claude may have had it already", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed({ repeat: true }));
+  const o = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout);
+  assert.match(o.hookSpecificOutput.additionalContext, /may have had this answer already/);
+});
+
+test("several answers are all delivered, and long notes are cut to stay under Claude Code's 10,000 characters", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const long = "n".repeat(2000);
+  deliverReply = claimReply(
+    ...Array.from({ length: 6 }, (_, i) => claimed({ question: `Fake question ${i + 1}?`, note: long })),
+  );
+  const o = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout);
+  const context = o.hookSpecificOutput.additionalContext;
+  for (let i = 1; i <= 6; i++) assert.ok(context.includes(`Fake question ${i}?`), `answer ${i} missing`);
+  assert.ok(context.length <= 9500, `context is ${context.length} characters`);
+  assert.equal(o.systemMessage.split("\n").length, 6, "one host line per answer");
+});
+
+test("a malformed reply prints nothing for the bad entries and acks only when something was printed", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = { claim_id: CLAIM_ID, answers: [{ question: 5 }, "nope", null, claimed({ answer: null })] };
+  let r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  deliverReply = { claim_id: "not-a-uuid", answers: [claimed()] };
+  r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.stdout, "", "no claim id to ack with: nothing printed, so it comes again");
+  deliverReply = { claim_id: CLAIM_ID, answers: [{ question: 5 }, claimed()] };
+  r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.match(out(r.stdout).hookSpecificOutput.additionalContext, /Two-step/);
+  assert.equal(acks().length, 1);
+});
+
+test("answer text is cut to its field limits, and the host line stays one line", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed({ question: `Q${"q".repeat(900)}\nsecond line`, answered_by: "P".repeat(500) }));
+  const o = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout);
+  assert.ok(!o.hookSpecificOutput.additionalContext.includes("q".repeat(501)));
+  assert.ok(!o.hookSpecificOutput.additionalContext.includes("P".repeat(101)));
+  assert.equal(o.systemMessage.split("\n").length, 1);
+});
+
+test("ask_teammate's own PostToolUse keeps its brief line next to an answer", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL } }));
+  deliverReply = claimReply(claimed());
+  const o = out((await runHook("PostToolUse", askEvent("PostToolUse"))).stdout);
+  assert.deepEqual(o.systemMessage.split("\n"), [
+    `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`,
+    'Tap In: Priya answered "One-step or two-step sign-up?": Two-step',
+  ]);
+  assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
+});
+
+test("an ack that never gets an answer: the output still goes out, and the hook exits 0 in time", async () => {
+  freshHome();
+  seedShare(SESSION);
+  deliverReply = claimReply(claimed());
+  ackHangs = true;
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(out(r.stdout).hookSpecificOutput.additionalContext, /Two-step/);
+  assert.ok(r.ms < 6000, `took ${r.ms} ms`);
 });
 
 // ---------------------------------------------------------------------------

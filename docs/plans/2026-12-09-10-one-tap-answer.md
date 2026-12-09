@@ -160,6 +160,19 @@
   - server down or slow: exits 0, as before.
 
   Also `npm run typecheck`.
+- **Done (Dec 9).**
+  - **Built:**
+    - `plugin/scripts/answers.mjs` (new): parses the claim, words each answer for Claude and the host, cuts values to their column limits, and shares the room among long notes so the text stays under 9,000 characters;
+    - `hook.mjs`: `deliver: true` on main-agent delivery events; the output (`additionalContext` under the event's own name, plus the host's line after the sharing reminder); both lines kept next to ask_teammate's brief line; the ack after the write has finished (3 s timeout).
+  - **Tests:**
+    - 12 new hook tests. 11 failed against the old hook; the "no answers" one passes either way.
+    - 7 existing tests compare the exact request body, so their `base()` helper now expects `deliver: true` on the delivery events.
+    - All 143 plugin tests pass; typecheck and `validate:plugin` are clean.
+  - **Against the real local function:** `/tap-in:collaborate` through the hook, a brief through `ask`, an approve with a note set in SQL, then a PostToolUse through the hook.
+    - Printed "Approve: go with your recommendation, "One-step"" with the note, plus the host's line;
+    - `delivered_at` was set by the ack;
+    - the next Stop printed nothing.
+  - **Deviation:** answers that can't be parsed are skipped. If nothing can be printed, nothing is acked, so the answers come again after the lease.
 
 ### Stage 4: web: answering on the brief page (Ali-directed, small steps)
 
