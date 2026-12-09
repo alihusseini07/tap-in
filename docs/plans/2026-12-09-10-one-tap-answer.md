@@ -242,6 +242,7 @@
     - the live page shows the decision "Priya (fake) answered: Two-step. Claude has the answer." with the note, the one `sleep 20` and Claude's `echo` step.
   - **Screenshots:** 7–9 in `/private/tmp/claude-501/s/071901821561/scratchpad/screens-10/`.
   - **Realtime:** `realtime-check.mjs` passed all 21 checks.
+  - **Fixed in the final check:** one pgTAP check ("nothing delivered yet") counted delivered decisions across the whole database, so it failed on a local stack holding other fake data. It now counts only its own rows. CI's database starts empty, so it hadn't shown there.
   - **Docs:**
     - `CLAUDE.md`: status, Key behaviours (where answers arrive, lease and ack, labelling), repo layout;
     - `docs/plan.md`: Dec 9 decisions during #10;

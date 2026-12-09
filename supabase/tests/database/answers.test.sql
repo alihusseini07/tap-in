@@ -138,7 +138,7 @@ select ok(
 select is(public.ack_answers('fake-ans-session', gen_random_uuid()), 0, 'a wrong claim id acks nothing');
 select is(public.ack_answers('fake-ans-other', (select claim_id from claim1 limit 1)), 0,
   'another session''s id acks nothing');
-select is((select count(*)::int from public.decisions where delivered_at is not null), 0,
+select is((select count(*)::int from public.decisions where tool_use_id like 'toolu_fake_ans_%' and delivered_at is not null), 0,
   'nothing delivered yet');
 
 -- Let d2's lease run out before the ack: it can be claimed again.
