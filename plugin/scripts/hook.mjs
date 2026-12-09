@@ -65,11 +65,10 @@ import {
   FINISH_STOP,
   finishStops,
   finishStopsDetached,
-  pendingStopIds,
-  processNoticeKey,
   sessionEnd,
   stopShare,
   takeNotice,
+  takeProcessNotice,
   writeNotice,
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
@@ -194,7 +193,8 @@ async function stopSharing(/** @type {string} */ sessionId) {
  * @param {Record<string, unknown>} event
  */
 async function sessionStart(sessionId, event) {
-  if ((event.source === "startup" || event.source === "resume") && pendingStopIds().length > 0) finishStopsDetached();
+  /** @type {object | null} */
+  let output = null;
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
     const message = confirmed
@@ -203,11 +203,14 @@ async function sessionStart(sessionId, event) {
     // Claude Code doesn't show SessionStart's systemMessage on resume (#4,
     // Stage 4), so the next prompt shows it too.
     writeNotice(sessionId, message);
-    return tell("SessionStart", message);
+    output = tell("SessionStart", message);
   }
+  // After the resume's own stop: started before it, the finisher could find
+  // that share pending too and send its stop twice (seen on Linux).
+  if (event.source === "startup" || event.source === "resume") finishStopsDetached();
+  if (output) return output;
   if (event.source === "clear") {
-    const key = processNoticeKey();
-    const note = key && takeNotice(key);
+    const note = takeProcessNotice();
     if (note) return tell("SessionStart", note);
   }
   return null;
@@ -297,8 +300,7 @@ async function handle(name, event) {
   }
 
   if (name === "UserPromptSubmit") {
-    const processKey = processNoticeKey();
-    const notice = [takeNotice(sessionId), processKey && takeNotice(processKey)].filter(Boolean).join("\n");
+    const notice = [takeNotice(sessionId), takeProcessNotice()].filter(Boolean).join("\n");
     const output = await promptOutput(sessionId, event);
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }

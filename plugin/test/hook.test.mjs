@@ -1120,9 +1120,16 @@ test("the stop finisher stops every stop-pending share, and leaves live ones alo
   assert.deepEqual(readdirSync(join(home, "sharing")), [`${SESSION}.json`]);
 });
 
-test("the stop finisher takes no session id on its command line (ps shows it to other users)", () => {
-  const src = readFileSync(join(dirname(hookMjs), "session-end.mjs"), "utf8");
-  assert.match(src, /\[HOOK_SCRIPT, FINISH_STOP\]/, "spawned with no ids");
+test("the stop finisher takes no session id on its command line (ps shows it to other users)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mode = "hang"; // keeps the finisher running while ps looks
+  await runHook("SessionEnd", sessionEnd());
+  await waitFor(() => requests.length === 1, "the finisher is running and has sent its stop");
+  const lines = spawnSync("ps", ["-A", "-ww", "-o", "args="], { encoding: "utf8" }).stdout.split("\n");
+  const finishers = lines.filter((line) => line.includes(hookMjs) && line.includes("--finish-stop"));
+  assert.ok(finishers.length > 0, "ps shows the finisher");
+  for (const line of finishers) assert.ok(!line.includes(SESSION), `a session id on the command line: ${line}`);
 });
 
 test("a share started again while its old stop was on the way is kept (only a still-pending share is deleted)", async () => {

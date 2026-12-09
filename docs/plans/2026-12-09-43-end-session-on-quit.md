@@ -251,3 +251,13 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 - Brought in #11 (`/ask-teammate`) and #42 (the Edge Function type-check). Five files conflicted (`CLAUDE.md`, `docs/claude-code-integration.md`, `docs/data-model.md`, `docs/plan.md`, `plugin/scripts/hook.mjs`); each was resolved by keeping both sides. #11's code had no use of the share's removed `pid`, and `SessionEnd` is still handled first in `handle()`. #11 sweeps old command files, so a quit mid-turn leaves none behind for long.
 - After the merge: plugin 184/184 on Node 26 and Node 20; web 106/106; lint, typecheck and build clean; `deno check` (Deno 2.1.4 in Docker) exit 0; pgTAP 268/268; `db:types` unchanged; `validate:plugin` passes; gitleaks found no leaks in the branch's commits.
 - `hook.mjs` is 425 lines after the merge (#11 added about 38 to the 387); `session-end.mjs` is 140.
+
+## Architecture review (Dec 9)
+
+`/pr-architecture-review` found two Strong findings and one Worth exploring; Ali asked for all three.
+
+- **Strong: the process note's key was worked out in `hook.mjs`.** `session-end.mjs` now exports `takeProcessNotice()`, and `processNoticeKey` is private to it. `hook.mjs` no longer knows notes are keyed by `pid-<CLAUDE_PID>`.
+- **Strong: `pendingStopIds` was exported for one caller's check.** `finishStopsDetached()` now starts nothing when no stop is pending, and `pendingStopIds` is private.
+- **Worth exploring: the "no session id on the command line" test read the source.** It now holds the finisher open (server hanging) and checks `ps -A -ww -o args=`: the finisher is listed, and no finisher line holds the session id. It failed against a copy that put the ids on the command line, and passes now.
+- **Found while checking on Linux (Docker, `node:20`):** "SessionStart resume retries pending stops too" failed every time. `sessionStart` started the detached finisher before stopping the resumed session's own share. On Linux the child started late enough to see that share already pending, and sent its stop a second time. It now starts the finisher after the resume's own stop. CI runs on Linux, so this would have failed there.
+- **Verified:** plugin tests 184/184 on Linux Node 20 (twice) and Node 24 in Docker, and on macOS Node 26 and Node 20; typecheck and lint clean. `hook.mjs` is 427 lines and `session-end.mjs` is 151.

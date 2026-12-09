@@ -51,15 +51,17 @@ export async function stopShare(/** @type {string} */ sessionId) {
 }
 
 /** Shares whose stop the server hasn't confirmed yet. */
-export const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
+const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
 
 /**
  * Finish every pending stop in a detached run of hook.mjs, which
- * outlives the hook and Claude Code (#43, Stage 1). Returns at once. It
- * takes no session ids: a command line is visible to other users (`ps`),
- * and the session id is the server's only proof.
+ * outlives the hook and Claude Code (#43, Stage 1). Returns at once, and
+ * starts nothing when no stop is pending. It takes no session ids: a
+ * command line is visible to other users (`ps`), and the session id is the
+ * server's only proof.
  */
 export function finishStopsDetached() {
+  if (pendingStopIds().length === 0) return;
   const child = spawn(process.execPath, [HOOK_SCRIPT, FINISH_STOP], { detached: true, stdio: "ignore" });
   child.on("error", () => {});
   child.unref();
@@ -105,9 +107,18 @@ const SWITCH_NOTES = {
 };
 
 /** The notice key for this Claude Code process (CLAUDE_PID), or null. */
-export function processNoticeKey() {
+function processNoticeKey() {
   const pid = process.env.CLAUDE_PID;
   return pid && /^\d{1,10}$/.test(pid) ? `pid-${pid}` : null;
+}
+
+/**
+ * Read and delete the note SessionEnd left for this Claude Code process
+ * (/clear, /resume), if any. @returns {string | null}
+ */
+export function takeProcessNotice() {
+  const key = processNoticeKey();
+  return key && takeNotice(key);
 }
 
 /**
