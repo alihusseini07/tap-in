@@ -95,6 +95,19 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `hook.mjs` (record the command's `prompt_id` and note; mark the call file; the prompt reason), `share.mjs` (the command file helpers and their sweep), `brief.mjs` (`prepareHostNote`), `mcp.mjs` (send `source` and `brief.host_note`).
 - **Verify:** the new tests (below) seen failing first, then `npm test -w plugin` on Node 26 and 20, `npm run typecheck`, `npm run lint`, `npm run validate:plugin`.
 
+**Stage 2 results (Dec 9):** done, as planned.
+
+- **`SKILL.md`:** Stage 1's draft, unchanged.
+- **`share.mjs`:** `readCommand` and `writeCommand` (`commands/<session_id>.json`, 0600, UUID-named only); `sweepCalls` now sweeps day-old command files too; `CallRecord` gains `source` and `host_note`.
+- **`hook.mjs`:**
+  - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally; redacted and cut only when sent). Over 280, the host is told the teammate sees the first 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
+  - PreToolUse for `ask_teammate` in that turn (same `prompt_id`) writes `source: "host"` and `host_note` into the call file, and adds "Your note goes with it." to a forced prompt's reason.
+- **`brief.mjs`:** `HOST_NOTE_MAX` (280) and `prepareHostNote`: trimmed, redacted, cut with `…`; fail closed.
+- **`mcp.mjs`:** sends `source: "host"` and `brief.host_note` only from the call file. A `host_note` or `source` tool argument is dropped, as any field outside the schema.
+- **Tests:** 10 new in `hook.test.mjs` (7 failed before the change; the 3 negative cases already passed) and 7 in `mcp.test.mjs` (failed first at import: no `prepareHostNote` yet).
+- **Checks:** `npm test -w plugin` 161 pass on Node 26; `npm run typecheck`; `npm run lint`; `npm run validate:plugin` passes (its plugin-directory notes about a licence and icon were there before).
+- **Not run: Node 20.** Auto mode refused `npx node@20` (downloading another Node). CI's `plugin-node20` job runs it; nothing here uses a newer Node API.
+
 ### Stage 3: The note on the brief page
 
 - **Changes:** `web/src/lib/brief.ts` (`hostNote`), `web/src/pages/brief/HostNote.tsx` (new, a few lines), one line in `Brief.tsx`; tests in `brief.test.ts` and `BriefPage.test.tsx`.

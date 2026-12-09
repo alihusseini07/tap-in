@@ -9,6 +9,9 @@
 //   PreToolUse hook writes the session id there, because the MCP server's
 //   CLAUDE_CODE_SESSION_ID goes stale after /clear (#8, Stage 1). The server
 //   adds what it sent, for the PostToolUse hook's line to the host.
+// - A command file per session (#11): commands/<session_id>.json. The host's
+//   latest /tap-in:ask-teammate turn and their note, so the PreToolUse hook
+//   can mark an ask_teammate call in that turn as the host's.
 // - settings.json (#8): when Tap In forces the host's permission prompt for
 //   ask_teammate ("start" or "always").
 
@@ -186,9 +189,14 @@ function callPath(/** @type {unknown} */ toolUseId) {
 /**
  * What a call file holds: the session (from the PreToolUse hook); whether
  * the call may start sharing (`may_start`: the hook made Claude Code ask the
- * host because the session wasn't shared); and, once the brief went out,
- * what was sent (from the MCP server).
- * @typedef {{ session_id: string, may_start?: boolean, sent?: { who: string, brief_url: string, session_url?: string } }} CallRecord
+ * host because the session wasn't shared); whether the host asked for it
+ * with /tap-in:ask-teammate (`source: "host"`, with their note, raw: the MCP
+ * server redacts it, #11); and, once the brief went out, what was sent (from
+ * the MCP server).
+ * @typedef {{
+ *   session_id: string, may_start?: boolean, source?: "host", host_note?: string,
+ *   sent?: { who: string, brief_url: string, session_url?: string }
+ * }} CallRecord
  */
 
 /** @returns {CallRecord | null} */
@@ -216,17 +224,57 @@ export function deleteCall(/** @type {unknown} */ toolUseId) {
   if (path) rmSync(path, { force: true });
 }
 
-/** Delete call files left by calls that never ran. */
+/** Delete call files left by calls that never ran, and old command files. */
 export function sweepCalls() {
   const now = Date.now();
-  for (const file of safeReaddir(callsDir())) {
-    try {
-      const path = join(callsDir(), file);
-      if (now - statSync(path).mtimeMs > CALL_FILE_MAX_AGE_MS) rmSync(path, { force: true });
-    } catch {
-      // Gone already.
+  for (const dir of [callsDir(), commandsDir()]) {
+    for (const file of safeReaddir(dir)) {
+      try {
+        const path = join(dir, file);
+        if (now - statSync(path).mtimeMs > CALL_FILE_MAX_AGE_MS) rmSync(path, { force: true });
+      } catch {
+        // Gone already.
+      }
     }
   }
+}
+
+// ---------------------------------------------------------------------------
+// Command files (#11)
+// ---------------------------------------------------------------------------
+
+/**
+ * The host's latest /tap-in:ask-teammate in a session: its turn, and the
+ * words after the command exactly as typed (raw: redacted only when sent).
+ * The PreToolUse hook marks an ask_teammate call in that turn as the host's.
+ * Local only. commands/<session_id>.json, replaced by the next command.
+ * @typedef {{ prompt_id: string, note?: string }} AskCommand
+ */
+
+function commandsDir() {
+  return join(tapInDir(), "commands");
+}
+
+/** Only UUID-shaped ids name a file. */
+function commandPath(/** @type {string} */ sessionId) {
+  return UUID.test(sessionId) ? join(commandsDir(), `${sessionId}.json`) : null;
+}
+
+/** @returns {AskCommand | null} */
+export function readCommand(/** @type {string} */ sessionId) {
+  const path = commandPath(sessionId);
+  if (!path) return null;
+  try {
+    const record = JSON.parse(readFileSync(path, "utf8"));
+    return isRecord(record) && typeof record.prompt_id === "string" ? /** @type {AskCommand} */ (record) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeCommand(/** @type {string} */ sessionId, /** @type {AskCommand} */ command) {
+  const path = commandPath(sessionId);
+  if (path) writePrivate(path, command);
 }
 
 // ---------------------------------------------------------------------------

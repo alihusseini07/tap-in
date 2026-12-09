@@ -6,7 +6,8 @@
 // prepareAsk keeps only the schema's fields, redacts every value with the
 // redactor it's given, then checks the limits in docs/data-model.md on what
 // would be sent. If the redactor throws, nothing is returned to send (fail
-// closed).
+// closed). prepareHostNote does the same for the host's /tap-in:ask-teammate
+// note (#11), which comes from the hook, never from Claude's arguments.
 
 const ASK_DESCRIPTION = `Send a decision that belongs to someone else (a designer, architect, team lead…) to them as a short brief, through Tap In. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
 
@@ -243,6 +244,34 @@ function check(args, clean) {
   if (recommendation !== undefined) fields.recommendation = recommendation;
   if (recommendationReason !== undefined) fields.recommendation_reason = recommendationReason;
   return { fields };
+}
+
+// ---------------------------------------------------------------------------
+// The host's note (#11)
+// ---------------------------------------------------------------------------
+
+/** The host's note, at most (docs/data-model.md): a short ask, as in MicroMentor. */
+export const HOST_NOTE_MAX = 280;
+
+/**
+ * The host's /tap-in:ask-teammate words, from the call file (never from
+ * Claude's arguments), as sent in `brief.host_note`: trimmed, redacted, then
+ * cut to HOST_NOTE_MAX with an ellipsis. Cut, not refused: the note is the
+ * host's, so Claude couldn't fix it. If the redactor throws, nothing is
+ * returned to send (fail closed).
+ * @param {unknown} value
+ * @param {(text: string) => string} clean the redactor
+ * @returns {{ note: string | undefined } | { problems: string[] }}
+ */
+export function prepareHostNote(value, clean) {
+  if (typeof value !== "string" || !value.trim()) return { note: undefined };
+  try {
+    const cleaned = clean(value.trim()).trim();
+    if (!cleaned) return { note: undefined };
+    return { note: cleaned.length > HOST_NOTE_MAX ? `${cleaned.slice(0, HOST_NOTE_MAX - 1)}…` : cleaned };
+  } catch {
+    return { problems: ["Tap In couldn't check the host's note for secrets"] };
+  }
 }
 
 /** @returns {value is Record<string, unknown>} */
