@@ -28,7 +28,7 @@ So a stop POST can't run inside the hook itself: today's stop waits up to 6 s (a
 
 ### Normal quit: `SessionEnd` marks the stop, a detached process makes it
 
-`hooks.json` gets a sixth event, `SessionEnd`, running the same `hook.sh SessionEnd`. In `hook.mjs`:
+`hooks.json` gets a seventh event, `SessionEnd`, running the same `hook.sh SessionEnd`. In `hook.mjs`:
 
 1. `handle()` deals with `SessionEnd` first and returns. It must never fall through to `eventOutput`, which would post an `event` the Edge Function rejects.
 2. If the session has a live share (or a stop-pending one), mark it `stop_pending` at once (a local file write, a few ms). From this moment nothing more is sent, even if what follows is cut off.
@@ -37,7 +37,7 @@ So a stop POST can't run inside the hook itself: today's stop waits up to 6 s (a
 
 If the child can't finish (server down, laptop asleep), the share stays `stop_pending`: nothing is sent, and the stop is finished later by one of:
 
-- **the next SessionStart (any session, any source) retrying every stop-pending share** in the same detached child (Ali, Dec 9);
+- **the next launch of Claude Code (SessionStart `startup` or `resume`, any session) retrying every stop-pending share** in the same detached child (Ali, Dec 9; narrowed from "any source" in Stage 1);
 - the next `/tap-in:stop-sharing`, as today;
 - the server fallback below, which ends the session anyway.
 
@@ -215,9 +215,13 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 ## Decisions (Ali, Dec 9)
 
 - **Crash fallback: an idle timeout on the server,** with no laptop-side sweep. A live session whose host's plugin has sent nothing for **60 minutes** is ended (links revoked), checked every 5 minutes by `pg_cron`. Accepted trade-off: a host idle for over 60 minutes while waiting on a brief loses its `/d/` link.
-- **The next SessionStart (any session, any source) retries every stop-pending share** in the detached finisher, so a quit while the server was down is finished at the next launch.
+- **The next launch of Claude Code (SessionStart `startup` or `resume`, any session) retries every stop-pending share** in the detached finisher, so a quit while the server was down is finished at the next launch.
 - **`-p` runs:** if SessionEnd fires when a `-p` run ends, its share ends with it. Accepted; CLAUDE.md's `-p` testing note is updated in Stage 4.
 
 ## Open questions
 
-- None yet. Stage 1's results may raise some (e.g. if `/clear` doesn't carry the old session id).
+- None: Stage 1 settled the undocumented points (`/clear` carries the old session id).
+
+## Pre-PR audit
+
+- **Round 1 (Dec 9):** every gate passed (plugin 161/161 on Node 26 and 20, web 102/102, pgTAP 268/268, types unchanged, lint, typecheck, build, secret scan, plugin validation). Fixed: three lines of this doc that didn't match the code ("sixth" hook, and "any source" for the retry, which runs on a new launch only, as Stage 1 records). Left for Ali: `hook.mjs` grew from 398 to 493 lines; say why in the PR (SessionEnd, the detached finisher, the notices keyed by process, the server-ended share).
