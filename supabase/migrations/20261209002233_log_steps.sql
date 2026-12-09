@@ -54,11 +54,6 @@ begin
     return null;
   end if;
 
-  if p_event = 'Stop' then
-    perform public.close_running_steps(v_session_id, null);
-    return null;
-  end if;
-
   if p_event = 'UserPromptSubmit' then
     if p_kind is null or p_kind not in ('prompt', 'notice') then
       raise exception 'a prompt event is a prompt or a notice' using errcode = '22023';
@@ -66,9 +61,26 @@ begin
     if v_summary is null then
       raise exception 'a step needs a summary' using errcode = '22023';
     end if;
-    if p_kind = 'prompt' and p_prompt_id is not null then
-      perform public.close_running_steps(v_session_id, p_prompt_id);
-    end if;
+  end if;
+
+  -- Close the main agent's steps still running as "Didn't finish": at Stop,
+  -- all of them; at the host's next prompt, only earlier prompts' steps (a
+  -- prompt queued while a tool runs keeps that turn's prompt_id).
+  if p_event = 'Stop' or (p_event = 'UserPromptSubmit' and p_kind = 'prompt' and p_prompt_id is not null) then
+    update public.steps st
+       set status = 'failed', detail = 'Didn''t finish', finished_at = now()
+     where st.session_id = v_session_id
+       and st.kind = 'tool'
+       and st.status = 'running'
+       and st.agent_id is null
+       and (p_event = 'Stop' or st.prompt_id is distinct from p_prompt_id);
+  end if;
+
+  if p_event = 'Stop' then
+    return null;
+  end if;
+
+  if p_event = 'UserPromptSubmit' then
     insert into public.steps (session_id, kind, summary, prompt_id)
     values (v_session_id, p_kind, v_summary, p_prompt_id)
     returning id into v_step_id;
@@ -113,27 +125,9 @@ begin
 end;
 $$;
 
--- Close the session's main-agent steps still running, as "Didn't finish".
--- With p_keep_prompt_id, steps from that prompt are left running (a queued
--- prompt shares the running turn's prompt_id).
-create function public.close_running_steps(p_session_id uuid, p_keep_prompt_id text)
-returns void
-language sql volatile set search_path = ''
-as $$
-  update public.steps st
-     set status = 'failed', detail = 'Didn''t finish', finished_at = now()
-   where st.session_id = p_session_id
-     and st.kind = 'tool'
-     and st.status = 'running'
-     and st.agent_id is null
-     and (p_keep_prompt_id is null or st.prompt_id is distinct from p_keep_prompt_id)
-$$;
-
 -- Server only. Supabase grants new functions to anon and authenticated by
 -- default, so take that back (docs/data-model.md, "Rules for later migrations").
 revoke execute on function public.record_step(text, text, text, text, text, text, text, text, text, integer)
   from public, anon, authenticated;
-revoke execute on function public.close_running_steps(uuid, text) from public, anon, authenticated;
 grant execute on function public.record_step(text, text, text, text, text, text, text, text, text, integer)
   to service_role;
-grant execute on function public.close_running_steps(uuid, text) to service_role;

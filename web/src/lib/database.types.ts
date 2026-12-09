@@ -189,9 +189,6 @@ isOneToOne: false
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
-"close_running_steps":
-{ Args: { "p_keep_prompt_id": string,"p_session_id": string }; Returns: undefined
-                           },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string

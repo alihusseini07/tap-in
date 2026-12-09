@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(46);
+select plan(44);
 
 select has_function('public', 'record_step',
   array['text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'integer'],
@@ -31,8 +31,6 @@ select set_config('request.jwt.claims', '{"role": "anon"}', true);
 set local role anon;
 select throws_ok($$select public.record_step('fake-steps-session', 'Stop')$$,
   '42501', null, 'anon cannot call record_step');
-select throws_ok($$select public.close_running_steps('00000000-0000-4000-8000-000000000000', null)$$,
-  '42501', null, 'anon cannot call close_running_steps');
 reset role;
 
 select set_config('request.jwt.claims',
@@ -40,8 +38,6 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 select throws_ok($$select public.record_step('fake-steps-session', 'Stop')$$,
   '42501', null, 'a signed-in browser cannot call record_step');
-select throws_ok($$select public.close_running_steps('00000000-0000-4000-8000-000000000000', null)$$,
-  '42501', null, 'a signed-in browser cannot call close_running_steps');
 reset role;
 
 -- ---------------------------------------------------------------------------
