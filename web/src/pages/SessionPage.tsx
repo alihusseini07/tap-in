@@ -3,29 +3,18 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 're
 import { useParams } from 'react-router'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
-import { getSupabase } from '../lib/supabase.ts'
 import { timelineItems, type TimelineItem } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
+import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout from './Layout.tsx'
 import DecisionItem from './session/DecisionItem.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import StepItem from './session/StepItem.tsx'
 
-/** The viewer's name, remembered in this browser (#13). */
-const NAME_KEY = 'tap-in:viewer-name'
-
 // The live session (#13): opened from the /collaborate link.
 export default function SessionPage() {
   const { token = '' } = useParams()
-  const supabase = getSupabase()
-  if ('missing' in supabase) {
-    return (
-      <Layout title="Live session">
-        <p>This page isn't set up yet: {supabase.missing.join(' and ')} missing.</p>
-      </Layout>
-    )
-  }
-  return <LiveSession client={supabase} token={token} />
+  return <WithSupabase title="Live session">{(client) => <LiveSession client={client} token={token} />}</WithSupabase>
 }
 
 function LiveSession({ client, token }: { client: SupabaseClient<Database>; token: string }) {
@@ -94,25 +83,9 @@ function Header({ state, name, onChangeName }: { state: LiveState; name: string;
 }
 
 function Message({ state, empty }: { state: LiveState; empty: boolean }) {
-  switch (state.status) {
-    case 'connecting':
-      return <p className="text-slate-500">Connecting…</p>
-    case 'invalid-link':
-      return <p>This link doesn't work. It may have been turned off.</p>
-    case 'stopped':
-      return <p className="font-semibold">The host stopped sharing.</p>
-    case 'error':
-      return (
-        <p>
-          Something went wrong: {state.error}.{' '}
-          <button type="button" className="underline" onClick={() => window.location.reload()}>
-            Try again
-          </button>
-        </p>
-      )
-    default:
-      return empty ? <p className="text-slate-500">Claude's actions will appear here as they happen.</p> : null
-  }
+  if (state.status === 'stopped') return <p className="font-semibold">The host stopped sharing.</p>
+  if (state.status === 'live') return empty ? <p className="text-slate-500">Claude's actions will appear here as they happen.</p> : null
+  return <ConnectionMessage state={state} />
 }
 
 /**

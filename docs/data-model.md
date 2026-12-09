@@ -107,7 +107,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 }
 ```
 
-`undo` is `easy` or `hard`. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do.
+`undo` is `easy` or `hard`. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The brief page (#9) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
 
 **What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
 
@@ -220,7 +220,7 @@ returning *;
 | #4 `/collaborate` | `start_sharing` (a `sessions` row and a session `links` row, then the `/s/<token>` link) and `stop_sharing` (revokes every link, ends the session) |
 | #5 log steps | `steps` through `record_step`: insert on PreToolUse, final state on PostToolUse or PostToolUseFailure by `tool_use_id`, stuck steps closed at Stop and the next prompt |
 | #8 `ask_teammate` | `create_decision`, through the Edge Function's `ask` action: a `decisions` row (brief fields, `tool_use_id`) plus a decision `links` row for `/d/<token>`. Starts sharing first with `start_sharing` if the session isn't shared (Ali, Dec 9). |
-| #9 brief page | `join_session` with the decision token, then reads `decisions` |
+| #9 brief page | `join_session` with the decision token (its `decision_id` picks the decision), then #13's connection: Realtime and loads of the whole session, so the brief's status updates live. Reads `brief` and `options` tolerantly (`web/src/lib/brief.ts`). |
 | #10 one-tap answer | `answer_decision`; the Edge Function claims `delivered_at` |
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
 | #14 steer box | `send_steer`; delivered like #10 |
