@@ -225,21 +225,25 @@ describe('the brief', () => {
     expect(document.querySelector('script, b')).toBeNull()
   })
 
-  test("the host's note (#11): one line in their words, marked as theirs, as text", () => {
+  test("the host's note (#11): in their words, marked as theirs, as text", () => {
     const note = 'Kerry, mobile drop-off was <b>bad</b> last time'
     show(withDecision(decision({ source: 'host', brief: { ...fullBrief, host_note: note } })))
-    expect(screen.getByText(/^From Sam:/).closest('p')?.textContent).toBe(`From Sam: ${note}`)
+    // A speech bubble with "From Sam" above it.
+    const message = screen.getByRole('figure', { name: 'Note from Sam' })
+    expect(within(message).getByText('From Sam')).toBeTruthy()
+    expect(message.querySelector('blockquote')?.textContent).toBe(note)
     expect(document.querySelector('b')).toBeNull()
   })
 
-  test("the host's note without the host's name: From the host", () => {
+  test("the host's note without the host's name: from the host", () => {
     show({ ...withDecision(decision({ brief: { host_note: 'Keep it short' } })), session: { ...session, host_name: null } })
-    expect(screen.getByText(/^From the host:/).closest('p')?.textContent).toBe('From the host: Keep it short')
+    const message = screen.getByRole('figure', { name: 'Note from the host' })
+    expect(message.querySelector('blockquote')?.textContent).toBe('Keep it short')
   })
 
-  test('no note, no line', () => {
+  test('no note, no message', () => {
     show(withDecision(decision()))
-    expect(screen.queryByText(/^From /)).toBeNull()
+    expect(screen.queryByRole('figure')).toBeNull()
   })
 })
 

@@ -37,7 +37,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
   - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
     - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
-    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown on the brief page as one line marked as the host's. A forced prompt says the note goes with the brief.
+    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown in the decision panel as a speech bubble with "From <host>" above it (#50). A forced prompt says the note goes with the brief.
   - **Plugin commands and tools carry the plugin's name:**
     - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`. In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
     - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8).
@@ -178,7 +178,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/SessionPage.tsx` — the live page: a full-width chat (host prompts and steers as bubbles on the right; Claude's replies and action rows on the left), the disabled note bar (#14 turns it on), and the decision panel beside it on desktop or full screen on phones (#50).
   - `src/pages/session/` — the live page's parts: entries (`StepItem` with `StepGroup`, `DecisionItem`, `SteerItem`), `DecisionPanel` (flips through open decisions), `ViewerMenu` (name and theme), icons and helpers.
-  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (the host's note via `HostNote.tsx` (#11), why you, status, context, what it affects, evidence) and `DecisionControls` (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
+  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence) and `DecisionControls` (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 

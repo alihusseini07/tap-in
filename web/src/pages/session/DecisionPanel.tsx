@@ -172,11 +172,11 @@ function DecisionView({
         <h2
           data-question
           tabIndex={-1}
-          className="mt-1 text-xl font-semibold text-balance break-words outline-none"
+          className="mt-1 text-xl font-semibold text-pretty break-words outline-none"
         >
           <Summary text={decision.question} />
         </h2>
-        <div className="mt-4">
+        <div className="mt-3">
           <DigestInfo decision={decision} stopped={stopped} hostName={hostName} />
         </div>
       </div>

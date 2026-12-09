@@ -14,7 +14,6 @@ import type { Decision } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
-import HostNote from './HostNote.tsx'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
@@ -34,23 +33,27 @@ export function DigestInfo({
 }: {
   decision: Decision
   stopped: boolean
-  /** Who the host is, for their note's "From <host>:" (#11). */
+  /** Who the host is, for their note's "From <host>" (#11). */
   hostName: string | null
 }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const brief = parseBrief(decision.brief)
   return (
     <div className="space-y-8">
-      <div className="space-y-3">
+      {/* Under the question: why it's yours (small), where it stands, then the
+          host's note as a message from them (Ali, Dec 9). */}
+      <div className="space-y-5">
+        <div className="space-y-1.5">
+          {brief.whyYou && <p className="text-sm text-subtle">{brief.whyYou}</p>}
+          <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
+          {stopped && (
+            <p className="flex items-center gap-2 text-sm text-muted">
+              <Dot tone="muted" />
+              The host stopped sharing. This brief is as it was then.
+            </p>
+          )}
+        </div>
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
-        {brief.whyYou && <p className="text-muted">{brief.whyYou}</p>}
-        <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
-        {stopped && (
-          <p className="flex items-center gap-2 text-sm text-muted">
-            <Dot tone="muted" />
-            The host stopped sharing. This brief is as it was then.
-          </p>
-        )}
       </div>
 
       <Context context={brief.context} />
@@ -273,6 +276,25 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-base font-semibold text-foreground">{title}</h3>
       {children}
     </section>
+  )
+}
+
+/**
+ * The host's own words on a brief (#11), as a speech bubble pointing left,
+ * with "From Sam" above it (Ali, Dec 9). React text, never HTML.
+ */
+function HostNote({ note, hostName }: { note: string; hostName: string | null }) {
+  const who = hostName ?? 'the host'
+  return (
+    <figure aria-label={`Note from ${who}`}>
+      <figcaption className="text-sm text-muted">From {who}</figcaption>
+      <div className="relative mt-1.5 ml-1.5 rounded-card bg-fill px-4 py-3">
+        {/* The bubble's pointer, on its left like a chat bubble's: a small rounded
+            square turned 45°, half tucked under the bubble. */}
+        <span aria-hidden className="absolute top-3.5 -left-1.5 size-3 rotate-45 rounded-[3px] bg-fill" />
+        <blockquote className="relative break-words whitespace-pre-line text-foreground">{note}</blockquote>
+      </div>
+    </figure>
   )
 }
 
