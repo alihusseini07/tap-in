@@ -36,7 +36,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The host's permission prompt is the consent.** The PreToolUse hook forces it (`ask`) when a call would start sharing, even in auto mode, or for every brief if the host chose that. `set_ask_prompt` switches between the two (`settings.json`); loosening it forces the prompt too.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
   - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
-    - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
+    - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
     - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown on the brief page as one line marked as the host's. A forced prompt says the note goes with the brief.
   - **Plugin commands and tools carry the plugin's name:**
     - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`. In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
@@ -119,9 +119,9 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8), and `/ask-teammate`'s command files (#11).
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
-  - `scripts/brief.mjs` — the two tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `scripts/brief.mjs` — the two tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` (and `HOST_NOTE_MAX` by `hook.mjs`) and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/answers.mjs` — `answerOutput`: words teammates' claimed answers for Claude (`additionalContext`) and the host (#10). Imported by `hook.mjs`.
-  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs`, `share.mjs` and `hook.mjs` (#11).
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `skills/ask-teammate/` — `/ask-teammate` (#11): has Claude write the brief and call `ask_teammate`; `$ARGUMENTS` steers it and becomes the host's note.
   - `test/` — `node --test` tests.

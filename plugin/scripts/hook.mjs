@@ -47,6 +47,7 @@ import {
   UUID,
   askPrompt,
   deleteCall,
+  deleteCommand,
   deleteShare,
   forWhom,
   httpUrl,
@@ -65,6 +66,7 @@ import {
   writeShare,
 } from "./share.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
+import { head } from "./redact.mjs";
 import { answerOutput } from "./answers.mjs";
 import { stepFor } from "./steps.mjs";
 
@@ -325,6 +327,9 @@ async function handle(name, event) {
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
 
+  // #11: the host's /tap-in:ask-teammate turn is over, so its raw note goes.
+  if (name === "Stop" && !event.agent_id && readCommand(sessionId)?.prompt_id === event.prompt_id) deleteCommand(sessionId);
+
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
@@ -346,7 +351,7 @@ function mergeOutputs(first, second) {
 }
 
 /**
- * UserPromptSubmit: the two commands, or a normal prompt.
+ * UserPromptSubmit: the three commands, or a normal prompt.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
@@ -371,11 +376,12 @@ async function promptOutput(sessionId, event) {
  */
 function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
-  const note = words.trim().slice(0, MAX_RAW_NOTE);
+  // head, not slice: a cut through a key would leave half of it unredactable.
+  const note = head(words.trim(), MAX_RAW_NOTE);
   writeCommand(sessionId, note ? { prompt_id: event.prompt_id, note } : { prompt_id: event.prompt_id });
   if (note.length <= HOST_NOTE_MAX) return null;
   return {
-    systemMessage: `Tap In will show the teammate the first ${HOST_NOTE_MAX} characters of your note. Claude reads all of it to write the brief.`,
+    systemMessage: `Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`,
   };
 }
 

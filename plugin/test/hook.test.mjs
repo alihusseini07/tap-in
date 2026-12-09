@@ -1174,9 +1174,29 @@ test("plain /ask-teammate (not resolved, e.g. in -p) or the command mid-prompt: 
 test("/tap-in:ask-teammate with a note over 280 characters: the host is told only the first 280 go", async () => {
   freshHome();
   const r = await runHook("UserPromptSubmit", askCommand("n".repeat(300)));
-  assert.match(out(r.stdout).systemMessage, /first 280 characters of your note/);
+  assert.match(out(r.stdout).systemMessage, /cut your note to 280 characters/);
   assert.equal(requests.length, 0);
   assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, "n".repeat(300), "kept whole; cut after redaction");
+});
+
+test("a note over 4,000 characters is cut back to a space, never through a key (#11, audit)", async () => {
+  freshHome();
+  const token = "ghp_" + "Q".repeat(36); // fake, built at runtime
+  await runHook("UserPromptSubmit", askCommand(`${"w".repeat(3980)} ${token} after`));
+  const kept = JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note;
+  assert.ok(kept.length <= 4000);
+  assert.ok(!kept.includes("ghp_"), "no piece of the key is kept to be sent");
+});
+
+test("Stop at the end of the /tap-in:ask-teammate turn deletes the command file; another turn's Stop doesn't", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", askCommand());
+  await runHook("Stop", sampleEvent("Stop", { prompt_id: "00000000-0000-4000-8000-0000000000f2" }));
+  assert.equal(existsSync(commandFile(SESSION)), true);
+  await runHook("Stop", sampleEvent("Stop", { agent_id: "fake-subagent" }));
+  assert.equal(existsSync(commandFile(SESSION)), true, "a subagent's Stop leaves it");
+  await runHook("Stop", sampleEvent("Stop"));
+  assert.equal(existsSync(commandFile(SESSION)), false);
 });
 
 test("ask_teammate PreToolUse in the /tap-in:ask-teammate turn: the call is marked host, with the note", async () => {

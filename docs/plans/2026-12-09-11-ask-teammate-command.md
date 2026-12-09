@@ -193,3 +193,16 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 ## Open questions
 
 - **A note over 280 characters:** cut it to 280 with `…` (after redaction), and tell the host at the command ("Tap In will show the teammate the first 280 characters of your note")? That's the plan's default. Refusing the brief instead would leave Claude with an error it can't fix, since the note isn't its to change. Claude still reads the whole text to write the brief.
+
+## Pre-PR audit
+
+**Round 1 (Dec 9):** one blocker, fixed; the rest pass.
+
+- **Fixed (blocker): the raw note was cut with a plain slice before redaction.** `askCommand` kept at most 4,000 characters with `.slice`, which can split a key so its tail no longer matches the redactor (the audit reproduced it: a pasted private key redacted away, then a `ghp_` token across the 4,000 mark, sent as 35 of its 36 characters). It now uses `head()` from `redact.mjs`, which cuts back to a line break or space, as `textCleaner` does. New test: a token across the mark never survives in part. Seen failing before the fix.
+- **Fixed (nit): the raw note lingered on disk** until a later `ask_teammate` swept it a day later. The command file is now deleted at its turn's Stop (the main agent's, same `prompt_id`). New test, seen failing first.
+- **Fixed (nit):** the host's message for a long note said "the first 280 characters", but 279 and `…` are sent; it now says the note is cut to 280.
+- **Fixed (drift):** `promptOutput`'s docstring ("the three commands"), CLAUDE.md's layout (`hook.mjs` imports from `brief.mjs` and `redact.mjs`), and `docs/plan.md`'s UserPromptSubmit line.
+- **Not acted on:** a server-level "redaction throws on the note" test; `prepareHostNote`'s unit test covers fail closed, and the server can't be made to throw from outside without a test hook.
+- **Ali's call, for the PR body:** `hook.mjs` is now about 440 lines, past the ~400 mark.
+- **Also from the audit:** plugin tests passed on Node 20 in a `node:20` Docker container (161 then), covering the Stage 2 gap.
+- **Checks after the fixes:** plugin tests 163 on Node 26; typecheck; lint; `validate:plugin`.

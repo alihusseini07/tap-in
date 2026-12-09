@@ -277,6 +277,11 @@ export function writeCommand(/** @type {string} */ sessionId, /** @type {AskComm
   if (path) writePrivate(path, command);
 }
 
+export function deleteCommand(/** @type {string} */ sessionId) {
+  const path = commandPath(sessionId);
+  if (path) rmSync(path, { force: true });
+}
+
 // ---------------------------------------------------------------------------
 // Settings (#8)
 // ---------------------------------------------------------------------------

@@ -138,7 +138,7 @@ Ask 3–5 Labs engineers/designers/leads:
   - **Distributed** as a plugin marketplace from a GitHub repo. Hosts need Node.
   - What each hook does:
     - SessionStart: nothing, unless a shared session was resumed or cleared; then its share stops. Nothing is sent until `/collaborate`.
-    - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, and shows the reminder while sharing.
+    - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, keeps `/tap-in:ask-teammate`'s turn and the host's note locally (#11), and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
     - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
