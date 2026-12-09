@@ -237,3 +237,6 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
   - **Three stale lines in `docs/claude-code-integration.md`:** who retries pending stops, what SessionStart `startup` does, and the MCP server's pid, which is no longer used.
   - Accepted, not changed: an interactive `/resume` can send the old share's stop twice (SessionEnd's finisher and SessionStart `resume`'s retry). A repeated stop is harmless.
   - Left for Ali: `hook.mjs` is now about 500 lines (see round 1); the audit suggests moving the session-end and notice code into its own module.
+- **Round 4 (Dec 9):** every gate passed; nothing left to fix. Left for Ali:
+  - **An answer can be held up by an idle end.** If a teammate answers while the host is away, and the server ends the session before the host's next hook, the answer isn't delivered then: `claim_answers` only leases for a live session. It isn't lost, though: it's still `answered` with no `delivered_at`, so it reaches Claude at the next hook once the host shares again (`/tap-in:collaborate`). Options: leave it and document it; mention waiting answers in the "server had already ended this share" line; or don't end a session that has an undelivered answer (up to a cap).
+  - `hook.mjs` is now 500 lines (see round 1).
