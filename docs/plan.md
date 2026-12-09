@@ -40,6 +40,15 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **A resumed or cleared session stops sharing.** The host runs `/collaborate` again to share it. This may change later.
 - **#4 stays on the local Supabase stack.** The hosted project comes with #32.
 
+**Also decided Dec 9 (Ali, during #8):**
+
+- **`ask_teammate` starts sharing if the session isn't shared,** even after the host stopped it. `/collaborate` is the base the features build on, not a step the host must always take first.
+  - **The host's permission prompt for the call is the consent.** Tap In forces that prompt when a call would start sharing, even in auto mode, which otherwise runs MCP tools without asking.
+  - **The host chooses when Tap In asks:** only when a brief would start sharing (the default), or before every brief. For now they ask Claude to switch it (`set_ask_prompt`). Later, a web page could introduce Tap In and set this up.
+  - The host is told what's shared, as with `/collaborate`.
+- **Until Slack delivery (#23), the host passes the brief link on.** Claude repeats it, and Tap In shows it as a line under the call.
+- **A brief can name the teammate (`assignee`):** "Sent to Maya (designer)".
+
 ## The idea
 
 A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop and types `/collaborate` to get a share link. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.

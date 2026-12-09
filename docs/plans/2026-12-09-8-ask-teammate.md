@@ -263,6 +263,27 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   11. `/tap-in:stop-sharing` revokes both links.
   - For a `-p` rerun, `--allowedTools mcp__plugin_tap-in_tapin__ask_teammate` is needed; a denied call fires no events.
 
+**Stage 4 results (Dec 9):** done.
+
+- **Setup:** `supabase migration up --local` added the migration to the stack shared with #9 (Ali's go-ahead), and `supabase functions serve` served this branch's function. #9's Vite server was already on 5173. `TAP_IN_HOME` pointed at the scratchpad, so the host's real `~/.claude/tap-in` was untouched.
+- **A real interactive session** (`claude --plugin-dir plugin --permission-mode auto`, driven with `expect`, on 2.1.337):
+  1. Unshared, Claude called `ask_teammate` for Maya (designer). Auto mode still showed the prompt, with the hook's reason ("Tap In: sending this brief to Maya (designer) will start sharing this session…").
+  2. Once approved, the host saw the sharing message and "Tap In sent a brief to Maya (designer): …/d/…". Claude got the reply at once, repeated both links, and carried on.
+  3. The next prompt showed the reminder.
+  4. A second call (the architect) went out with no prompt (auto mode, already shared), and showed its brief link.
+  5. `/tap-in:stop-sharing` said it stopped.
+- **The database:**
+  - both decisions held every field sent (question, role, assignee, options with trade-offs, recommendation and reason, `brief.affects`, `undo`, `context.goal`), `source = 'claude'` and the call ids;
+  - the live timeline had "Asking Maya (designer)" and "Asking the architect" as done steps;
+  - after the stop, the session was `ended` and all three links (`/s/` and both `/d/`) were revoked.
+  - The first prompt has no step, because sharing started during that turn, as expected.
+- **A browser's view,** through the publishable key, on a fresh fake share made through `start` and `ask`: an anonymous viewer joined with the `/d/` token, got the decision id back, and read the decision and the session's decisions. After `stop`, it saw none.
+- **Docs:**
+  - `CLAUDE.md`: status, the MCP server and its rules, the reworded "Nothing is sent until sharing starts", the privacy rule, the layout;
+  - `docs/plan.md`: the Dec 9 decisions;
+  - `docs/claude-code-integration.md`: the per-call file, and the hooks table.
+- **Not checked in a browser:** the live page and the `/d/` page rendering the decision. The live page's `DecisionItem` is #13's tested code, and the brief page is #9.
+
 ## Tests first
 
 - **Stage 2:** the pgTAP cases above, written and seen failing before the migration.

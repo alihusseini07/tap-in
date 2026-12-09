@@ -97,12 +97,12 @@ Extra fields we saw per event (tested):
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed or cleared: then stop its share (#4). |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Timeout is lowered to 30 s here. |
-| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
-| PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
+| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. |
+| PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). If answers or steers are queued, keep Claude working. |
 
-Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
+Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt.
 
 **UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
 
@@ -289,7 +289,13 @@ The hooks get `session_id` on stdin. The docs don't say how an MCP server would 
 - **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
 - **Order:** PreToolUse fires before the call reaches the server, and before the permission prompt.
 
-So the env id alone isn't enough once the tool can start sharing: after `/clear` it would share the old conversation. The fix #8 uses is recorded in its plan doc (`docs/plans/2026-12-09-8-ask-teammate.md`).
+So the env id alone isn't enough once the tool can start sharing: after `/clear` it would share the old conversation. **What #8 does:**
+
+- The PreToolUse hook for `ask_teammate`, which has the true `session_id`, writes `~/.claude/tap-in/calls/<tool_use_id>.json`. It's local only.
+- The MCP server reads that file by the call's `_meta` id, and falls back to the env id only if the file is missing.
+- On success the server adds the links to the file. PostToolUse reads them for the host's line, then deletes the file.
+- Files from calls that never ran (denied) are swept after a day.
+- Details are in `docs/plans/2026-12-09-8-ask-teammate.md`.
 
 We're avoiding a file in `${CLAUDE_PLUGIN_DATA}` that holds "the" session id: two sessions running at once would overwrite each other.
 
