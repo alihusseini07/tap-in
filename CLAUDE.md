@@ -51,7 +51,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - The one exception: when a shared session is resumed or cleared, its share is stopped on the server (session id only).
   - Until redaction lands (#6), a shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `hook.mjs`, #5): a one-line summary ("Reading `src/signup.tsx`", "Running: <Claude's description>"), a count-only result ("3 lines", "Failed (exit 1)"), ids and the duration. `/tap-in:collaborate` also sends the project's folder name.
   - Path fields are relative to the project, or the file name only. Never prompt text, raw commands, Grep patterns, file bodies, tool output, error text, replies or the transcript.
-  - Claude's free text is sent as written until #6: Bash and subagent descriptions and WebSearch queries. It can still contain a path or a secret.
+  - Claude's free text is sent as written until #6: Bash and subagent descriptions, WebSearch queries, Glob patterns and Skill names. It can still contain a path or a secret.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
 - **Viewers see each action while it's happening.**

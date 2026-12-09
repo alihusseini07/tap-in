@@ -171,6 +171,22 @@ function shownPath(path, cwd) {
 }
 
 /**
+ * The session's folder, if paths may be shown relative to it. A folder at the
+ * root, one level below it, or above the home folder (`/`, `/Users`) would
+ * leave the username in relative paths, so those count as none.
+ * @param {unknown} cwd
+ * @returns {string | null}
+ */
+function projectDir(cwd) {
+  if (typeof cwd !== "string" || !isAbsolute(cwd)) return null;
+  const dir = resolve(cwd);
+  if (dir.split(/[\\/]/).filter(Boolean).length < 2) return null;
+  const toHome = relative(dir, homedir());
+  if (toHome !== "" && !toHome.startsWith("..") && !isAbsolute(toHome)) return null;
+  return dir;
+}
+
+/**
  * The one-line summary of a tool call, from an allowed list of fields only.
  * @param {string} tool
  * @param {Record<string, unknown>} input
@@ -313,7 +329,7 @@ function stepFor(sessionId, name, event) {
   if (name === "PreToolUse" || name === "PostToolUse" || name === "PostToolUseFailure") {
     const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? event.tool_input : {};
-    const cwd = typeof event.cwd === "string" && isAbsolute(event.cwd) ? event.cwd : null;
+    const cwd = projectDir(event.cwd);
     body.summary = cut(toolSummary(tool, /** @type {Record<string, unknown>} */ (input), cwd));
     if (name !== "PreToolUse") {
       const result = name === "PostToolUse" ? toolResult(tool, event.tool_response) : failureResult(event);

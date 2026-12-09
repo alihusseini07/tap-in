@@ -13,8 +13,8 @@ import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { homedir, tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 // TAP_IN_HOOK_UNDER_TEST runs these tests against another copy of the script,
@@ -415,13 +415,16 @@ test("paths: relative inside the project, the file name only outside it", async 
   ]);
 });
 
-test("without a project folder (no cwd): the file name only", async () => {
+test("without a usable project folder: the file name only", async () => {
   freshHome();
   seedShare(SESSION);
-  for (const cwd of [undefined, "relative/folder"]) {
+  // A missing or relative folder, or one so shallow that relative paths would
+  // still carry the username (/, /Users, or above the home folder).
+  const folders = [undefined, "relative/folder", "/", "/Users", dirname(homedir())];
+  for (const cwd of folders) {
     await runHook("PreToolUse", sampleEvent("PreToolUse", { cwd, tool_input: { file_path: "/Users/fake-host/.zshrc" } }));
   }
-  assert.deepEqual(requests.map((q) => q.body.summary), ["Reading `.zshrc`", "Reading `.zshrc`"]);
+  assert.deepEqual(requests.map((q) => q.body.summary), folders.map(() => "Reading `.zshrc`"));
 });
 
 test("a Glob pattern with absolute paths inside braces: no pattern sent", async () => {
