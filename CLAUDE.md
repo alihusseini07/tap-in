@@ -100,11 +100,45 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - **Review before every PR.** Before opening a PR, Ali runs `/pre-pr-audit` (mechanical checks; any failure is fixed first) and `/pr-architecture-review` (complexity the change doesn't need). Claude doesn't start either skill on its own; when an issue's work is ready, it suggests that Ali run them.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 
+## UI work: use the `clean-ui` skill
+
+Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, Dec 9, #50): a page, a component, styles, motion, or wording on screen.
+- The skill is in this repo at `.claude/skills/clean-ui/`, copied from Ali's `alihusseini07/clean-ui`.
+- It runs five other skills that must be installed in `~/.claude/skills/`: `tailwind-v4`, `baseline-ui`, `ux-heuristics`, `web-design-guidelines` and `accessibility`. If one is missing, it says which and stops; ask Ali before going on without it.
+- They run in a fixed order: `tailwind-v4` for tokens, `baseline-ui` as the guardrail while building, then a review with `ux-heuristics`, `web-design-guidelines` and `accessibility`.
+- Run it yourself at the right moments, without being asked.
+
+**Which part, when:**
+
+- **`/clean-ui theme`:** when the theme itself changes. That means adding or changing a token in `web/src/index.css` (a colour role, a radius, the type scale, a font), changing dark mode or the theme script in `index.html`, or adding a status colour. It isn't for styling one component: use the existing tokens for that.
+- **`/clean-ui build <what>`:** when building or restyling something on the page. That means a new component or page, a new layout, a restyled section, or new motion.
+  - It keeps the `baseline-ui` guardrail on while you write it.
+  - Use semantic token classes only (`bg-surface`, `text-muted`, `border-border-input`), never palette classes (`slate-500`) or `dark:`.
+  - If a colour is missing, add a token through `theme`.
+- **`/clean-ui review <files or page>`:** on what was built, before reporting a stage, and once more across the whole change before the PR.
+  - Check it rendered, not just the code: light and dark, desktop width, and phone width. Chrome won't shrink below about 500 px, so use a 390 × 844 same-origin iframe for phone width.
+  - Give one combined list, most severe first, with where, which skill, why and the fix.
+  - Show the findings to Ali and fix only the ones he picks; record the rest in the plan doc as follow-ups.
+- **Small tweaks Ali dictates** (a colour, a line, a spacing): make them through tokens and check them in the browser. They don't need their own `build` or `review`; the stage's review covers them.
+- **Not needed** for changes nobody sees: `web/src/lib/` logic, tests, types, or docs.
+
+**Also, for UI work:**
+
+- **Ali directs UI work step by step.** Do one change at a time, show it (screenshots in light and dark), and wait. Don't batch several design changes.
+- **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
+- **Keep the house style (#50):**
+  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots;
+  - a monochrome accent, with colour only for status (and Claude's orange only for its own mark);
+  - no filled boxes for structure: space and soft lines instead;
+  - sentence case;
+  - motion through `motion/react`, short and eased, and instant under reduced motion.
+
 ## Repo layout
 
-- `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). Copied unchanged from subkonshis (#34).
+- `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). The first two are copied unchanged from subkonshis (#34).
   - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
+  - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
 - `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
