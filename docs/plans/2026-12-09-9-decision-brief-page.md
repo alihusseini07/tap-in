@@ -108,6 +108,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Changes:** `docs/data-model.md` (the brief page row in "Who uses what", any `brief` keys #8 settled on), `CLAUDE.md` (status line, repo layout: `brief.ts`, `pages/brief/`, the seed script), `docs/plan.md` if a decision changed it; this doc's results.
 - **Verify:** everything in CI's `test` job, `npm run validate:plugin`, `supabase test db`, `npm run db:types` unchanged, gitleaks over the branch. If #8 has merged by then: rebase, create a decision with `ask_teammate` in a real session, open its link at phone width.
 
+**Stage 3 results (Dec 9).** Done.
+
+- **Docs:** `CLAUDE.md` (status line; repo layout: `brief.ts`, `pages/brief/Brief.tsx`, `pages/connection.tsx`, `seed-brief.mjs`; the seed command), `docs/data-model.md` (the brief page's row in "Who uses what"; how the page treats `brief` fields), `docs/plan.md` (Dec 9: the brief page asks for no name).
+- **Checks:** lint, typecheck, tests (web 88, plugin 79), build; `validate:plugin` passes; `supabase test db` 186 pass; `db:types` leaves the types unchanged; gitleaks over the branch's 3 commits finds no leaks.
+  - **Gitleaks in a worktree:** CLAUDE.md's command scans 0 commits here, because a worktree's `.git` points into the main checkout, which the container can't see. Mounting both folders at their real paths works: `docker run --rm -v "$PWD":"$PWD" -v <main checkout>:<main checkout> -w "$PWD" zricethezav/gitleaks:v8.30.1 git "$PWD" --log-opts="origin/main..HEAD"`.
+- **#8:** `feat/ask-teammate` is still at its Stage 1 (no working tool yet), so the check of a real `ask_teammate` row is left for when it lands. Its documented contract matches the parser (see Stage 2).
+
 ## Tests first
 
 - `brief.test.ts`: the parser cases above, written and seen failing before `brief.ts`.
