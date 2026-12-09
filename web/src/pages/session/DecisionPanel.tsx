@@ -3,7 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
-import { DecisionControls, DigestInfo } from '../brief/Digest.tsx'
+import DecisionControls from '../brief/DecisionControls.tsx'
+import { DigestInfo } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
 
 /**

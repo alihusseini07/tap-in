@@ -178,8 +178,8 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/SessionPage.tsx` — the live page: a full-width chat (host prompts and steers as bubbles on the right; Claude's replies and action rows on the left), the disabled note bar (#14 turns it on), and the decision panel beside it on desktop or full screen on phones (#50).
-  - `src/pages/session/` — the live page's parts: entries (`StepItem` with `StepGroup`, `DecisionItem`, `SteerItem`), `DecisionPanel` (flips through open decisions), `ViewerMenu` (name and theme), icons and helpers.
-  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence) and `DecisionControls` (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
+  - `src/pages/session/` — the live page's parts: entries (`StepItem` with `StepGroup`, `DecisionItem`, `SteerItem`), `DecisionPanel` (flips through open decisions), the top bar's `DecisionsButton` and `ViewerMenu` (name and theme), `NoteBar`, `NameForm`, the `useAnnouncements` and `useStickToBottom` hooks, icons and helpers.
+  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 

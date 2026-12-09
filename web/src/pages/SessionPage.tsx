@@ -1,23 +1,28 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
-import { answerLabel, decisionOrder, forWhom } from '../lib/brief.ts'
+import { decisionOrder } from '../lib/brief.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
-import { timelineItems, type Decision, type Timeline } from '../lib/timeline.ts'
+import { timelineItems, type Decision } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { useMediaQuery } from '../lib/useMediaQuery.ts'
 import type { Answering } from './brief/AnswerForm.tsx'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout, { TopBar } from './Layout.tsx'
 import DecisionItem from './session/DecisionItem.tsx'
+import DecisionsButton from './session/DecisionsButton.tsx'
 import DecisionPanel from './session/DecisionPanel.tsx'
+import NameForm from './session/NameForm.tsx'
+import NoteBar from './session/NoteBar.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
+import { useAnnouncements } from './session/useAnnouncements.ts'
+import { useStickToBottom } from './session/useStickToBottom.ts'
 
 // The live session (#13): opened from the /collaborate link (/s/), or from a
 // decision's link (/d/), which opens the decision panel on it (#50).
@@ -255,35 +260,6 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   )
 }
 
-/**
- * What to read out when something important changes: a new decision, an
- * answer, or sharing stopping. Changes in the first load aren't announced.
- */
-function useAnnouncements(state: LiveState): string {
-  // Compared with the last state seen, during render (React's pattern for
-  // state that follows a changing input), not in an effect.
-  const [seen, setSeen] = useState<{ decisions: Timeline['decisions']; status: LiveState['status'] } | null>(null)
-  const [message, setMessage] = useState('')
-  const { decisions } = state.timeline
-  const loaded = state.status === 'live' || state.status === 'stopped'
-  if (loaded && (seen?.decisions !== decisions || seen.status !== state.status)) {
-    setSeen({ decisions, status: state.status })
-    if (seen) {
-      const said: string[] = []
-      for (const d of decisions.values()) {
-        const before = seen.decisions.get(d.id)
-        if (!before) said.push(`New decision for ${forWhom(d)}: ${d.question.replaceAll('`', '')}`)
-        else if (before.status === 'open' && d.status !== 'open' && d.answered_by) {
-          said.push(`${d.answered_by} answered: ${answerLabel(d.answer)}`)
-        }
-      }
-      if (state.status === 'stopped' && seen.status !== 'stopped') said.push('The host stopped sharing.')
-      if (said.length) setMessage(said.join(' '))
-    }
-  }
-  return message
-}
-
 const entryKey = (entry: Entry) => (entry.type === 'group' ? `group-${entry.rows[0].id}` : `${entry.type}-${entry.row.id}`)
 
 function Item({
@@ -307,32 +283,6 @@ function Item({
   return <SteerItem steer={entry.row} />
 }
 
-/**
- * "Decisions" with a count of the open ones (Ali, Dec 9: quiet, no colour).
- * Opens the oldest open decision in the panel, else the first one; outlined
- * while the panel is open.
- */
-function DecisionsButton({ active, open, onOpen }: { active: boolean; open: number; onOpen: () => void }) {
-  return (
-    <button
-      type="button"
-      onClick={onOpen}
-      aria-pressed={active}
-      aria-label={open ? `Decisions, ${open} need${open === 1 ? 's' : ''} you` : 'Decisions'}
-      className={`inline-flex h-8 shrink-0 items-center gap-2 rounded-control border px-2.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-fill ${
-        active ? 'border-foreground' : 'border-border'
-      }`}
-    >
-      Decisions
-      {open > 0 && (
-        <span className="min-w-5 rounded-full bg-foreground px-1.5 text-center text-xs/5 font-semibold text-background tabular-nums">
-          {open}
-        </span>
-      )}
-    </button>
-  )
-}
-
 function Header({ state }: { state: LiveState }) {
   const session = state.session
   return (
@@ -354,93 +304,8 @@ function Header({ state }: { state: LiveState }) {
   )
 }
 
-/** The note box, shown but off until steering lands (#14). */
-function NoteBar() {
-  return (
-    <div className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-10">
-      <div>
-        <div className="flex items-end gap-2 rounded-card border border-border bg-surface p-2 pl-4">
-          <textarea
-            disabled
-            rows={1}
-            aria-label="Note to Claude"
-            placeholder="Send Claude a note…"
-            className="min-h-10 flex-1 resize-none bg-transparent py-2 text-base outline-none placeholder:text-subtle disabled:cursor-not-allowed"
-          />
-          <button
-            type="button"
-            disabled
-            aria-label="Send note"
-            className="flex size-10 shrink-0 items-center justify-center rounded-control bg-fill-strong text-subtle disabled:cursor-not-allowed"
-          >
-            <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-              <path d="M12 19V5M6 11l6-6 6 6" />
-            </svg>
-          </button>
-        </div>
-        <p className="mt-1.5 text-center text-xs text-subtle">Notes to Claude are coming soon. They reach Claude after its current step.</p>
-      </div>
-    </div>
-  )
-}
-
 function Message({ state, empty, missing }: { state: LiveState; empty: boolean; missing: boolean }) {
   if (missing) return <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>
   if (state.status === 'stopped') return <p className="mb-4 text-center text-sm font-medium text-muted">The host stopped sharing.</p>
   return empty ? <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p> : null
-}
-
-/**
- * Keeps the chat at the newest entry while the viewer is at the bottom, and
- * leaves it alone once they scroll up to read. Returns the scroll pane's ref
- * and its scroll handler.
- */
-function useStickToBottom(count: number) {
-  const scroller = useRef<HTMLDivElement>(null)
-  const atBottom = useRef(true)
-  const onScroll = () => {
-    const pane = scroller.current
-    if (pane) atBottom.current = pane.scrollTop + pane.clientHeight >= pane.scrollHeight - 80
-  }
-  useLayoutEffect(() => {
-    const pane = scroller.current
-    if (count > 0 && atBottom.current && pane) pane.scrollTop = pane.scrollHeight
-  }, [count])
-  return { scroller, onScroll }
-}
-
-function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string) => void }) {
-  const [value, setValue] = useState(initial)
-  const submit = (event: FormEvent) => {
-    event.preventDefault()
-    // Blank means Guest. Send it as "Guest", not "": join_session keeps a
-    // browser's earlier name when given a blank one.
-    onJoin(value.trim() || 'Guest')
-  }
-  return (
-    <Layout title="Join the live session">
-      <form onSubmit={submit} className="space-y-3">
-        <label className="block">
-          <span className="text-sm font-medium">Your name</span>
-          <input
-            className="mt-1 block w-full rounded-control border border-border-input bg-surface px-3 py-2 text-base placeholder:text-subtle"
-            value={value}
-            maxLength={60}
-            autoFocus
-            // A display name, not a login: keep password managers out of it.
-            autoComplete="off"
-            data-1p-ignore
-            data-lpignore="true"
-            name="display-name"
-            placeholder="So others know who's watching…"
-            onChange={(event) => setValue(event.target.value)}
-          />
-        </label>
-        <button type="submit" className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-foreground hover:bg-accent-hover">
-          Join
-        </button>
-        <p className="text-sm text-muted">Leave it blank to join as Guest.</p>
-      </form>
-    </Layout>
-  )
 }
