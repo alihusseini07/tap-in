@@ -1,0 +1,154 @@
+# Plan — Live session timeline (Supabase Realtime)
+
+**Ticket:** [#13 Live session timeline (Supabase Realtime)](https://github.com/alihusseini07/tap-in/issues/13) · **Milestone:** M2 · Live session · **Branch:** `feat/live-timeline`
+
+> After #5 and #6, a shared session writes a row to `steps` for every prompt, tool call and reply, and a viewer's browser may read them once it joins with a link (#3). But `/s/<token>` is still a placeholder. This issue builds the live session page. The viewer gives a name, the page signs the browser in anonymously, joins with the link's token, subscribes to the session's rows over Realtime, then loads what's already there. Each step shows as it happens: "Running `sleep 5`" appears as running before the command finishes, then turns done or failed. Prompts, Claude's replies, notices, viewers' steers and decisions sit in the same timeline. When the host stops sharing, a database trigger pushes "sharing stopped" to the page. Kept lean (Ali, Dec 9): M3 (#8–#11) comes next, and reuses this page's connection layer for the brief page (#9).
+
+## Success criteria
+
+1. **From the issue:** two browsers watch a real session, and new steps appear in both without a refresh.
+2. **From the issue:** an action shows while it runs. In a real session, `sleep 5` shows "Running `sleep 5`" as running for about 5 seconds, then turns done with its duration.
+3. **Every step kind and state shows clearly:**
+   - `prompt` (the host's), `reply` (Claude's), `notice` and `tool`;
+   - a tool step is `running` (with a live elapsed time), `done` (with its short result and duration) or `failed` ("Failed (exit 1)", "Didn't finish");
+   - subagent steps (`agent_id` set) are marked as a subagent's;
+   - `content` (the prompt, Bash output, an error, the reply) is folded by default, with its line breaks kept.
+4. **Summaries render as text.** Backticks in a summary ("Reading `src/signup.tsx`") become code spans, built as React text, never as HTML. A summary holding `<script>` shows those characters.
+5. **Decisions and steers inline, read-only** (Ali, Dec 9):
+   - a decision is one line where it was asked: the question, who it's for, its status, and once answered, the answer and who made it. The full brief and answering are #9 and #10;
+   - a steer shows who sent it and the note. The steer box is #14.
+6. **The viewer gives a name** (Ali, Dec 9): a name field before joining, remembered in that browser and filled in next time. Blank joins as "Guest". A better way to identify viewers is for later (see Out of scope).
+7. **The page follows the Realtime rules in `docs/data-model.md`:**
+   - subscribe first, then load the rows, and load them again after a reconnect;
+   - merge rows by id, so an insert, an update and the first load can arrive in any order without duplicates, and a finished step never goes back to running;
+   - name the `sessions` columns (`select('*')` is refused);
+   - ignore delete events for ids it doesn't hold.
+8. **"Sharing stopped" is pushed, not polled** (Ali, Dec 9). When a session's status turns `ended`, by any path (`/tap-in:stop-sharing`, a resumed or cleared session, later #43), the open page shows "The host stopped sharing." within a few seconds. A page that was disconnected at that moment finds out when it reconnects.
+9. **Clear messages instead of a blank page:**
+   - an invalid or revoked link (`P0002` from `join_session`): "This link doesn't work. It may have been turned off.";
+   - the web app has no Supabase settings: a message naming the missing variable;
+   - anything else: a short error with a retry.
+10. **Anonymous sign-ins aren't wasted.** A refresh or a second tab reuses the browser's existing anonymous user (Supabase allows 30 an hour per IP locally), and React's StrictMode double effect doesn't sign in twice.
+11. **Checks pass:** `npm run lint`, `npm run typecheck`, `npm test`, `npm run build` with no `VITE_` variables set (as in CI); `supabase test db` with the trigger's tests; `npm run db:types` leaves the types unchanged after they're regenerated.
+
+## Approach
+
+**One data hook, one pure merge module, small view components, and one trigger.**
+
+- `web/src/lib/supabase.ts`: creates the typed client (`Database` from `database.types.ts`) the first time it's asked for, not at import. Returns nothing when `VITE_SUPABASE_URL` or `VITE_SUPABASE_PUBLISHABLE_KEY` is missing, so tests and the CI build don't need them. The anonymous session is kept in `localStorage` (the default), so a refresh reuses it.
+- `web/src/lib/timeline.ts`: pure functions with no Supabase in them, so Vitest tests them directly.
+  - `merge(state, table, row)` and `remove(state, table, id)`: rows kept by id per table. A `running` step never replaces a finished one. A delete for an unknown id does nothing.
+  - `timelineItems(state)`: steps, decisions and steers in one list, ordered by time (`started_at` or `created_at`, all set by the database's clock), then by id.
+  - `codeSpans(summary)`: splits a summary on backtick pairs into text and code parts. An unmatched backtick stays as text.
+- `web/src/lib/useLiveSession.ts`: the React hook the page uses, once the viewer has given a name. It returns the page's state (`connecting`, `live`, `invalid-link`, `stopped`, `not-configured`, `error`) and the timeline.
+  1. Gets the browser's anonymous session, or signs in once. One shared promise, so StrictMode's second run doesn't sign in again.
+  2. Calls `join_session(token, name)`. `P0002` means the link doesn't work.
+  3. Opens one channel with `postgres_changes` on `steps`, `decisions` and `steers` (filtered `session_id=eq.<id>`) and `sessions` (filtered `id=eq.<id>`). RLS still applies on top of the filters.
+  4. Opens a second channel on the Broadcast topic `session:<id>` and listens for `ended`.
+  5. On every `SUBSCRIBED`, including after a reconnect, it loads the session (named columns), steps, decisions and steers. Events that arrive during the load are held, then merged after it. No session row (the link was revoked) or `status = 'ended'` means stopped.
+  6. Removes both channels when the page closes.
+- **Why a push is needed.** `stop_sharing` revokes the links in the same transaction that sets the session `ended`, and Realtime checks RLS after the commit. So a viewer most likely receives no `postgres_changes` event at all when sharing stops (confirmed or not in Stage 1), and the page would look live forever.
+- **The push: a trigger on `sessions`** (new migration, `supabase migration new session_ended_broadcast`).
+  - `after update of status on sessions`, when the status turns `ended`: `realtime.send('{}'::jsonb, 'ended', 'session:' || id, false)`.
+  - The topic is public: Broadcast can't check access when the message is sent, because by then the stop has revoked it. Anyone who knows a session's random id could hear that it ended, and nothing else. The payload is empty.
+  - The trigger function is server-only: `revoke execute … from public, anon, authenticated`, as the migration rules in `docs/data-model.md` require.
+  - It covers every path that ends a session, today's and later ones (#43), with nothing for the Edge Function to remember.
+- **The name field.** Before joining, the page asks "Your name" (up to 60 characters, as `viewers.display_name` allows). It's kept in `localStorage` and filled in next time. Blank joins as "Guest".
+- `web/src/pages/SessionPage.tsx` plus a few small components in `web/src/pages/session/`:
+  - a header: project folder, "Live" or "Sharing stopped", when it started;
+  - `StepItem`: the status mark, the summary with code spans, the result and duration (live elapsed time while running), a "subagent" tag, and a fold for `content`;
+  - `DecisionItem`: one line, question, for whom, status, answer and who made it;
+  - `SteerItem`: who sent it and the note;
+  - the page scrolls to new items only when the viewer is already at the bottom.
+- **Replies are shown as plain text with line breaks kept,** not Markdown. No new dependency; Markdown can come in polish (#24).
+
+**Alternatives not taken:**
+
+- **Poll the tables instead of Realtime.** Simpler, but the issue asks for Realtime, and #3 proved it respects the access rules.
+- **Load first, then subscribe.** Anything written between the two is lost. The data-model doc says to subscribe first.
+- **Re-read the session every 30 seconds to notice a stop.** Works, but it's polling (Ali, Dec 9: push instead).
+- **Send the "ended" broadcast from the Edge Function's `stop` action.** No migration, but any other path that ends a session (#43) would have to remember to send it.
+- **A private Broadcast topic.** Its access check runs when the message is sent, and the stop has already revoked the viewer's link by then.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Connection, live data and the stop push (the risky parts)
+
+- **Goal:** the page joins with a real link and shows steps arriving live, as a bare list. The page hears "sharing stopped" through the trigger.
+- **Changes:**
+  - `.env` at the root (gitignored), from `supabase status`: `VITE_SUPABASE_URL` and the local publishable key only;
+  - the migration with the trigger, and its pgTAP test (`supabase/tests/database/session_ended.test.sql`);
+  - `web/src/lib/supabase.ts`, `web/src/lib/timeline.ts`, `web/src/lib/useLiveSession.ts`;
+  - `SessionPage.tsx`: the name field, then each step's summary and status, plus the error and stopped states;
+  - tests: `timeline.test.ts`, and `App.test.tsx`'s `/s/` test updated (no Supabase settings in tests).
+- **Verify:**
+  - `npm test`, `npm run typecheck`, `npm run lint`, `npm run build` with no `VITE_` variables;
+  - pgTAP: ending a session queues one `ended` message on `session:<id>` in `realtime.messages`; other updates (title, a session that's already ended) queue none; browsers can't execute the trigger function;
+  - local stack, `supabase functions serve`, `npm run dev:web`. A small script posts fake hook events to the Edge Function as the plugin would: `start`, then PreToolUse for "Running `sleep 5`", 5 seconds later PostToolUse, then `stop`. The page in Chrome shows the step running, then done, then "The host stopped sharing", with no refresh;
+  - first, before adding the trigger: record whether the page got any event when sharing stopped (the reason for the push);
+  - a refresh reuses the same anonymous user (no new user in `auth.users`), and keeps the name;
+  - a bad token shows the invalid-link message.
+
+### Stage 2: The timeline
+
+- **Goal:** the page Ali would show in the demo: every kind and state of step, decisions and steers inline, the header, the stopped and error states.
+- **Changes:** `StepItem`, `DecisionItem`, `SteerItem`, the header and auto-scroll, in `web/src/pages/session/`.
+- **Verify:**
+  - component tests (Vitest, with `useLiveSession` mocked): a running step shows as running; done and failed show their results; code spans render as text (a `<script>` summary stays text); `content` starts folded; a subagent step is tagged; an answered decision shows the answer and who made it; a steer shows its author; the invalid-link and stopped messages show;
+  - in the browser: the fake-event script from Stage 1, extended with a prompt, a failed step, a subagent step and a reply. A fake decision and a fake steer are inserted as the server, then the decision is answered by a second fake viewer through `answer_decision`. Screenshots in the stage report, on a phone-width window too.
+
+### Stage 3: A real session, two browsers, and the docs
+
+- **Goal:** the issue's "done when", in a real Claude Code session, and the docs up to date.
+- **Changes:**
+  - `CLAUDE.md`: status line (#13), repo layout (the new `web/src/lib/` and `web/src/pages/session/` files), key behaviours (the stop push);
+  - `docs/data-model.md`: "Who uses what" for #13, the Realtime notes (filters, the `session:<id>` Broadcast topic and the trigger);
+  - `docs/plan.md`: the new order (Ali, Dec 9): #13 lean, then M3 (#8–#11), then #14–#17 reusing #10's answer channel;
+  - this plan doc: results and findings.
+- **Verify:**
+  - a real interactive session, as in #5 and #6: pinned CLI, `--plugin-dir plugin`, the local stack, driven through a pseudo-terminal. `/tap-in:collaborate`, then a prompt that runs `sleep 5`, reads a file and runs a failing command, then `/tap-in:stop-sharing`;
+  - the link open in two browsers (two separate anonymous users: Chrome, plus Ali's second browser, see Manual steps). Both show "Running `sleep 5`" as running before it finishes, every step appears without a refresh, and both show "The host stopped sharing" at the end;
+  - the full local CI set: lint, typecheck, tests (plugin on Node 24 and 20, web), build, `supabase test db`, `db:types` unchanged, `validate:plugin`, the Realtime check, gitleaks.
+
+## Tests first
+
+- `web/src/lib/timeline.test.ts`, written before `timeline.ts`:
+  - an insert then an update of the same step leaves one step with the update;
+  - an update that arrives before its insert, or a first load that returns an older copy, never takes a finished step back to running;
+  - a delete for an unknown id changes nothing; for a known id, removes it;
+  - steps, decisions and steers come out in time order, ties by id;
+  - `codeSpans`: "Reading `a.ts`" gives text then code; an unmatched backtick stays text; `<script>` stays text.
+- `supabase/tests/database/session_ended.test.sql`, written before the migration: the cases listed under Stage 1's Verify.
+- `web/src/pages/SessionPage.test.tsx`, written before the components (Stage 2): the cases listed under Stage 2's Verify.
+- The real-session check in Stage 3 is manual, recorded in this doc.
+
+## Manual steps for Ali
+
+1. **Second browser for the two-browser check.** Needed in Stage 3. Two tabs in one Chrome profile share one anonymous user, so they count as one viewer. When I post the `/collaborate` link, open it in Safari, Firefox or a Chrome incognito window, and keep it open while the session runs. Done when: that window shows "Running `sleep 5`" as running, then done, without a refresh, and "The host stopped sharing" at the end.
+2. **Milestone dates (optional, any time).** With M3 before the rest of M2, you may want to move #14–#17 or change the M2 due date on the [project board](https://github.com/users/alihusseini07/projects/2). I won't touch GitHub.
+
+Nothing else: the local stack is already up, and I create the gitignored `.env` from `supabase status` in Stage 1 (local URL and publishable key only).
+
+## Out of scope
+
+- The steer box (#14), presence (#15), approvals (#16), Claude's questions (#17).
+- Answering a decision, and the brief page (#9, #10). Decisions here are one read-only line.
+- A better way to identify viewers than a typed name (Ali, Dec 9: brainstorm later). Ideas so far: named links (`/collaborate maya` gives a link that carries the name), the Slack identity when briefs go by Slack DM (#23), optional Google or GitHub sign-in.
+- The Vercel deploy and public links (#32).
+- Ending the shared session when the host quits Claude Code (#43). The trigger will already push it to the page.
+- Markdown rendering of Claude's replies (polish, #24).
+- Any Edge Function change.
+
+## Decisions (Ali, Dec 9)
+
+- **Order:** #13 first but lean, since #9's brief page reuses its connection layer; then M3 (#8, #9, #10, #11); then #14–#17, reusing #10's answer channel.
+- **Decisions inline:** a minimal read-only line now; the full brief stays in #9.
+- **Steers:** shown read-only now; the box is #14.
+- **Viewer name:** ask for a name now; a better solution later (brainstorm).
+- **Sharing stopped:** pushed by a database trigger over Realtime Broadcast, not polled.
+
+## Open questions
+
+- None.
