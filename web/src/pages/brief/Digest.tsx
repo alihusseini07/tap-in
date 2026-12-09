@@ -1,3 +1,4 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
@@ -21,7 +22,8 @@ import AnswerForm, { type Answering } from './AnswerForm.tsx'
  * so the choice is read after what it depends on. No filled boxes: sections
  * are separated by space and soft lines, and colour marks status only (Ali,
  * Dec 9). The question itself is the page's heading. Everything renders as
- * React text, never HTML.
+ * React text, never HTML. The brief page shows it whole; the decision panel
+ * (#50) scrolls `DigestInfo` and pins `DecisionControls` under it.
  */
 export default function Digest({
   decision,
@@ -37,19 +39,29 @@ export default function Digest({
   /** How to answer (#10); without it the digest is read-only. */
   answering?: Answering
 }) {
+  return (
+    <div className="space-y-8">
+      <DigestInfo decision={decision} stopped={stopped} />
+      <section className="space-y-3 border-t border-border pt-6">
+        <DecisionControls decision={decision} stopped={stopped} answering={answering} />
+      </section>
+      <div className="border-t border-border pt-4 text-sm">
+        <Link to={liveHref} className="font-medium text-foreground underline underline-offset-4 hover:text-muted">
+          Open the live session
+        </Link>
+        <p className="mt-0.5 text-muted">
+          See what Claude is doing{session?.host_name ? ` in ${session.host_name}'s session` : ''}
+          {session?.project ? ` (${session.project})` : ''}, and steer it.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+/** Everything but the choice: why you, the status, context, what it affects, evidence. */
+export function DigestInfo({ decision, stopped }: { decision: Decision; stopped: boolean }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const brief = parseBrief(decision.brief)
-  const options = parseOptions(decision.options)
-  const picked = recommendedIndex(options, decision.recommendation)
-  const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
-
-  // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
-  const [choice, setChoice] = useState<string | null>(null)
-  const [sent, setSent] = useState(false)
-  const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
-  const choose = canAnswer ? (answer: string) => setChoice(answer) : undefined
-  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
-
   return (
     <div className="space-y-8">
       <div className="space-y-3">
@@ -98,8 +110,97 @@ export default function Digest({
           ))}
         </Section>
       )}
+    </div>
+  )
+}
 
-      <Section title={options.length ? 'Options' : 'Approve or reject'}>
+/**
+ * The choice: the options (or Approve and Reject) with Claude's pick, and,
+ * with `answering`, tap one then confirm (#10). Once answered, the options
+ * stay as the record, with the answer marked.
+ */
+export function DecisionControls({
+  decision,
+  stopped,
+  answering,
+}: {
+  decision: Decision
+  stopped: boolean
+  answering?: Answering
+}) {
+  const options = parseOptions(decision.options)
+  const picked = recommendedIndex(options, decision.recommendation)
+  const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
+
+  // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
+  const [choice, setChoice] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
+  const choose = canAnswer ? (answer: string) => setChoice(answer) : undefined
+  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
+
+  // Collapsible, so the digest above gets the room when reading (Ali, Dec 9).
+  const [shown, setShown] = useState(true)
+  const title = options.length ? 'Options' : 'Approve or reject'
+  const pick = decision.recommendation ? `Claude recommends ${choiceLabel(decision.recommendation, options.length > 0)}` : null
+
+  return (
+    <div className="space-y-3">
+      <h2 className="text-base font-semibold text-foreground">
+        <button
+          type="button"
+          aria-expanded={shown}
+          onClick={() => setShown((s) => !s)}
+          className="-mx-1 inline-flex items-center gap-1.5 rounded-control px-1 transition-colors duration-150 hover:text-muted"
+        >
+          {title}
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            className={`size-4 text-subtle transition-transform duration-150 ${shown ? 'rotate-90' : ''}`}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M9 6l6 6-6 6" />
+          </svg>
+        </button>
+      </h2>
+      <AnimatePresence initial={false}>
+        {!shown && (
+          <motion.p
+            key="summary"
+            initial={{ opacity: 0, height: 0 }}
+            animate={{ opacity: 1, height: 'auto' }}
+            exit={{ opacity: 0, height: 0 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="overflow-hidden text-sm text-muted"
+          >
+            {[options.length > 0 && `${options.length} options`, answered ? `Answered: ${choiceLabel(answered, options.length > 0)}` : pick]
+              .filter(Boolean)
+              .join(' · ')}
+          </motion.p>
+        )}
+      </AnimatePresence>
+      {/* Folded, not removed, so a half-written note survives collapsing; inert while folded. */}
+      <motion.div
+        initial={false}
+        animate={shown ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
+        transition={{ duration: 0.25, ease: 'easeOut' }}
+        inert={!shown}
+        // The padding keeps focus rings and the selected option's ring from being clipped.
+        className="-m-1 overflow-hidden p-1"
+      >
+        {controlsBody()}
+      </motion.div>
+    </div>
+  )
+
+  function controlsBody() {
+    return (
+      <div className="space-y-3">
         {options.length > 0 && (
           <ol className="space-y-2">
             {options.map((option, i) => (
@@ -144,19 +245,9 @@ export default function Digest({
             Answer sent.
           </p>
         )}
-      </Section>
-
-      <div className="border-t border-border pt-4 text-sm">
-        <Link to={liveHref} className="font-medium text-foreground underline underline-offset-4 hover:text-muted">
-          Open the live session
-        </Link>
-        <p className="mt-0.5 text-muted">
-          See what Claude is doing{session?.host_name ? ` in ${session.host_name}'s session` : ''}
-          {session?.project ? ` (${session.project})` : ''}, and steer it.
-        </p>
       </div>
-    </div>
-  )
+    )
+  }
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

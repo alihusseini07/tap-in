@@ -8,25 +8,44 @@ const DOTS = { waiting: 'bg-attention', continuing: 'bg-attention', done: 'bg-su
 /**
  * A decision, as one card where it was asked (#13, restyled in #50): who
  * it's for, the question, and its state, worded like the brief's status line
- * (#9). Answering is on the brief page (#10); the decision panel (#50,
- * Stage 3) opens from here.
+ * (#9). Clicking it opens the decision panel (#50), where it can be answered
+ * (#10). Spans, not paragraphs: a button may hold only phrasing content.
  */
-export default function DecisionItem({ decision }: { decision: Decision }) {
+export default function DecisionItem({
+  decision,
+  selected = false,
+  onOpen,
+}: {
+  decision: Decision
+  selected?: boolean
+  onOpen?: () => void
+}) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
   const status = decisionStatus(decision, now)
+  const open = decision.status === 'open'
   return (
-    <div id={`decision-${decision.id}`} className="my-2 scroll-mt-24 rounded-card border border-border bg-surface p-4">
-      <p className="text-xs text-subtle">Decision for {forWhom(decision)}</p>
-      <p className="mt-1 font-medium break-words">
+    <button
+      type="button"
+      onClick={onOpen}
+      aria-pressed={selected}
+      className={`my-2 block w-full rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:border-border-strong ${
+        selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
+      }`}
+    >
+      <span className="flex items-baseline justify-between gap-3">
+        <span className="text-xs text-subtle">Decision for {forWhom(decision)}</span>
+        <span className="shrink-0 text-xs font-medium text-muted">{open ? 'Answer ›' : 'View ›'}</span>
+      </span>
+      <span className="mt-1 block font-medium break-words">
         <Summary text={decision.question} />
-      </p>
-      <p className="mt-2 flex items-baseline gap-2 text-sm text-muted">
+      </span>
+      <span className="mt-2 flex items-baseline gap-2 text-sm text-muted">
         <span aria-hidden className={`relative -top-px inline-block size-2 shrink-0 rounded-full ${DOTS[status.tone]}`} />
         <span>
           <Summary text={status.text} />
         </span>
-      </p>
-      {decision.note && <p className="mt-1 pl-4 text-sm break-words text-muted">“{decision.note}”</p>}
-    </div>
+      </span>
+      {decision.note && <span className="mt-1 block pl-4 text-sm break-words text-muted">“{decision.note}”</span>}
+    </button>
   )
 }

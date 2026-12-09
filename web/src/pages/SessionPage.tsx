@@ -1,15 +1,19 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { useParams } from 'react-router'
+import { sendAnswer } from '../lib/answer.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
+import { useMediaQuery } from '../lib/useMediaQuery.ts'
+import type { Answering } from './brief/AnswerForm.tsx'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout, { TopBar } from './Layout.tsx'
 import DecisionItem from './session/DecisionItem.tsx'
+import DecisionPanel from './session/DecisionPanel.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 
@@ -26,6 +30,10 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const state = useLiveSession(client, token, editing ? null : name)
   const items = timelineItems(state.timeline)
   const end = useStickToBottom(items.length)
+  // The decision open in the panel (#50); null when it's closed.
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const close = useCallback(() => setSelectedId(null), [])
+  const wide = useMediaQuery('(min-width: 1024px)')
 
   if (name === null || editing) {
     return (
@@ -43,43 +51,128 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const entries = groupMinorSteps(items)
   const stopped = state.status === 'stopped'
   const host = state.session?.host_name ? `${state.session.host_name} (host)` : 'Host'
+  const selected = selectedId ? state.timeline.decisions.get(selectedId) : undefined
+  const open = openDecisions(state)
+  const answering: Answering | undefined = selected && {
+    // The viewer joined with their name, so answers carry it (#10).
+    needsName: false,
+    send: (answer, note) => sendAnswer(client, { token, decisionId: selected.id, name: null, answer, note }),
+  }
+  const panel = selected && (
+    <DecisionPanel decision={selected} stopped={stopped} answering={answering} onClose={close} />
+  )
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar end={<Viewer name={name} onChangeName={() => setEditing(true)} />}>
+      <TopBar
+        end={
+          <>
+            {state.status === 'live' && open.length > 0 && <NeedsYou count={open.length} onOpen={() => setSelectedId(open[0].id)} />}
+            <Viewer name={name} onChangeName={() => setEditing(true)} />
+          </>
+        }
+      >
         <Header state={state} />
       </TopBar>
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-4 sm:px-6">
-        <OpenDecisions state={state} />
-        <Message state={state} empty={items.length === 0} />
-        <ol className="space-y-1">
-          <AnimatePresence initial={false}>
-            {entries.map((entry) => (
-              <motion.li
-                key={entryKey(entry)}
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, ease: 'easeOut' }}
-              >
-                <Item entry={entry} stopped={stopped} host={host} />
-              </motion.li>
-            ))}
-          </AnimatePresence>
-        </ol>
-      </main>
-      <NoteBar />
-      {/* After the note bar, so the newest entry isn't left under it. */}
-      <div ref={end} />
+      <div className="flex flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
+          <main className="mx-auto w-full max-w-3xl flex-1 px-4 pt-6 pb-4 sm:px-6">
+            <Message state={state} empty={items.length === 0} />
+            <ol className="space-y-1">
+              <AnimatePresence initial={false}>
+                {entries.map((entry) => (
+                  <motion.li
+                    key={entryKey(entry)}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    transition={{ duration: 0.2, ease: 'easeOut' }}
+                  >
+                    <Item entry={entry} stopped={stopped} host={host} selectedId={selectedId} onOpen={setSelectedId} />
+                  </motion.li>
+                ))}
+              </AnimatePresence>
+            </ol>
+          </main>
+          <NoteBar />
+          {/* After the note bar, so the newest entry isn't left under it. */}
+          <div ref={end} />
+        </div>
+        {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
+        <AnimatePresence initial={false}>
+          {panel && wide && (
+            <motion.aside
+              key="panel"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: '33.333vw', opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: 0.25, ease: 'easeOut' }}
+              className="sticky top-14 h-[calc(100dvh-3.5rem)] shrink-0 self-start overflow-hidden border-l border-border"
+            >
+              <div className="h-full w-[33.333vw]">{panel}</div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+      </div>
+      {/* Phones and narrow windows: full screen over the chat, for now (mobile is designed later). */}
+      <AnimatePresence>
+        {panel && !wide && (
+          <motion.div
+            key="sheet"
+            initial={{ opacity: 0, y: 24 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: 24 }}
+            transition={{ duration: 0.2, ease: 'easeOut' }}
+            className="fixed inset-0 z-20"
+          >
+            {panel}
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   )
 }
 
+/** The session's open decisions, oldest first. */
+function openDecisions(state: LiveState) {
+  return [...state.timeline.decisions.values()]
+    .filter((d) => d.status === 'open')
+    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
+}
+
 const entryKey = (entry: Entry) => (entry.type === 'group' ? `group-${entry.rows[0].id}` : `${entry.type}-${entry.row.id}`)
 
-function Item({ entry, stopped, host }: { entry: Entry; stopped: boolean; host: string }) {
+function Item({
+  entry,
+  stopped,
+  host,
+  selectedId,
+  onOpen,
+}: {
+  entry: Entry
+  stopped: boolean
+  host: string
+  selectedId: string | null
+  onOpen: (id: string) => void
+}) {
   if (entry.type === 'group') return <StepGroup rows={entry.rows} />
   if (entry.type === 'step') return <StepItem step={entry.row} stopped={stopped} host={host} />
-  if (entry.type === 'decision') return <DecisionItem decision={entry.row} />
+  if (entry.type === 'decision') {
+    return <DecisionItem decision={entry.row} selected={entry.row.id === selectedId} onOpen={() => onOpen(entry.row.id)} />
+  }
   return <SteerItem steer={entry.row} />
+}
+
+/** "2 decisions need you": opens the oldest open one in the panel. */
+function NeedsYou({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      className="inline-flex shrink-0 items-center gap-2 rounded-full border border-attention-border bg-attention-soft px-3 py-1 text-sm font-medium text-attention-text transition-colors duration-150 hover:border-attention"
+    >
+      <span aria-hidden className="size-2 rounded-full bg-attention" />
+      {count === 1 ? '1 decision needs you' : `${count} decisions need you`}
+    </button>
+  )
 }
 
 function Header({ state }: { state: LiveState }) {
@@ -111,26 +204,6 @@ function Viewer({ name, onChangeName }: { name: string; onChangeName: () => void
         Change name
       </button>
     </p>
-  )
-}
-
-/** "2 decisions need you": jumps to the first open one. The panel (Stage 3) will open from here. */
-function OpenDecisions({ state }: { state: LiveState }) {
-  const open = [...state.timeline.decisions.values()]
-    .filter((d) => d.status === 'open')
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
-  if (open.length === 0 || state.status !== 'live') return null
-  return (
-    <div className="sticky top-18 z-5 mb-4 flex justify-center">
-      <button
-        type="button"
-        onClick={() => document.getElementById(`decision-${open[0].id}`)?.scrollIntoView?.({ behavior: 'smooth', block: 'center' })}
-        className="inline-flex items-center gap-2 rounded-full border border-attention-border bg-attention-soft px-3 py-1 text-sm font-medium text-attention-text shadow-xs transition-colors duration-150 hover:border-attention"
-      >
-        <span aria-hidden className="size-2 rounded-full bg-attention" />
-        {open.length === 1 ? '1 decision needs you' : `${open.length} decisions need you`}
-      </button>
-    </div>
   )
 }
 

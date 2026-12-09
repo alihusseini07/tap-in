@@ -7,7 +7,7 @@ export function Summary({ text }: { text: string }) {
     <>
       {codeSpans(text).map((span, i) =>
         span.code ? (
-          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] break-all">
+          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">
             {span.text}
           </code>
         ) : (

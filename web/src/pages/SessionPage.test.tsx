@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -16,6 +16,13 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+const sent: unknown[] = []
+vi.mock('../lib/answer.ts', () => ({
+  sendAnswer: async (_client: unknown, args: unknown) => {
+    sent.push(args)
+    return { ok: true }
+  },
+}))
 
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
 const session = {
@@ -280,6 +287,41 @@ describe('the session page', () => {
   test('an empty live session says what will appear', () => {
     show({})
     expect(screen.getByText(/Claude's actions will appear here/)).toBeTruthy()
+  })
+
+  test('the decision panel opens from a card and from the header badge, and closes', async () => {
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: /One-step or two-step sign-up\?/ }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByRole('heading', { name: 'One-step or two-step sign-up?' })).toBeTruthy()
+    expect(within(panel).getByText('Options')).toBeTruthy()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Close decision' }))
+    // It slides out first.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+
+    fireEvent.click(screen.getByRole('button', { name: '1 decision needs you' }))
+    expect(screen.getByRole('region', { name: 'Decision' })).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+  })
+
+  test('answering from the panel sends under the joined name', async () => {
+    sent.length = 0
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    fireEvent.click(screen.getByRole('button', { name: '1 decision needs you' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    fireEvent.click(within(panel).getByRole('button', { name: /^Two-step/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send: Two-step' }))
+    expect(await within(panel).findByText('Answer sent.')).toBeTruthy()
+    expect(sent).toEqual([{ token: 'fake-token', decisionId: decision({}).id, name: null, answer: 'Two-step', note: '' }])
+  })
+
+  test('the badge is gone once nothing is open', () => {
+    show({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
+    expect(screen.queryByRole('button', { name: /needs? you/ })).toBeNull()
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {
