@@ -154,6 +154,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **The brief page:** a second run left the share on; its `/d/` link at 390×844 showed "From the host: designer: one page or a wizard? … Staging key is [REDACTED]" under "For Kerry (designer)" (screenshot `e2e-brief-390.png` in the scratchpad). That share was then stopped through the function's `stop`, as the hook does.
 - **A test-script slip, not a product bug:** the first run's `expect` waited for the prompt's text, which the terminal draws without spaces, so it cancelled the prompt; matching "Do you want to proceed" fixed it. That cancelled call left a call file, swept after a day as designed.
 - **Docs:** `CLAUDE.md` (status, the `/ask-teammate` bullet, the note's exception to "only schema fields", the layout), `docs/data-model.md` (`source`, `brief.host_note` and its cut, the null call id line, the issue table), `docs/claude-code-integration.md` (hooks table), `docs/plan.md` (the brief's first item).
+- **Bare `/ask-teammate`, rerun on the final code (after the audit fixes, Dec 9):** turn 1 named the open decision, then `/ask-teammate` + Tab + Enter with no words. Claude took the decision from the conversation and the designer as the role; the forced prompt had no "Your note goes with it"; the row is `source = 'host'` with no `host_note`; the command file was gone after Stop; `/tap-in:stop-sharing` ended the session and revoked its links.
 - **Left on the shared local stack:** two ended fake sessions from these runs, and Stage 3's seeded `full` brief (live; `node supabase/tests/seed-brief.mjs clean` removes every seeded session, #50's included, so it's left for Ali).
 
 ## Tests first
@@ -192,7 +193,7 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 
 ## Open questions
 
-- **A note over 280 characters:** cut it to 280 with `…` (after redaction), and tell the host at the command ("Tap In will show the teammate the first 280 characters of your note")? That's the plan's default. Refusing the brief instead would leave Claude with an error it can't fix, since the note isn't its to change. Claude still reads the whole text to write the brief.
+- **A note over 280 characters (Stage 0's one open question): the default was taken, for Ali to confirm.** It's cut to 280 with `…` after redaction, and the host is told when they type it ("Tap In will cut your note to 280 characters for the teammate…"). Refusing would leave Claude with an error it can't fix.
 
 ## Pre-PR audit
 
