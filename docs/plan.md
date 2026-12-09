@@ -53,6 +53,13 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 
 - **The brief page asks for no name.** Reading costs no taps: it joins under the name the browser remembers from the live page, or as Guest. #10 asks for a name when the teammate answers.
 
+**Also decided Dec 9 (Ali, during #10):**
+
+- **Answers come back on the main agent's PostToolUse, PostToolUseFailure, Stop, and the host's next prompt.** At Stop the turn continues so Claude acts on the answer; #18 keeps only the wait when Claude is blocked. Never on a subagent's event: its context stays in the subagent.
+- **Delivery is a lease, then an acknowledgement.** No answer is lost; if an ack goes missing, the answer comes again after 60 s, labelled.
+- **Answering is tap, then confirm.** Answers are final, so a tap selects and "Send" records it, with an optional note and a name if the browser has none.
+- **Viewer text is labelled.** Claude is told an answer comes from a teammate through Tap In's page, not from the host. The guard against viewer text that targets Tap In itself stays in #14.
+
 ## The idea
 
 A team layer for Claude Code. One person (the host) runs a Claude Code session on their laptop and types `/collaborate` to get a share link. When a decision belongs to someone else (designer, architect, team lead), it goes to them as a **decision brief**; they answer in one tap, and Claude picks the answer up. Anyone with the link can also join the **live session** to watch, steer, approve and answer Claude's questions.

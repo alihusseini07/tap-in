@@ -225,6 +225,28 @@
   - While it works, the brief is answered in the phone-width frame in Chrome.
   - Checked: Claude's next step names the answer; the host sees the line; the brief shows "Claude has your answer"; the live page shows the decision answered by that name.
   - Also `node supabase/tests/realtime-check.mjs`, since `decisions` updates now come from a new path.
+- **Done (Dec 9).**
+  - **Setup:**
+    - a scripted `claude -p` run on the pinned 2.1.337 with `--plugin-dir plugin` and the local stack, in the trusted spike folder, with a scratch `TAP_IN_HOME`;
+    - `--allowedTools Bash,Read,mcp__plugin_tap-in_tapin__ask_teammate` (approved by Ali in chat);
+    - sharing was started first through the hook's `/tap-in:collaborate` with the run's `--session-id`. `-p` can't run the skill and the task in one prompt, and resuming would stop sharing.
+  - **The prompt:** ask the designer Priya "One-step or two-step sign-up form?" (recommend One-step), then run `sleep 20` up to four times, and as soon as an answer arrives, write it to `decision.txt`.
+  - **What happened:**
+    1. Claude called `ask_teammate` and repeated the brief link.
+    2. During the first `sleep 20`, the brief was answered in Chrome at 390 px: "Two-step" (against Claude's pick), with a note.
+    3. Right after that sleep, Claude said the answer had come in through Tap In, named "Priya (fake)" as the name given on the page, and skipped the remaining sleeps.
+    4. Its next step was `echo "Sign-up form: Two-step (answered by Priya (fake) via Tap In; note: Two short steps test better on phones.)" > decision.txt`.
+  - **Checked afterwards:**
+    - the host's line "Tap In: Priya (fake) answered …" is in the event stream;
+    - `delivered_at` and `claim_id` are set;
+    - the live page shows the decision "Priya (fake) answered: Two-step. Claude has the answer." with the note, the one `sleep 20` and Claude's `echo` step.
+  - **Screenshots:** 7–9 in `/private/tmp/claude-501/s/071901821561/scratchpad/screens-10/`.
+  - **Realtime:** `realtime-check.mjs` passed all 21 checks.
+  - **Docs:**
+    - `CLAUDE.md`: status, Key behaviours (where answers arrive, lease and ack, labelling), repo layout;
+    - `docs/plan.md`: Dec 9 decisions during #10;
+    - `docs/claude-code-integration.md`: the hooks table.
+  - **Deviation:** one `-p` run rather than an interactive pseudo-terminal session. It exercises the same hooks and MCP server, and the issue's "done when" is about Claude's next step, which `-p` shows directly.
 
 ## Tests first
 

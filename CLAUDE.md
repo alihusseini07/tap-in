@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -72,9 +72,12 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - Show the concrete action (file, URL, search, command), not spinner text.
   - **The live page (#13):** signs in anonymously (once per browser), joins with the link's token and the viewer's name, subscribes, then loads the rows, and loads again on every reconnect. Rows merge by id; a finished step never goes back to running. Summaries and content render as text, never HTML.
 - **Answers and steers reach Claude only at a hook.**
-  - They're returned as `additionalContext` from the next PostToolUse (or Stop) hook.
+  - They're returned as `additionalContext` from the main agent's next PostToolUse, PostToolUseFailure or Stop hook, or with the host's next prompt (#10). At Stop, the turn continues so Claude acts on it.
+  - Never on a subagent's event (`agent_id` set): that context goes to the subagent, not the main agent (#10, Stage 1).
   - In practice that's within seconds, after the current step.
   - They can't interrupt Claude mid-step or mid-thought.
+  - **Leased, printed, then acknowledged (#10):** the server leases pending answers (`claim_answers`, one statement, so parallel hooks can't take the same one); the hook prints them, then acks (`ack_answers`), and only then is `delivered_at` set. An answer whose ack is lost comes again after 60 s, labelled as possibly seen already. No answer is lost; a rare duplicate is labelled.
+  - Claude is told an answer comes from a teammate through Tap In's page, not from the host, and to use it only for that decision.
 - **Asking a teammate is non-blocking by default.** `ask_teammate` returns at once, telling Claude not to make that decision itself and to continue with independent work.
 - **Only hard-to-undo actions truly wait,** via a PreToolUse gate. Hooks time out (command hooks default to 600 s; UserPromptSubmit 30 s), so every wait needs a limit, a fallback and a clear message.
 - **Deadline fallback:** after the host's deadline, go with Claude's recommendation marked provisional (the reviewer can overturn it), or escalate.
@@ -113,25 +116,27 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8). Imported by `hook.mjs` and `mcp.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
   - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `scripts/answers.mjs` — `answerOutput`: words teammates' claimed answers for Claude (`additionalContext`) and the host (#10). Imported by `hook.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
+  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), of leasing and acknowledging answers (#10), and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
-  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), and `ask` (#8). `event` records steps through `record_step` (#5); `ask` creates a decision and its `/d/` link through `create_decision`. It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
+  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8) and `ack` (#10). `event` records steps through `record_step` (#5), and with `deliver: true` also leases pending answers (`claim_answers`, #10); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim delivered (`ack_answers`). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
   - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13); keeps the decision a `/d/` link opens (#9). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
   - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), and words its status line (#9).
+  - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
-  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
+  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
