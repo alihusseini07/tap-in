@@ -98,7 +98,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 **Stage 2 results (Dec 9):** done, as planned.
 
 - **`SKILL.md`:** Stage 1's draft, unchanged.
-- **`share.mjs`:** `readCommand` and `writeCommand` (`commands/<session_id>.json`, 0600, UUID-named only); `sweepCalls` now sweeps day-old command files too; `CallRecord` gains `source` and `host_note`.
+- **`share.mjs`:** `readCommand` and `writeCommand` (now `keepAskCommand`, `hostMarkFor` and `endAskCommand`, after the architecture review) (`commands/<session_id>.json`, 0600, UUID-named only); `sweepCalls` now sweeps day-old command files too; `CallRecord` gains `source` and `host_note`.
 - **`hook.mjs`:**
   - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally at first; the architecture review dropped that cap; redacted and cut only when sent). Over 280, the host is told it will be cut to 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
   - PreToolUse for `ask_teammate` in that turn (same `prompt_id`) writes `source: "host"` and `host_note` into the call file, and adds "Your note goes with it." to a forced prompt's reason.
@@ -243,3 +243,7 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 - **Fixed (wording):** the plan's Approach and Stage 2 lines, and a hook test title, still said "word for word" or "the first 280".
 - **Pre-existing, outside #11:** `cut` and `cutBlock` in `steps.mjs` cut the same way, so a step cut through an emoji may be refused too. Worth its own issue.
 - **Left on the shared local stack by the audit:** one more live seeded `full` brief.
+
+**Round 5 (Dec 9): clean.** Every section passes (plugin tests 163 on Node 26 and on Node 20; web 106; gitleaks clean over 12 commits). One wording fix: Stage 2's results now name the helpers as they are after the architecture review. The loop stops here.
+
+- **Ali's call, for the PR body:** `hook.mjs` is about 436 lines, past the ~400 mark.
