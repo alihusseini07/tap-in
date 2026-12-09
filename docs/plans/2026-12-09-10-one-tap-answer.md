@@ -312,6 +312,10 @@
   - A claim now holds at most 5 answers, oldest first; the rest come at the next hook. This changes the branch's own unmerged migration.
   - New tests: pgTAP (7 waiting answers are claimed as 5, then 2; failed before the change) and a plugin test pinning that 5 answers with every field at its limit stay under 9,500 characters.
   - Not acted on: viewers can read `claim_id` and `claimed_at`. Harmless, since an ack also needs Claude's session id.
+- **Round 3 (Dec 9):** clean, nothing to fix.
+  - Plugin 144, web 102, pgTAP 248 and Realtime 21 checks pass; lint, typecheck, build, plugin validate, gitleaks and `db:types` are clean.
+  - The audit also ran the answer loop by curl, with an anonymous browser answering through `answer_decision`.
+  - Node 20 wasn't available locally; CI's `plugin-node20` job runs it.
 - **Left for Ali:** click through answering on the brief at 390 px.
 - **Noted, no action:** `hook.test.mjs` grew to 1,374 lines (a test file; the repo doesn't flag it).
 
