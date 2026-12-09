@@ -20,6 +20,10 @@
 //   An ask_teammate call that would start sharing makes Claude Code ask the
 //   host first, even in auto mode (tapInTool), so Claude can't start sharing
 //   on its own. /tap-in:stop-sharing stops it.
+// - /tap-in:ask-teammate (#11; plan:
+//   docs/plans/2026-12-09-11-ask-teammate-command.md): the hook keeps the
+//   command's turn and the host's words locally; an ask_teammate call in that
+//   turn is marked as the host's, with their note, for the MCP server.
 // - While shared, each event sends only the step that stepFor (steps.mjs)
 //   builds from an allowed list of fields, with secrets redacted on the
 //   laptop (redact.mjs, #6): a one-line summary, a count-only result, ids,
@@ -41,9 +45,12 @@ import {
   UUID,
   askPrompt,
   deleteCall,
+  endAskCommand,
   deleteShare,
   forWhom,
+  hostMarkFor,
   httpUrl,
+  keepAskCommand,
   liveShare,
   post,
   readCall,
@@ -65,6 +72,7 @@ import {
   takeNotice,
   writeNotice,
 } from "./session-end.mjs";
+import { HOST_NOTE_MAX } from "./brief.mjs";
 import { answerOutput } from "./answers.mjs";
 import { stepFor } from "./steps.mjs";
 
@@ -88,6 +96,8 @@ let pendingAck = null;
 
 const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
+/** #11: the host's words after the command are their note. */
+const ASK_TEAMMATE = /^\s*\/tap-in:ask-teammate(?:\s+|$)([\s\S]*)$/;
 
 /** @returns {Promise<string>} */
 function readStdin(/** @type {number} */ timeoutMs) {
@@ -235,15 +245,19 @@ function tapInTool(sessionId, name, event) {
     // For the host's own prompt: local only, so not redacted.
     const short = (/** @type {unknown} */ v) => (typeof v === "string" && v.trim() ? v.trim().slice(0, 100) : null);
     const who = forWhom(short(input.role), short(input.assignee));
+    // #11: a call in the host's /tap-in:ask-teammate turn is the host's, and
+    // carries their note (raw here; the MCP server redacts it).
+    const host = hostMarkFor(sessionId, event.prompt_id);
+    const withNote = host?.host_note ? " Your note goes with it." : "";
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
-      writeCall(event.tool_use_id, { session_id: sessionId, may_start: true });
+      writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch and steer; prompts, commands, command output and Claude's replies are shared, with secrets redacted.`,
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch and steer; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
       );
     }
-    writeCall(event.tool_use_id, { session_id: sessionId });
-    if (askPrompt() === "always") return askHost(`Tap In: Send this brief to ${who}?`);
+    writeCall(event.tool_use_id, { session_id: sessionId, ...host });
+    if (askPrompt() === "always") return askHost(`Tap In: Send this brief to ${who}?${withNote}`);
     return null;
   }
 
@@ -289,6 +303,9 @@ async function handle(name, event) {
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
 
+  // #11: the host's /tap-in:ask-teammate turn is over, so its raw note goes.
+  if (name === "Stop" && !event.agent_id) endAskCommand(sessionId, event.prompt_id);
+
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
@@ -310,7 +327,7 @@ function mergeOutputs(first, second) {
 }
 
 /**
- * UserPromptSubmit: the two commands, or a normal prompt.
+ * UserPromptSubmit: the three commands, or a normal prompt.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
@@ -318,8 +335,29 @@ async function promptOutput(sessionId, event) {
   if (typeof event.prompt === "string") {
     if (COLLABORATE.test(event.prompt)) return startSharing(sessionId, event);
     if (STOP_SHARING.test(event.prompt)) return stopSharing(sessionId);
+    const ask = ASK_TEAMMATE.exec(event.prompt);
+    if (ask) return mergeOutputs(askCommand(sessionId, event, ask[1] ?? ""), await eventOutput(sessionId, "UserPromptSubmit", event));
   }
   return eventOutput(sessionId, "UserPromptSubmit", event);
+}
+
+/**
+ * /tap-in:ask-teammate (#11): keep the turn and the host's words, locally,
+ * for the PreToolUse hook. Nothing is sent here; the skill has Claude write
+ * the brief and call ask_teammate. A shared session sends the prompt as its
+ * usual step (eventOutput).
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ * @param {string} words what the host typed after the command
+ */
+function askCommand(sessionId, event, words) {
+  if (typeof event.prompt_id !== "string") return null;
+  // Kept whole: textCleaner caps raw text safely (head) before redacting it.
+  const note = keepAskCommand(sessionId, event.prompt_id, words);
+  if (note.length <= HOST_NOTE_MAX) return null;
+  return {
+    systemMessage: `Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`,
+  };
 }
 
 /**

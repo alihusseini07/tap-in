@@ -10,6 +10,8 @@ name: CI
 #   supabase        -> migrations on a fresh local database, the pgTAP access
 #                      tests, and the generated web types match the migrations.
 #                      The Realtime check needs the full stack, so it stays local.
+#   edge-functions  -> deno check on each Edge Function (#42); the edge runtime
+#                      strips types without checking them.
 #   actionlint      -> the workflow files themselves (PRs only).
 #
 # The same commands run locally from the repo root: see CLAUDE.md "Commands".
@@ -123,6 +125,25 @@ jobs:
             echo "::error file=web/src/lib/database.types.ts::Out of date with supabase/migrations/. Run 'npm run db:types' against a reset local database and commit it."
             exit 1
           }
+
+  # The edge runtime strips types without checking them, and `npm run typecheck`
+  # doesn't cover supabase/functions/, so a type error would only show up when
+  # the function runs (#42). Plan: docs/plans/2026-12-09-42-edge-function-type-check.md.
+  edge-functions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      # The Deno inside the edge runtime that Supabase CLI 2.122.0 (the
+      # `supabase` job's pin) runs: `edge-runtime --version` in
+      # public.ecr.aws/supabase/edge-runtime:v1.77.8 prints "deno 2.1.4".
+      # When the CLI pin moves, check that again and move this with it.
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: "2.1.4"
+      # Node is preinstalled and the script needs no packages, so no npm ci.
+      - name: Type-check the Edge Functions
+        run: npm run typecheck:functions
 
   actionlint:
     if: ${{ github.event_name == 'pull_request' }}

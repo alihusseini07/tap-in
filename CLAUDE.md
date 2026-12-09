@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); the decision brief page shows a decision's brief at phone width, live, with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -39,8 +39,11 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **If the session isn't shared, it starts sharing first** (Ali, Dec 9), through the same `startShare` as `/collaborate` (`scripts/share.mjs`). It does so only when the call file says the hook asked the host for this call (`may_start`). The hook fails open, so without that mark the server never starts sharing.
     - **The host's permission prompt is the consent.** The PreToolUse hook forces it (`ask`) when a call would start sharing, even in auto mode, or for every brief if the host chose that. `set_ask_prompt` switches between the two (`settings.json`); loosening it forces the prompt too.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
+  - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
+    - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
+    - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown on the brief page as one line marked as the host's. A forced prompt says the note goes with the brief.
   - **Plugin commands and tools carry the plugin's name:**
-    - commands: `/tap-in:collaborate`. In an interactive session, typing plain `/collaborate` picks it from the autocomplete. In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
+    - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`. In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
     - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
@@ -64,6 +67,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
   - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/brief.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
+    - **The one addition is the host's note** from `/ask-teammate` (#11), taken from the hook's local command file, never from Claude's arguments: redacted the same way, then cut (not refused) to 280 characters.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
@@ -118,14 +122,15 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `hooks/hooks.json` — the seven hooks, each running `scripts/hook.sh <Event>`. SessionEnd has no `timeout`: a plugin's can't raise its 1.5 s budget.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8).
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8), and `/ask-teammate`'s command files (#11).
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
-  - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `scripts/brief.mjs` — the two tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` (and `HOST_NOTE_MAX` by `hook.mjs`) and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/answers.mjs` — `answerOutput`: words teammates' claimed answers for Claude (`additionalContext`) and the host (#10). Imported by `hook.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
+  - `skills/ask-teammate/` — `/ask-teammate` (#11): has Claude write the brief and call `ask_teammate`; `$ARGUMENTS` steers it and becomes the host's note.
   - `test/` — `node --test` tests.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
@@ -134,6 +139,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
   - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
+  - `tests/check-functions.sh` — `deno check` on every Edge Function, behind `npm run typecheck:functions` and CI's `edge-functions` job (#42).
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8) and `ack` (#10). `event` records steps through `record_step` (#5), replies `{"live": false}` when the session isn't live (#43), and with `deliver: true` also leases pending answers (`claim_answers`, #10); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim delivered (`ack_answers`). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
@@ -143,7 +149,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`; maps each error to a reason (#10).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
-  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
+  - `src/pages/brief/Brief.tsx` — the decision brief, from plain props (#9); with `answering`, its options are buttons and `AnswerForm.tsx` is the confirm step (#10); `HostNote.tsx` is the host's note line (#11). `src/pages/connection.tsx` — the settings check and connection messages both pages share.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -155,6 +161,7 @@ Run from the repo root. Development needs Node 22.22+, 24.15+ or 26+ (for Vitest
 npm install                  # install everything (workspaces), including the pinned Claude Code CLI (~400 MB)
 npm test                     # plugin (node --test) + web (Vitest)
 npm run typecheck            # plugin (tsc --checkJs) + web (tsc -b)
+npm run typecheck:functions  # deno check on each Edge Function (needs Deno 2.1.4; Docker form below)
 npm run lint                 # web (oxlint)
 npm run build                # web production build to web/dist
 npm run dev:web              # web dev server at http://localhost:5173
@@ -174,7 +181,7 @@ claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this 
 
 For `-p` test runs, use the full `/tap-in:collaborate`. A `-p` run's share ends when the run does (SessionEnd, #43). Install it the way a host would: `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.
 
-**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` become required to merge once branch protection on `main` is set (#31, manual step 4).
+**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42).
 
 - **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed).
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
@@ -185,9 +192,14 @@ For `-p` test runs, use the full `/tap-in:collaborate`. A `-p` run's share ends 
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
 - **`supabase`:** `supabase db start` (database only; applies `migrations/`; no Realtime service, so `session_ended.test.sql`'s message checks skip), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
+- **`edge-functions`:** Deno 2.1.4, then `npm run typecheck:functions`, with no `npm ci` (#42).
+  - The edge runtime strips types without checking them, and `npm run typecheck` doesn't cover `supabase/functions/`, so this is the only type check the functions get.
+  - It checks every `supabase/functions/*/index.ts` with that function's `deno.json`, so a new function is covered without changing CI.
+  - Deno is pinned to the version inside the edge runtime the pinned Supabase CLI runs (`edge-runtime --version` in `edge-runtime:v1.77.8` prints `deno 2.1.4`). Move it with the CLI pin.
+  - `--no-lock`: no `deno.lock` is written or committed, so the imports' ranges in `deno.json` resolve fresh, as on deploy. A new upstream release can fail it with no code change; pin that import in `deno.json` if so.
 - **`actionlint`:** lints the workflow files. PRs only.
 
-To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included).
+To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh`.
 
 ## Docs
 

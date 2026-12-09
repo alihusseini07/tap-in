@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
+import HostNote from './HostNote.tsx'
 import {
   answerLabel,
   decisionStatus,
@@ -54,6 +55,7 @@ export default function Brief({
     <div className="space-y-6">
       <div className="space-y-2">
         <p className="text-sm font-medium text-slate-500">For {forWhom(decision)}</p>
+        {brief.hostNote && <HostNote note={brief.hostNote} hostName={session?.host_name ?? null} />}
         {brief.whyYou && <p>{brief.whyYou}</p>}
         <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
         {stopped && (

@@ -1342,6 +1342,131 @@ test("a tool from another plugin named ask_teammate gets none of this", async ()
 });
 
 // ---------------------------------------------------------------------------
+// /tap-in:ask-teammate: the host sends a decision, with a note (#11)
+// ---------------------------------------------------------------------------
+
+const commandFile = (/** @type {string} */ id) => join(home, "commands", `${id}.json`);
+const HOST_NOTE = 'designer:  one-page or a "wizard"?  Kerry, mobile drop-off was bad';
+const askCommand = (/** @type {string} */ args = HOST_NOTE, /** @type {Record<string, unknown>} */ extra = {}) =>
+  sampleEvent("UserPromptSubmit", { prompt: `/tap-in:ask-teammate   ${args}  `, ...extra });
+
+test("/tap-in:ask-teammate, not shared: keeps its turn and the note exactly as typed (0600), sends nothing, prints nothing", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", askCommand());
+  assert.equal(r.status, 0);
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+  assert.deepEqual(JSON.parse(readFileSync(commandFile(SESSION), "utf8")), { prompt_id: PROMPT_ID, note: HOST_NOTE });
+  assert.equal(statSync(commandFile(SESSION)).mode & 0o777, 0o600);
+});
+
+test("/tap-in:ask-teammate with no words: the turn is kept, with no note", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:ask-teammate" }));
+  assert.deepEqual(JSON.parse(readFileSync(commandFile(SESSION), "utf8")), { prompt_id: PROMPT_ID });
+});
+
+test("/tap-in:ask-teammate, shared: the prompt step and the reminder as for any prompt", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", askCommand());
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.body.kind, "prompt");
+  assert.match(out(r.stdout).systemMessage, /^Tap In is sharing this session/);
+  assert.equal(existsSync(commandFile(SESSION)), true);
+});
+
+test("plain /ask-teammate (not resolved, e.g. in -p) or the command mid-prompt: no turn kept", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/ask-teammate designer: one page?" }));
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "please run /tap-in:ask-teammate later" }));
+  assert.equal(existsSync(commandFile(SESSION)), false);
+});
+
+test("/tap-in:ask-teammate with a note over 280 characters: the host is told it will be cut to 280", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", askCommand("n".repeat(300)));
+  assert.match(out(r.stdout).systemMessage, /cut your note to 280 characters/);
+  assert.equal(requests.length, 0);
+  assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, "n".repeat(300), "kept whole; cut after redaction");
+});
+
+test("a long note is kept whole locally, so no key is cut in half before redaction (#11, audit)", async () => {
+  freshHome();
+  const token = "ghp_" + "Q".repeat(36); // fake, built at runtime
+  const words = `${"w".repeat(3980)} ${token} after`;
+  await runHook("UserPromptSubmit", askCommand(words));
+  assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, words);
+});
+
+test("Stop at the end of the /tap-in:ask-teammate turn deletes the command file; another turn's Stop doesn't", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", askCommand());
+  await runHook("Stop", sampleEvent("Stop", { prompt_id: "00000000-0000-4000-8000-0000000000f2" }));
+  assert.equal(existsSync(commandFile(SESSION)), true);
+  await runHook("Stop", sampleEvent("Stop", { agent_id: "fake-subagent" }));
+  assert.equal(existsSync(commandFile(SESSION)), true, "a subagent's Stop leaves it");
+  await runHook("Stop", sampleEvent("Stop"));
+  assert.equal(existsSync(commandFile(SESSION)), false);
+});
+
+test("ask_teammate PreToolUse in the /tap-in:ask-teammate turn: the call is marked host, with the note", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("UserPromptSubmit", askCommand());
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION, source: "host", host_note: HOST_NOTE });
+});
+
+test("ask_teammate PreToolUse in another turn: no host mark, no note", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("UserPromptSubmit", askCommand());
+  await runHook("PreToolUse", askEvent("PreToolUse", { prompt_id: "00000000-0000-4000-8000-0000000000f2" }));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION });
+});
+
+test("ask_teammate PreToolUse in another session's /tap-in:ask-teammate turn: no host mark", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", askCommand(HOST_NOTE, { session_id: OTHER_SESSION }));
+  seedShare(SESSION);
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION });
+});
+
+test("the forced prompt says the note goes with the brief, only when there is one", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", askCommand());
+  const withNote = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
+  assert.equal(withNote.permissionDecision, "ask");
+  assert.match(withNote.permissionDecisionReason, /start sharing this session/);
+  assert.match(withNote.permissionDecisionReason, /Your note goes with it\./);
+  assert.equal(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")).may_start, true);
+
+  rmSync(join(home, "calls"), { recursive: true, force: true });
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:ask-teammate" }));
+  const noNote = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
+  assert.doesNotMatch(noNote.permissionDecisionReason, /note/);
+
+  seedShare(SESSION);
+  writeSettings({ ask_prompt: "always" });
+  await runHook("UserPromptSubmit", askCommand());
+  const always = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
+  assert.match(always.permissionDecisionReason, /Send this brief to Maya \(designer\)\? Your note goes with it\./);
+});
+
+test("command files over a day old are swept at the next ask_teammate PreToolUse", async () => {
+  freshHome();
+  mkdirSync(join(home, "commands"), { recursive: true });
+  const old = commandFile(OTHER_SESSION);
+  writeFileSync(old, "{}");
+  const twoDaysAgo = new Date(Date.now() - 2 * 24 * 3600 * 1000);
+  utimesSync(old, twoDaysAgo, twoDaysAgo);
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.equal(existsSync(old), false);
+});
+
+// ---------------------------------------------------------------------------
 // Answers delivered back to Claude (#10)
 // ---------------------------------------------------------------------------
 

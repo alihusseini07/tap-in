@@ -97,16 +97,16 @@ Extra fields we saw per event (tested):
 | Hook | What Tap In does with it |
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
-| UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). Timeout is lowered to 30 s here. |
-| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. |
+| UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers as `additionalContext` (#10). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
+| PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
 | PostToolUse | Post "finished" with a short result; return pending answers as `additionalContext` (#10; steers are #14), never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. Return pending answers, like PostToolUse (#10). |
 | SessionEnd (#43) | Stop a shared session's share when the host quits, clears or switches away: mark it stop-pending, and hand the server call to a detached process, so the hook exits at once. Sends nothing for a session that wasn't shared. |
-| Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers as `additionalContext`, which keeps the turn going so Claude acts on them (#10). Waiting when Claude is blocked is #18. |
+| Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers as `additionalContext`, which keeps the turn going so Claude acts on them (#10). Delete `/tap-in:ask-teammate`'s command file at the end of its turn (#11). Waiting when Claude is blocked is #18. |
 
-Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt.
+Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt, and `/tap-in:ask-teammate`'s local command file (#11).
 
-**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4). See "How `/collaborate` starts sharing" below.
+**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4), and sees `/tap-in:ask-teammate` (#11). See "How `/collaborate` starts sharing" below.
 
 **Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
 
@@ -346,6 +346,18 @@ We're avoiding a file in `${CLAUDE_PLUGIN_DATA}` that holds "the" session id: tw
   - default mode: "Do you want to proceed?";
   - auto mode: no prompt; the call runs.
   - A PreToolUse `permissionDecision: "ask"` forces the prompt even in auto mode, and the prompt shows its `permissionDecisionReason`.
+
+### `/ask-teammate`: a skill that has Claude call the MCP tool (tested in #11, Stage 1)
+
+Tested on the pinned 2.1.337 (Dec 9), with a copy of the plugin, a stub server and a logging hook, in `-p` and interactive (driven with `expect`, auto mode):
+
+- **`$ARGUMENTS` in a plugin skill** is replaced with the host's words after the command, trimmed at the ends, inner spacing kept. Claude sees them in the skill's text; the transcript also has them as `<command-args>`.
+- **`argument-hint`** shows after the command once it's picked from the autocomplete (`/tap-in:ask-teammate [who] [what to decide, and a note for them]`). The autocomplete lists it with its `description`.
+  - Typing plain `/ask-teammate` and pressing Tab picks `/tap-in:ask-teammate`. A shorter prefix can pick another skill: `/ask-tea` matched a personal `/task-start`.
+- **UserPromptSubmit's `prompt`** is the resolved full name plus the host's words exactly as typed, inner and leading spaces included (`"/tap-in:ask-teammate   designer: … \"wizard\"?  Kerry, …"`), in `-p` and interactive.
+- **One turn, one `prompt_id`:** the command's UserPromptSubmit, Claude's ToolSearch for the deferred MCP tool, the `ask_teammate` PreToolUse and PostToolUse, and Stop all carry the same `prompt_id`. So the hook can tell that a call belongs to the host's command.
+- **`disable-model-invocation: true` doesn't stop the skill's text from steering Claude:** Claude loaded the deferred tool (ToolSearch) and called `ask_teammate` once, with the role and name taken from the arguments.
+- **The forced prompt still shows** in auto mode for a call that would start sharing, with the hook's reason. In `-p`, where nobody can answer it, the call is declined and nothing is sent, even with `--allowedTools` naming the tool; Claude tells the host so.
 
 ## Distributing the plugin to others at AXL (tested)
 
