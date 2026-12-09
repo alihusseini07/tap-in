@@ -44,7 +44,7 @@ function Reply({ step }: { step: Step }) {
   return (
     <div className="space-y-1 pt-1 pb-2">
       <p className="flex items-center gap-2 text-xs text-subtle">
-        <span aria-hidden className="size-2 rounded-full bg-accent" />
+        <span aria-hidden className="size-2 rounded-full bg-claude" />
         Claude
       </p>
       <p className="max-w-[72ch] break-words whitespace-pre-wrap text-pretty">{fullText(step)}</p>

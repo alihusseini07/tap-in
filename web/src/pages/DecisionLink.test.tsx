@@ -3,10 +3,11 @@ import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { LiveState } from '../lib/liveSession.ts'
 import { emptyTimeline, merge, type Decision } from '../lib/timeline.ts'
-import BriefPage from './BriefPage.tsx'
+import SessionPage from './SessionPage.tsx'
 
-// The brief page with useLiveSession mocked: each test sets the state it
-// returns. All data is fake.
+// A decision's /d/ link (#9, #10; since #50 the live session with the
+// decision panel open on it), with useLiveSession mocked: each test sets the
+// state it returns. All data is fake.
 let liveState: LiveState
 const joinedAs: (string | null)[] = []
 vi.mock('../lib/useLiveSession.ts', () => ({
@@ -91,7 +92,7 @@ function show(state: Partial<LiveState>, path = '/d/fake-token') {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
-        <Route path="/d/:token" element={<BriefPage />} />
+        <Route path="/d/:token" element={<SessionPage />} />
         <Route path="/s/:token" element={<p>Live session page</p>} />
       </Routes>
     </MemoryRouter>,
@@ -100,9 +101,12 @@ function show(state: Partial<LiveState>, path = '/d/fake-token') {
 
 const withDecision = (d: Decision) => ({ timeline: merge(emptyTimeline, 'decisions', d) })
 
-/** The list item (an option card, or a context line) whose text contains `text`. */
+/** The decision panel. */
+const panel = () => screen.getByRole('region', { name: 'Decision' })
+
+/** The panel's list item (an option card, or a context line) whose text contains `text`. */
 function listItem(text: string): HTMLElement {
-  const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes(text))
+  const item = within(panel()).getAllByRole('listitem').find((li) => li.textContent?.includes(text))
   if (!item) throw new Error(`no list item with "${text}"`)
   return item
 }
@@ -163,7 +167,7 @@ describe('joining', () => {
 describe('the brief', () => {
   test('shows every section of a full brief', () => {
     show(withDecision(decision()))
-    const heading = screen.getByRole('heading', { level: 1 })
+    const heading = within(panel()).getByRole('heading', { level: 2 })
     expect(heading.textContent).toBe('One users table or a separate profiles table?')
     expect(within(heading).getByText('users').tagName).toBe('CODE')
     expect(screen.getByText('For Maya (data model owner)')).toBeTruthy()
@@ -185,15 +189,14 @@ describe('the brief', () => {
     expect(evidence.open).toBe(false)
     expect(within(evidence).getByText('create table profiles (id uuid);')).toBeTruthy()
 
-    const live = screen.getByRole('link', { name: 'Open the live session' })
-    expect(live.getAttribute('href')).toBe('/s/fake-token')
-    expect(screen.getByText(/in Sam's session \(fake-demo-app\)/)).toBeTruthy()
+    // The live session is the page itself now: the chat sits beside the panel.
+    expect(screen.getByRole('heading', { level: 1, name: 'fake-demo-app' })).toBeTruthy()
   })
 
   test('missing sections are left out', () => {
     show(withDecision(decision({ brief: {}, recommendation_reason: null })))
     expect(screen.getByText('Options')).toBeTruthy()
-    for (const title of ['What it affects', 'Context', 'Evidence']) expect(screen.queryByText(title)).toBeNull()
+    for (const title of ['What it affects', 'Context', 'Evidence']) expect(within(panel()).queryByText(title)).toBeNull()
     expect(screen.queryByText(/Why:/)).toBeNull()
   })
 
@@ -218,7 +221,7 @@ describe('the brief', () => {
 
   test('renders text, never HTML', () => {
     show(withDecision(decision({ question: '<script>alert(1)</script> <b>bold</b>' })))
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('<script>alert(1)</script> <b>bold</b>')
+    expect(within(panel()).getByRole('heading', { level: 2 }).textContent).toBe('<script>alert(1)</script> <b>bold</b>')
     expect(document.querySelector('script, b')).toBeNull()
   })
 })
@@ -260,7 +263,7 @@ describe('the status line', () => {
 })
 
 describe('answering (#10)', () => {
-  const option = (label: string) => screen.getByRole('button', { name: new RegExp(`^${label}`) })
+  const option = (label: string) => within(panel()).getByRole('button', { name: new RegExp(`^${label}`) })
   const send = () => screen.queryByRole('button', { name: /^Send:/ })
 
   test('a tap only selects; Send records the answer with the note; another tap changes the choice', async () => {
@@ -339,7 +342,7 @@ describe('answering (#10)', () => {
       { status: 'stopped' as const, ...withDecision(decision()) },
     ]) {
       show(state)
-      expect(screen.queryByRole('button', { name: /^One table/ })).toBeNull()
+      expect(within(panel()).queryByRole('button', { name: /^One table/ })).toBeNull()
       expect(screen.queryByRole('button', { name: 'None of these' })).toBeNull()
       cleanup()
     }
@@ -348,5 +351,81 @@ describe('answering (#10)', () => {
   test('once Claude has the answer, the status line says so', () => {
     show(withDecision(decision({ status: 'answered', answer: 'One table', answered_by: 'Maya', delivered_at: '2026-12-09T10:05:00Z' })))
     expect(screen.getByRole('status').textContent).toBe('Maya answered: One table. Claude has the answer.')
+  })
+})
+
+describe('the live view around it (#50)', () => {
+  test('closing the panel shows the session; the Decisions button opens it again', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision()))
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Close decision' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    expect(panel()).toBeTruthy()
+  })
+
+  test('flips through the open decisions only; an answered one opens on its own', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    const answered = decision({
+      id: '00000000-0000-4000-8000-0000000000d0',
+      question: 'Which font?',
+      status: 'answered',
+      answer: 'One table',
+      answered_by: 'Jordan',
+      created_at: '2026-12-09T10:00:30Z',
+    })
+    const later = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Ship the migration now?', created_at: '2026-12-09T10:02:00Z' })
+    let timeline = emptyTimeline
+    for (const d of [answered, decision(), later]) timeline = merge(timeline, 'decisions', d)
+    show({ timeline })
+
+    const question = () => within(panel()).getByRole('heading', { level: 2 }).textContent
+    expect(question()).toBe('One users table or a separate profiles table?')
+    expect(within(panel()).getByText('1 of 2')).toBeTruthy()
+    expect((within(panel()).getByRole('button', { name: 'Previous decision' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Next decision' }))
+    expect(within(panel()).getByText('2 of 2')).toBeTruthy()
+    expect((within(panel()).getByRole('button', { name: 'Next decision' }) as HTMLButtonElement).disabled).toBe(true)
+
+    // The answered one, from its card in the chat: on its own, no flipping.
+    fireEvent.click(screen.getByRole('button', { name: /Which font\?/ }))
+    // The old one slides out first.
+    await waitFor(() => expect(question()).toBe('Which font?'))
+    expect(within(panel()).queryByRole('button', { name: 'Next decision' })).toBeNull()
+  })
+
+  test('a decision answered while open keeps its place in the flip', () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    const later = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Ship the migration now?', created_at: '2026-12-09T10:02:00Z' })
+    const view = show({ timeline: merge(merge(emptyTimeline, 'decisions', decision()), 'decisions', later) })
+    expect(within(panel()).getByText('1 of 2')).toBeTruthy()
+    liveState = {
+      ...liveState,
+      timeline: merge(merge(emptyTimeline, 'decisions', decision({ status: 'answered', answer: 'Two tables', answered_by: 'Maya' })), 'decisions', later),
+    }
+    view.rerender(
+      <MemoryRouter initialEntries={['/d/fake-token']}>
+        <Routes>
+          <Route path="/d/:token" element={<SessionPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    // Answered, it sorts after the open one, and the open one is a flip away.
+    expect(within(panel()).getByText('2 of 2')).toBeTruthy()
+    expect(within(panel()).getByRole('button', { name: 'Previous decision' })).toBeTruthy()
+  })
+
+  test('Approve and Reject carry a subtle green and red outline', () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    show(withDecision(decision({ options: [], recommendation: 'approve' })))
+    expect(within(panel()).getByRole('button', { name: 'Approve' }).className).toContain('border-success-border')
+    expect(within(panel()).getByRole('button', { name: 'Reject' }).className).toContain('border-danger-border')
+  })
+
+  test('the decision in the address wins over the one the link names', () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    const other = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Ship the migration now?' })
+    show({ timeline: merge(merge(emptyTimeline, 'decisions', decision()), 'decisions', other) }, `/d/fake-token?decision=${other.id}`)
+    expect(within(panel()).getByRole('heading', { level: 2 }).textContent).toBe('Ship the migration now?')
   })
 })

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerLabel, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
+import { answerLabel, decisionOrder, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
 
 // All data is fake.
 const full = {
@@ -245,5 +245,19 @@ describe('forWhom and answerLabel', () => {
     expect(answerLabel('reject')).toBe('Reject')
     expect(answerLabel('Two tables')).toBe('Two tables')
     expect(answerLabel(null)).toBe('')
+  })
+})
+
+describe('decisionOrder', () => {
+  const d = (id: string, status: string, minute: number) => ({ id, status, created_at: `2026-12-09T10:0${minute}:00Z` })
+
+  test('open first, oldest first, then the rest, oldest first', () => {
+    const order = decisionOrder([d('a', 'answered', 1), d('b', 'open', 3), d('c', 'open', 2), d('e', 'provisional', 0), d('f', 'answered', 4)])
+    expect(order.map((x) => x.id)).toEqual(['c', 'b', 'e', 'a', 'f'])
+  })
+
+  test('ties by time keep a stable order by id; nothing in, nothing out', () => {
+    expect(decisionOrder([d('z', 'open', 1), d('y', 'open', 1)]).map((x) => x.id)).toEqual(['y', 'z'])
+    expect(decisionOrder([])).toEqual([])
   })
 })

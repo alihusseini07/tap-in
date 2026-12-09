@@ -144,3 +144,14 @@ export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
   const tail = Date.parse(d.deadline) > now ? `Answer by ${when}.` : `The deadline (${when}) has passed.`
   return { tone: d.blocking ? 'waiting' : 'continuing', text: `${head} ${tail}` }
 }
+
+/**
+ * The order the decision panel flips through (#50, Ali, Dec 9): open ones
+ * first, oldest first, then the rest (answered, provisional, escalated…),
+ * oldest first, so they can still be read.
+ */
+export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'>>(decisions: Iterable<D>): D[] {
+  const byAge = (a: D, b: D) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
+  const all = [...decisions]
+  return [...all.filter((d) => d.status === 'open').sort(byAge), ...all.filter((d) => d.status !== 'open').sort(byAge)]
+}

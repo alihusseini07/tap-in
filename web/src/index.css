@@ -19,6 +19,7 @@
  *   border / border-strong    soft separation; strong for edges that must show
  *   border-input              form fields (3:1 against the page, WCAG 1.4.11)
  *   accent                    monochrome: the one primary button, links
+ *   claude                    Claude's own orange (#d97757), for its mark only
  *   success / danger / attention / neutral
  *                             status: done / real failures / running, waiting
  *                             or needs you / cancelled, didn't finish, notices.
@@ -51,6 +52,7 @@
 
   /* Monochrome accent (Ali, Dec 9): the primary button is near-black in
      light mode and near-white in dark. Colour is kept for status only. */
+  --claude: oklch(67.2% 0.131 38.8);
   --accent: oklch(21% 0.012 265);
   --accent-hover: oklch(32% 0.012 265);
   --accent-foreground: oklch(99% 0 0);
@@ -139,6 +141,7 @@
   --color-border-input: var(--border-input);
   --color-ring: var(--ring);
 
+  --color-claude: var(--claude);
   --color-accent: var(--accent);
   --color-accent-hover: var(--accent-hover);
   --color-accent-foreground: var(--accent-foreground);

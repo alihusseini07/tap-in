@@ -1,6 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import {
   answerLabel,
   decisionStatus,
@@ -11,52 +10,20 @@ import {
   type DecisionStatus,
   type Option,
 } from '../../lib/brief.ts'
-import type { Decision, SessionInfo } from '../../lib/timeline.ts'
+import type { Decision } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
 
 /**
- * A decision's digest (#9, restyled in #50): why you and where it stands,
- * then the context, what it affects and the evidence, and the options last,
- * so the choice is read after what it depends on. No filled boxes: sections
- * are separated by space and soft lines, and colour marks status only (Ali,
- * Dec 9). The question itself is the page's heading. Everything renders as
- * React text, never HTML. The brief page shows it whole; the decision panel
- * (#50) scrolls `DigestInfo` and pins `DecisionControls` under it.
+ * A decision's digest (#9, restyled in #50), shown in the decision panel:
+ * `DigestInfo` (why you and where it stands, then the context, what it
+ * affects and the evidence) scrolls, and `DecisionControls` (the choice) is
+ * pinned under it, so the choice is read after what it depends on. No filled
+ * boxes: sections are separated by space and soft lines, and colour marks
+ * status only (Ali, Dec 9). The panel's question is its h2, so section titles
+ * are h3. Everything renders as React text, never HTML.
  */
-export default function Digest({
-  decision,
-  session,
-  stopped,
-  liveHref,
-  answering,
-}: {
-  decision: Decision
-  session: SessionInfo | null
-  stopped: boolean
-  liveHref: string
-  /** How to answer (#10); without it the digest is read-only. */
-  answering?: Answering
-}) {
-  return (
-    <div className="space-y-8">
-      <DigestInfo decision={decision} stopped={stopped} />
-      <section className="space-y-3 border-t border-border pt-6">
-        <DecisionControls decision={decision} stopped={stopped} answering={answering} />
-      </section>
-      <div className="border-t border-border pt-4 text-sm">
-        <Link to={liveHref} className="font-medium text-foreground underline underline-offset-4 hover:text-muted">
-          Open the live session
-        </Link>
-        <p className="mt-0.5 text-muted">
-          See what Claude is doing{session?.host_name ? ` in ${session.host_name}'s session` : ''}
-          {session?.project ? ` (${session.project})` : ''}, and steer it.
-        </p>
-      </div>
-    </div>
-  )
-}
 
 /** Everything but the choice: why you, the status, context, what it affects, evidence. */
 export function DigestInfo({ decision, stopped }: { decision: Decision; stopped: boolean }) {
@@ -124,7 +91,6 @@ export function DecisionControls({
   stopped,
   answering,
   onFormToggle,
-  pinnedTitle = false,
 }: {
   decision: Decision
   stopped: boolean
@@ -134,11 +100,6 @@ export function DecisionControls({
    * options fold (false), so the panel can hold its height steady (#50).
    */
   onFormToggle?: (opening: boolean) => void
-  /**
-   * In the panel's tray (#50): the title is a fixed bar with a line under it,
-   * and only what's below it scrolls, so the title never moves.
-   */
-  pinnedTitle?: boolean
 }) {
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
@@ -161,7 +122,6 @@ export function DecisionControls({
   const title = options.length ? 'Options' : 'Approve or reject'
   const pick = decision.recommendation ? `Claude recommends ${choiceLabel(decision.recommendation, options.length > 0)}` : null
 
-  const Title = useContext(Level) === 3 ? 'h3' : 'h2'
   const reduced = useReducedMotion()
 
   // In the tray, opening the form scrolls down to it.
@@ -172,11 +132,11 @@ export function DecisionControls({
     if (formOpen && pane) pane.scrollTo?.({ top: pane.scrollHeight, behavior: 'smooth' })
   }, [formOpen])
 
+  // A fixed title bar with a line under it; only what's below it scrolls, so
+  // the title never moves (Ali, Dec 9).
   return (
-    <div className={pinnedTitle ? 'flex min-h-0 flex-1 flex-col' : 'space-y-3'}>
-      <Title
-        className={`text-base font-semibold text-foreground ${pinnedTitle ? 'shrink-0 border-b border-border-strong px-5 pt-4 pb-2.5' : ''}`}
-      >
+    <div className="flex min-h-0 flex-1 flex-col">
+      <h3 className="shrink-0 border-b border-border-strong px-5 pt-4 pb-2.5 text-base font-semibold text-foreground">
         <button
           type="button"
           aria-expanded={shown}
@@ -200,12 +160,10 @@ export function DecisionControls({
             <path d="M9 6l6 6-6 6" />
           </svg>
         </button>
-      </Title>
+      </h3>
       <div
         ref={scroller}
-        className={
-          pinnedTitle ? 'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]' : 'space-y-3'
-        }
+        className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <AnimatePresence initial={false}>
           {!shown && (
@@ -270,8 +228,8 @@ export function DecisionControls({
               <ChoiceButton label="None of these" selected={choice === 'reject'} onClick={() => choose('reject')} />
             ) : (
               <>
-                <ChoiceButton label="Approve" selected={choice === 'approve'} onClick={() => choose('approve')} />
-                <ChoiceButton label="Reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
+                <ChoiceButton label="Approve" tone="approve" selected={choice === 'approve'} onClick={() => choose('approve')} />
+                <ChoiceButton label="Reject" tone="reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
               </>
             )}
           </div>
@@ -298,21 +256,10 @@ export function DecisionControls({
   }
 }
 
-/**
- * The heading level for the digest's section titles: 2 on the brief page,
- * where the question is the h1; 3 in the decision panel, where it's an h2.
- */
-const Level = createContext<2 | 3>(2)
-
-export function SectionLevel({ value, children }: { value: 2 | 3; children: ReactNode }) {
-  return <Level.Provider value={value}>{children}</Level.Provider>
-}
-
 function Section({ title, children }: { title: string; children: ReactNode }) {
-  const H = useContext(Level) === 3 ? 'h3' : 'h2'
   return (
     <section className="space-y-3 border-t border-border pt-6">
-      <H className="text-base font-semibold text-foreground">{title}</H>
+      <h3 className="text-base font-semibold text-foreground">{title}</h3>
       {children}
     </section>
   )
@@ -364,15 +311,31 @@ function choiceLabel(choice: string, withOptions: boolean): string {
   return answerLabel(choice)
 }
 
-function ChoiceButton({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+// Approve and Reject carry only a subtle green or red outline (Ali, Dec 9):
+// the text stays neutral, and choosing one firms up the outline.
+const TONE = {
+  neutral: { rest: 'border-border text-muted hover:border-border-strong hover:text-foreground', on: 'border-foreground bg-fill text-foreground' },
+  approve: { rest: 'border-success-border text-muted hover:text-foreground', on: 'border-success bg-fill text-foreground' },
+  reject: { rest: 'border-danger-border text-muted hover:text-foreground', on: 'border-danger bg-fill text-foreground' },
+}
+
+function ChoiceButton({
+  label,
+  selected,
+  onClick,
+  tone = 'neutral',
+}: {
+  label: string
+  selected: boolean
+  onClick: () => void
+  tone?: keyof typeof TONE
+}) {
   return (
     <button
       type="button"
       aria-pressed={selected}
       onClick={onClick}
-      className={`min-h-11 rounded-control border px-4 py-2 font-medium transition-colors duration-150 ${
-        selected ? 'border-foreground bg-fill text-foreground' : 'border-border text-muted hover:border-border-strong hover:text-foreground'
-      }`}
+      className={`min-h-11 rounded-control border px-4 py-2 font-medium transition-colors duration-150 ${TONE[tone][selected ? 'on' : 'rest']}`}
     >
       {label}
     </button>

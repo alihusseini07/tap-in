@@ -1,13 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
-import { useParams } from 'react-router'
+import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
-import { answerLabel, forWhom } from '../lib/brief.ts'
+import { answerLabel, decisionOrder, forWhom } from '../lib/brief.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
-import { timelineItems, type Timeline } from '../lib/timeline.ts'
+import { timelineItems, type Decision, type Timeline } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { useMediaQuery } from '../lib/useMediaQuery.ts'
 import type { Answering } from './brief/AnswerForm.tsx'
@@ -19,33 +19,64 @@ import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 
-// The live session (#13): opened from the /collaborate link.
+// The live session (#13): opened from the /collaborate link (/s/), or from a
+// decision's link (/d/), which opens the decision panel on it (#50).
 export default function SessionPage() {
   const { token = '' } = useParams()
   return <WithSupabase title="Live session">{(client) => <LiveSession client={client} token={token} />}</WithSupabase>
 }
 
 function LiveSession({ client, token }: { client: SupabaseClient<Database>; token: string }) {
+  // A /d/ link opens this same view, with the panel on its decision (Ali,
+  // Dec 9). It asks for no name: reading should cost no taps (#9).
+  const viaBrief = useMatch('/d/:token') !== null
   // A returning viewer joins straight away under the remembered name (Ali, Dec 9).
-  const [name, setName] = useState<string | null>(() => localStorage.getItem(NAME_KEY))
+  const [name, setName] = useState<string | null>(() => localStorage.getItem(NAME_KEY) ?? (viaBrief ? '' : null))
   const [editing, setEditing] = useState(false)
   const state = useLiveSession(client, token, editing ? null : name)
   const items = timelineItems(state.timeline)
   const { scroller, onScroll } = useStickToBottom(items.length)
-  // The decision open in the panel (#50); null when it's closed. Focus goes
-  // back to whatever opened it when it closes.
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  // The decision open in the panel (#50) lives in the address (?decision=),
+  // so a reload or a shared link keeps it; a /d/ link opens its own decision
+  // until it's closed. Focus goes back to whatever opened the panel.
+  const [params, setParams] = useSearchParams()
+  const [dismissed, setDismissed] = useState(false)
+  const selectedId = params.get('decision') ?? (viaBrief && !dismissed ? state.decisionId : null)
+  const select = useCallback(
+    (id: string | null, replace = false) =>
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          if (id) next.set('decision', id)
+          else next.delete('decision')
+          return next
+        },
+        { replace },
+      ),
+    [setParams],
+  )
   const opener = useRef<HTMLElement | null>(null)
-  const openPanel = useCallback((id: string | null) => {
-    if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('[data-panel]')) {
-      opener.current = document.activeElement
-    }
-    setSelectedId(id)
-  }, [])
+  const openPanel = useCallback(
+    (id: string | null) => {
+      if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('[data-panel]')) {
+        opener.current = document.activeElement
+      }
+      select(id)
+    },
+    [select],
+  )
   const close = useCallback(() => {
-    setSelectedId(null)
+    setDismissed(true)
+    select(null)
     opener.current?.focus()
-  }, [])
+  }, [select])
+  // The last decision the panel showed while it was open, so one answered in
+  // the panel keeps its flip arrows (set during render, React's pattern for
+  // state that follows an input).
+  const [lastOpen, setLastOpen] = useState<string | null>(null)
+  const shown = selectedId ? state.timeline.decisions.get(selectedId) : undefined
+  if (shown?.status === 'open' && lastOpen !== shown.id) setLastOpen(shown.id)
   const wide = useMediaQuery('(min-width: 1024px)')
   const reduced = useReducedMotion()
   const announcement = useAnnouncements(state)
@@ -63,18 +94,41 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     )
   }
 
+  // A session link opened at /d/ has no decision: show it at its own address.
+  const joined = state.status === 'live' || state.status === 'stopped'
+  if (viaBrief && joined && state.decisionId === null) return <Navigate to={`/s/${token}`} replace />
+
   const entries = groupMinorSteps(items)
   const stopped = state.status === 'stopped'
   const host = state.session?.host_name ? `${state.session.host_name} (host)` : 'Host'
+  const ordered = decisionOrder(state.timeline.decisions.values())
+  const open = ordered.filter((d) => d.status === 'open')
   const selected = selectedId ? state.timeline.decisions.get(selectedId) : undefined
-  const open = openDecisions(state)
-  const answering: Answering | undefined = selected && {
-    // The viewer joined with their name, so answers carry it (#10).
-    needsName: false,
-    send: (answer, note) => sendAnswer(client, { token, decisionId: selected.id, name: null, answer, note }),
-  }
+  const missing = viaBrief && state.status === 'live' && state.decisionId !== null && !state.timeline.decisions.has(state.decisionId)
+  // #10: answer under the joined name, or ask for one at answer time (a /d/
+  // link in a browser with no name), then remember it.
+  const answeringFor = (d: Decision): Answering => ({
+    needsName: !name.trim(),
+    send: async (answer, note, given) => {
+      const result = await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note })
+      if (result.ok && given !== null) localStorage.setItem(NAME_KEY, given.trim())
+      return result
+    },
+  })
+  // Flip through what still needs an answer (Ali, Dec 9). An answered
+  // decision opened from its card shows on its own; one answered while open
+  // stays in the flip (last), so the next open one is still a flip away.
+  const stillFlipping = selected !== undefined && (selected.status === 'open' || selected.id === lastOpen)
+  const flipping = !selected ? [] : !stillFlipping ? [selected] : decisionOrder(selected.status === 'open' ? open : [...open, selected])
   const panel = selected && (
-    <DecisionPanel key={selected.id} decision={selected} stopped={stopped} answering={answering} onClose={close} />
+    <DecisionPanel
+      decisions={flipping}
+      selectedId={selected.id}
+      onSelect={(id) => select(id, true)}
+      stopped={stopped}
+      answeringFor={answeringFor}
+      onClose={close}
+    />
   )
   const split = Boolean(panel && wide)
   return (
@@ -101,7 +155,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                 <DecisionsButton
                   active={selected !== undefined}
                   open={state.status === 'live' ? open.length : 0}
-                  onOpen={() => openPanel(open[0]?.id ?? firstDecision(state)?.id ?? null)}
+                  onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                 />
               )}
               <ViewerMenu name={name} onChangeName={() => setEditing(true)} />
@@ -113,7 +167,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
           {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
           <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
-            <Message state={state} empty={items.length === 0} />
+            <Message state={state} empty={items.length === 0} missing={missing} />
             <ol className="space-y-1">
               <AnimatePresence initial={false}>
                 {entries.map((entry) => (
@@ -201,13 +255,6 @@ function useAnnouncements(state: LiveState): string {
   return message
 }
 
-/** The session's open decisions, oldest first. */
-function openDecisions(state: LiveState) {
-  return [...state.timeline.decisions.values()]
-    .filter((d) => d.status === 'open')
-    .sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))
-}
-
 const entryKey = (entry: Entry) => (entry.type === 'group' ? `group-${entry.rows[0].id}` : `${entry.type}-${entry.row.id}`)
 
 function Item({
@@ -229,11 +276,6 @@ function Item({
     return <DecisionItem decision={entry.row} selected={entry.row.id === selectedId} onOpen={() => onOpen(entry.row.id)} />
   }
   return <SteerItem steer={entry.row} />
-}
-
-/** The session's first decision, for the Decisions button when none is open. */
-function firstDecision(state: LiveState) {
-  return [...state.timeline.decisions.values()].sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at))[0]
 }
 
 /**
@@ -313,7 +355,8 @@ function NoteBar() {
   )
 }
 
-function Message({ state, empty }: { state: LiveState; empty: boolean }) {
+function Message({ state, empty, missing }: { state: LiveState; empty: boolean; missing: boolean }) {
+  if (missing) return <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>
   if (state.status === 'stopped') return <p className="mb-4 text-center text-sm font-medium text-muted">The host stopped sharing.</p>
   if (state.status === 'live') return empty ? <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p> : null
   return (

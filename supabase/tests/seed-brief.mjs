@@ -10,7 +10,8 @@
 //   node supabase/tests/seed-brief.mjs step      # posts a live step to the newest seeded session
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
-// Each run makes a new fake session with a lively timeline, one decision and its
+// Each run makes a new fake session with a lively timeline, one decision (three
+// to flip through in `full`) and its
 // /d/ link, written with the local secret key as the Edge Function would.
 // Links use TAP_IN_WEB_URL (default http://localhost:5173), as the Edge
 // Function does.
@@ -133,6 +134,7 @@ async function seed(server, variant) {
       tool(40, "Grep", "Searching the code for `profile`", { detail: "6 matches", duration_ms: 310 }),
       tool(50, "Glob", "Finding files matching `src/**/*.test.tsx`", { detail: "14 files", duration_ms: 60 }),
       tool(60, "Read", "Reading `supabase/migrations/0001_users.sql`", { detail: "41 lines", duration_ms: 80 }),
+      tool(56, "mcp__plugin_tap-in_tap-in__ask_teammate", "Asking Jordan (designer)", { duration_ms: 300 }),
       tool(70, "WebSearch", 'Searching the web for "supabase auth profiles table pattern"', { detail: "10 results", duration_ms: 2400 }),
       tool(90, "mcp__plugin_tap-in_tap-in__ask_teammate", "Asking Maya (data model owner)", { duration_ms: 350 }),
       tool(110, "Task", "Starting a subagent: review the form's validation", { duration_ms: 18400, detail: "Finished" }),
@@ -143,6 +145,7 @@ async function seed(server, variant) {
       tool(190, "Edit", "Editing `src/signup/validate.ts`", { detail: "+3 −1", duration_ms: 90 }),
       tool(200, "Bash", "Running `npm test -- signup`", { detail: "12 passed", duration_ms: 5900, content: "PASS src/signup/SignupForm.test.tsx\nTests: 12 passed, 12 total" }),
       tool(220, "Bash", "Running `npm run db:migrate`", { status: "failed", detail: "Didn't finish" }),
+      tool(226, "mcp__plugin_tap-in_tap-in__ask_teammate", "Asking Jordan (team lead)", { duration_ms: 280 }),
       { session_id: session.id, kind: "reply", summary: "Sign-up now asks for a display name and an optional avatar.", content: "Sign-up now asks for a display name and an optional avatar, and the tests pass.\n\nI haven't changed the database yet: where profiles live is Maya's call, and I've asked her. I'll add the migration once she answers.", started_at: at(240) },
       { session_id: session.id, kind: "notice", summary: "A background task finished", started_at: at(250) },
       { session_id: session.id, kind: "prompt", summary: "While we wait, add a loading state to the submit button", started_at: at(300) },
@@ -164,6 +167,48 @@ async function seed(server, variant) {
       .single(),
     "insert decision",
   );
+  // The full demo has two more decisions to flip through in the panel (#50):
+  // one already answered, and an approve-or-reject still open.
+  if (variant === "full") {
+    must(
+      await server.from("decisions").insert([
+        {
+          session_id: session.id,
+          source: "claude",
+          tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+          created_at: at(55),
+          role: "designer",
+          assignee: "Jordan",
+          question: "One-step or two-step sign-up form?",
+          options: [
+            { label: "One step", tradeoff: "Fastest to finish, but a long form on phones." },
+            { label: "Two steps", tradeoff: "Email and password first, then name and avatar." },
+          ],
+          recommendation: "Two steps",
+          recommendation_reason: "The avatar upload is slow; splitting it keeps the first step quick.",
+          brief: { why_you: "You own the sign-up flow's design.", affects: ["src/signup/SignupForm.tsx"], undo: "easy" },
+          blocking: false,
+          status: "answered",
+          answer: "Two steps",
+          answered_by: "Jordan (fake)",
+          answered_at: at(80),
+          note: "Matches the mockups.",
+        },
+        {
+          session_id: session.id,
+          source: "claude",
+          tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+          created_at: at(225),
+          ...DECISIONS.plain,
+          // One insert of rows with different columns sends nulls for the
+          // missing ones, not the defaults.
+          status: "open",
+        },
+      ]),
+      "insert more decisions",
+    );
+  }
+
   const link = must(
     await server.from("links").insert({ session_id: session.id, decision_id: decision.id }).select("token").single(),
     "insert link",

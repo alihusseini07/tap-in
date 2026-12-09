@@ -1,39 +1,50 @@
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
 import { forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
-import { DecisionControls, DigestInfo, SectionLevel } from '../brief/Digest.tsx'
+import { DecisionControls, DigestInfo } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
 
 /**
  * The decision panel (#50, Ali, Dec 9): beside the chat on desktop, full
- * screen on phones. The digest scrolls; the choice stays pinned at the
- * bottom. Escape closes it. Keyed by decision in the page, so its state
- * starts fresh for each one.
+ * screen on phones. A header with "‹ 2 of 3 ›" flips through the session's
+ * decisions (in `decisions`' order); the whole panel below it changes, sliding
+ * the way you went. The digest scrolls; the choice stays pinned at the bottom.
+ * Escape closes it.
  */
 export default function DecisionPanel({
-  decision,
+  decisions,
+  selectedId,
+  onSelect,
   stopped,
-  answering,
+  answeringFor,
   onClose,
 }: {
-  decision: Decision
+  decisions: Decision[]
+  selectedId: string
+  onSelect: (id: string) => void
   stopped: boolean
-  answering?: Answering
+  answeringFor: (decision: Decision) => Answering | undefined
   onClose: () => void
 }) {
-  // Picking an option opens the note form below the options. The tray keeps
-  // the height it had (its options scroll down to the form) instead of
-  // jumping up (Ali, Dec 9).
-  const tray = useRef<HTMLDivElement>(null)
-  const [held, setHeld] = useState<number | null>(null)
-  const onFormToggle = (opening: boolean) => setHeld(opening ? (held ?? tray.current?.offsetHeight ?? null) : null)
+  const index = decisions.findIndex((d) => d.id === selectedId)
+  const decision = decisions[index]
+  const reduced = useReducedMotion()
+  // Which way the last flip went: 1 forward, -1 back.
+  const [direction, setDirection] = useState(1)
+  const flip = (step: 1 | -1) => {
+    const next = decisions[index + step]
+    if (!next) return
+    setDirection(step)
+    onSelect(next.id)
+  }
 
-  // Focus the question on open, so keyboard and screen-reader users land in
-  // the panel (#50 review).
-  const heading = useRef<HTMLHeadingElement>(null)
+  // Focus the question when the panel opens, so keyboard and screen-reader
+  // users land in it (#50 review). Flipping keeps focus on the arrows.
+  const root = useRef<HTMLElement>(null)
   useEffect(() => {
-    heading.current?.focus({ preventScroll: true })
+    root.current?.querySelector<HTMLElement>('[data-question]')?.focus({ preventScroll: true })
   }, [])
 
   useEffect(() => {
@@ -44,10 +55,27 @@ export default function DecisionPanel({
     return () => window.removeEventListener('keydown', onKey)
   }, [onClose])
 
+  if (!decision) return null
   return (
-    <section aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
+    <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
-        <p className="text-sm font-medium text-muted">Decision</p>
+        <div className="flex items-center gap-3">
+          <p className="text-sm font-medium text-muted">Decision</p>
+          {decisions.length > 1 && (
+            <div className="flex items-center gap-1">
+              <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
+              <p aria-live="polite" className="min-w-12 text-center text-sm text-muted tabular-nums">
+                {index + 1} of {decisions.length}
+              </p>
+              <FlipButton
+                label="Next decision"
+                disabled={index === decisions.length - 1}
+                onClick={() => flip(1)}
+                path="M9 6l6 6-6 6"
+              />
+            </div>
+          )}
+        </div>
         <button
           type="button"
           aria-label="Close decision"
@@ -59,16 +87,68 @@ export default function DecisionPanel({
           </svg>
         </button>
       </div>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        <AnimatePresence initial={false} custom={direction}>
+          <motion.div
+            key={decision.id}
+            custom={direction}
+            variants={{
+              enter: (dir: number) => ({ x: dir * 32, opacity: 0 }),
+              center: { x: 0, opacity: 1 },
+              exit: (dir: number) => ({ x: dir * -32, opacity: 0 }),
+            }}
+            initial="enter"
+            animate="center"
+            exit="exit"
+            transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
+            className="absolute inset-0 flex flex-col"
+          >
+            <DecisionView decision={decision} stopped={stopped} answering={answeringFor(decision)} />
+          </motion.div>
+        </AnimatePresence>
+      </div>
+    </section>
+  )
+}
+
+function FlipButton({ label, disabled, onClick, path }: { label: string; disabled: boolean; onClick: () => void; path: string }) {
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      disabled={disabled}
+      onClick={onClick}
+      className="flex size-8 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground disabled:cursor-not-allowed disabled:text-subtle disabled:opacity-50 disabled:hover:bg-transparent"
+    >
+      <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d={path} />
+      </svg>
+    </button>
+  )
+}
+
+/** One decision: its digest scrolling, its choice pinned at the bottom. */
+function DecisionView({ decision, stopped, answering }: { decision: Decision; stopped: boolean; answering?: Answering }) {
+  // Picking an option opens the note form below the options. The tray keeps
+  // the height it had (its options scroll down to the form) instead of
+  // jumping up (Ali, Dec 9).
+  const tray = useRef<HTMLDivElement>(null)
+  const [held, setHeld] = useState<number | null>(null)
+  const onFormToggle = (opening: boolean) => setHeld(opening ? (held ?? tray.current?.offsetHeight ?? null) : null)
+
+  return (
+    <>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
         <p className="text-sm text-muted">For {forWhom(decision)}</p>
-        <h2 ref={heading} tabIndex={-1} className="mt-1 rounded-md text-xl font-semibold text-balance break-words outline-offset-4">
+        <h2
+          data-question
+          tabIndex={-1}
+          className="mt-1 text-xl font-semibold text-balance break-words outline-none"
+        >
           <Summary text={decision.question} />
         </h2>
         <div className="mt-4">
-          {/* The question is this panel's heading, so its sections sit one level under it. */}
-          <SectionLevel value={3}>
-            <DigestInfo decision={decision} stopped={stopped} />
-          </SectionLevel>
+          <DigestInfo decision={decision} stopped={stopped} />
         </div>
       </div>
       <div
@@ -76,10 +156,8 @@ export default function DecisionPanel({
         style={held === null ? undefined : { height: held }}
         className="flex max-h-[60%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background"
       >
-        <SectionLevel value={3}>
-          <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} pinnedTitle />
-        </SectionLevel>
+        <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
       </div>
-    </section>
+    </>
   )
 }
