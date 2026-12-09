@@ -38,7 +38,7 @@ export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
  * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
  * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
  * link) isn't sent.
- * @typedef {{ url: string, pid: string | null, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -148,16 +148,16 @@ export function httpUrl(/** @type {unknown} */ value) {
  * The project's folder name is redacted before it's sent.
  * @param {string} sessionId
  * @param {unknown} cwd the project folder, or nothing
- * @param {{ pid: string | null, promptId?: string }} who the Claude Code process, and the command's turn
+ * @param {{ promptId?: string }} [opts] the /tap-in:collaborate command's turn
  * @returns {Promise<string | null>} the link, or null if the server didn't give one
  */
-export async function startShare(sessionId, cwd, { pid, promptId }) {
+export async function startShare(sessionId, cwd, { promptId } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
   const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
   const url = httpUrl(reply?.url);
   if (!url) return null;
   /** @type {Share} */
-  const share = { url, pid, started_at: new Date().toISOString() };
+  const share = { url, started_at: new Date().toISOString() };
   if (promptId !== undefined) share.command_prompt_id = promptId;
   writeShare(sessionId, share);
   return url;

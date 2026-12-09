@@ -92,8 +92,7 @@ async function askTeammate(args, toolUseId) {
         true,
       );
     }
-    // Claude Code's pid is our parent's (#8, Stage 1): /clear then stops it.
-    started = await startShare(sessionId, projectDir, { pid: String(process.ppid) });
+    started = await startShare(sessionId, projectDir);
     if (!started) {
       return result(
         `Not sent: Tap In couldn't reach its server to start sharing this session, so the brief wasn't sent. Nothing from this session was shared. ${NOT_YOURS}`,
