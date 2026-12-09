@@ -12,6 +12,9 @@
 //    "tool_use_id"?, "tool_name"?, "kind"?, "summary"?, "result"?,
 //    "content"?, "agent_id"?, "prompt_id"?, "duration_ms"?, "deliver"?}
 //     -> {}   (records a step through record_step)
+//     -> {"live": false} when the session isn't live: never shared, stopped,
+//        or ended by the server after 60 idle minutes (#43). The plugin then
+//        drops its share.
 //     With "deliver": true on UserPromptSubmit, PostToolUse,
 //     PostToolUseFailure or Stop, without agent_id (#10): also leases the
 //     session's pending answers (claim_answers) and returns them:
@@ -151,8 +154,15 @@ export default {
         // 22023: the event is missing what its step needs, or has the wrong kind.
         if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
-        // data is null when the session isn't live (never shared, or stopped).
+        // data is null when the session isn't live (never shared, stopped, or
+        // ended for being idle, #43), and for a Stop with no reply.
         console.log(JSON.stringify({ action: "event", event, step: data }));
+        if (data === null) {
+          const live = await db.from("sessions").select("id").eq("claude_session_id", sessionId).eq("status", "live").maybeSingle();
+          if (live.error) return serverError("event", live.error);
+          // Not live: tell the plugin, so it stops sharing too (#43).
+          if (!live.data) return Response.json({ live: false });
+        }
 
         // #10: lease pending answers, on events whose context reaches the
         // main agent (never a subagent's: its context stays in the subagent).

@@ -100,6 +100,8 @@ let requests = [];
 let mode = "ok";
 /** #43: how long a `stop` waits before its answer (ms). */
 let stopDelayMs = 0;
+/** #43: events get `{"live": false}`, as when the server ended an idle session. */
+let notLive = false;
 /** #10: the reply to an event sent with `deliver: true` (claimed answers), or null for `{}`. */
 /** @type {unknown} */
 let deliverReply = null;
@@ -128,9 +130,11 @@ const server = createServer((req, res) => {
           ? { links_revoked: 1 }
           : body.action === "ack"
             ? { delivered: 1 }
-            : body.action === "event" && body.deliver === true && deliverReply
-              ? deliverReply
-              : {};
+            : body.action === "event" && notLive
+              ? { live: false }
+              : body.action === "event" && body.deliver === true && deliverReply
+                ? deliverReply
+                : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
   });
 });
@@ -154,6 +158,7 @@ afterEach(() => {
   requests = [];
   mode = "ok";
   stopDelayMs = 0;
+  notLive = false;
   deliverReply = null;
   ackHangs = false;
   if (home) rmSync(home, { recursive: true, force: true });
@@ -1087,6 +1092,34 @@ test("a share started again while its old stop was on the way is kept (only a st
   seedShare(SESSION, { url: "http://localhost:5173/s/fake-share-token-0002" });
   await new Promise((resolve) => setTimeout(resolve, 800));
   assert.equal(readShareFile(SESSION).url, "http://localhost:5173/s/fake-share-token-0002");
+});
+
+test("the server ended the share (60 idle minutes): the hook stops sharing too, tells the host once, then sends nothing", async () => {
+  freshHome();
+  seedShare(SESSION);
+  notLive = true;
+  const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /server had already ended this share/);
+  assert.match(o.systemMessage, /\/tap-in:collaborate/);
+  assert.equal(o.hookSpecificOutput, undefined, "nothing for Claude");
+  assert.equal(existsSync(shareFile(SESSION)), false);
+
+  requests = [];
+  const next = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  assert.equal(next.stdout, "", "no reminder with a dead link");
+  assert.equal(requests.length, 0);
+});
+
+test("the host's prompt to a share the server ended: the server's line instead of the reminder", async () => {
+  freshHome();
+  seedShare(SESSION);
+  notLive = true;
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /server had already ended this share/);
+  assert.doesNotMatch(o.systemMessage, /is sharing this session/);
+  assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
 // ---------------------------------------------------------------------------

@@ -204,6 +204,9 @@ isOneToOne: false
               "decision_id": string,"reused": boolean,"token": string
             }[]
                            },
+"end_idle_sessions":
+{ Args: { "p_idle": string }; Returns: number
+                           },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string
@@ -228,6 +231,9 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"session_last_seen":
+{ Args: { "p_session_id": string }; Returns: string
+                           },
 "start_sharing":
 { Args: { "p_claude_session_id": string,"p_project"?: string }; Returns: {
               "reused": boolean,"session_id": string,"token": string

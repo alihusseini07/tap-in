@@ -147,7 +147,7 @@ Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, 
   - **Real runs** (pinned 2.1.337, `--plugin-dir plugin`, local stack and `supabase functions serve`, `TAP_IN_HOME` in the scratchpad): `/tap-in:collaborate`, then `/exit`; then closing the terminal; then `/clear`. Each time the share file was gone within 8 s, and the session row was `ended` with no live links. After `/clear`, the new conversation showed "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one."
   - The "The host stopped sharing" page state comes from #13's trigger on `ended`, which these runs set; not re-checked in a browser here.
 
-### Stage 3: The crash fallback (idle timeout)
+### Stage 3: The crash fallback (idle timeout) ✅
 
 - **Goal:** a session whose host vanished is ended within the agreed time.
 - **Changes:**
@@ -156,6 +156,26 @@ Run on the pinned 2.1.337, interactive through a Python pseudo-terminal driver, 
   - `plugin/scripts/hook.mjs`: on `live: false`, delete the share file and tell the host once.
   - `npm run db:types`.
 - **Verify:** pgTAP (`supabase/tests/database/idle_sessions.test.sql`): an idle live session is ended with its links revoked; a recent one and an ended one are untouched; running it twice is safe; browsers can't call it; the trigger still fires. Plugin tests for `live: false`. Confirm `pg_cron` works under `supabase db start` (CI) and the full stack.
+
+#### Stage 3 results (done, Dec 9)
+
+- **Migration `20261209221804_end_idle_sessions.sql`:**
+  - `session_last_seen(session_id)`: the latest of the session's `created_at`, its links' `created_at` (a new link when it's shared again), its steps' `started_at` and `finished_at`, and its decisions' `created_at`. All of these come only from the host's plugin.
+  - `end_idle_sessions(interval)`: for each live session not seen for that long, locks it (`for update skip locked`), checks again, and calls `stop_sharing`, so the #13 trigger tells open pages. Refuses an interval under a minute (`22023`). Returns how many it ended.
+  - Both are service-role only. `create extension if not exists pg_cron with schema pg_catalog`, then `cron.schedule('end-idle-sessions', '*/5 * * * *', … interval '60 minutes')`.
+- **Deviation: no `sessions.last_seen_at` column.** "Last seen" is worked out from timestamps the plugin's requests already write, instead of stamping a new column from `start_sharing`, `record_step` and `create_decision`. Same behaviour, but no event writes the `sessions` row. Such a write would send every viewer a Realtime update per step, and it would have meant redefining three large functions. Requests that write nothing (an `ack`, a Stop with no reply, SessionStart `compact`) don't count, which makes no difference against 60 minutes.
+- **Edge Function (`event`):** `record_step` returns null both for a session that isn't live **and** for a Stop with no reply (a live session). So on null the function checks the session's status, and replies `{"live": false}` only if it isn't live.
+- **`hook.mjs`:** on `{"live": false}`, it deletes the share file and shows the host "Tap In's server had already ended this share (it ends one after 60 minutes without activity from Claude Code), so sharing stopped. …", instead of the reminder.
+- **Tests:**
+  - pgTAP `idle_sessions.test.sql`, 20 checks: grants, the schedule, last seen, idle versus recent steps and decisions, already-ended sessions, running it twice, sharing again. It failed before the migration (`Bad plan`) and passes after. The other files all still pass.
+  - The test ends other live sessions inside its own transaction, so a dev database's sessions don't change its counts.
+  - Two plugin tests for `{"live": false}` failed against the Stage 2 commit and pass now: 161 plugin tests pass.
+- **Verified:**
+  - `supabase migration up --local` applied it without a reset, and `supabase test db` passed.
+  - `npm run db:types` added the two functions to `web/src/lib/database.types.ts`. `npm run typecheck`, `npm run lint` and the web tests (102) pass.
+  - Against the served function: a Stop with no reply on a live session got `{}`. After moving its times back 2 h and running `end_idle_sessions`, the next event got `{"live": false}` and the row was `ended`.
+  - `cron.job_run_details` showed the job succeeding at 22:20 UTC on the local stack.
+  - Not run separately: CI's `supabase db start`. It uses the same Postgres image, which preloads `pg_cron`.
 
 ### Stage 4: Docs
 

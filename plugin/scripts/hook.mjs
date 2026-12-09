@@ -155,6 +155,9 @@ async function finishStops(/** @type {string[]} */ args) {
 /** Shares whose stop the server hasn't confirmed yet. */
 const pendingStopIds = () => storedShareIds().filter((id) => readShare(id)?.stop_pending);
 
+const SERVER_ENDED =
+  "Tap In's server had already ended this share (it ends one after 60 minutes without activity from Claude Code), so sharing stopped. Its links no longer open. Run /tap-in:collaborate to share this session again.";
+
 const LINKS_MAY_STILL_OPEN =
   "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
 
@@ -444,6 +447,12 @@ async function eventOutput(sessionId, name, event) {
   // agent: a subagent's context stays in the subagent (Stage 1).
   const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
   const reply = await post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
+  // The server ended the share already, e.g. after 60 idle minutes (#43):
+  // stop here too, so the host isn't shown a dead link.
+  if (reply?.live === false) {
+    deleteShare(sessionId);
+    return { systemMessage: SERVER_ENDED };
+  }
   const answers = deliver ? answerOutput(reply) : null;
 
   const lines = [];
