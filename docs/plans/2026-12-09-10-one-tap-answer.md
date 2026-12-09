@@ -10,7 +10,7 @@
 > 2. The hook prints them as `additionalContext`, so Claude's next step uses the answer.
 > 3. The hook acknowledges them, and only then are they marked delivered. An answer whose acknowledgement never arrives is offered again once its lease runs out.
 >
-> The host also sees a line saying the answer came in, and the page shows "Claude has your answer" once it's acknowledged. Steers (#14) will use the same delivery path later.
+> The host also sees a line saying the answer came in, and the page shows "Claude has the answer." once it's acknowledged. Steers (#14) will use the same delivery path later.
 
 ## Success criteria
 
@@ -79,7 +79,7 @@
 - **Tap, then confirm** (Ali, Dec 9). Tapping a button selects it. A "Send: <answer>" button then appears with the optional note box. Tapping another choice changes the selection, and only Send records the answer.
 - **The name:** if the browser has no remembered name, a "Your name" field appears and the buttons wait for it. On send, `join_session(token, name)` runs again, which sets the name on this browser's viewer rows (no schema change), and the name is remembered.
 - **Errors:** `P0001` is "Someone already answered" (the page then shows their answer live); a revoked link is "The host stopped sharing"; `23514` is "The note is too long".
-- **After answering:** the status line reads "<name> answered: <answer>". Once `delivered_at` is set it adds "Claude has your answer", which arrives live because `decisions` is already watched.
+- **After answering:** the status line reads "<name> answered: <answer>". Once `delivered_at` is set it adds "Claude has the answer.", which arrives live because `decisions` is already watched.
 - The logic lives in `web/src/lib/answer.ts` (plain functions, tested with a fake client), and the form in `web/src/pages/brief/AnswerForm.tsx`.
 
 ## Stages
@@ -177,7 +177,7 @@
 ### Stage 4: web: answering on the brief page (Ali-directed, small steps)
 
 - **Goal:** a tap and a confirm on the phone-width brief record the answer, with who answered.
-- **Changes:** `web/src/lib/answer.ts`, `web/src/pages/brief/AnswerForm.tsx`, `Brief.tsx` (the form and "Claude has your answer"), `brief.ts` (`decisionStatus` adds the delivered note).
+- **Changes:** `web/src/lib/answer.ts`, `web/src/pages/brief/AnswerForm.tsx`, `Brief.tsx` (the form and "Claude has the answer."), `brief.ts` (`decisionStatus` adds the delivered note).
 - **Verify:**
   - Vitest:
     - `answer.ts` with a fake client: rejoins with a new name, then answers; maps each error code;
@@ -189,7 +189,7 @@
       - the note is sent;
       - errors show.
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
-  - In Chrome, in a 390×844 same-origin iframe (Chrome won't shrink to 390 px), on a seeded brief (`seed-brief.mjs`): answer it and watch it turn green. Answer again from a second browser and see "already answered". Mark it delivered in SQL and watch "Claude has your answer" appear. Screenshots at each step.
+  - In Chrome, in a 390×844 same-origin iframe (Chrome won't shrink to 390 px), on a seeded brief (`seed-brief.mjs`): answer it and watch it turn green. Answer again from a second browser and see "already answered". Mark it delivered in SQL and watch "Claude has the answer." appear. Screenshots at each step.
 - **Done (Dec 9).** Ali directs UI work step by step; under `/let-go` it was built as planned, with screenshots for him to review at the end.
   - **Built:**
     - `web/src/lib/answer.ts`: `sendAnswer` joins again first if a name was given, then calls `answer_decision`, and maps each error to a reason;
@@ -205,7 +205,7 @@
     2. With a name and a note, Send turned the status line green ("Priya (fake) answered: Separate profiles table" plus the note) and marked the card "The answer", live.
     3. Setting `delivered_at` in SQL showed "Claude has the answer." live.
     4. On the approve/reject brief, the remembered name skipped the name field.
-  - **Screenshots:** `/private/tmp/claude-501/s/071901821561/scratchpad/screens-10/`.
+  - **Screenshots:** taken for Ali's review in a temporary scratch folder, not kept in the repo.
   - **Deviations:**
     - "already answered" from a second browser wasn't run live. Both browsers share one anonymous user in the same Chrome profile, and Realtime hides the form as soon as the first answer lands, so the component test covers it.
     - The wording is "Claude has the answer" rather than "your answer", since every viewer sees it.
@@ -223,7 +223,7 @@
   - Pinned CLI, `claude --plugin-dir plugin`, the local stack, a scratch folder holding only a fake README, driven through a pseudo-terminal as in #13.
   - The prompt has Claude ask a design question with `ask_teammate`, then carry on with a few independent tool steps.
   - While it works, the brief is answered in the phone-width frame in Chrome.
-  - Checked: Claude's next step names the answer; the host sees the line; the brief shows "Claude has your answer"; the live page shows the decision answered by that name.
+  - Checked: Claude's next step names the answer; the host sees the line; the brief shows "Claude has the answer."; the live page shows the decision answered by that name.
   - Also `node supabase/tests/realtime-check.mjs`, since `decisions` updates now come from a new path.
 - **Done (Dec 9).**
   - **Setup:**
@@ -240,7 +240,7 @@
     - the host's line "Tap In: Priya (fake) answered …" is in the event stream;
     - `delivered_at` and `claim_id` are set;
     - the live page shows the decision "Priya (fake) answered: Two-step. Claude has the answer." with the note, the one `sleep 20` and Claude's `echo` step.
-  - **Screenshots:** 7–9 in `/private/tmp/claude-501/s/071901821561/scratchpad/screens-10/`.
+  - **Screenshots:** 7–9 of the same temporary set, not kept in the repo.
   - **Realtime:** `realtime-check.mjs` passed all 21 checks.
   - **Fixed in the final check:** one pgTAP check ("nothing delivered yet") counted delivered decisions across the whole database, so it failed on a local stack holding other fake data. It now counts only its own rows. CI's database starts empty, so it hadn't shown there.
   - **Docs:**
@@ -300,6 +300,15 @@
 - Waiting at Stop when Claude is blocked, and notifying the host (#18). #10 only delivers answers that are already in at Stop.
 - Provisional answers and overturning (#19), and the deadline wording.
 - `/ask-teammate` (#11), Slack delivery (#23), the visual pass (#50).
+
+## Pre-PR audit
+
+- **Round 1 (Dec 9):** every section passed. Fixed three doc items:
+  - `docs/data-model.md` now names `decisions.test.sql` and `answers.test.sql` among the pgTAP files that check browsers can't call the server-only functions;
+  - this plan quotes the page's actual wording, "Claude has the answer.";
+  - this plan no longer points at the temporary screenshot folder.
+- **Left for Ali:** click through answering on the brief at 390 px.
+- **Noted, no action:** `hook.test.mjs` grew to 1,374 lines (a test file; the repo doesn't flag it).
 
 ## Decisions (Ali, Dec 9, Stage 0)
 

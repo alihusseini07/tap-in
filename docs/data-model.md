@@ -159,7 +159,7 @@ Each runs with the owner's rights and checks the caller itself.
 
 ## Server-only functions (#4, #5, #6, #8, #10)
 
-The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`).
+The Edge Function calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`).
 
 | Function | Does |
 | --- | --- |
