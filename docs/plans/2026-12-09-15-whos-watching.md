@@ -55,6 +55,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - CI's path: `supabase db start` on the same scratch copy (database only, as CI runs it), to see the guard skip cleanly.
   - Unused stacks are stopped afterwards; stopping any stack I didn't start is asked first.
   - `supabase test db` still passes; `npm run db:types` leaves the types unchanged.
+- **Done (Dec 9).** Results:
+  - **It works.** On this worktree's own stack (`tap-in-15`, ports 553xx), after `supabase db reset`, `realtime-check.mjs` passes all 34 checks (19 before, plus 15 presence checks). Two viewers (session link and decision link) join and see each other's names, and see one leave. A browser with no link, another session's viewer, a junk topic and a private join of `session:<id>` are refused. After a revoke and after a stop, a fresh join is refused.
+  - **An open channel keeps its access after a revoke,** as Supabase's docs say: Maya's channel still saw Priya's updates after her link was revoked. Realtime re-checks only when the browser sends a new token. So the page must leave the channel on `stopped` (planned for Stage 2), and a viewer whose link alone was revoked while the session stays live keeps seeing presence until their next token refresh (at most the JWT's lifetime, an hour). Recorded in `docs/data-model.md`.
+  - **The policies survive a fresh local rebuild:** `supabase db reset` creates both.
+  - **CI's path:** on a third throwaway stack (`tap-in-15ci`, 563xx), `supabase db start` (database only) *does* have `realtime.messages`, `realtime.topic()` and `realtime.send()` with the pinned CLI 2.122.0, so the policies are created there too, not skipped. The guard stays as a safety net.
+  - `supabase test db` passes on both stacks (8 files, 287 tests). `supabase gen types` from this stack matches `database.types.ts` (no new `public` objects).
+- **Deviations:**
+  - **Presence has to be on at join.** The first runs were refused even for viewers. Realtime's join code (v2.147.1, `realtime_channel.ex`) checks presence policies only when the join asks for presence, which supabase-js does only when a `presence` listener is set before `subscribe()`. Otherwise it checks Broadcast policies only, and refuses. The page sets a `sync` listener anyway; it's noted in the migration, the data model and the check script.
+  - **The policies also require the message's topic to be the joined topic** (`realtime.messages.topic = realtime.topic()`), so a policy can never match messages on other topics. Realtime's own check writes and reads messages on the joined topic, so joins are unaffected.
+  - **A pgTAP test was added** (`supabase/tests/database/presence.test.sql`, 19 tests), since CI's database-only start has the table and can check the policies: receive and track as a viewer; no broadcast; no other topic; no other session; a junk topic allows nothing without a cast error; no link, a revoked link only, and after a stop: nothing. Seen failing first on the topic check against the earlier policies.
 
 ### Stage 2: Presence on the page (logic, no UI)
 
