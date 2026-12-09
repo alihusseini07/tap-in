@@ -115,6 +115,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Gitleaks in a worktree:** CLAUDE.md's command scans 0 commits here, because a worktree's `.git` points into the main checkout, which the container can't see. Mounting both folders at their real paths works: `docker run --rm -v "$PWD":"$PWD" -v <main checkout>:<main checkout> -w "$PWD" zricethezav/gitleaks:v8.30.1 git "$PWD" --log-opts="origin/main..HEAD"`.
 - **#8:** `feat/ask-teammate` is still at its Stage 1 (no working tool yet), so the check of a real `ask_teammate` row is left for when it lands. Its documented contract matches the parser (see Stage 2).
 
+**Pre-PR audit, round 1 (Dec 9):** nothing blocking; every section passes. The web tests also pass under `TZ=UTC`, `Pacific/Auckland` and `Pacific/Kiritimati` (the deadline wording depends on time zone).
+
+- Fixed: `BriefPage.test.tsx`'s `option()` helper also found the "Decided so far" item, so it's now `listItem()`.
+- Ali's call: CLAUDE.md's gitleaks command scans 0 commits in a worktree and still says "no leaks found" (see Stage 3); a small issue of its own.
+- Not acted on: `data?: any` in a JSDoc comment in `seed-brief.mjs`, copied from `realtime-check.mjs` (neither file is linted or type-checked).
+
 ## Tests first
 
 - `brief.test.ts`: the parser cases above, written and seen failing before `brief.ts`.

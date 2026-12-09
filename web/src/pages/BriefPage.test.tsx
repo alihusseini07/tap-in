@@ -86,11 +86,11 @@ function show(state: Partial<LiveState>, path = '/d/fake-token') {
 
 const withDecision = (d: Decision) => ({ timeline: merge(emptyTimeline, 'decisions', d) })
 
-/** The option card whose text contains `label`. */
-function option(label: string): HTMLElement {
-  const card = screen.getAllByRole('listitem').find((li) => li.textContent?.includes(label))
-  if (!card) throw new Error(`no option "${label}"`)
-  return card
+/** The list item (an option card, or a context line) whose text contains `text`. */
+function listItem(text: string): HTMLElement {
+  const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes(text))
+  if (!item) throw new Error(`no list item with "${text}"`)
+  return item
 }
 
 beforeEach(() => {
@@ -148,15 +148,15 @@ describe('the brief', () => {
     expect(screen.getByText('You own the data model.')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('Claude is continuing other work.')
 
-    expect(within(option('One table')).getByText('Simplest, no join')).toBeTruthy()
-    expect(within(option('One table')).queryByText('Claude recommends')).toBeNull()
-    expect(within(option('Two tables')).getByText('Claude recommends')).toBeTruthy()
-    expect(within(option('Two tables')).getByText('Auth columns stay private.')).toBeTruthy()
+    expect(within(listItem('One table')).getByText('Simplest, no join')).toBeTruthy()
+    expect(within(listItem('One table')).queryByText('Claude recommends')).toBeNull()
+    expect(within(listItem('Two tables')).getByText('Claude recommends')).toBeTruthy()
+    expect(within(listItem('Two tables')).getByText('Auth columns stay private.')).toBeTruthy()
 
     expect(screen.getByText('Hard to undo')).toBeTruthy()
     expect(screen.getByText('db/schema.sql').tagName).toBe('CODE')
     expect(screen.getByText('Add sign-up')).toBeTruthy()
-    expect(option('Email and password only').textContent).toContain('(Jordan)')
+    expect(listItem('Email and password only').textContent).toContain('(Jordan)')
     expect(screen.getByText('Ship by Friday')).toBeTruthy()
 
     const evidence = screen.getByText('Proposed table').closest('details')!
@@ -215,8 +215,8 @@ describe('the status line', () => {
   test('answered: who and what, the note, and the chosen option marked', () => {
     show(withDecision(decision({ status: 'answered', answer: 'One table', answered_by: 'Maya', note: 'Keep it simple' })))
     expect(screen.getByRole('status').textContent).toBe('Maya answered: One table“Keep it simple”')
-    expect(within(option('One table')).getByText('The answer')).toBeTruthy()
-    expect(within(option('Two tables')).queryByText('The answer')).toBeNull()
+    expect(within(listItem('One table')).getByText('The answer')).toBeTruthy()
+    expect(within(listItem('Two tables')).queryByText('The answer')).toBeNull()
   })
 
   test('provisional, escalated and cancelled', () => {
