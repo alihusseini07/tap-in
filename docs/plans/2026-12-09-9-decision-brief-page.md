@@ -128,6 +128,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Fixed: the screenshot paths above pointed at this laptop's scratch folder; removed.
 - Still Ali's call: the gitleaks command in a worktree (round 1).
 
+**Pre-PR audit, round 3 (Dec 9):** clean; nothing to fix in the code. It joined a seeded `/d/` token as an anonymous browser, read the row under row-level security, and ran `parseBrief` / `parseOptions` / `decisionStatus` on it: every field kept. Final counts: web tests 89, plugin 79, pgTAP 186; gitleaks finds no leaks in the branch's 6 commits.
+
+- **#8 moved to its Stage 2** (`21faf76`: `create_decision` and the Edge Function's `ask` action). The `brief` contract is unchanged; it adds a 40,000-character cap on `brief` as JSON (long evidence scrolls inside its fold). Creating a real row through it needs #8's migration on the local stack, which #8's worktree shares, so the real-row check waits for #8 to land.
+- **Merge order:** #8 also edits `docs/data-model.md`'s "Who uses what" table, on the row above #9's. Whichever merges second fixes a small conflict there.
+- Still Ali's call: the gitleaks command in a worktree (round 1).
+
 ## Tests first
 
 - `brief.test.ts`: the parser cases above, written and seen failing before `brief.ts`.
