@@ -171,9 +171,11 @@ function callPath(/** @type {unknown} */ toolUseId) {
 }
 
 /**
- * What a call file holds: the session (from the PreToolUse hook) and, once
- * the brief went out, what was sent (from the MCP server).
- * @typedef {{ session_id: string, sent?: { who: string, brief_url: string, session_url?: string } }} CallRecord
+ * What a call file holds: the session (from the PreToolUse hook); whether
+ * the call may start sharing (`may_start`: the hook made Claude Code ask the
+ * host because the session wasn't shared); and, once the brief went out,
+ * what was sent (from the MCP server).
+ * @typedef {{ session_id: string, may_start?: boolean, sent?: { who: string, brief_url: string, session_url?: string } }} CallRecord
  */
 
 /** @returns {CallRecord | null} */

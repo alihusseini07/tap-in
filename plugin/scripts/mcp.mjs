@@ -12,8 +12,9 @@
 //   server's own CLAUDE_CODE_SESSION_ID goes stale after /clear, #8 Stage 1),
 //   falling back to that env id;
 // - checks the brief and redacts every field on the laptop (fail closed);
-// - starts sharing if the session isn't shared (Ali, Dec 9). The hook has
-//   already made Claude Code ask the host for that call;
+// - starts sharing if the session isn't shared (Ali, Dec 9), but only when
+//   the call file says the hook made Claude Code ask the host for this call
+//   (`may_start`). The hook can fail open, so the server checks;
 // - sends the brief to the Edge Function, and says "Sent" only when the
 //   server confirms the decision. Fields outside the schema are never sent.
 // set_ask_prompt: changes when the hook asks the host (settings.json).
@@ -302,7 +303,8 @@ async function askTeammate(args, toolUseId) {
   }
   const { fields } = prepared;
 
-  const fromCall = readCall(toolUseId)?.session_id;
+  const call = readCall(toolUseId);
+  const fromCall = call?.session_id;
   const fromEnv = process.env.CLAUDE_CODE_SESSION_ID;
   const sessionId = typeof fromCall === "string" && UUID.test(fromCall) ? fromCall : fromEnv && UUID.test(fromEnv) ? fromEnv : null;
   if (!sessionId) return result(`Not sent: Tap In couldn't tell which Claude Code session this is. ${NOT_YOURS}`, true);
@@ -310,6 +312,15 @@ async function askTeammate(args, toolUseId) {
   /** @type {string | null} */
   let started = null;
   if (!liveShare(sessionId)) {
+    // Start sharing only if the hook asked the host for this call (it marks
+    // may_start). Without that (the hook didn't run, or saw the session
+    // shared), never start: the env id alone may be stale, and nobody asked.
+    if (call?.may_start !== true) {
+      return result(
+        `Not sent: this session isn't shared, and Tap In couldn't confirm sharing it with the host. Ask the host to run /tap-in:collaborate, then call ask_teammate again. ${NOT_YOURS}`,
+        true,
+      );
+    }
     // Claude Code's pid is our parent's (#8, Stage 1): /clear then stops it.
     started = await startShare(sessionId, projectDir, { pid: String(process.ppid) });
     if (!started) {
@@ -371,11 +382,12 @@ function setAskPromptTool(args) {
 
 /**
  * The reply to one message, or null for a notification.
- * @param {any} msg
+ * @param {unknown} message
  * @returns {Promise<object | null>}
  */
-async function reply(msg) {
-  const id = msg?.id;
+async function reply(message) {
+  const msg = isObject(message) ? message : {};
+  const id = msg.id;
   if (id === undefined || id === null) return null; // a notification: no reply
   const ok = (/** @type {unknown} */ res) => ({ jsonrpc: "2.0", id, result: res });
   const fail = (/** @type {number} */ code, /** @type {string} */ message) => ({ jsonrpc: "2.0", id, error: { code, message } });
@@ -423,7 +435,8 @@ function main() {
         if (out) send(out);
       })
       .catch(() => {
-        if (msg?.id !== undefined && msg?.id !== null) send({ jsonrpc: "2.0", id: msg.id, error: { code: -32603, message: "Internal error" } });
+        const id = isObject(msg) ? msg.id : undefined;
+        if (id !== undefined && id !== null) send({ jsonrpc: "2.0", id, error: { code: -32603, message: "Internal error" } });
       })
       .finally(() => pending.delete(task));
     pending.add(task);

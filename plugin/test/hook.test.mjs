@@ -955,11 +955,18 @@ const writeSettings = (/** @type {Record<string, unknown>} */ settings) => {
   writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
 };
 
-test("ask_teammate PreToolUse: records the call's session locally (0600), even when not shared", async () => {
+test("ask_teammate PreToolUse, not shared: records the call's session (0600), marked may_start with the forced prompt", async () => {
   freshHome();
   await runHook("PreToolUse", askEvent("PreToolUse"));
-  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION });
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION, may_start: true });
   assert.equal(statSync(callFile(ASK_ID)).mode & 0o777, 0o600);
+});
+
+test("ask_teammate PreToolUse, shared: records the call's session without may_start", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(ASK_ID), "utf8")), { session_id: SESSION });
 });
 
 test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it starts sharing; sends nothing", async () => {

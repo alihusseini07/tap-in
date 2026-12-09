@@ -306,3 +306,18 @@ None. Everything runs on the local stack. Stage 4 runs a real `claude --plugin-d
 ## Open questions
 
 - None left from Stage 0. Stage 1 may raise the per-process session file (see "How the server finds its session").
+
+## Pre-PR audit
+
+**Round 1 (Dec 9, after merging `main` with #9):**
+
+- **Fixed: the consent check lived only in the hook.** The hook fails open, so with no call file (the hook timed out, threw, or hooks are off), `mcp.mjs` fell back to the env id and could start sharing with no prompt in auto mode. After `/clear` it would also share a stale id.
+  - Now the hook marks the call file `may_start` only on the path where it forces the prompt, and the server starts sharing only with that mark.
+  - Without the mark, the server can send to a session that's already shared, but never start sharing one.
+  - New tests: no call file and not shared; a call file without `may_start` while not shared; the hook's two marks. The three that cover the change were seen failing before it.
+- **Fixed:** two out-of-date lines in CLAUDE.md's layout (who imports `redact.mjs` and `steps.mjs`).
+- **Fixed:** `reply()` in `mcp.mjs` takes `unknown` and narrows it, instead of `any`.
+- **Fixed ahead of #10:** `handle()` merged a tool's output over the event's with `??`, which would have dropped #10's `additionalContext` on an `ask_teammate` PostToolUse. It now keeps both.
+- **For the PR description (Ali's call):** `mcp.mjs` (about 450 lines) and `mcp.test.mjs` (about 610) are over the ~400-line mark. The server is one file on purpose (plain JS, no SDK, no build step), and half of it is the brief's schema and checks.
+- **Left on the shared local stack:** the audit's checks left two ended fake sessions, "audit-smoke" and "tap-in", with their links revoked.
+

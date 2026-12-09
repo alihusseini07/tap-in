@@ -293,6 +293,7 @@ So the env id alone isn't enough once the tool can start sharing: after `/clear`
 
 - The PreToolUse hook for `ask_teammate`, which has the true `session_id`, writes `~/.claude/tap-in/calls/<tool_use_id>.json`. It's local only.
 - The MCP server reads that file by the call's `_meta` id, and falls back to the env id only if the file is missing.
+- The hook marks the file `may_start` only when it forces the host's prompt because the session isn't shared. The server starts sharing only with that mark. So if the hook didn't run (it fails open), or the env id is all there is, the server can send to a session that's already shared, but never start sharing one (#8, audit).
 - On success the server adds the links to the file. PostToolUse reads them for the host's line, then deletes the file.
 - Files from calls that never ran (denied) are swept after a day.
 - Details are in `docs/plans/2026-12-09-8-ask-teammate.md`.

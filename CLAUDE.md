@@ -32,7 +32,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **A resumed session stops sharing;** so does a cleared one (`/clear`), found by `CLAUDE_PID` (Ali, Dec 8). Claude Code doesn't show SessionStart messages on resume, so the next prompt says sharing stopped (a one-time note in `~/.claude/tap-in/notices/`).
   - **A small MCP server (`scripts/mcp.mjs`, server `tapin`, #8) exposing `ask_teammate(...)`,** which creates a decision and returns immediately. Plus a slash command (`/ask-teammate`, #11) so the host can send a decision by hand.
     - **It finds its session from a per-call file** that the PreToolUse hook writes (`~/.claude/tap-in/calls/<tool_use_id>.json`). The server's own `CLAUDE_CODE_SESSION_ID` goes stale after `/clear`, because the server keeps running (#8, Stage 1).
-    - **If the session isn't shared, it starts sharing first** (Ali, Dec 9), through the same `startShare` as `/collaborate` (`scripts/share.mjs`).
+    - **If the session isn't shared, it starts sharing first** (Ali, Dec 9), through the same `startShare` as `/collaborate` (`scripts/share.mjs`). It does so only when the call file says the hook asked the host for this call (`may_start`). The hook fails open, so without that mark the server never starts sharing.
     - **The host's permission prompt is the consent.** The PreToolUse hook forces it (`ask`) when a call would start sharing, even in auto mode, or for every brief if the host chose that. `set_ask_prompt` switches between the two (`settings.json`); loosening it forces the prompt too.
     - **It says "Sent" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on.
   - **Plugin commands and tools carry the plugin's name:**
@@ -110,9 +110,9 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
   - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs` and `mcp.mjs`: share files, `startShare`, call files and `settings.json` (#8).
-  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6). Imported by `hook.mjs`.
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8). Imported by `hook.mjs` and `mcp.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK.
-  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `hook.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `share.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
 - `supabase/` — Supabase CLI project.

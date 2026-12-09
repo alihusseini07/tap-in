@@ -257,13 +257,15 @@ function tapInTool(sessionId, name, event) {
 
   if (name === "PreToolUse") {
     sweepCalls();
-    writeCall(event.tool_use_id, { session_id: sessionId });
     const who = forWhom(input);
     if (!liveShare(sessionId)) {
+      // The only way the MCP server may start sharing: the host is asked.
+      writeCall(event.tool_use_id, { session_id: sessionId, may_start: true });
       return askHost(
         `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch and steer; prompts, commands, command output and Claude's replies are shared, with secrets redacted.`,
       );
     }
+    writeCall(event.tool_use_id, { session_id: sessionId });
     if (askPrompt() === "always") return askHost(`Tap In: Send this brief to ${who}?`);
     return null;
   }
@@ -310,7 +312,8 @@ async function handle(name, event) {
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
   const output = await eventOutput(sessionId, name, event);
-  return toolOutput ?? output;
+  // Both kinds can come back once #10 returns answers on PostToolUse: keep both.
+  return toolOutput && output ? { ...output, ...toolOutput } : (toolOutput ?? output);
 }
 
 /**

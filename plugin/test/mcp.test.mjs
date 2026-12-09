@@ -119,10 +119,13 @@ function seedShare(/** @type {string} */ id, extra = {}) {
   writeFileSync(shareFile(id), JSON.stringify({ url: SHARE_URL, pid: "4242", started_at: "2026-12-09T00:00:00.000Z", ...extra }));
 }
 
-/** Pretend the PreToolUse hook ran for this call. */
-function seedCall(/** @type {string} */ sessionId, toolUseId = TOOL_USE_ID) {
+/**
+ * Pretend the PreToolUse hook ran for this call. It marks `may_start` only
+ * when it made Claude Code ask the host because the call would start sharing.
+ */
+function seedCall(/** @type {string} */ sessionId, { toolUseId = TOOL_USE_ID, mayStart = true } = {}) {
   mkdirSync(join(home, "calls"), { recursive: true });
-  writeFileSync(callFile(toolUseId), JSON.stringify({ session_id: sessionId }));
+  writeFileSync(callFile(toolUseId), JSON.stringify(mayStart ? { session_id: sessionId, may_start: true } : { session_id: sessionId }));
 }
 
 // ---------------------------------------------------------------------------
@@ -351,6 +354,28 @@ test("no per-call file: falls back to CLAUDE_CODE_SESSION_ID", async () => {
   await mcp.close();
   assert.equal(res.result.isError, undefined, text(res));
   assert.equal(requests[0]?.session_id, SESSION);
+});
+
+test("no call file and not shared: never starts sharing on the env id alone (the host wasn't asked)", async () => {
+  fresh();
+  const mcp = startMcp({ env: { CLAUDE_CODE_SESSION_ID: SESSION } });
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /^Not sent/);
+  assert.match(text(res), /\/tap-in:collaborate/);
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(shareFile(SESSION)), false);
+});
+
+test("a call file without may_start (the hook saw it shared) never starts sharing if the share has since stopped", async () => {
+  fresh();
+  seedCall(SESSION, { mayStart: false });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.equal(requests.length, 0);
 });
 
 test("no session id at all: not sent, nothing requested", async () => {
