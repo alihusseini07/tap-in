@@ -136,6 +136,12 @@ describe('joining', () => {
     show({})
     expect(screen.getByText("This decision isn't available.")).toBeTruthy()
   })
+
+  test('sharing stopped before the decision loaded: says the host stopped', () => {
+    show({ status: 'stopped' })
+    expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
+    expect(screen.queryByText("This decision isn't available.")).toBeNull()
+  })
 })
 
 describe('the brief', () => {

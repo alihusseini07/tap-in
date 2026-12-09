@@ -31,7 +31,8 @@ function DecisionBrief({ client, token }: { client: SupabaseClient<Database>; to
     return (
       <Layout title="Decision brief">
         <ConnectionMessage state={state} />
-        {joined && <p>This decision isn't available.</p>}
+        {state.status === 'stopped' && <p className="font-semibold">The host stopped sharing.</p>}
+        {state.status === 'live' && <p>This decision isn't available.</p>}
       </Layout>
     )
   }

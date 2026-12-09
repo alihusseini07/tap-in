@@ -6,6 +6,7 @@
 // each field is kept only if it has the type docs/data-model.md documents,
 // and anything else drops out rather than breaking the page.
 import type { Json } from './database.types.ts'
+import type { Decision } from './timeline.ts'
 
 export interface Option {
   /** Kept exactly: an answer must match it (#10). */
@@ -87,10 +88,10 @@ export function recommendedIndex(options: Option[], recommendation: string | nul
   return options.findIndex((option) => option.label.trim().toLowerCase() === wanted)
 }
 
-type Decision = { status: string; blocking: boolean; deadline: string | null; answer: string | null; answered_by: string | null; recommendation: string | null }
+type StatusFields = Pick<Decision, 'status' | 'blocking' | 'deadline' | 'answer' | 'answered_by' | 'recommendation'>
 
 /** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
-export function forWhom({ assignee, role }: { assignee: string | null; role: string | null }): string {
+export function forWhom({ assignee, role }: Pick<Decision, 'assignee' | 'role'>): string {
   if (assignee && role) return `${assignee} (${role})`
   if (assignee) return assignee
   if (role) return `the ${role}`
@@ -120,7 +121,7 @@ export interface DecisionStatus {
 }
 
 /** The brief's status line (docs/plan.md, "The decision brief", 7). */
-export function decisionStatus(d: Decision, now: number): DecisionStatus {
+export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
   switch (d.status) {
     case 'answered':
       return { tone: 'done', text: `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}` }

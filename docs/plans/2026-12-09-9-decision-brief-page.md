@@ -98,7 +98,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the plain approve/reject brief fits on one screen;
   - a stress row (a 150-character question with a long unbroken identifier and `<script>` in it, a long option label, a 120-character file path, a plain-text context, an untitled evidence item) wraps without sideways scrolling, and the `<script>` text shows as text;
   - answering from a second fake browser while the page was open turned the status line green ("Fake Reviewer answered: …" with the note) and marked the option, with no refresh.
-  - Screenshots (not committed): `/private/tmp/claude-501/s/902199112370/scratchpad/brief-390-open-and-plain.jpg` and `/private/tmp/claude-501/s/902199112370/scratchpad/brief-390-answered-and-stress.jpg`.
+  - Screenshots: shared with Ali in the run's report, not committed.
 - **Checks:** web tests 88, plugin 79, lint, typecheck, build.
 - **#8's contract (its plan doc, pushed as `feat/ask-teammate`, at its Stage 1):** `ask_teammate` writes the documented shape: `why_you`, `affects`, `undo`, `context` as the object, `evidence`; the recommendation must be one of the labels when there are options; evidence bodies are capped (about 2,000 characters, 5 items, settled in its Stage 3). The parser needs no change. The tool doesn't work end to end yet, so a real row is still to check.
 
@@ -120,6 +120,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Fixed: `BriefPage.test.tsx`'s `option()` helper also found the "Decided so far" item, so it's now `listItem()`.
 - Ali's call: CLAUDE.md's gitleaks command scans 0 commits in a worktree and still says "no leaks found" (see Stage 3); a small issue of its own.
 - Not acted on: `data?: any` in a JSDoc comment in `seed-brief.mjs`, copied from `realtime-check.mjs` (neither file is linted or type-checked).
+
+**Pre-PR audit, round 2 (Dec 9):** nothing blocking. It also joined a seeded `/d/` token as an anonymous browser and read the decision under row-level security.
+
+- Fixed: if sharing stopped before the decision loaded, the page said "This decision isn't available."; it now says "The host stopped sharing." (test added, seen failing first).
+- Fixed: `brief.ts` declared its own decision type; it now picks the fields from `timeline.ts`'s `Decision`.
+- Fixed: the screenshot paths above pointed at this laptop's scratch folder; removed.
+- Still Ali's call: the gitleaks command in a worktree (round 1).
 
 ## Tests first
 
