@@ -14,37 +14,16 @@
 // Note: each run uses 4 anonymous sign-ins. Supabase limits those per IP
 // address (`[auth.rate_limit] anonymous_users` in supabase/config.toml).
 
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { localKeys, must } from "./local.mjs";
 
 /** How long to wait for events after the writes (ms). */
 const SETTLE_MS = 4000;
 
 const NO_SESSION = { auth: { persistSession: false, autoRefreshToken: false } };
 
-function localKeys() {
-  const status = JSON.parse(
-    execFileSync("supabase", ["status", "-o", "json"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }),
-  );
-  const url = status.API_URL;
-  // This script writes and deletes rows: refuse anything but the local stack.
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) {
-    throw new Error(`refusing to run against ${url}: local stack only`);
-  }
-  return { url, publishable: status.PUBLISHABLE_KEY, secret: status.SECRET_KEY };
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** @param {{ error: unknown, data?: any }} result */
-function must(result, what) {
-  if (result.error) throw new Error(`${what}: ${JSON.stringify(result.error)}`);
-  return result.data;
-}
 
 /** Subscribes a channel, failing after 10 s. */
 function subscribe(channel, name) {

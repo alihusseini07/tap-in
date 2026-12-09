@@ -14,33 +14,12 @@
 // Links use TAP_IN_WEB_URL (default http://localhost:5173), as the Edge
 // Function does.
 
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
+import { localKeys, must } from "./local.mjs";
 
 /** Every session this script makes has a Claude session id starting with this. */
 const PREFIX = "fake-seed-brief-";
-
-function localKeys() {
-  const status = JSON.parse(
-    execFileSync("supabase", ["status", "-o", "json"], {
-      encoding: "utf8",
-      stdio: ["ignore", "pipe", "ignore"],
-    }),
-  );
-  const url = status.API_URL;
-  // This script writes and deletes rows: refuse anything but the local stack.
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):/.test(url)) {
-    throw new Error(`refusing to run against ${url}: local stack only`);
-  }
-  return { url, secret: status.SECRET_KEY };
-}
-
-/** @param {{ error: unknown, data?: any }} result */
-function must(result, what) {
-  if (result.error) throw new Error(`${what}: ${JSON.stringify(result.error)}`);
-  return result.data;
-}
 
 const inHours = (hours) => new Date(Date.now() + hours * 3600_000).toISOString();
 

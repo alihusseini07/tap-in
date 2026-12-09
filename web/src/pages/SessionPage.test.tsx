@@ -224,8 +224,13 @@ describe('the session page', () => {
     const { unmount } = show({ timeline: withRows({ decisions: [decision({})] }) })
     let item = entry('One-step or two-step sign-up?')
     expect(item.textContent).toContain('Maya (designer)')
-    expect(item.textContent).toContain('Waiting for an answer')
+    // Worded like the brief's status line (decisionStatus in brief.ts).
+    expect(item.textContent).toContain('Claude is continuing other work.')
     unmount()
+
+    const blocking = show({ timeline: withRows({ decisions: [decision({ blocking: true })] }) })
+    expect(entry('One-step or two-step sign-up?').textContent).toContain('Claude is waiting on this.')
+    blocking.unmount()
 
     show({
       timeline: withRows({

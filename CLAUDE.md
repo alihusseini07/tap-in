@@ -114,6 +114,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
   - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `tests/seed-brief.mjs` — seeds a fake decision brief on the local stack and prints its `/d/` link (`full`, `minimal`, `plain`; `clean` deletes them) (#9).
+  - `tests/local.mjs` — what those two scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4); `event` records steps through `record_step` (#5). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.

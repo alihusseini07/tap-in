@@ -134,6 +134,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Merge order:** #8 also edits `docs/data-model.md`'s "Who uses what" table, on the row above #9's. Whichever merges second fixes a small conflict there.
 - Still Ali's call: the gitleaks command in a worktree (round 1).
 
+**Architecture review (Dec 9, `/pr-architecture-review`, run by Ali):** two findings, both done.
+
+- **Strong:** `seed-brief.mjs` copied `realtime-check.mjs`'s `localKeys()` and `must()`, including the local-stack-only check. Both now import them from `supabase/tests/local.mjs`. Both scripts were run after the change: the seed works and rejects an unknown option; the Realtime check passes 21 of 21.
+- **Worth exploring:** the live page's `DecisionItem` worded decision states separately from the brief's `decisionStatus`. It now uses `decisionStatus`, so both pages read the same, and #19's deadline wording changes in one place. The live page's open decision now says "Claude is continuing other work." (or "Claude is waiting on this." when blocking) instead of "Waiting for an answer"; its test was updated first and seen failing.
+- Checks: lint, typecheck, build; web tests 89, plugin 79.
+
+
 ## Tests first
 
 - `brief.test.ts`: the parser cases above, written and seen failing before `brief.ts`.
