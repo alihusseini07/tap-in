@@ -271,7 +271,8 @@ function firstLine(/** @type {string} */ text) {
  */
 export function stepFor(sessionId, name, event, scrub = redactorFor(event)) {
   try {
-    return buildStep(sessionId, name, event, (text) => (text ? scrub(tildeHome(head(text, MAX_RAW))) : null));
+    // Redact first: a known .env value can hold the home folder itself.
+    return buildStep(sessionId, name, event, (text) => (text ? tildeHome(scrub(head(text, MAX_RAW))) : null));
   } catch {
     return buildStep(sessionId, name, event, () => null);
   }

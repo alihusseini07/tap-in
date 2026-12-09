@@ -642,6 +642,25 @@ test("the host's home folder becomes ~ in commands, output, prompts and replies 
   ]);
 });
 
+test("a .env value that holds the home folder is still redacted: redaction runs before ~ (#6, audit)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const project = mkdtempSync(join(tmpdir(), "tap-in-home-value-"));
+  try {
+    const value = `${homedir()}/fake/svc-9f8e7d.json`;
+    writeFileSync(join(project, ".env"), `SVC_CREDS_FILE=${value}\n`);
+    await runHook("PostToolUse", sampleEvent("PostToolUse", {
+      cwd: project,
+      tool_name: "Bash",
+      tool_input: { command: "echo $SVC_CREDS_FILE" },
+      tool_response: { stdout: `${value}\n`, stderr: "" },
+    }));
+    assert.equal(requests[0]?.body.content, "[REDACTED]");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
 test("the project name sent with /tap-in:collaborate is redacted too", async () => {
   freshHome();
   const folder = "ghp_" + "Ab1".repeat(12);

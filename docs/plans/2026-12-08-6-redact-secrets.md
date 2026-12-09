@@ -244,6 +244,11 @@ Done. The session was a real interactive one: pinned CLI 2.1.337, `--plugin-dir 
 - **Stale lines:** the integration doc said PostToolUseFailure's error text isn't sent, and so did `failureResult`'s comment. The CLAUDE.md layout missed `isSecretName`. This plan's "Order inside `redact`" didn't match the code. All fixed.
 - **Not acted on:** re-running `/tap-in:collaborate` while already sharing and with the server down doesn't update the stored prompt id. That turn's reply, Claude repeating the link, could then be sent. Harmless.
 
+### Pre-PR audit, round 2
+
+- **A `.env` value holding the home folder was sent as `~/…`.** The home folder became `~` before redaction, so the known-values pass no longer matched. Redaction now runs first, then `~`. Tested.
+- **Ali's call:** `plugin/test/hook.test.mjs` is now about 1,000 lines (it was 762, already over the ~400 guideline). Mention it in the PR, or split it later.
+
 ## Tests first
 
 - **Plugin unit tests** (`redact.test.mjs`), before `redact.mjs`: patterns, known values, near misses, idempotence, timing.
