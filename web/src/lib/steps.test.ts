@@ -66,7 +66,7 @@ describe('stepIcon', () => {
   test('by tool, with Tap In\'s own ask_teammate as an ask', () => {
     expect(stepIcon(step({ tool_name: 'Grep' }))).toBe('search')
     expect(stepIcon(step({ tool_name: 'Bash' }))).toBe('run')
-    expect(stepIcon(step({ tool_name: 'mcp__plugin_tap-in_tap-in__ask_teammate' }))).toBe('ask')
+    expect(stepIcon(step({ tool_name: 'mcp__plugin_tap-in_tapin__ask_teammate' }))).toBe('ask')
     expect(stepIcon(step({ tool_name: 'mcp__other__thing' }))).toBe('other')
   })
 })

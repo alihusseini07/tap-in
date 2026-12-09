@@ -1,11 +1,11 @@
 import { AnimatePresence, motion } from 'motion/react'
+import { useState } from 'react'
 import { didNotFinish, groupLabel, stepIcon, stepWords } from '../../lib/steps.ts'
 import type { Step } from '../../lib/timeline.ts'
 import { formatDuration, formatElapsed } from './format.ts'
 import { Icon } from './icons.tsx'
 import { Folded, Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
-import { useState } from 'react'
 
 /**
  * One step (#13, restyled in #50): the host's prompt as a bubble on the
@@ -58,7 +58,7 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
   const quiet = status === 'done' || status === 'unfinished'
   return (
     <div className="flex items-start gap-3 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill/60">
-      <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-md text-subtle">
+      <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-control text-subtle">
         <Icon name={stepIcon(step)} />
       </span>
       <div className="min-w-0 flex-1">
@@ -172,7 +172,7 @@ export function StepGroup({ rows }: { rows: Step[] }) {
         onClick={() => setOpen((o) => !o)}
         className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left transition-colors duration-150 hover:bg-fill/60"
       >
-        <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-md text-subtle">
+        <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-control text-subtle">
           <Icon name="group" />
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">

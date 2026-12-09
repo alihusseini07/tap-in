@@ -1,4 +1,4 @@
-// A decision, for the brief page (#9) and the live page's decision entries.
+// A decision, for the decision panel (#9, #50) and the live page's decision entries.
 // Pure functions, no React.
 //
 // `brief` and `options` are JSON that Claude writes through ask_teammate

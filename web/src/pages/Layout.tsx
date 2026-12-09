@@ -33,23 +33,14 @@ export function TopBar({
   )
 }
 
-// The shell for simple pages (home, not found, the brief): the top bar over a
-// readable column. The live session has its own full-width chat layout.
-export default function Layout({
-  title,
-  kicker,
-  children,
-}: {
-  title: ReactNode
-  /** A short line above the title, e.g. who a decision is for. */
-  kicker?: ReactNode
-  children: ReactNode
-}) {
+// The shell for simple pages (home, not found, the name form, connection
+// messages): the top bar over a readable column. The live session has its own
+// full-width chat layout.
+export default function Layout({ title, children }: { title: ReactNode; children: ReactNode }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar />
       <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
-        {kicker && <p className="mb-2 text-sm text-muted">{kicker}</p>}
         <h1 className="text-2xl font-semibold text-balance break-words">{title}</h1>
         <div className="mt-4 space-y-3 text-pretty text-foreground">{children}</div>
       </main>

@@ -131,7 +131,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - **Ali directs UI work step by step.** Do one change at a time, show it (screenshots in light and dark), and wait. Don't batch several design changes.
 - **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
 - **Keep the house style (#50):**
-  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots;
+  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill);
   - a monochrome accent, with colour only for status (and Claude's orange only for its own mark);
   - no filled boxes for structure: space and soft lines instead;
   - sentence case;
@@ -142,7 +142,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - `.claude/skills/` — skills for working on this repo, not shipped to hosts (the plugin's skills are in `plugin/skills/`). The first two are copied unchanged from subkonshis (#34).
   - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
-  - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
+  - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged (`SKILL.md` and `README.md`) from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
 - `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.

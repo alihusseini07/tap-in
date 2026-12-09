@@ -7,6 +7,7 @@ export function Summary({ text }: { text: string }) {
     <>
       {codeSpans(text).map((span, i) =>
         span.code ? (
+          // Inline code keeps a small radius: rounded-control would make it a pill.
           <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">
             {span.text}
           </code>
@@ -22,7 +23,7 @@ export function Summary({ text }: { text: string }) {
 export function Folded({ label, text, open = false }: { label: string; text: string; open?: boolean }) {
   return (
     <details className="group mt-1.5 text-sm" open={open}>
-      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-md text-subtle transition-colors duration-150 hover:text-foreground [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex cursor-pointer list-none items-center gap-1 rounded-control text-subtle transition-colors duration-150 hover:text-foreground [&::-webkit-details-marker]:hidden">
         <Icon name="chevron" className="size-3.5 transition-transform duration-150 group-open:rotate-90" />
         {label}
       </summary>
