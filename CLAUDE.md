@@ -113,7 +113,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
   - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8).
-  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8). Imported by `hook.mjs` and `mcp.mjs`.
+  - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
   - `scripts/brief.mjs` — the two tools' schemas and `prepareAsk`, which checks and redacts a brief: pure functions, used by `mcp.mjs` and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/answers.mjs` — `answerOutput`: words teammates' claimed answers for Claude (`additionalContext`) and the host (#10). Imported by `hook.mjs`.

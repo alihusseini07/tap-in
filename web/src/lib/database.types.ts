@@ -196,7 +196,7 @@ isOneToOne: false
                            },
 "claim_answers":
 { Args: { "p_claude_session_id": string }; Returns: {
-              "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"option_labels": (string)[],"question": string,"recommendation": string,"repeat": boolean
+              "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
             }[]
                            },
 "create_decision":

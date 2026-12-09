@@ -319,6 +319,15 @@
 - **Left for Ali:** click through answering on the brief at 390 px.
 - **Noted, no action:** `hook.test.mjs` grew to 1,374 lines (a test file; the repo doesn't flag it).
 
+## PR architecture review
+
+Run Dec 9, with 4 findings. Ali chose to act on three:
+- **Strong:** `handle()` merged two hook outputs in two hand-written ways. One `mergeOutputs(first, second)` in `hook.mjs` now serves the resume notice and ask_teammate's brief line.
+- **Worth exploring:** `answers.mjs` had its own copies of `steps.mjs`'s text helpers. `steps.mjs` now exports `str`, `cut` and `cutBlock`, and `answers.mjs` uses them. The host line now ends in "…" when it's cut.
+- **Worth exploring:** the Edge Function copied each claimed row field by field, only to rename one column. `claim_answers`' output column is now `options`, and the function passes the rows through, giving the claim id once. The branch's own migration was edited, since it isn't merged.
+- **Not acted on (Speculative):** the ack reaches `main()` through the module-level `pendingAck`. Revisit if `eventOutput` ever runs twice in one process, or with #14.
+- **Checks after the changes:** plugin 144, web 102 and pgTAP 248 pass; the reply shape and the hook's output and ack were checked again against the local function.
+
 ## Decisions (Ali, Dec 9, Stage 0)
 
 1. **Where answers are delivered:** main-agent PostToolUse, Stop and the host's next prompt (the last two if Stage 1 shows they work). #18 keeps the wait-when-blocked part.

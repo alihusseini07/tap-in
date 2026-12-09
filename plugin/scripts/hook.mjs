@@ -305,24 +305,27 @@ async function handle(name, event) {
   if (name === "UserPromptSubmit") {
     const notice = takeNotice(sessionId);
     const output = await promptOutput(sessionId, event);
-    if (!notice) return output;
-    /** @type {{ systemMessage?: string }} */
-    const merged = output ?? {};
-    return { ...merged, systemMessage: merged.systemMessage ? `${notice}\n${merged.systemMessage}` : notice };
+    return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
 
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
   const output = await eventOutput(sessionId, name, event);
-  if (!toolOutput || !output) return toolOutput ?? output;
   // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
-  /** @type {{ systemMessage?: string }} */
-  const tool = toolOutput;
-  /** @type {{ systemMessage?: string }} */
-  const fromEvent = output;
-  const systemMessage = [tool.systemMessage, fromEvent.systemMessage].filter(Boolean).join("\n");
-  return { ...output, ...toolOutput, ...(systemMessage ? { systemMessage } : {}) };
+  return mergeOutputs(toolOutput, output);
+}
+
+/**
+ * Two outputs for one event as one: `first`'s fields win, and the host sees
+ * both `systemMessage` lines, `first`'s on top.
+ * @param {{ systemMessage?: string } | null} first
+ * @param {{ systemMessage?: string } | null} second
+ */
+function mergeOutputs(first, second) {
+  if (!first || !second) return first ?? second;
+  const systemMessage = [first.systemMessage, second.systemMessage].filter(Boolean).join("\n");
+  return { ...second, ...first, ...(systemMessage ? { systemMessage } : {}) };
 }
 
 /**

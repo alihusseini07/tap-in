@@ -36,7 +36,7 @@ returns table (
   note text,
   answered_by text,
   recommendation text,
-  option_labels text[],
+  options text[],  -- the option labels, for wording approve and reject
   repeat boolean
 )
 language plpgsql volatile set search_path = ''

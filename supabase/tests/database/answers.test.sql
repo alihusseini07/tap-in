@@ -107,13 +107,13 @@ select is(
         (current_setting('test.d1')::json->>'decision_id')::uuid],
   'the claimed decisions are d1 and d2');
 select is(
-  (select row(question, answer, note, answered_by, recommendation, option_labels, repeat)::text
+  (select row(question, answer, note, answered_by, recommendation, options, repeat)::text
      from claim1 where decision_id = (current_setting('test.d1')::json->>'decision_id')::uuid),
   row('One-step or two-step sign-up?', 'Two-step', 'Fewer fields per screen.', 'Priya', 'One-step',
       array['One-step', 'Two-step'], false)::text,
   'a claimed answer carries what the hook words it with');
 select is(
-  (select option_labels from claim1 where decision_id = (current_setting('test.d2')::json->>'decision_id')::uuid),
+  (select options from claim1 where decision_id = (current_setting('test.d2')::json->>'decision_id')::uuid),
   '{}'::text[], 'no options: an empty label list');
 select ok(
   (select bool_and(d.claimed_at is not null and d.delivered_at is null)

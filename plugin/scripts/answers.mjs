@@ -14,6 +14,7 @@
 // so the whole text stays under Claude Code's 10,000 characters.
 
 import { UUID } from "./share.mjs";
+import { cut, cutBlock, str } from "./steps.mjs";
 
 /** Stay well under Claude Code's 10,000-character cap on additionalContext. */
 const MAX_CONTEXT = 9000;
@@ -25,29 +26,25 @@ const MIN_NOTE = 200;
  *   recommendation: string | null, options: string[], repeat: boolean }} Answer
  */
 
-/** A string cut to `max`, or null if it isn't a non-blank string. */
-function str(/** @type {unknown} */ value, /** @type {number} */ max) {
-  if (typeof value !== "string" || !value.trim()) return null;
-  const v = value.trim();
-  return v.length > max ? `${v.slice(0, max - 1)}…` : v;
+/** A non-blank string cut to `max` (line breaks kept), or null. */
+function field(/** @type {unknown} */ value, /** @type {number} */ max) {
+  const s = str(value);
+  return s ? cutBlock(s, max) : null;
 }
-
-/** One line: line breaks become spaces. */
-const oneLine = (/** @type {string} */ s) => s.replace(/\s+/g, " ");
 
 /** @returns {Answer | null} */
 function parseAnswer(/** @type {unknown} */ raw) {
   if (raw === null || typeof raw !== "object") return null;
   const a = /** @type {Record<string, unknown>} */ (raw);
-  const question = str(a.question, 500);
-  const answer = str(a.answer, 200);
+  const question = field(a.question, 500);
+  const answer = field(a.answer, 200);
   if (!question || !answer) return null;
   return {
     question,
     answer,
-    note: str(a.note, 2000),
-    by: str(a.answered_by, 100),
-    recommendation: str(a.recommendation, 200),
+    note: field(a.note, 2000),
+    by: field(a.answered_by, 100),
+    recommendation: field(a.recommendation, 200),
     options: Array.isArray(a.options) ? a.options.filter((o) => typeof o === "string") : [],
     repeat: a.repeat === true,
   };
@@ -82,8 +79,7 @@ function contextFor(/** @type {Answer} */ a, /** @type {number} */ noteMax) {
   lines.push(`Answered by: ${a.by ?? "a teammate"} (the name they gave on Tap In's page)`);
   lines.push(`Answer: ${answerWords(a)}`);
   if (a.note && noteMax > 0) {
-    const note = a.note.length > noteMax ? `${a.note.slice(0, noteMax - 1)}…` : a.note;
-    lines.push(`Their note: "${note}"`);
+    lines.push(`Their note: "${cutBlock(a.note, noteMax)}"`);
   }
   return lines.join("\n");
 }
@@ -117,7 +113,7 @@ export function answerOutput(reply) {
   }
 
   const hostMessage = answers
-    .map((a) => `Tap In: ${oneLine(a.by ?? "A teammate").slice(0, 100)} answered "${oneLine(a.question).slice(0, 150)}": ${oneLine(hostWords(a))}`)
+    .map((a) => `Tap In: ${cut(a.by ?? "A teammate", 100)} answered "${cut(a.question, 150)}": ${cut(hostWords(a))}`)
     .join("\n");
   return { claimId: reply.claim_id, context, hostMessage };
 }

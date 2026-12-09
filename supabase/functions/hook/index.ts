@@ -162,18 +162,10 @@ export default {
         const rows = claimed.data ?? [];
         if (rows.length === 0) return Response.json({});
         console.log(JSON.stringify({ action: "claim", claim: rows[0].claim_id, answers: rows.length }));
+        // claim_answers' columns are what goes out; the claim id once, not per answer.
         return Response.json({
           claim_id: rows[0].claim_id,
-          answers: rows.map((r) => ({
-            decision_id: r.decision_id,
-            question: r.question,
-            answer: r.answer,
-            note: r.note,
-            answered_by: r.answered_by,
-            recommendation: r.recommendation,
-            options: r.option_labels ?? [],
-            repeat: r.repeat,
-          })),
+          answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
         });
       }
 
