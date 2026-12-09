@@ -14,10 +14,11 @@ import type { Decision } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
+import HostNote from './HostNote.tsx'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
- * `DigestInfo` (why you and where it stands, then the context, what it
+ * `DigestInfo` (the host's note, why you and where it stands, then the context, what it
  * affects and the evidence) scrolls, and `DecisionControls` (the choice) is
  * pinned under it, so the choice is read after what it depends on. No filled
  * boxes: sections are separated by space and soft lines, and colour marks
@@ -26,12 +27,22 @@ import AnswerForm, { type Answering } from './AnswerForm.tsx'
  */
 
 /** Everything but the choice: why you, the status, context, what it affects, evidence. */
-export function DigestInfo({ decision, stopped }: { decision: Decision; stopped: boolean }) {
+export function DigestInfo({
+  decision,
+  stopped,
+  hostName,
+}: {
+  decision: Decision
+  stopped: boolean
+  /** Who the host is, for their note's "From <host>:" (#11). */
+  hostName: string | null
+}) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const brief = parseBrief(decision.brief)
   return (
     <div className="space-y-8">
       <div className="space-y-3">
+        {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
         {brief.whyYou && <p className="text-muted">{brief.whyYou}</p>}
         <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
         {stopped && (

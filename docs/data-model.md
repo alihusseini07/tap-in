@@ -78,7 +78,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `id` | uuid |
 | `session_id` | required. `ask_teammate` (#8) has to find its session when it creates the decision. |
 | `tool_use_id` | the `ask_teammate` call's id; unique |
-| `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`) |
+| `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`: an `ask_teammate` call in the host's command turn, marked by the plugin's hooks, #11) |
 | `role`, `assignee` | who it's for ("designer", "Maya") |
 | `question` | the ask, in one line |
 | `options` | JSON array of `{label, tradeoff}`, at most 5. Every option needs a string `label` of 1–200 characters (the most `answer` holds), checked by `valid_options()`. Empty for a plain approve or reject. |
@@ -104,11 +104,12 @@ Browsers must name the columns they want, for example `select('id, title, host_n
     "decisions_so_far": [{"what": "Use email and password", "by": "Ali"}],
     "constraints": ["Ship by Friday"]
   },
-  "evidence": [{"title": "Proposed table", "body": "create table users (...)"}]
+  "evidence": [{"title": "Proposed table", "body": "create table users (...)"}],
+  "host_note": "designer: one page or a wizard? Kerry, mobile drop-off was bad last time."
 }
 ```
 
-`undo` is `easy` or `hard`. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The brief page (#9) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
+`undo` is `easy` or `hard`. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the page shows it as one line marked as the host's. The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The brief page (#9) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
 
 **What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
 
@@ -126,6 +127,11 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 - `brief.evidence`: up to 5 items (`title` up to 200, `body` up to 2,000).
 
 Empty fields are left out.
+
+**`/ask-teammate` (#11) adds two things,** taken from the plugin's hooks, never from Claude's arguments (an argument with either name is dropped like any field outside the schema):
+
+- `source = 'host'` when the call is in the host's `/tap-in:ask-teammate` turn (same `prompt_id`);
+- `brief.host_note`: the host's words after the command, exactly as typed (trimmed at the ends), redacted, then **cut** to 280 characters with `…`. Cut, not refused: it's the host's text, so Claude couldn't fix it. The host is told when they type a longer one.
 
 ### `steers`: notes from viewers to Claude
 
@@ -166,7 +172,7 @@ The Edge Function calls these with the secret key. Browsers can't: `execute` is 
 | `start_sharing(p_claude_session_id, p_project)` | `/collaborate`. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
 | `record_step(p_claude_session_id, p_event, …, p_content)` | #5, #6. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step, with the prompt in `content`. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result, duration and `content`, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps; with `p_kind = 'reply'`, then adds Claude's reply after them. Subagent steps are never closed this way. `22023` when the event is missing what its step needs, or has the wrong kind. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, and a resumed or cleared session. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
-| `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id (the host's `/ask-teammate`, #11) always makes a new decision. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
+| `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id always makes a new decision; the plugin always sends one, including for the host's `/ask-teammate` (#11), which goes through `ask_teammate`. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
 | `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
 | `ack_answers(p_claude_session_id, p_claim_id)` | #10. Sets `delivered_at` on the session's answers that claim still holds; returns how many. An answer claimed again since belongs to the newer claim. Works after the session stopped. |
 | `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
@@ -224,6 +230,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #8 `ask_teammate` | `create_decision`, through the Edge Function's `ask` action: a `decisions` row (brief fields, `tool_use_id`) plus a decision `links` row for `/d/<token>`. Starts sharing first with `start_sharing` if the session isn't shared (Ali, Dec 9). |
 | #9 brief page | `join_session` with the decision token (its `decision_id` picks the decision), then #13's connection: Realtime and loads of the whole session, so the brief's status updates live. Reads `brief` and `options` tolerantly (`web/src/lib/brief.ts`). |
 | #10 one-tap answer | `answer_decision` from the brief page; `claim_answers` and `ack_answers` through the Edge Function's `event` (with `deliver`) and `ack` |
+| #11 `/ask-teammate` | The same `ask` action as #8, with `source: "host"` and `brief.host_note`; no new table, column or function |
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
 | #14 steer box | `send_steer`; delivered like #10 (a lease, then an ack) |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |

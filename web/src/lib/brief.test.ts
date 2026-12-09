@@ -27,7 +27,15 @@ describe('parseBrief', () => {
         constraints: ['Ship by Friday'],
       },
       evidence: [{ title: 'Proposed table', body: 'create table users (\n  id uuid\n)' }],
+      hostNote: null,
     })
+  })
+
+  test("the host's note (#11): kept as text, trimmed; blank or not text is no note", () => {
+    expect(parseBrief({ ...full, host_note: '  Kerry, mobile  drop-off was bad  ' }).hostNote).toBe('Kerry, mobile  drop-off was bad')
+    for (const value of ['   ', 42, ['a note'], { text: 'a note' }, null]) {
+      expect(parseBrief({ ...full, host_note: value }).hostNote).toBeNull()
+    }
   })
 
   test('an empty brief has nothing in it', () => {
@@ -37,6 +45,7 @@ describe('parseBrief', () => {
       undo: null,
       context: { text: null, goal: null, decisionsSoFar: [], constraints: [] },
       evidence: [],
+      hostNote: null,
     })
   })
 

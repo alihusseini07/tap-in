@@ -224,6 +224,23 @@ describe('the brief', () => {
     expect(within(panel()).getByRole('heading', { level: 2 }).textContent).toBe('<script>alert(1)</script> <b>bold</b>')
     expect(document.querySelector('script, b')).toBeNull()
   })
+
+  test("the host's note (#11): one line in their words, marked as theirs, as text", () => {
+    const note = 'Kerry, mobile drop-off was <b>bad</b> last time'
+    show(withDecision(decision({ source: 'host', brief: { ...fullBrief, host_note: note } })))
+    expect(screen.getByText(/^From Sam:/).closest('p')?.textContent).toBe(`From Sam: ${note}`)
+    expect(document.querySelector('b')).toBeNull()
+  })
+
+  test("the host's note without the host's name: From the host", () => {
+    show({ ...withDecision(decision({ brief: { host_note: 'Keep it short' } })), session: { ...session, host_name: null } })
+    expect(screen.getByText(/^From the host:/).closest('p')?.textContent).toBe('From the host: Keep it short')
+  })
+
+  test('no note, no line', () => {
+    show(withDecision(decision()))
+    expect(screen.queryByText(/^From /)).toBeNull()
+  })
 })
 
 describe('the status line', () => {

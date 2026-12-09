@@ -19,6 +19,7 @@ export default function DecisionPanel({
   onSelect,
   stopped,
   answeringFor,
+  hostName,
   onClose,
 }: {
   decisions: Decision[]
@@ -26,6 +27,8 @@ export default function DecisionPanel({
   onSelect: (id: string) => void
   stopped: boolean
   answeringFor: (decision: Decision) => Answering | undefined
+  /** The session's host, for a host's note (#11). */
+  hostName: string | null
   onClose: () => void
 }) {
   const index = decisions.findIndex((d) => d.id === selectedId)
@@ -114,7 +117,7 @@ export default function DecisionPanel({
             transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
             className="absolute inset-0 flex flex-col"
           >
-            <DecisionView decision={decision} stopped={stopped} answering={answeringFor(decision)} />
+            <DecisionView decision={decision} stopped={stopped} answering={answeringFor(decision)} hostName={hostName} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -144,7 +147,17 @@ function FlipButton({ label, disabled, onClick, path }: { label: string; disable
 }
 
 /** One decision: its digest scrolling, its choice pinned at the bottom. */
-function DecisionView({ decision, stopped, answering }: { decision: Decision; stopped: boolean; answering?: Answering }) {
+function DecisionView({
+  decision,
+  stopped,
+  answering,
+  hostName,
+}: {
+  decision: Decision
+  stopped: boolean
+  answering?: Answering
+  hostName: string | null
+}) {
   // Picking an option opens the note form below the options. The tray keeps
   // the height it had (its options scroll down to the form) instead of
   // jumping up (Ali, Dec 9).
@@ -164,7 +177,7 @@ function DecisionView({ decision, stopped, answering }: { decision: Decision; st
           <Summary text={decision.question} />
         </h2>
         <div className="mt-4">
-          <DigestInfo decision={decision} stopped={stopped} />
+          <DigestInfo decision={decision} stopped={stopped} hostName={hostName} />
         </div>
       </div>
       <div

@@ -154,6 +154,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
       }}
       stopped={stopped}
       answeringFor={answeringFor}
+      hostName={state.session?.host_name ?? null}
       onClose={close}
     />
   )

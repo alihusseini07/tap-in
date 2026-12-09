@@ -85,7 +85,7 @@ Pitch: *"Pull the right person into your AI session for one decision, without ma
 
 Written by Claude at the moment it asks (it has the full context), checked against the session log.
 
-1. **The ask, in one line, and why you:** "Approve the database design for sign-up (you own the data model)."
+1. **The ask, in one line, and why you:** "Approve the database design for sign-up (you own the data model)." When the host sent it with `/ask-teammate`, their own words sit under the ask, as one line marked as theirs: "From Sam: Maya, Jordan wants avatars soon" (#11; Tovi, Dec 9: let the host add context in their own words, MicroMentor's "asker's own words").
 2. **Options (2–3):** one line of trade-off each, plus Claude's recommendation and why.
 3. **What it affects:** areas/files touched; how hard it is to undo (easy / hard).
 4. **Only the context needed:** the task's goal, decisions already made in the session (with who made them), constraints. Nothing else.
@@ -162,7 +162,7 @@ Ask 3–5 Labs engineers/designers/leads:
   - **Distributed** as a plugin marketplace from a GitHub repo. Hosts need Node.
   - What each hook does:
     - SessionStart: nothing, unless a shared session was resumed or cleared; then its share stops. Nothing is sent until `/collaborate`.
-    - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, and shows the reminder while sharing.
+    - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, keeps `/tap-in:ask-teammate`'s turn and the host's note locally (#11), and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
     - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
