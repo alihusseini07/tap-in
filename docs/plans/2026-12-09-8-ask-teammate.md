@@ -138,6 +138,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the permission prompt in default mode, and whether auto mode asks or runs the call.
 - **Results** go into `docs/claude-code-integration.md` and this plan. If the id goes stale, the per-process file goes into Stage 3, agreed with Ali first.
 
+**Stage 1 results (Dec 9):** done, on 2.1.337, `-p` and interactive (driven with `expect`), in default and auto modes. Details are in `docs/claude-code-integration.md` ("How `ask_teammate` knows which session it's in", "MCP tool results and permissions").
+
+- **Held:**
+  - the env id equals the hooks' `session_id`;
+  - `_meta["claudecode/toolUseId"]` equals PreToolUse's and PostToolUse's `tool_use_id`;
+  - `--continue` starts a new server with the resumed id.
+- **The env id goes stale after `/clear`.** The MCP server kept running (same pid), and its env still held the old id while the hooks had the new one. So the tool needs another way to its session; see "Stage 1 decisions" below.
+- **Claude Code's pid:**
+  - The server's `ppid` is Claude Code's pid (equal to the hooks' `CLAUDE_PID`).
+  - Claude Code doesn't set `CLAUDE_PID` for MCP servers. The one seen was inherited from the outer session that ran the test.
+- **PreToolUse fires before the permission prompt:** about 10 s before the call, with the prompt held open for 10 s. So sending from a hook would send before the host approves, which confirms "Why this shape".
+- **`structuredContent` replaces the text Claude sees.** With both, Claude got only the JSON. So the tool returns text only. For a text result, PostToolUse's `tool_response` is the content array, which the hook reads the link from.
+- **PostToolUse's `systemMessage` shows** under the call ("PostToolUse:mcp__plugin_… says: …").
+- **Auto mode doesn't prompt for the MCP tool:** the call just runs. A PreToolUse `permissionDecision: "ask"` forces the prompt in auto mode too, with the hook's reason shown.
+- **The handshake:** Claude Code sends `server/discover` before `initialize` (protocol `2025-11-25`). The server answers it with `-32601`.
+
 ### Stage 2: Database and Edge Function
 
 - **Goal:** the server can create a decision with its `/d/` link for a live session.
