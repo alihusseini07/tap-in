@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 
 // TAP_IN_HOOK_UNDER_TEST runs these tests against another copy of the script,
 // e.g. the committed one, to check that new tests fail before a change. Copy
-// steps.mjs next to it too: hook.mjs imports it.
+// the whole scripts folder: hook.mjs imports its neighbours.
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const hookSh = fileURLToPath(new URL("../scripts/hook.sh", import.meta.url));
 
@@ -1121,8 +1121,8 @@ test("the stop finisher stops every stop-pending share, and leaves live ones alo
 });
 
 test("the stop finisher takes no session id on its command line (ps shows it to other users)", () => {
-  const src = readFileSync(hookMjs, "utf8");
-  assert.match(src, /\[fileURLToPath\(import\.meta\.url\), FINISH_STOP\]/, "spawned with no ids");
+  const src = readFileSync(join(dirname(hookMjs), "session-end.mjs"), "utf8");
+  assert.match(src, /\[HOOK_SCRIPT, FINISH_STOP\]/, "spawned with no ids");
 });
 
 test("a share started again while its old stop was on the way is kept (only a still-pending share is deleted)", async () => {

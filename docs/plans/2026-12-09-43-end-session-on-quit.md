@@ -243,3 +243,4 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
 - **After round 4 (Ali, Dec 9):**
   - **Waiting answers: say so in the message.** The "server had already ended this share" line now ends "teammates' answers still waiting reach Claude once you share it again". No change to when the server ends a session.
   - **`hook.mjs` size: extract a module now.** The session-end, stop and notice code moves to `plugin/scripts/session-end.mjs`.
+  - Done: `plugin/scripts/session-end.mjs` (140 lines) now holds `stopShare`, the pending-stop finisher and its detached spawn, `sessionEnd` and the notices. `hook.mjs` is back to 387 lines (398 before #43). The finisher runs `hook.mjs --finish-stop`, found next to the module. Plugin tests: 165/165 on Node 26 and 20; typecheck and `validate:plugin` pass.
