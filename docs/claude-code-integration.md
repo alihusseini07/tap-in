@@ -83,6 +83,7 @@ Extra fields we saw per event (tested):
 | UserPromptSubmit | `prompt` |
 | PostToolUse | `tool_name`, `tool_input`, `tool_response`, `tool_use_id`, `duration_ms`, and `mcp_server` for MCP tools |
 | Stop | `stop_hook_active`, `last_assistant_message`, `background_tasks`, `session_crons` |
+| PostToolUseFailure (#5) | `tool_name`, `tool_input`, `tool_use_id`, `error` (e.g. `"Exit code 1\nls: …"`), `is_interrupt`, `duration_ms` |
 
 **`transcript_path`** points to the conversation log on the host's laptop. Our command hook can read it.
 
@@ -98,6 +99,7 @@ Extra fields we saw per event (tested):
 | UserPromptSubmit | Log the host's prompts. Timeout is lowered to 30 s here. |
 | PreToolUse | Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. |
 | PostToolUse | Post "finished" with a short result; return pending answers and steers as `additionalContext`. |
+| PostToolUseFailure | Mark the step failed (#5). The error text isn't sent. |
 | Stop | Post Claude's reply (`last_assistant_message`). If answers or steers are queued, keep Claude working. |
 
 Nothing is sent anywhere until the host runs `/collaborate`. Until then, every hook exits at once.
@@ -121,6 +123,34 @@ What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's t
 **Tested:** a PreToolUse hook logged "started" for `sleep 3` about 3.1 s before PostToolUse logged "finished", and the command ran normally. Bash's `tool_input` also includes a plain-English `description` (for example "Wait three seconds"), which is good for showing to viewers.
 
 **Limit:** Claude's own text only appears once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
+
+**When a step ends (tested in #5, Stage 1, Claude Code 2.1.337, `-p` and interactive in default and auto modes):**
+
+| What happened | Events after PreToolUse |
+| --- | --- |
+| The tool succeeded | PostToolUse |
+| The tool failed (e.g. a command exited 1) | PostToolUseFailure, with `error` and `is_interrupt: false` |
+| Permission denied, in `-p` or in the dialog | nothing: no PostToolUse, no PostToolUseFailure, no PermissionDenied |
+| The host pressed Esc while it ran | nothing, and no Stop either |
+
+- So a step left `running` is closed by the next Stop, or by the host's next prompt.
+- **A prompt queued while a tool runs fires UserPromptSubmit at once**, before that tool's PostToolUse, with the **same `prompt_id`** as the running turn (undocumented). A new prompt after Esc or a denial has a new `prompt_id`. So the next prompt closes only steps from earlier prompts.
+- **UserPromptSubmit also fires for Claude Code's own prompts:** when a background task finishes, it submits a prompt starting `<task-notification>`. It isn't from the host.
+- **Bash with `run_in_background`** gets its PostToolUse as soon as it starts; the task's end comes later as that `<task-notification>` prompt. Interactive auto mode moved a plain `sleep 30` to the background on its own.
+- **Bash's `description`** was present on every Bash call seen.
+- **ToolSearch** shows up as a tool call when Claude loads a deferred tool (e.g. before WebSearch).
+- **Subagents:** their tool events carry `agent_id` and `agent_type`. SubagentStop also fires for Claude Code's internal agents, with `agent_type: ""`.
+
+**`tool_response` shapes seen:**
+
+| Tool | Useful fields |
+| --- | --- |
+| Read | `file.numLines`, `file.totalLines` (a 3-line file with a final newline gave 4), `file.content` |
+| Bash | `stdout`, `stderr`, `interrupted`; no exit code on success |
+| Glob | `numFiles`, `filenames`, `truncated` |
+| Grep (files mode) | `numFiles`, `filenames`, `mode: "files_with_matches"` |
+| WebSearch | `query`, `results` |
+| Agent | `status`, `agentId`, `content` |
 
 ## Plugin bundling
 
