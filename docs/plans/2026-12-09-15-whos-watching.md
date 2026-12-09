@@ -1,0 +1,113 @@
+# Plan — Presence: who's watching
+
+**Ticket:** [#15 Presence: who's watching](https://github.com/alihusseini07/tap-in/issues/15) · **Milestone:** M2 · Live session · **Branch:** `feat/whos-watching`
+
+> The live page shows everyone else watching the session right now, as small initial avatars next to your own in the top bar, updating as people join and leave. It uses Supabase Realtime Presence on its own private channel, so only browsers that joined through a live link can see or appear in it. No table, no plugin change. A `/d/` link opens the same page, so presence shows there too.
+
+## Success criteria
+
+1. The live page shows everyone currently viewing, updating as people join and leave (the issue's "Done when").
+2. The other viewers show as small initial avatars beside your own (`session/ViewerMenu.tsx`), in the same style, with "+N" past a few, their names on hover and listed in your avatar menu.
+3. The same on `/d/` links. A viewer there who hasn't given a name shows as "Guest", and as their name once they give one while answering (no reconnect).
+4. Only browsers joined through a live link can see who's watching or appear in the list: not anyone who merely knows the session's id, and not after sharing stops.
+5. One person with several tabs open counts once. You never see yourself in the others.
+
+## Approach
+
+**Realtime Presence, not a table** (already the plan in `docs/data-model.md`, "Presence (#15)"). Presence is built for "who's here now": each browser tracks itself on a channel, and Realtime tells everyone when someone joins or leaves, including when a tab closes or drops off. A `viewers`-style table would need heartbeats and cleanup for the same thing.
+
+**A private channel with its own topic, `presence:<session id>`** (Ali, Dec 9).
+- #13's `session:<id>` Broadcast topic is public. Presence on a public topic would let anyone who knows a session's id (an ex-viewer, say) see the names of everyone watching, and add fake watchers.
+- A private channel is checked against row-level security on `realtime.messages` ("Realtime Authorization"): a migration adds policies that let a signed-in browser receive and send presence on `presence:<id>` only when `can_view_session(<id>)` is true, the same rule as every table.
+- Its own topic, so #13's `live:` and `session:` channels aren't touched.
+- The alternative, a public channel, needs no migration, but leaks names and allows spoofed watchers. Fallback only if Stage 1 shows the private one can't be made to work in CI and locally.
+
+**The unknowns, proved first in Stage 1:**
+- **CI:** `realtime.messages` is created by the Realtime service, which CI's database-only start doesn't run (as #13 found for `realtime.send`). A policy on a missing table fails at migration time, so the migration must skip cleanly there.
+- **Local rebuild:** that guard mustn't also skip on the local stack after a rebuild (if migrations ran before Realtime made its table). If it does, presence would silently not work locally, and public versus private goes back to Ali.
+- **After a stop:** channel policies are probably checked at join, not continuously, so a browser already in the channel may keep seeing presence after the links are revoked. Test it; the page leaves the channel on `stopped` in any case.
+- **The policy's shape** comes from Supabase's Realtime Authorization docs, not memory: `select` and `insert` on `realtime.messages`, `extension = 'presence'`, `realtime.topic()`, and `private: true` on the client.
+
+**What each browser sends:** `{ name }`, tracked under its anonymous user id as the presence key.
+- The payload is the browser's own, so the page trusts nothing in it: entries are keyed and deduplicated by user id (several tabs count once), your own id is left out, names are cut to 60 characters (as `join_session` does), a malformed entry is dropped, and names render as text.
+- Names are self-chosen, as everywhere else on the page (viewers type a name, `docs/plan.md`); presence doesn't make them more trustworthy.
+
+**On the page:**
+- `web/src/lib/presence.ts`: `connectPresence(client, sessionId, name, onChange)` joins the channel, tracks, and reports the other viewers. Plain functions with a fake client in tests, like `liveSession.ts`. `usePresence` wraps it for React.
+- It's its own connection, started once the session has loaded (it needs the session id), so `liveSession.ts` doesn't change.
+- A name change re-tracks on the open channel: the name given while answering from a `/d/` link (#10) doesn't reconnect the page.
+- On `stopped`, the page leaves the channel and hides the avatars.
+- `session/Watchers.tsx`: the avatar stack, through `clean-ui build`. The avatar style moves into one shared piece used by `ViewerMenu` too.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Spike: private presence channel and its access rules
+
+- Goal: prove a private presence channel works and is closed to outsiders, locally and in CI's database-only start, before building on it.
+- Changes:
+  - A migration (`supabase migration new presence_access`): policies on `realtime.messages` for `select` and `insert`, presence only, topic `presence:<uuid>`, allowed when `public.can_view_session(<uuid>)`. A topic that isn't a valid uuid allows nothing, without an error. Guarded so it does nothing where `realtime.messages` doesn't exist. Ideally no new `public` function, so `npm run db:types` has nothing new.
+  - `supabase/tests/realtime-check.mjs`: presence checks, reusing its four sign-ins. Two joined browsers see each other; a signed-in browser that hasn't joined can't join the channel (or sees nobody); after a stop, a fresh join is refused, and what an open channel still gets is recorded.
+  - `docs/data-model.md`: the Presence line becomes the real rule (Realtime section, and "Who uses what").
+- Verify:
+  - On a second local stack of this worktree's own (Ali, Dec 9), so the #14 worktree's stack isn't touched: the CLI run with `--workdir` on a scratch copy of `supabase/` with its own `project_id` and ports, so the committed `config.toml` doesn't change. There: `supabase db reset` (the local rebuild must not skip the policies), then `node supabase/tests/realtime-check.mjs` and the web app pointed at it.
+  - CI's path: `supabase db start` on the same scratch copy (database only, as CI runs it), to see the guard skip cleanly.
+  - Unused stacks are stopped afterwards; stopping any stack I didn't start is asked first.
+  - `supabase test db` still passes; `npm run db:types` leaves the types unchanged.
+
+### Stage 2: Presence on the page (logic, no UI)
+
+- Goal: the page knows who else is watching, live.
+- Changes: `web/src/lib/presence.ts` (`connectPresence`, and `othersFrom(state, me)` to turn Realtime's presence state into a clean, sorted list) and `usePresence.ts`, with Vitest tests on a fake client. `SessionPage.tsx` calls `usePresence` once joined, with the viewer's name (`answeredAs ?? name`, blank as "Guest"), and stops on `stopped`. Nothing drawn yet beyond a temporary count, if that helps the check.
+- Verify: tests first (dedupe by user, self left out, malformed entries dropped, long names cut, re-track on a name change, leaves on stop, untracks on unmount); `npm test`, `npm run typecheck`, `npm run lint`. By hand: two browser profiles on one seeded link, each sees the other join and leave.
+
+### Stage 3: The avatars (UI, through `clean-ui`)
+
+- Goal: what the issue describes, in the house style.
+- Changes, through `/clean-ui build watchers in the top bar`, one change at a time with light and dark screenshots for Ali:
+  1. `session/Watchers.tsx`: the other viewers as small overlapping initial avatars left of your own, up to 3 on desktop and 2 on phones (Ali, Dec 9), then "+N"; each name on hover (and for screen readers, "Also watching: …"). A soft fade in and out through `motion/react`, instant under reduced motion. A join or leave isn't announced aloud (noise).
+  2. `ViewerMenu`: an "Also watching" list under "Watching as", so names are reachable by tap on phones.
+  3. The avatar look in one shared component, so the two can't drift.
+- Verify: `/clean-ui review` on the rendered page (light and dark, desktop, and a 390 × 844 same-origin iframe), findings to Ali; tests for the "+N" cut-off; the "see it yourself" walkthrough with two browser profiles (one tab in each is one viewer; two tabs in one profile are the same viewer and count once).
+
+### Wrap-up
+
+- `CLAUDE.md` status line and repo layout (new files), `docs/plan.md` if anything changed, this doc's follow-ups. Then a `clean-ui review` across the whole change, and Ali runs `/pre-pr-audit` and `/pr-architecture-review`.
+
+## Tests first
+
+- **Stage 1:** the `realtime-check.mjs` presence checks, run before the migration. With no policy every private join is refused, so the joined viewers' checks fail first; the migration makes them pass, while the outsider and after-stop checks stay refused.
+- **Stage 2:** Vitest on `presence.ts` with a fake channel, written and seen failing first: the cases listed under Stage 2.
+- **Stage 3:** Vitest for the "+N" cut-off and the names list; the rest is checked in the browser.
+
+## Manual steps for Ali
+
+1. **Local stacks:** this worktree gets its own Supabase stack (Ali, Dec 9), so the #14 worktree's stack and data stay as they are. Nothing to do; I'll ask before stopping any stack I didn't start.
+2. **Two browser profiles** (or Chrome plus a private window) for the Stage 2 and 3 checks: two tabs in one profile are one anonymous user and count once, by design.
+3. **Hosted project (when #32 deploys):** nothing to switch on: Realtime Authorization works with the policies the migration adds. Confirm under Project Settings → Realtime that "Allow public access" doesn't need changing (it only matters if we wanted to block public channels, which #13 uses).
+
+## Overlap with #14 (done in parallel)
+
+- `web/src/pages/SessionPage.tsx`: #14 changes the note bar at the bottom; this changes the top bar's end slot and adds a hook call. Small, separate hunks.
+- `CLAUDE.md` (status line, layout) and `docs/data-model.md` (#14: steers; this: Realtime and "Who uses what"): likely merge conflicts in the status line; whichever merges second rebases.
+- Migrations: both may add one; timestamps keep them ordered, no shared objects.
+- Dev server and stack: this worktree runs its own Supabase stack and its dev server on another port, and the walkthrough links say which.
+
+## Out of scope
+
+- The host's presence (the host is in Claude Code, not on the page); showing the host as "watching" when they open their own link is just them being a viewer.
+- Who is typing, what each viewer is looking at, read receipts.
+- Trusted identity for names (`docs/plan.md`: brainstorm later).
+- Telling Claude or the host in the terminal who's watching.
+
+## Decisions (Ali, Dec 9)
+
+- A private channel, with a migration, not a public one.
+- Up to 3 other viewers' avatars on desktop and 2 on phones, then "+N".
+- After sharing stops, the page leaves the channel and hides the avatars.
+- Stage 1 runs on a separate local stack for this worktree; stopping any stack I didn't start is asked first.
+
+## Open questions
+
+- None yet.
