@@ -47,14 +47,15 @@ import {
   UUID,
   askPrompt,
   deleteCall,
-  deleteCommand,
+  endAskCommand,
   deleteShare,
   forWhom,
+  hostMarkFor,
   httpUrl,
+  keepAskCommand,
   liveShare,
   post,
   readCall,
-  readCommand,
   readShare,
   sharingMessage,
   startShare,
@@ -62,11 +63,9 @@ import {
   sweepCalls,
   tapInDir,
   writeCall,
-  writeCommand,
   writeShare,
 } from "./share.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
-import { head } from "./redact.mjs";
 import { answerOutput } from "./answers.mjs";
 import { stepFor } from "./steps.mjs";
 
@@ -86,8 +85,6 @@ const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
 /** #11: the host's words after the command are their note. */
 const ASK_TEAMMATE = /^\s*\/tap-in:ask-teammate(?:\s+|$)([\s\S]*)$/;
-/** The longest note kept locally, raw; what's sent is cut to HOST_NOTE_MAX after redaction. */
-const MAX_RAW_NOTE = 4000;
 
 /** @returns {Promise<string>} */
 function readStdin() {
@@ -276,10 +273,8 @@ function tapInTool(sessionId, name, event) {
     const who = forWhom(short(input.role), short(input.assignee));
     // #11: a call in the host's /tap-in:ask-teammate turn is the host's, and
     // carries their note (raw here; the MCP server redacts it).
-    const command = readCommand(sessionId);
-    const fromHost = command !== null && typeof event.prompt_id === "string" && command.prompt_id === event.prompt_id;
-    const host = fromHost ? { source: /** @type {const} */ ("host"), ...(command.note ? { host_note: command.note } : {}) } : {};
-    const withNote = fromHost && command.note ? " Your note goes with it." : "";
+    const host = hostMarkFor(sessionId, event.prompt_id);
+    const withNote = host?.host_note ? " Your note goes with it." : "";
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
@@ -328,7 +323,7 @@ async function handle(name, event) {
   }
 
   // #11: the host's /tap-in:ask-teammate turn is over, so its raw note goes.
-  if (name === "Stop" && !event.agent_id && readCommand(sessionId)?.prompt_id === event.prompt_id) deleteCommand(sessionId);
+  if (name === "Stop" && !event.agent_id) endAskCommand(sessionId, event.prompt_id);
 
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
@@ -376,9 +371,8 @@ async function promptOutput(sessionId, event) {
  */
 function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
-  // head, not slice: a cut through a key would leave half of it unredactable.
-  const note = head(words.trim(), MAX_RAW_NOTE);
-  writeCommand(sessionId, note ? { prompt_id: event.prompt_id, note } : { prompt_id: event.prompt_id });
+  // Kept whole: textCleaner caps raw text safely (head) before redacting it.
+  const note = keepAskCommand(sessionId, event.prompt_id, words);
   if (note.length <= HOST_NOTE_MAX) return null;
   return {
     systemMessage: `Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`,

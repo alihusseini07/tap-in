@@ -100,7 +100,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **`SKILL.md`:** Stage 1's draft, unchanged.
 - **`share.mjs`:** `readCommand` and `writeCommand` (`commands/<session_id>.json`, 0600, UUID-named only); `sweepCalls` now sweeps day-old command files too; `CallRecord` gains `source` and `host_note`.
 - **`hook.mjs`:**
-  - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally; redacted and cut only when sent). Over 280, the host is told the teammate sees the first 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
+  - UserPromptSubmit on `/tap-in:ask-teammate` keeps `{prompt_id, note}`, the note being the words after the command, trimmed, raw (kept up to 4,000 characters locally at first; the architecture review dropped that cap; redacted and cut only when sent). Over 280, the host is told the teammate sees the first 280. Shared or not, nothing extra is sent; a shared session sends the prompt step as usual.
   - PreToolUse for `ask_teammate` in that turn (same `prompt_id`) writes `source: "host"` and `host_note` into the call file, and adds "Your note goes with it." to a forced prompt's reason.
 - **`brief.mjs`:** `HOST_NOTE_MAX` (280) and `prepareHostNote`: trimmed, redacted, cut with `…`; fail closed.
 - **`mcp.mjs`:** sends `source: "host"` and `brief.host_note` only from the call file. A `host_note` or `source` tool argument is dropped, as any field outside the schema.
@@ -225,3 +225,12 @@ None. No migration, no settings, no new secrets. Stage 4 runs a real `claude --p
 - **Accepted edge:** an `ask_teammate` call a subagent makes in the `/ask-teammate` turn is marked as the host's, with the note, like a second call in that turn. It still answers the host's request; only labels.
 - **Not acted on:** the new `/** @type {any} */` casts in `mcp.test.mjs` follow that file's pattern (reading fields of the recorded request).
 - **Already done:** the brief page click-through with a real note (Stage 4, 390×844).
+
+## Architecture review
+
+**`/pr-architecture-review` (Dec 9), one Strong and two Worth exploring findings; two acted on (Ali: "do strong, and the others if you think they should be done"):**
+
+- **Strong, done: the hook's 4,000-character cap on the raw note was redundant.** The note is only sent through `textCleaner`, which already caps raw text with `head()` (16,000) before redacting, so the hook's cap only limited a local, short-lived file, and it was the line behind audit round 1's leak. The hook now keeps the words whole; the round-1 test now checks that a long note is kept whole, and `mcp.test.mjs`'s "cut to 280 after redaction" test still covers what's sent.
+- **Worth exploring, done: the command turn's rule was spread over three places in `hook.mjs`.** `share.mjs` now owns it behind `keepAskCommand`, `hostMarkFor` and `endAskCommand`; matching the turn's `prompt_id` lives in one private `commandIn`. `hook.mjs` makes one call in each place. No behaviour change; the existing tests pass unchanged.
+- **Worth exploring, not done: `prepareHostNote` repeats `cutBlock`'s two lines.** Reusing it would make the pure, import-free `brief.mjs` depend on `steps.mjs` (and so on `share.mjs` and `redact.mjs`), or move `cutBlock` out of `steps.mjs`, reaching past #11 to save a line.
+- **Checks:** plugin tests 163 on Node 26; typecheck; lint; `validate:plugin`.

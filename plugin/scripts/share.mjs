@@ -245,10 +245,10 @@ export function sweepCalls() {
 
 /**
  * The host's latest /tap-in:ask-teammate in a session: its turn, and the
- * words after the command exactly as typed (raw: redacted only when sent).
- * The PreToolUse hook marks an ask_teammate call in that turn as the host's.
- * Local only. commands/<session_id>.json, replaced by the next command and
- * deleted at that turn's Stop (hook.mjs).
+ * words after the command exactly as typed (raw: the MCP server redacts and
+ * cuts them when sent). Local only: commands/<session_id>.json, replaced by
+ * the next command and deleted at that turn's Stop. Callers only say which
+ * turn they're in; matching it to the command's turn happens here.
  * @typedef {{ prompt_id: string, note?: string }} AskCommand
  */
 
@@ -261,26 +261,49 @@ function commandPath(/** @type {string} */ sessionId) {
   return UUID.test(sessionId) ? join(commandsDir(), `${sessionId}.json`) : null;
 }
 
-/** @returns {AskCommand | null} */
-export function readCommand(/** @type {string} */ sessionId) {
+/** The session's command, if it's from this turn. @returns {AskCommand | null} */
+function commandIn(/** @type {string} */ sessionId, /** @type {unknown} */ promptId) {
   const path = commandPath(sessionId);
-  if (!path) return null;
+  if (!path || typeof promptId !== "string") return null;
   try {
     const record = JSON.parse(readFileSync(path, "utf8"));
-    return isRecord(record) && typeof record.prompt_id === "string" ? /** @type {AskCommand} */ (record) : null;
+    return isRecord(record) && record.prompt_id === promptId ? /** @type {AskCommand} */ (record) : null;
   } catch {
     return null;
   }
 }
 
-export function writeCommand(/** @type {string} */ sessionId, /** @type {AskCommand} */ command) {
+/**
+ * UserPromptSubmit for /tap-in:ask-teammate: remember its turn and the host's
+ * words. Returns the note kept ("" for none).
+ * @param {string} sessionId
+ * @param {string} promptId
+ * @param {string} words what the host typed after the command
+ */
+export function keepAskCommand(sessionId, promptId, words) {
   const path = commandPath(sessionId);
-  if (path) writePrivate(path, command);
+  const note = words.trim();
+  if (path) writePrivate(path, note ? { prompt_id: promptId, note } : { prompt_id: promptId });
+  return note;
 }
 
-export function deleteCommand(/** @type {string} */ sessionId) {
+/**
+ * For an ask_teammate call in this turn: the host's mark and note to put in
+ * its call file, or null if the turn isn't the host's /tap-in:ask-teammate.
+ * @param {string} sessionId
+ * @param {unknown} promptId
+ * @returns {{ source: "host", host_note?: string } | null}
+ */
+export function hostMarkFor(sessionId, promptId) {
+  const command = commandIn(sessionId, promptId);
+  if (!command) return null;
+  return typeof command.note === "string" && command.note ? { source: "host", host_note: command.note } : { source: "host" };
+}
+
+/** Stop: the command's turn is over, so its raw note goes. Another turn's Stop leaves it. */
+export function endAskCommand(/** @type {string} */ sessionId, /** @type {unknown} */ promptId) {
   const path = commandPath(sessionId);
-  if (path) rmSync(path, { force: true });
+  if (path && commandIn(sessionId, promptId)) rmSync(path, { force: true });
 }
 
 // ---------------------------------------------------------------------------

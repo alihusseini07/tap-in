@@ -1179,13 +1179,12 @@ test("/tap-in:ask-teammate with a note over 280 characters: the host is told onl
   assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, "n".repeat(300), "kept whole; cut after redaction");
 });
 
-test("a note over 4,000 characters is cut back to a space, never through a key (#11, audit)", async () => {
+test("a long note is kept whole locally, so no key is cut in half before redaction (#11, audit)", async () => {
   freshHome();
   const token = "ghp_" + "Q".repeat(36); // fake, built at runtime
-  await runHook("UserPromptSubmit", askCommand(`${"w".repeat(3980)} ${token} after`));
-  const kept = JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note;
-  assert.ok(kept.length <= 4000);
-  assert.ok(!kept.includes("ghp_"), "no piece of the key is kept to be sent");
+  const words = `${"w".repeat(3980)} ${token} after`;
+  await runHook("UserPromptSubmit", askCommand(words));
+  assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, words);
 });
 
 test("Stop at the end of the /tap-in:ask-teammate turn deletes the command file; another turn's Stop doesn't", async () => {
