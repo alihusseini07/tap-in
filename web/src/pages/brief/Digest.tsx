@@ -1,5 +1,5 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import {
   answerLabel,
@@ -123,10 +123,22 @@ export function DecisionControls({
   decision,
   stopped,
   answering,
+  onFormToggle,
+  pinnedTitle = false,
 }: {
   decision: Decision
   stopped: boolean
   answering?: Answering
+  /**
+   * Called just before the answer form opens (true) and when it closes or the
+   * options fold (false), so the panel can hold its height steady (#50).
+   */
+  onFormToggle?: (opening: boolean) => void
+  /**
+   * In the panel's tray (#50): the title is a fixed bar with a line under it,
+   * and only what's below it scrolls, so the title never moves.
+   */
+  pinnedTitle?: boolean
 }) {
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
@@ -136,7 +148,12 @@ export function DecisionControls({
   const [choice, setChoice] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
   const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
-  const choose = canAnswer ? (answer: string) => setChoice(answer) : undefined
+  const choose = canAnswer
+    ? (answer: string) => {
+        if (choice === null) onFormToggle?.(true)
+        setChoice(answer)
+      }
+    : undefined
   const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
 
   // Collapsible, so the digest above gets the room when reading (Ali, Dec 9).
@@ -144,13 +161,29 @@ export function DecisionControls({
   const title = options.length ? 'Options' : 'Approve or reject'
   const pick = decision.recommendation ? `Claude recommends ${choiceLabel(decision.recommendation, options.length > 0)}` : null
 
+  const Title = useContext(Level) === 3 ? 'h3' : 'h2'
+  const reduced = useReducedMotion()
+
+  // In the tray, opening the form scrolls down to it.
+  const scroller = useRef<HTMLDivElement>(null)
+  const formOpen = canAnswer && choice !== null
+  useEffect(() => {
+    const pane = scroller.current
+    if (formOpen && pane) pane.scrollTo?.({ top: pane.scrollHeight, behavior: 'smooth' })
+  }, [formOpen])
+
   return (
-    <div className="space-y-3">
-      <h2 className="text-base font-semibold text-foreground">
+    <div className={pinnedTitle ? 'flex min-h-0 flex-1 flex-col' : 'space-y-3'}>
+      <Title
+        className={`text-base font-semibold text-foreground ${pinnedTitle ? 'shrink-0 border-b border-border-strong px-5 pt-4 pb-2.5' : ''}`}
+      >
         <button
           type="button"
           aria-expanded={shown}
-          onClick={() => setShown((s) => !s)}
+          onClick={() => {
+            onFormToggle?.(false)
+            setShown((s) => !s)
+          }}
           className="-mx-1 inline-flex items-center gap-1.5 rounded-control px-1 transition-colors duration-150 hover:text-muted"
         >
           {title}
@@ -167,34 +200,41 @@ export function DecisionControls({
             <path d="M9 6l6 6-6 6" />
           </svg>
         </button>
-      </h2>
-      <AnimatePresence initial={false}>
-        {!shown && (
-          <motion.p
-            key="summary"
-            initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
-            exit={{ opacity: 0, height: 0 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            className="overflow-hidden text-sm text-muted"
-          >
-            {[options.length > 0 && `${options.length} options`, answered ? `Answered: ${choiceLabel(answered, options.length > 0)}` : pick]
-              .filter(Boolean)
-              .join(' · ')}
-          </motion.p>
-        )}
-      </AnimatePresence>
-      {/* Folded, not removed, so a half-written note survives collapsing; inert while folded. */}
-      <motion.div
-        initial={false}
-        animate={shown ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
-        transition={{ duration: 0.25, ease: 'easeOut' }}
-        inert={!shown}
-        // The padding keeps focus rings and the selected option's ring from being clipped.
-        className="-m-1 overflow-hidden p-1"
+      </Title>
+      <div
+        ref={scroller}
+        className={
+          pinnedTitle ? 'min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-5 pt-3 pb-[max(1rem,env(safe-area-inset-bottom))]' : 'space-y-3'
+        }
       >
-        {controlsBody()}
-      </motion.div>
+        <AnimatePresence initial={false}>
+          {!shown && (
+            <motion.p
+              key="summary"
+              initial={{ opacity: 0, height: 0 }}
+              animate={{ opacity: 1, height: 'auto' }}
+              exit={{ opacity: 0, height: 0 }}
+              transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
+              className="overflow-hidden text-sm text-muted"
+            >
+              {[options.length > 0 && `${options.length} options`, answered ? `Answered: ${choiceLabel(answered, options.length > 0)}` : pick]
+                .filter(Boolean)
+                .join(' · ')}
+            </motion.p>
+          )}
+        </AnimatePresence>
+        {/* Folded, not removed, so a half-written note survives collapsing; inert while folded. */}
+        <motion.div
+          initial={false}
+          animate={shown ? { height: 'auto', opacity: 1 } : { height: 0, opacity: 0 }}
+          transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
+          inert={!shown}
+          // The padding keeps focus rings and the selected option's ring from being clipped.
+          className="-m-1 overflow-hidden p-1"
+        >
+          {controlsBody()}
+        </motion.div>
+      </div>
     </div>
   )
 
@@ -237,7 +277,15 @@ export function DecisionControls({
           </div>
         )}
         {canAnswer && answering && choice !== null && (
-          <AnswerForm answer={choice} label={chosenLabel} answering={answering} onSent={() => setSent(true)} />
+          <AnswerForm
+            answer={choice}
+            label={chosenLabel}
+            answering={answering}
+            onSent={() => {
+              onFormToggle?.(false)
+              setSent(true)
+            }}
+          />
         )}
         {sent && decision.status !== 'answered' && (
           <p className="flex items-center gap-2 text-sm font-medium text-success-text">
@@ -250,10 +298,21 @@ export function DecisionControls({
   }
 }
 
+/**
+ * The heading level for the digest's section titles: 2 on the brief page,
+ * where the question is the h1; 3 in the decision panel, where it's an h2.
+ */
+const Level = createContext<2 | 3>(2)
+
+export function SectionLevel({ value, children }: { value: 2 | 3; children: ReactNode }) {
+  return <Level.Provider value={value}>{children}</Level.Provider>
+}
+
 function Section({ title, children }: { title: string; children: ReactNode }) {
+  const H = useContext(Level) === 3 ? 'h3' : 'h2'
   return (
     <section className="space-y-3 border-t border-border pt-6">
-      <h2 className="text-base font-semibold text-foreground">{title}</h2>
+      <H className="text-base font-semibold text-foreground">{title}</H>
       {children}
     </section>
   )

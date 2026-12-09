@@ -24,10 +24,14 @@ function system(): Theme {
   return window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
 }
 
+/** The browser bar's colour for each theme: the page background (index.css). */
+export const THEME_COLORS: Record<Theme, string> = { light: '#f9f9fb', dark: '#0e0f12' }
+
 function apply(theme: Theme) {
   const root = document.documentElement
   root.dataset.theme = theme
   root.style.colorScheme = theme
+  for (const meta of document.querySelectorAll('meta[name="theme-color"]')) meta.setAttribute('content', THEME_COLORS[theme])
 }
 
 /** The current theme, and a setter that applies and remembers the choice. */

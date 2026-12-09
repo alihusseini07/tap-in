@@ -57,7 +57,7 @@ export default function AnswerForm({
         <label className="block">
           <span className="text-sm font-medium text-foreground">Your name</span>
           <input
-            className="mt-1.5 block w-full rounded-control border border-border-strong bg-background px-3 py-2 text-base placeholder:text-subtle"
+            className="mt-1.5 block w-full rounded-control border border-border-input bg-background px-3 py-2 text-base placeholder:text-subtle"
             value={name}
             maxLength={60}
             autoComplete="name"
@@ -69,7 +69,7 @@ export default function AnswerForm({
       <label className="block">
         <span className="text-sm font-medium text-foreground">Note for Claude <span className="font-normal text-subtle">(optional)</span></span>
         <textarea
-          className="mt-1.5 block w-full rounded-control border border-border-strong bg-background px-3 py-2 text-base placeholder:text-subtle"
+          className="mt-1.5 block w-full rounded-control border border-border-input bg-background px-3 py-2 text-base placeholder:text-subtle"
           rows={3}
           maxLength={2000}
           value={note}

@@ -138,7 +138,7 @@ async function seed(server, variant) {
       tool(110, "Task", "Starting a subagent: review the form's validation", { duration_ms: 18400, detail: "Finished" }),
       tool(115, "Read", "Reading `src/signup/validate.ts`", { agent_id: "agent_fake_seed", detail: "57 lines", duration_ms: 70 }),
       tool(140, "Edit", "Editing `src/signup/SignupForm.tsx`", { detail: "+24 −6", duration_ms: 150 }),
-      tool(150, "Write", "Writing `src/signup/AvatarField.tsx`", { detail: "38 lines", duration_ms: 110 }),
+      tool(150, "Write", "Writing `src/signup/AvatarField.tsx`", { detail: "+38", duration_ms: 110 }),
       tool(170, "Bash", "Running `npm test -- signup`", { status: "failed", detail: "Failed (exit 1)", duration_ms: 6200, content: "FAIL src/signup/SignupForm.test.tsx\n  ✕ requires a display name (14 ms)\n\n  Expected: \"Display name is required\"\n  Received: undefined\n\nTests: 1 failed, 11 passed, 12 total" }),
       tool(190, "Edit", "Editing `src/signup/validate.ts`", { detail: "+3 −1", duration_ms: 90 }),
       tool(200, "Bash", "Running `npm test -- signup`", { detail: "12 passed", duration_ms: 5900, content: "PASS src/signup/SignupForm.test.tsx\nTests: 12 passed, 12 total" }),

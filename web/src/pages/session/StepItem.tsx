@@ -47,7 +47,7 @@ function Reply({ step }: { step: Step }) {
         <span aria-hidden className="size-2 rounded-full bg-accent" />
         Claude
       </p>
-      <p className="break-words whitespace-pre-wrap text-pretty">{fullText(step)}</p>
+      <p className="max-w-[72ch] break-words whitespace-pre-wrap text-pretty">{fullText(step)}</p>
     </div>
   )
 }
@@ -62,14 +62,30 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
         <Icon name={stepIcon(step)} />
       </span>
       <div className="min-w-0 flex-1">
-        <p className={`text-sm/6 break-words ${quiet ? 'text-muted' : 'text-foreground'}`}>
-          <Summary text={stepWords(step)} />
-          {step.agent_id && (
-            <span className="ml-2 inline-block rounded-full border border-border px-2 align-[1px] text-xs text-subtle">
-              Subagent
-            </span>
-          )}
-        </p>
+        {/* The result follows the words, not the far edge, on wide screens (Ali, Dec 9). */}
+        <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <p className={`min-w-0 text-sm/6 break-words ${quiet ? 'text-muted' : 'text-foreground'}`}>
+            <Summary text={stepWords(step)} />
+            {step.agent_id && (
+              <span className="ml-2 inline-block rounded-full border border-border px-2 align-[1px] text-xs text-subtle">
+                Subagent
+              </span>
+            )}
+          </p>
+          <AnimatePresence mode="popLayout" initial={false}>
+            <motion.span
+              key={status}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              transition={{ duration: 0.15, ease: 'easeOut' }}
+              className="flex shrink-0 items-center gap-2 self-center text-xs text-subtle tabular-nums"
+            >
+              <Meta step={step} status={status} />
+              <StatusMark status={status} />
+            </motion.span>
+          </AnimatePresence>
+        </div>
         {step.content && (
           <Folded
             label={step.status === 'failed' ? 'Error' : 'Output'}
@@ -78,19 +94,6 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
           />
         )}
       </div>
-      <AnimatePresence mode="popLayout" initial={false}>
-        <motion.span
-          key={status}
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="flex shrink-0 items-center gap-2 pt-0.5 text-xs text-subtle tabular-nums"
-        >
-          <Meta step={step} status={status} />
-          <StatusMark status={status} />
-        </motion.span>
-      </AnimatePresence>
     </div>
   )
 }
@@ -98,8 +101,25 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
 function Meta({ step, status }: { step: Step; status: string }) {
   if (status === 'running') return <RunningFor since={step.started_at} />
   if (step.status === 'running') return <span>Still running when sharing stopped</span>
-  const parts = [step.detail, step.duration_ms !== null && status !== 'unfinished' && formatDuration(step.duration_ms)]
-  const text = parts.filter(Boolean).join(' · ')
+  const duration = step.duration_ms !== null && status !== 'unfinished' ? formatDuration(step.duration_ms) : null
+  // A file change's "+24 −6", or a new file's "+38": added lines green,
+  // removed lines red (Ali, Dec 9).
+  const lines = step.detail ? /^\+(\d+)(?: [−-](\d+))?$/.exec(step.detail) : null
+  if (lines) {
+    return (
+      <span>
+        <span className="text-success-text">+{lines[1]}</span>
+        {lines[2] !== undefined && (
+          <>
+            {' '}
+            <span className="text-danger-text">−{lines[2]}</span>
+          </>
+        )}
+        {duration && ` · ${duration}`}
+      </span>
+    )
+  }
+  const text = [step.detail, duration].filter(Boolean).join(' · ')
   return text ? <span className={status === 'failed' ? 'text-danger-text' : undefined}>{text}</span> : null
 }
 
@@ -155,13 +175,15 @@ export function StepGroup({ rows }: { rows: Step[] }) {
         <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-md text-subtle">
           <Icon name="group" />
         </span>
-        <span className="min-w-0 flex-1 text-sm/6 text-muted">
-          {groupLabel(rows)}
-          <Icon name="chevron" className={`ml-1 inline size-3.5 align-[-2px] text-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
-        </span>
-        <span className="flex shrink-0 items-center gap-2 pt-0.5 text-xs text-subtle tabular-nums">
-          {ms > 0 && formatDuration(ms)}
-          <StatusMark status="done" />
+        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+          <span className="min-w-0 text-sm/6 text-muted">
+            {groupLabel(rows)}
+            <Icon name="chevron" className={`ml-1 inline size-3.5 align-[-2px] text-subtle transition-transform duration-150 ${open ? 'rotate-90' : ''}`} />
+          </span>
+          <span className="flex shrink-0 items-center gap-2 self-center text-xs text-subtle tabular-nums">
+            {ms > 0 && formatDuration(ms)}
+            <StatusMark status="done" />
+          </span>
         </span>
       </button>
       <AnimatePresence initial={false}>

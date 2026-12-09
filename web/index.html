@@ -5,8 +5,8 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9fafb" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#121418" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9f9fb" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0f12" />
     <title>Tap In</title>
     <script>
       // Pick the theme before first paint, so the wrong one never flashes
@@ -22,6 +22,11 @@
         }
         document.documentElement.dataset.theme = theme
         document.documentElement.style.colorScheme = theme
+        // The browser bar follows a saved choice too (theme.ts THEME_COLORS).
+        var color = theme === 'dark' ? '#0e0f12' : '#f9f9fb'
+        document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
+          meta.setAttribute('content', color)
+        })
       })()
     </script>
   </head>
