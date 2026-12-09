@@ -261,11 +261,14 @@ async function sessionStart(sessionId, event) {
  * @param {Record<string, unknown>} event
  */
 function sessionEnd(sessionId, event) {
+  const key = processNoticeKey();
+  const note = typeof event.reason === "string" && Object.hasOwn(SWITCH_NOTES, event.reason) ? SWITCH_NOTES[event.reason] : undefined;
+  // The process ends: drop a note it never showed, which a later process with the same pid would.
+  if (key && !note) takeNotice(key);
+
   const wasLive = liveShare(sessionId) !== null;
   if (!markStopPending(sessionId)) return;
   finishStopsDetached();
-  const key = processNoticeKey();
-  const note = typeof event.reason === "string" ? SWITCH_NOTES[event.reason] : undefined;
   if (wasLive && key && note) writeNotice(key, note);
 }
 

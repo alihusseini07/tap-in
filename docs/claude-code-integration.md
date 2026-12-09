@@ -253,13 +253,13 @@ During development, load the plugin straight from its folder with `claude --plug
   - every prompt shows the reminder.
 - **`/tap-in:stop-sharing`:**
   - marks the share `stop_pending` (nothing more is sent), calls `stop`, and deletes the file once the server confirms;
-  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop;
+  - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop (since #43, so does the next launch of Claude Code);
   - stops run in parallel, 6 s each.
 - **SessionStart:**
   - `resume` stops this session's share. Its message is also saved as a one-time note that the next prompt shows, since the resume message itself isn't displayed;
   - `clear` stopped shares with the same `CLAUDE_PID` in #4; since #43, SessionEnd stops the cleared conversation's share instead (see "SessionEnd" below);
   - `compact` keeps sharing (same conversation);
-  - `startup` does nothing.
+  - `startup` does nothing in #4; since #43, `startup` and `resume` retry pending stops in a detached process.
 
 **Where "sharing is on" lives:**
 
@@ -320,7 +320,7 @@ The hooks get `session_id` on stdin. The docs don't say how an MCP server would 
   - **It goes stale after `/clear` (#8).** The MCP server keeps running across `/clear` (same pid, no restart), so its environment still holds the old conversation's id while the hooks get the new one.
   - After `--continue` or `--resume`, Claude Code is a new process, so the server starts again with the resumed id.
 - **The tool-call id** (undocumented): every tool call's `_meta` carries `"claudecode/toolUseId"` (next to a `progressToken`). It matches `tool_use_id` in PreToolUse and PostToolUse for that same call.
-- **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
+- **Claude Code's pid:** the server's parent pid (`process.ppid`) is Claude Code's, equal to the hooks' `CLAUDE_PID`, when `.mcp.json` runs `node` directly. (#8 stored it in the share for #4's `/clear` lookup; #43 removed both, so `mcp.mjs` no longer uses it.) Claude Code doesn't set `CLAUDE_PID` for MCP servers: one only appears if it's inherited from the shell that started Claude Code, e.g. a session run from inside another Claude Code session.
 - **Order:** PreToolUse fires before the call reaches the server, and before the permission prompt.
 
 So the env id alone isn't enough once the tool can start sharing: after `/clear` it would share the old conversation. **What #8 does:**

@@ -232,3 +232,8 @@ Written and seen failing before the implementation (`TAP_IN_HOOK_UNDER_TEST` aga
   - **The Approach section** now notes the Stage 3 changes (no `last_seen_at` column; the status check on null).
   - New tests (the finisher stopping every pending share and leaving live ones; no ids on its command line; the `/resume` note; no note after a quit) failed before and pass now: 164 plugin tests.
   - Left for Ali: `hook.mjs` is now about 500 lines (see round 1).
+- **Round 3 (Dec 9):** every gate passed (plugin 164/164 on Node 26 and 20, web 102/102, pgTAP 268/268, types unchanged, lint, typecheck, build, secret scan, plugin validation). Fixed:
+  - **A `/resume` note could outlive its process.** If the host quit the resumed conversation before typing anything, the note stayed in `notices/`, and a later process with the same pid would have shown it. SessionEnd for any reason but `clear` or `resume` now drops the process's note. A new test failed before and passes now: 165 plugin tests.
+  - **Three stale lines in `docs/claude-code-integration.md`:** who retries pending stops, what SessionStart `startup` does, and the MCP server's pid, which is no longer used.
+  - Accepted, not changed: an interactive `/resume` can send the old share's stop twice (SessionEnd's finisher and SessionStart `resume`'s retry). A repeated stop is harmless.
+  - Left for Ali: `hook.mjs` is now about 500 lines (see round 1); the audit suggests moving the session-end and notice code into its own module.

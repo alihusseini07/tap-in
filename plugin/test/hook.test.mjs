@@ -1079,6 +1079,18 @@ test("a quit leaves no note: the process ends, and a later one could get its pid
   assert.equal(existsSync(join(home, "notices")), false);
 });
 
+test("a /resume note not yet shown is dropped when the process quits (a later process could get its pid)", async () => {
+  freshHome();
+  seedShare(SESSION);
+  await runHook("SessionEnd", sessionEnd({ reason: "resume" }), { pid: "1111" });
+  await waitFor(() => !existsSync(shareFile(SESSION)), "the old share is gone");
+  // The host quits the resumed conversation (not shared) before typing anything.
+  await runHook("SessionEnd", sessionEnd({ session_id: NEW_SESSION, reason: "prompt_input_exit" }), { pid: "1111" });
+  assert.deepEqual(readdirSync(join(home, "notices")), []);
+  const later = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { session_id: OTHER_SESSION }), { pid: "1111" });
+  assert.equal(later.stdout, "");
+});
+
 test("SessionEnd clear of a conversation that wasn't shared: no note, nothing sent", async () => {
   freshHome();
   await runHook("SessionEnd", sessionEnd({ reason: "clear" }), { pid: "1111" });
