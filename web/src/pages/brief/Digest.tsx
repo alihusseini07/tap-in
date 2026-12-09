@@ -17,9 +17,9 @@ import AnswerForm, { type Answering } from './AnswerForm.tsx'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
- * `DigestInfo` (the host's note, why you and where it stands, then the context, what it
- * affects and the evidence) scrolls, and `DecisionControls` (the choice) is
- * pinned under it, so the choice is read after what it depends on. No filled
+ * `DigestInfo` (why you, where it stands, the host's note, then the context,
+ * what it affects and the evidence) scrolls, and `DecisionControls` (the
+ * choice) is pinned under it, so the choice is read after what it depends on. No filled
  * boxes: sections are separated by space and soft lines, and colour marks
  * status only (Ali, Dec 9). The panel's question is its h2, so section titles
  * are h3. Everything renders as React text, never HTML.
@@ -321,7 +321,8 @@ const DOTS: Record<DecisionStatus['tone'], string> = {
   muted: 'bg-neutral',
 }
 
-function Dot({ tone }: { tone: DecisionStatus['tone'] }) {
+/** A status dot, always beside words that say the status. Also used by the chat's decision cards. */
+export function Dot({ tone }: { tone: DecisionStatus['tone'] }) {
   return <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full ${DOTS[tone]}`} />
 }
 

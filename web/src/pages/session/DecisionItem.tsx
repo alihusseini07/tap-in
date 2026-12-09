@@ -1,9 +1,8 @@
 import { decisionStatus, forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
+import { Dot } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
-
-const DOTS = { waiting: 'bg-attention', continuing: 'bg-attention', done: 'bg-success', muted: 'bg-neutral' }
 
 /**
  * A decision, as one card where it was asked (#13, restyled in #50): who
@@ -41,7 +40,9 @@ export default function DecisionItem({
         <Summary text={decision.question} />
       </span>
       <span className="mt-2 flex items-baseline gap-2 text-sm text-muted">
-        <span aria-hidden className={`relative -top-px inline-block size-2 shrink-0 rounded-full ${DOTS[status.tone]}`} />
+        <span className="relative -top-px">
+          <Dot tone={status.tone} />
+        </span>
         <span>
           <Summary text={status.text} />
         </span>

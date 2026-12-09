@@ -11,7 +11,8 @@
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
-// to flip through in `full`) and its /d/ link, written with the local secret key as the Edge Function would.
+// to flip through in `full`) and its /d/ link, written with the local secret
+// key as the Edge Function would.
 // Links use TAP_IN_WEB_URL (default http://localhost:5173), as the Edge
 // Function does.
 
