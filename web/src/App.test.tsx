@@ -1,9 +1,12 @@
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, expect, test } from 'vitest'
+import { afterEach, expect, test, vi } from 'vitest'
 import App from './App.tsx'
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.unstubAllEnvs()
+})
 
 function renderAt(path: string) {
   render(
@@ -18,9 +21,13 @@ test('home page renders', () => {
   expect(screen.getByRole('heading', { name: 'Multiplayer for Claude Code' })).toBeTruthy()
 })
 
-test('live session route renders its placeholder', () => {
+test('live session route says what is missing when Supabase is not set up', () => {
+  // A local .env may set these; CI has none. Test the same either way.
+  vi.stubEnv('VITE_SUPABASE_URL', '')
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '')
   renderAt('/s/test-token')
   expect(screen.getByRole('heading', { name: 'Live session' })).toBeTruthy()
+  expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
 })
 
 test('decision brief route renders its placeholder', () => {

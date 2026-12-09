@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4, local stack only); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -58,10 +58,13 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - Path fields are relative to the project, or the file name only. Never file bodies (Read, Write, Edit), other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` retries it.
+  - Revoking hides the session's update to `ended` from viewers' Realtime subscriptions, so open pages get no table event for a stop (#13). A trigger on `sessions` pushes `ended` on the Broadcast topic `session:<id>` instead.
+  - That topic is public, so anyone can send `ended` on it. The page treats it only as a hint: it reloads its session row, and shows "The host stopped sharing" only if the row is gone (links revoked) or `ended`.
 - **Viewers see each action while it's happening.**
   - PreToolUse posts a running step ("Reading `src/signup.tsx`"); PostToolUse marks it done, with a short result; PostToolUseFailure marks it failed.
   - A denied or interrupted tool gets no event at all, not even Stop. So Stop, or the host's next prompt, closes the main agent's steps still running as "Didn't finish". The next prompt only closes earlier prompts' steps (by `prompt_id`): a prompt queued while a tool runs keeps that turn's `prompt_id` (#5).
   - Show the concrete action (file, URL, search, command), not spinner text.
+  - **The live page (#13):** signs in anonymously (once per browser), joins with the link's token and the viewer's name, subscribes, then loads the rows, and loads again on every reconnect. Rows merge by id; a finished step never goes back to running. Summaries and content render as text, never HTML.
 - **Answers and steers reach Claude only at a hook.**
   - They're returned as `additionalContext` from the next PostToolUse (or Stop) hook.
   - In practice that's within seconds, after the current step.
@@ -108,11 +111,15 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3).
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, and of recording steps (`supabase test db`).
-  - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link.
+  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, and of the stop push (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
+  - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, and that stopping sharing pushes `ended` to open pages (#13).
   - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4); `event` records steps through `record_step` (#5). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router; tests with Vitest. Pages: `/s/<token>` (live session), `/d/<token>` (decision brief).
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
+  - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
+  - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
+  - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
+  - `src/pages/session/` — the live page's entries (`StepItem`, `DecisionItem`, `SteerItem`) and their helpers.
 - `docs/` — plan and reference docs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it.
 
@@ -134,7 +141,7 @@ supabase functions serve     # Edge Functions at http://127.0.0.1:54321/function
 supabase stop                # stop the local stack
 supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
-node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link (local; 4 anonymous sign-ins per run)
+node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed (local; 4 anonymous sign-ins per run)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 
 claude --plugin-dir plugin   # run Claude Code with the plugin loaded from this folder
@@ -152,7 +159,7 @@ For `-p` test runs, use the full `/tap-in:collaborate`. Install it the way a hos
   - GitHub's push protection let an all-`x` fake key through (#31), so don't count on it for keys like that.
 - **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
 - **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
-- **`supabase`:** `supabase db start` (database only; applies `migrations/`), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
+- **`supabase`:** `supabase db start` (database only; applies `migrations/`; no Realtime service, so `session_ended.test.sql`'s message checks skip), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
 - **`actionlint`:** lints the workflow files. PRs only.
 
 To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included).

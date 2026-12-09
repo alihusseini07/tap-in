@@ -141,7 +141,7 @@ Details: `claude-code-integration.md` (Claude Code) and `data-model.md` (Supabas
 
 ## Schedule (4 days + weekend buffer)
 
-Reordered Dec 8 so that `/collaborate` comes first.
+Reordered Dec 8 so that `/collaborate` comes first. Reordered again Dec 9 (Ali): the live timeline (#13) first but lean, since the brief page reuses its connection layer; then decision hand-off (#8–#11); then the rest of the live session (#14–#17), reusing #10's answer channel. Epics: #47 (live session, M2) and #48 (decision hand-off, M3). Viewers type a name for now; a better way to identify them is to brainstorm later (named links, Slack identity, optional sign-in).
 
 | Day | Goal | Feature |
 | --- | --- | --- |

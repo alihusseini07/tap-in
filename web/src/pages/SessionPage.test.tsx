@@ -1,0 +1,292 @@
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { LiveState } from '../lib/liveSession.ts'
+import { emptyTimeline, merge, type Decision, type Steer, type Step, type Timeline } from '../lib/timeline.ts'
+import SessionPage from './SessionPage.tsx'
+
+// The page with useLiveSession mocked: each test sets the state it returns.
+// All data is fake.
+let liveState: LiveState
+const joinedAs: (string | null)[] = []
+vi.mock('../lib/useLiveSession.ts', () => ({
+  useLiveSession: (_client: unknown, _token: string, name: string | null) => {
+    joinedAs.push(name)
+    return liveState
+  },
+}))
+vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+
+const SESSION_ID = '00000000-0000-4000-8000-000000000001'
+const session = {
+  id: SESSION_ID,
+  title: null,
+  host_name: null,
+  project: 'fake-demo-app',
+  status: 'live',
+  created_at: '2026-12-09T10:00:00Z',
+  ended_at: null,
+}
+
+let nextId = 1
+function step(patch: Partial<Step>): Step {
+  const id = nextId++
+  return {
+    id,
+    session_id: SESSION_ID,
+    kind: 'tool',
+    tool_use_id: `toolu_fake_${id}`,
+    tool_name: 'Bash',
+    agent_id: null,
+    summary: 'Running `sleep 5`',
+    detail: null,
+    content: null,
+    status: 'running',
+    prompt_id: null,
+    started_at: new Date(Date.UTC(2026, 11, 9, 10, 0, id)).toISOString(),
+    finished_at: null,
+    duration_ms: null,
+    ...patch,
+  }
+}
+
+function decision(patch: Partial<Decision>): Decision {
+  return {
+    id: '00000000-0000-4000-8000-0000000000d1',
+    session_id: SESSION_ID,
+    tool_use_id: null,
+    source: 'claude',
+    role: 'designer',
+    assignee: 'Maya',
+    question: 'One-step or two-step sign-up?',
+    options: [{ label: 'One-step' }, { label: 'Two-step' }],
+    recommendation: 'Two-step',
+    recommendation_reason: null,
+    brief: {},
+    blocking: false,
+    status: 'open',
+    deadline: null,
+    fallback: null,
+    answer: null,
+    note: null,
+    answered_by: null,
+    answered_by_user: null,
+    answered_at: null,
+    delivered_at: null,
+    created_at: '2026-12-09T10:01:00Z',
+    ...patch,
+  }
+}
+
+function steer(patch: Partial<Steer>): Steer {
+  return {
+    id: 1,
+    session_id: SESSION_ID,
+    body: 'Use the existing button styles',
+    author_name: 'Priya',
+    author_user: null,
+    created_at: '2026-12-09T10:02:00Z',
+    delivered_at: null,
+    ...patch,
+  }
+}
+
+function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer[] }): Timeline {
+  let t = emptyTimeline
+  for (const row of rows.steps ?? []) t = merge(t, 'steps', row)
+  for (const row of rows.decisions ?? []) t = merge(t, 'decisions', row)
+  for (const row of rows.steers ?? []) t = merge(t, 'steers', row)
+  return t
+}
+
+function show(state: Partial<LiveState>) {
+  liveState = { status: 'live', session, timeline: emptyTimeline, ...state }
+  return render(
+    <MemoryRouter initialEntries={['/s/fake-token']}>
+      <Routes>
+        <Route path="/s/:token" element={<SessionPage />} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+/** The timeline entry whose text contains `text`. */
+function entry(text: string): HTMLElement {
+  const item = screen.getAllByRole('listitem').find((li) => li.textContent?.includes(text))
+  if (!item) throw new Error(`no entry with "${text}"`)
+  return item
+}
+
+beforeEach(() => {
+  localStorage.setItem('tap-in:viewer-name', 'Maya')
+  joinedAs.length = 0
+})
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+describe('the session page', () => {
+  test('asks for a name first when this browser has none', () => {
+    localStorage.clear()
+    show({})
+    expect(screen.getByLabelText('Your name')).toBeTruthy()
+  })
+
+  test('a blank name joins as Guest, so the header and the server agree', () => {
+    // join_session keeps a browser's earlier name when given a blank one, so
+    // "Maya" clearing her name must send "Guest", not "".
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: '  ' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    expect(joinedAs.at(-1)).toBe('Guest')
+    expect(localStorage.getItem('tap-in:viewer-name')).toBe('Guest')
+    expect(screen.getByText(/Watching as Guest/)).toBeTruthy()
+  })
+
+  test('the header shows the project and that the session is live', () => {
+    show({})
+    expect(screen.getByRole('heading', { name: 'fake-demo-app' })).toBeTruthy()
+    expect(screen.getByText('Live')).toBeTruthy()
+    expect(screen.getByText(/Watching as Maya/)).toBeTruthy()
+  })
+
+  test('a running step shows as running, with its command as code', () => {
+    show({ timeline: withRows({ steps: [step({})] }) })
+    const item = entry('Running sleep 5')
+    expect(within(item).getByLabelText('Running')).toBeTruthy()
+    expect(within(item).getByText('sleep 5').tagName).toBe('CODE')
+  })
+
+  test('a done step shows its result and duration', () => {
+    show({ timeline: withRows({ steps: [step({ status: 'done', detail: '0 lines', duration_ms: 5012 })] }) })
+    const item = entry('Running sleep 5')
+    expect(within(item).getByLabelText('Done')).toBeTruthy()
+    expect(item.textContent).toContain('0 lines')
+    expect(item.textContent).toContain('5.0 s')
+  })
+
+  test("a failed step shows why, and one that never finished says so", () => {
+    show({
+      timeline: withRows({
+        steps: [
+          step({ summary: 'Running `ls missing`', status: 'failed', detail: 'Failed (exit 1)', content: 'ls: missing: No such file' }),
+          step({ summary: 'Writing `a.ts`', tool_name: 'Write', status: 'failed', detail: "Didn't finish" }),
+        ],
+      }),
+    })
+    const failed = entry('ls missing')
+    expect(within(failed).getByLabelText('Failed')).toBeTruthy()
+    expect(failed.textContent).toContain('Failed (exit 1)')
+    expect(entry('Writing a.ts').textContent).toContain("Didn't finish")
+  })
+
+  test('content starts folded, with its line breaks kept', () => {
+    show({ timeline: withRows({ steps: [step({ status: 'done', content: 'line one\nline two' })] }) })
+    const details = entry('Running sleep 5').querySelector('details')!
+    expect(details.open).toBe(false)
+    expect(details.querySelector('pre')?.textContent).toBe('line one\nline two')
+  })
+
+  test('markup in a summary or content is shown as text', () => {
+    show({
+      timeline: withRows({
+        steps: [step({ summary: 'Running `<script>alert(1)</script>`', status: 'done', content: '<b>bold</b>' })],
+      }),
+    })
+    const item = entry('<script>alert(1)</script>')
+    expect(item.querySelector('script')).toBeNull()
+    expect(item.querySelector('b')).toBeNull()
+  })
+
+  test("a subagent's step is tagged", () => {
+    show({ timeline: withRows({ steps: [step({ summary: 'Reading `src/a.ts`', agent_id: 'agent_fake_1' })] }) })
+    expect(within(entry('Reading src/a.ts')).getByText('Subagent')).toBeTruthy()
+  })
+
+  test("the host's prompt and Claude's reply show who said them; a notice is a plain line", () => {
+    show({
+      timeline: withRows({
+        steps: [
+          step({ kind: 'prompt', status: null, summary: 'Add a sign-up page', content: 'Add a sign-up page' }),
+          step({ kind: 'notice', status: null, summary: 'A background task finished' }),
+          step({ kind: 'reply', status: null, summary: 'Done: the page is added.', content: 'Done: the page is added.\n\nDetails…' }),
+        ],
+      }),
+    })
+    expect(within(entry('Add a sign-up page')).getByText('Host')).toBeTruthy()
+    expect(within(entry('Done: the page is added.')).getByText('Claude')).toBeTruthy()
+    expect(entry('A background task finished')).toBeTruthy()
+  })
+
+  test('a decision shows who it is for, then the answer and who made it', () => {
+    const { unmount } = show({ timeline: withRows({ decisions: [decision({})] }) })
+    let item = entry('One-step or two-step sign-up?')
+    expect(item.textContent).toContain('Maya (designer)')
+    expect(item.textContent).toContain('Waiting for an answer')
+    unmount()
+
+    show({
+      timeline: withRows({
+        decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya', note: 'Matches the mockups' })],
+      }),
+    })
+    item = entry('One-step or two-step sign-up?')
+    expect(item.textContent).toContain('Maya answered: Two-step')
+    expect(item.textContent).toContain('Matches the mockups')
+  })
+
+  test("a steer shows who sent it, and whether it has reached Claude", () => {
+    const { unmount } = show({ timeline: withRows({ steers: [steer({})] }) })
+    let item = entry('Use the existing button styles')
+    expect(item.textContent).toContain('Priya')
+    expect(item.textContent).toContain('Waiting for Claude')
+    unmount()
+
+    show({ timeline: withRows({ steers: [steer({ delivered_at: '2026-12-09T10:02:05Z' })] }) })
+    item = entry('Use the existing button styles')
+    expect(item.textContent).toContain('Sent to Claude')
+  })
+
+  test('the timeline is in time order across steps, decisions and steers', () => {
+    show({
+      timeline: withRows({
+        steps: [step({ summary: 'First step', started_at: '2026-12-09T10:00:00Z' }), step({ summary: 'Last step', started_at: '2026-12-09T10:03:00Z' })],
+        decisions: [decision({})],
+        steers: [steer({})],
+      }),
+    })
+    const texts = screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
+    expect(texts.map((t) => ['First step', 'One-step or two-step', 'Use the existing', 'Last step'].findIndex((s) => t.includes(s)))).toEqual([0, 1, 2, 3])
+  })
+
+  test('a step still running when sharing stopped stops spinning and says so', () => {
+    // The viewer gets no more updates after a stop, so its spinner would run forever.
+    show({ status: 'stopped', timeline: withRows({ steps: [step({})] }) })
+    const item = entry('Running sleep 5')
+    expect(within(item).queryByLabelText('Running')).toBeNull()
+    expect(within(item).getByLabelText('Unknown')).toBeTruthy()
+    expect(item.textContent).toContain('Still running when sharing stopped')
+  })
+
+  test('an empty live session says what will appear', () => {
+    show({})
+    expect(screen.getByText(/Claude's actions will appear here/)).toBeTruthy()
+  })
+
+  test('stopped sharing, an invalid link and an error each say so', () => {
+    const { unmount } = show({ status: 'stopped' })
+    expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
+    expect(screen.getByText('Sharing stopped')).toBeTruthy()
+    unmount()
+
+    const second = show({ status: 'invalid-link', session: null })
+    expect(screen.getByText("This link doesn't work. It may have been turned off.")).toBeTruthy()
+    second.unmount()
+
+    show({ status: 'error', session: null, error: 'connection failure' })
+    expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
