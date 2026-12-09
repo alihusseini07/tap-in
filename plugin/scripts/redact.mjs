@@ -32,7 +32,7 @@ const SECRET_PARTS = new Set([
 const SECRET_ENDINGS = /(?:token|secret|password|passwd|apikey|privatekey|accesskey|secretkey)$/;
 
 /** Whether a variable, field, header or flag name looks like it holds a secret. */
-export function isSecretName(/** @type {string} */ name) {
+function isSecretName(/** @type {string} */ name) {
   const parts = name
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()

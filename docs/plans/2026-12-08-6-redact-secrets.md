@@ -249,6 +249,14 @@ Done. The session was a real interactive one: pinned CLI 2.1.337, `--plugin-dir 
 - **A `.env` value holding the home folder was sent as `~/…`.** The home folder became `~` before redaction, so the known-values pass no longer matched. Redaction now runs first, then `~`. Tested.
 - **Ali's call:** `plugin/test/hook.test.mjs` is now about 1,000 lines (it was 762, already over the ~400 guideline). Mention it in the PR, or split it later.
 
+### Architecture review
+
+Three findings, all acted on (Ali, Dec 8):
+
+- **`rawContent` dispatched on the event name a second time.** Each branch had one caller in `buildStep`. The prompt and reply are now read where `buildStep` already knows the event; a small `toolContent` keeps the Bash-output and error-text logic.
+- **`isSecretName` was exported only for a test.** It's internal again, and its cases are now tested through `redact()` (`NAME=value`).
+- **The step kind was checked in two places.** The Edge Function checked which kind fits which event, and so did `record_step`. Only `record_step` checks it now. It also refuses a kind on tool events (new, pgTAP-tested), which the Edge Function used to reject, so behaviour is unchanged. The function's `22023` still becomes `400`.
+
 ## Tests first
 
 - **Plugin unit tests** (`redact.test.mjs`), before `redact.mjs`: patterns, known values, near misses, idempotence, timing.

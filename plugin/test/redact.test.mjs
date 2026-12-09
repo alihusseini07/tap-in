@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { REDACTED, head, isSecretName, knownValues, redact } from "../scripts/redact.mjs";
+import { REDACTED, head, knownValues, redact } from "../scripts/redact.mjs";
 
 const x = (/** @type {number} */ n) => "x".repeat(n);
 const mixed = (/** @type {number} */ n) => "aB3dE6gH9k".repeat(Math.ceil(n / 10)).slice(0, n);
@@ -215,12 +215,13 @@ test("knownValues: no folder, a missing folder or an unreadable file still works
   }
 });
 
-test("isSecretName", () => {
+test("which names count as secret, as NAME=value", () => {
+  const v = mixed(16);
   for (const name of ["API_KEY", "apiKey", "x-api-key", "GITHUB_TOKEN", "db_pass", "PASSWORD", "clientSecret", "SENTRY_DSN", "X-Amz-Signature", "Cookie", "Authorization"]) {
-    assert.ok(isSecretName(name), name);
+    assert.equal(redact(`${name}=${v}`), `${name}=${REDACTED}`, name);
   }
   for (const name of ["author", "tokenizer", "keyboard", "HOME", "PATH", "SSH_AUTH_SOCK", "GIT_ASKPASS", "NODE_ENV"]) {
-    assert.ok(!isSecretName(name), name);
+    assert.equal(redact(`${name}=${v}`), `${name}=${v}`, name);
   }
 });
 

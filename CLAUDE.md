@@ -101,7 +101,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6). Imported by `hook.mjs`.
-  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `isSecretName`, `head`. Used by `steps.mjs` and `hook.mjs`.
+  - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`. Used by `steps.mjs` and `hook.mjs`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `test/` — `node --test` tests.
   - The MCP server (#8) will be one more plain-JS file with no SDK.

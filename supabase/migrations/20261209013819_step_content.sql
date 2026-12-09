@@ -34,6 +34,10 @@ drop function public.record_step(text, text, text, text, text, text, text, text,
 -- - Stop: closes the main agent's running steps as "Didn't finish", then, if
 --   p_kind is 'reply', adds Claude's reply after them (#6).
 --
+-- This function owns which kind fits which event (the Edge Function checks
+-- only that it's a short string): 'prompt' or 'notice' on UserPromptSubmit,
+-- none or 'reply' on Stop, none on tool events. Anything else is 22023.
+--
 -- Subagent steps (agent_id set) are never closed this way: a background
 -- subagent can still be working when the main agent stops.
 create function public.record_step(
@@ -115,6 +119,9 @@ begin
 
   if p_event not in ('PreToolUse', 'PostToolUse', 'PostToolUseFailure') then
     raise exception 'no step for this event' using errcode = '22023';
+  end if;
+  if p_kind is not null then
+    raise exception 'a tool event has no kind' using errcode = '22023';
   end if;
   if nullif(p_tool_use_id, '') is null then
     raise exception 'a tool step needs a tool_use_id' using errcode = '22023';

@@ -221,7 +221,7 @@ function toolResult(tool, response) {
 
 /**
  * A failed tool's result: the exit code if the error starts with one. The
- * error text goes separately, redacted, as content (rawContent).
+ * error text goes separately, redacted, as content (toolContent).
  * @param {Record<string, unknown>} event
  */
 function failureResult(event) {
@@ -231,26 +231,21 @@ function failureResult(event) {
 }
 
 /**
- * Content to send for an event, from an allowed list of fields: the host's
- * prompt, Bash output, a failed tool's error text, or Claude's reply.
- * @param {string} name
- * @param {Record<string, unknown>} event
+ * A finished tool's content: Bash output, or a failed tool's error text.
+ * Every other tool's output stays local.
+ * @param {string} name PostToolUse or PostToolUseFailure
  * @param {string} tool
+ * @param {Record<string, unknown>} event
  */
-function rawContent(name, event, tool) {
-  if (name === "UserPromptSubmit") return str(event.prompt);
+function toolContent(name, tool, event) {
   // A failed Write or Edit can quote the text it was writing, which stays local.
   if (name === "PostToolUseFailure") return FILE_WRITERS.has(tool) ? null : str(event.error);
-  if (name === "Stop") return str(event.last_assistant_message);
-  if (name === "PostToolUse" && tool === "Bash") {
-    const r = event.tool_response;
-    if (r === null || typeof r !== "object") return null;
-    const { stdout, stderr } = /** @type {Record<string, unknown>} */ (r);
-    const out = typeof stdout === "string" ? stdout : "";
-    const err = typeof stderr === "string" ? stderr : "";
-    return str(out && err && !out.endsWith("\n") ? `${out}\n${err}` : out + err);
-  }
-  return null;
+  const r = event.tool_response;
+  if (tool !== "Bash" || r === null || typeof r !== "object") return null;
+  const { stdout, stderr } = /** @type {Record<string, unknown>} */ (r);
+  const out = typeof stdout === "string" ? stdout : "";
+  const err = typeof stderr === "string" ? stderr : "";
+  return str(out && err && !out.endsWith("\n") ? `${out}\n${err}` : out + err);
 }
 
 /** A reply's first line, without Markdown heading or list marks, for its summary. */
@@ -302,7 +297,7 @@ function buildStep(sessionId, name, event, clean) {
       body.summary = "A background task finished";
       return body;
     }
-    const prompt = clean(rawContent(name, event, tool));
+    const prompt = clean(str(event.prompt));
     body.kind = "prompt";
     body.summary = prompt ? cut(prompt) || "Host sent a prompt" : "Host sent a prompt";
     if (prompt) body.content = cutBlock(prompt, MAX_CONTENT);
@@ -318,7 +313,7 @@ function buildStep(sessionId, name, event, clean) {
       if (result) body.result = cut(result);
       const ms = event.duration_ms;
       if (typeof ms === "number" && Number.isInteger(ms) && ms >= 0) body.duration_ms = ms;
-      const content = clean(rawContent(name, event, tool));
+      const content = clean(toolContent(name, tool, event));
       if (content) body.content = cutBlock(content, MAX_CONTENT);
     }
     return body;
@@ -326,8 +321,9 @@ function buildStep(sessionId, name, event, clean) {
 
   if (name === "Stop") {
     // Claude's final reply for the turn (#6). No text, no reply step.
-    if (!str(event.last_assistant_message)) return body;
-    const reply = clean(rawContent(name, event, tool));
+    const text = str(event.last_assistant_message);
+    if (!text) return body;
+    const reply = clean(text);
     body.kind = "reply";
     body.summary = (reply && cut(firstLine(reply))) || "Claude replied";
     if (reply) body.content = cutBlock(reply, MAX_REPLY);

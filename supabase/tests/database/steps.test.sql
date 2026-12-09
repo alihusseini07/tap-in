@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(56);
+select plan(57);
 
 select has_function('public', 'record_step',
   array['text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'integer', 'text'],
@@ -80,6 +80,9 @@ select throws_ok(
 select throws_ok(
   $$select public.record_step('fake-steps-session', 'Stop', p_kind => 'reply')$$,
   '22023', null, 'a reply needs a summary');
+select throws_ok(
+  $$select public.record_step('fake-steps-session', 'PreToolUse', p_kind => 'reply', p_summary => 'x', p_tool_use_id => 'toolu_x')$$,
+  '22023', null, 'a tool event has no kind');
 select throws_ok(
   $$select public.record_step('fake-steps-session', 'PreToolUse', p_summary => 'Reading x')$$,
   '22023', null, 'a tool step needs a tool_use_id');

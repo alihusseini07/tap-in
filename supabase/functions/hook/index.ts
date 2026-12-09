@@ -99,10 +99,8 @@ export default {
         const event = shortString(body, "hook_event_name");
         if (!event || !EVENTS.has(event)) return badRequest();
         if (!STEP_EVENTS.has(event)) return Response.json({});
+        // record_step decides which kind fits which event (22023 -> 400 below).
         const kind = shortString(body, "kind");
-        if (kind !== undefined && !(event === "Stop" ? kind === "reply" : kind === "prompt" || kind === "notice")) {
-          return badRequest();
-        }
         const { data, error } = await db.rpc("record_step", {
           p_claude_session_id: sessionId,
           p_event: event,
@@ -116,7 +114,7 @@ export default {
           p_duration_ms: durationMs(body),
           p_content: shortString(body, "content", 10000),
         });
-        // 22023: the event is missing what its step needs.
+        // 22023: the event is missing what its step needs, or has the wrong kind.
         if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
         // data is null when the session isn't live (never shared, or stopped).
