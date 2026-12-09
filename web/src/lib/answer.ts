@@ -1,0 +1,54 @@
+// Answering a decision from the brief page (#10). Plain functions, tested
+// with a fake client. Plan: docs/plans/2026-12-09-10-one-tap-answer.md.
+//
+// answer_decision records the answer under the viewer's name in the session
+// (join_session's display_name). The brief page joins without asking for a
+// name (#9), so when the browser has none, the page asks at answer time and
+// this joins again with it first, which sets it on the browser's viewer rows.
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from './database.types.ts'
+
+/** Why an answer wasn't recorded, for the page to word. */
+export type AnswerFailure =
+  | 'taken' // someone answered first (P0001: the decision is closed)
+  | 'stopped' // the link was revoked: the host stopped sharing (P0002)
+  | 'note-too-long' // 23514
+  | 'invalid' // 22023: not one of the decision's options any more
+  | 'failed' // anything else, e.g. the network
+
+export type AnswerResult = { ok: true } | { ok: false; reason: AnswerFailure }
+
+const REASONS: Record<string, AnswerFailure> = {
+  P0001: 'taken',
+  P0002: 'stopped',
+  '23514': 'note-too-long',
+  '22023': 'invalid',
+}
+
+const failure = (error: { code?: string }): AnswerResult => ({ ok: false, reason: REASONS[error.code ?? ''] ?? 'failed' })
+
+/**
+ * Records `answer` (an option's label, `approve` or `reject`) with an optional
+ * note. `name` is given only when the page asked for one: then it joins again
+ * with it first, so the answer carries it.
+ */
+export async function sendAnswer(
+  client: SupabaseClient<Database>,
+  { token, decisionId, name, answer, note }: { token: string; decisionId: string; name: string | null; answer: string; note: string },
+): Promise<AnswerResult> {
+  try {
+    if (name !== null) {
+      const joined = await client.rpc('join_session', { p_token: token, p_display_name: name.trim() })
+      if (joined.error) return failure(joined.error)
+    }
+    const trimmed = note.trim()
+    const { error } = await client.rpc('answer_decision', {
+      p_decision_id: decisionId,
+      p_answer: answer,
+      ...(trimmed ? { p_note: trimmed } : {}),
+    })
+    return error ? failure(error) : { ok: true }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}

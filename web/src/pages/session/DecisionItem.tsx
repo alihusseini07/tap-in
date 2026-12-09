@@ -5,7 +5,7 @@ import { useNow } from './useNow.ts'
 /**
  * A decision, as one read-only entry where it was asked (#13): the question,
  * who it's for, and its state, worded like the brief's status line (#9).
- * Answering is #10.
+ * Answering is on the brief page (#10).
  */
 export default function DecisionItem({ decision }: { decision: Decision }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own

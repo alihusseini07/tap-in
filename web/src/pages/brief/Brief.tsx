@@ -1,5 +1,6 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
+import AnswerForm, { type Answering } from './AnswerForm.tsx'
 import {
   answerLabel,
   decisionStatus,
@@ -27,17 +28,27 @@ export default function Brief({
   session,
   stopped,
   liveHref,
+  answering,
 }: {
   decision: Decision
   session: SessionInfo | null
   stopped: boolean
   liveHref: string
+  /** How to answer (#10); without it the brief is read-only. */
+  answering?: Answering
 }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const brief = parseBrief(decision.brief)
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
   const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
+
+  // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
+  const [choice, setChoice] = useState<string | null>(null)
+  const [sent, setSent] = useState(false)
+  const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
+  const choose = canAnswer ? (answer: string) => setChoice(answer) : undefined
+  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
 
   return (
     <div className="space-y-6">
@@ -62,6 +73,8 @@ export default function Brief({
                 recommended={i === picked}
                 reason={i === picked ? decision.recommendation_reason : null}
                 chosen={answered !== null && answered === option.label}
+                selected={canAnswer && choice === option.label}
+                onSelect={choose && (() => choose(option.label))}
               />
             ))}
           </ol>
@@ -74,6 +87,22 @@ export default function Brief({
             {decision.recommendation_reason && <Reason text={decision.recommendation_reason} />}
           </div>
         )}
+        {choose && (
+          <div className="flex flex-wrap gap-2">
+            {options.length > 0 ? (
+              <ChoiceButton label="None of these" selected={choice === 'reject'} onClick={() => choose('reject')} />
+            ) : (
+              <>
+                <ChoiceButton label="Approve" selected={choice === 'approve'} onClick={() => choose('approve')} />
+                <ChoiceButton label="Reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
+              </>
+            )}
+          </div>
+        )}
+        {canAnswer && answering && choice !== null && (
+          <AnswerForm answer={choice} label={chosenLabel} answering={answering} onSent={() => setSent(true)} />
+        )}
+        {sent && decision.status !== 'answered' && <p className="text-sm font-medium text-emerald-700">Answer sent.</p>}
       </Section>
 
       {(brief.affects.length > 0 || brief.undo) && (
@@ -143,47 +172,97 @@ function StatusLine({ status, note }: { status: DecisionStatus; note: string | n
   )
 }
 
+/** Statuses answer_decision accepts. */
+const ANSWERABLE = new Set(['open', 'provisional', 'escalated'])
+
+/** What the Send button names: an option's label, or Approve, Reject, None of these. */
+function choiceLabel(choice: string, withOptions: boolean): string {
+  if (choice === 'reject' && withOptions) return 'None of these'
+  return answerLabel(choice)
+}
+
+function ChoiceButton({ label, selected, onClick }: { label: string; selected: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      aria-pressed={selected}
+      onClick={onClick}
+      className={`rounded-md border px-4 py-2 font-semibold ${selected ? 'border-indigo-600 bg-indigo-600 text-white' : 'border-slate-300 bg-white text-slate-800'}`}
+    >
+      {label}
+    </button>
+  )
+}
+
 function OptionCard({
   option,
   recommended,
   reason,
   chosen,
+  selected,
+  onSelect,
 }: {
   option: Option
   recommended: boolean
   reason: string | null
   chosen: boolean
+  selected: boolean
+  /** Set while the decision can be answered: the card is a button that selects it (#10). */
+  onSelect?: () => void
 }) {
-  const border = chosen ? 'border-emerald-400 bg-emerald-50' : recommended ? 'border-indigo-300 bg-indigo-50' : 'border-slate-200'
-  return (
-    <li className={`rounded-lg border p-3 ${border}`}>
-      <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <p className="font-semibold break-words">
+  const border = selected
+    ? 'border-indigo-600 ring-2 ring-indigo-600 bg-indigo-50'
+    : chosen
+      ? 'border-emerald-400 bg-emerald-50'
+      : recommended
+        ? 'border-indigo-300 bg-indigo-50'
+        : 'border-slate-200'
+  // Spans, not paragraphs: a button may hold only phrasing content.
+  const body = (
+    <>
+      <span className="flex flex-wrap items-baseline justify-between gap-x-2">
+        <span className="font-semibold break-words">
           <Summary text={option.label} />
-        </p>
+        </span>
         {(recommended || chosen) && (
           <span className="flex gap-2 text-xs font-semibold">
             {recommended && <span className="text-indigo-700">Claude recommends</span>}
             {chosen && <span className="text-emerald-700">The answer</span>}
           </span>
         )}
-      </div>
+      </span>
       {option.tradeoff && (
-        <p className="text-sm break-words text-slate-600">
+        <span className="block text-sm break-words text-slate-600">
           <Summary text={option.tradeoff} />
-        </p>
+        </span>
       )}
       {reason && <Reason text={reason} />}
+    </>
+  )
+  return (
+    <li>
+      {onSelect ? (
+        <button
+          type="button"
+          aria-pressed={selected}
+          onClick={onSelect}
+          className={`block w-full rounded-lg border p-3 text-left ${border}`}
+        >
+          {body}
+        </button>
+      ) : (
+        <div className={`rounded-lg border p-3 ${border}`}>{body}</div>
+      )}
     </li>
   )
 }
 
 function Reason({ text }: { text: string }) {
   return (
-    <p className="mt-1 text-sm break-words text-indigo-900">
+    <span className="mt-1 block text-sm break-words text-indigo-900">
       <span className="font-semibold">Why: </span>
       <Summary text={text} />
-    </p>
+    </span>
   )
 }
 

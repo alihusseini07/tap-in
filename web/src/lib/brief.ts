@@ -88,7 +88,10 @@ export function recommendedIndex(options: Option[], recommendation: string | nul
   return options.findIndex((option) => option.label.trim().toLowerCase() === wanted)
 }
 
-type StatusFields = Pick<Decision, 'status' | 'blocking' | 'deadline' | 'answer' | 'answered_by' | 'recommendation'>
+type StatusFields = Pick<
+  Decision,
+  'status' | 'blocking' | 'deadline' | 'answer' | 'answered_by' | 'recommendation' | 'delivered_at'
+>
 
 /** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
 export function forWhom({ assignee, role }: Pick<Decision, 'assignee' | 'role'>): string {
@@ -123,8 +126,11 @@ export interface DecisionStatus {
 /** The brief's status line (docs/plan.md, "The decision brief", 7). */
 export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
   switch (d.status) {
-    case 'answered':
-      return { tone: 'done', text: `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}` }
+    case 'answered': {
+      const text = `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}`
+      // #10: set once the host's hook has handed the answer to Claude.
+      return { tone: 'done', text: d.delivered_at ? `${text}. Claude has the answer.` : text }
+    }
     case 'provisional':
       return { tone: 'done', text: `No answer in time: going with Claude's pick for now (${answerLabel(d.answer ?? d.recommendation)}).` }
     case 'escalated':

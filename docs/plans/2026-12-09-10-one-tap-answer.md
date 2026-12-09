@@ -190,6 +190,26 @@
       - errors show.
   - `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`.
   - In Chrome, in a 390×844 same-origin iframe (Chrome won't shrink to 390 px), on a seeded brief (`seed-brief.mjs`): answer it and watch it turn green. Answer again from a second browser and see "already answered". Mark it delivered in SQL and watch "Claude has your answer" appear. Screenshots at each step.
+- **Done (Dec 9).** Ali directs UI work step by step; under `/let-go` it was built as planned, with screenshots for him to review at the end.
+  - **Built:**
+    - `web/src/lib/answer.ts`: `sendAnswer` joins again first if a name was given, then calls `answer_decision`, and maps each error to a reason;
+    - `web/src/pages/brief/AnswerForm.tsx`: the confirm step (name if needed, note, "Send: <choice>", the error, "Answers are final");
+    - `Brief.tsx`: option cards become `aria-pressed` buttons; "None of these" when there are options, Approve and Reject when there aren't; "Answer sent." until the row updates;
+    - `BriefPage.tsx`: passes the answering in;
+    - `brief.ts`: the status line adds "Claude has the answer." once `delivered_at` is set, on the brief and the live page alike.
+  - **Tests:**
+    - 13 new: 5 for `answer.ts`, 1 for the status line, 7 page tests. All but the read-only one failed before the change.
+    - 102 web tests pass; lint, typecheck and build are clean (the chunk-size warning was there before).
+  - **Chrome, 390 px, on the seeded briefs, with no remembered name:**
+    1. A tap selected the recommended option (ring) and showed the name field and note, with Send disabled.
+    2. With a name and a note, Send turned the status line green ("Priya (fake) answered: Separate profiles table" plus the note) and marked the card "The answer", live.
+    3. Setting `delivered_at` in SQL showed "Claude has the answer." live.
+    4. On the approve/reject brief, the remembered name skipped the name field.
+  - **Screenshots:** `/private/tmp/claude-501/s/071901821561/scratchpad/screens-10/`.
+  - **Deviations:**
+    - "already answered" from a second browser wasn't run live. Both browsers share one anonymous user in the same Chrome profile, and Realtime hides the form as soon as the first answer lands, so the component test covers it.
+    - The wording is "Claude has the answer" rather than "your answer", since every viewer sees it.
+    - The name placeholder was shortened after the screenshot showed it cut off.
 
 ### Stage 5: end to end, and the docs
 
