@@ -435,6 +435,26 @@ Goes inside `hookSpecificOutput`:
 
 Matchers filter on tool name: a plain name, a `|` list or a regex.
 
+**`deny` holds in every mode (tested in #14, Stage 1).** Dec 9, pinned 2.1.337, `-p`, with a throwaway plugin denying one Bash command:
+
+- **Default, auto and `--dangerously-skip-permissions`:** the command didn't run.
+- **Claude** got `permissionDecisionReason` as the tool's error: `PreToolUse:Bash hook error: <reason>`. Claude reported it, and didn't retry or look for another way.
+- **The host's line:** a `systemMessage` next to the deny arrived as a notice, `PreToolUse:Bash says: <message>`.
+- **A subagent's Bash call** (`agent_id` set) was denied the same way, and the subagent reported the reason. But its `systemMessage` didn't appear in the main `-p` event stream.
+- **Not checked:** an interactive run. Auto mode refused to let a script accept the scratch folder's trust prompt.
+
+Tap In's guard (`plugin/scripts/guard.mjs`, #14) uses this so that only the host can start or stop sharing. On every PreToolUse, shared or not, subagents included, it denies a call that names Tap In's local folder (`~/.claude/tap-in`, or `TAP_IN_HOME`) or its server URL.
+
+- **What it checks:** Bash's `command`; the file tools' path fields (Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep, LS), with `~`, `$HOME` and relative paths resolved; and WebFetch's `url`.
+- **Never** what a tool writes, so editing Tap In's own code and docs isn't blocked.
+- **A local server URL** is caught by `127.0.0.1`, `localhost`, `0.0.0.0` or `[::1]`.
+- **Best effort:** a path built in pieces, or a script, gets past it. The other locks don't depend on it:
+  - commands act only in the host's prompt;
+  - the skills set `disable-model-invocation`;
+  - the server needs Claude's session id.
+- **Tested end to end** with `claude -p --plugin-dir plugin` in auto mode. `ls ~/.claude/tap-in`, `rm` of a share file and a `curl` to the hook URL were all denied. The host saw a line for each, the file stayed, and Claude didn't try another way.
+- **While working on Tap In itself with the plugin loaded,** Claude can't `curl` the local function or list `~/.claude/tap-in` (Ali chose "always on", Dec 9). Use a session without the plugin for that.
+
 ## Answering Claude's questions (`AskUserQuestion`)
 
 A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:

@@ -35,6 +35,10 @@
 //   docs/plans/2026-12-09-10-one-tap-answer.md): the event asks for them
 //   (`deliver`), the server leases them, the hook prints them for Claude
 //   (answers.mjs) and the host, then acks the claim.
+// - Only the host can start or stop sharing (#14; plan:
+//   docs/plans/2026-12-09-14-steer-box.md): every PreToolUse, shared or not,
+//   subagents' included, denies a call that names Tap In's local folder or
+//   its server (guard.mjs). Local only; a denied call sends no step.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -73,6 +77,7 @@ import {
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
 import { answerOutput } from "./answers.mjs";
+import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
@@ -305,6 +310,14 @@ async function handle(name, event) {
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
 
+  // #14: Tap In's files and server are the host's alone.
+  if (name === "PreToolUse" && guarded(event)) {
+    return {
+      systemMessage: BLOCKED_HOST,
+      hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: BLOCKED_CLAUDE },
+    };
+  }
+
   // #11: the host's /tap-in:ask-teammate turn is over, so its raw note goes.
   if (name === "Stop" && !event.agent_id) endAskCommand(sessionId, event.prompt_id);
 
@@ -314,6 +327,15 @@ async function handle(name, event) {
   const output = await eventOutput(sessionId, name, event);
   // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
   return mergeOutputs(toolOutput, output);
+}
+
+/** The guard (#14), failing open: if it throws, the call goes ahead. */
+function guarded(/** @type {Record<string, unknown>} */ event) {
+  try {
+    return touchesTapIn(event);
+  } catch {
+    return false;
+  }
 }
 
 /**

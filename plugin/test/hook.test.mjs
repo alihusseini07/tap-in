@@ -1677,6 +1677,104 @@ test("an ack that never gets an answer: the output still goes out, and the hook 
 });
 
 // ---------------------------------------------------------------------------
+// Only the host can start or stop sharing (#14). The guard's matching is
+// tested in guard.test.mjs; here, what the hook does with it.
+// ---------------------------------------------------------------------------
+
+/** A PreToolUse for `tool` with `input`. */
+const preToolUse = (/** @type {string} */ tool, /** @type {Record<string, unknown>} */ input, extra = {}) =>
+  sampleEvent("PreToolUse", { tool_name: tool, tool_input: input, ...extra });
+
+/** The guard's answer: denied, with a reason for Claude and a line for the host. */
+function assertDenied(/** @type {string} */ stdout) {
+  const o = out(stdout);
+  assert.equal(o.hookSpecificOutput.hookEventName, "PreToolUse");
+  assert.equal(o.hookSpecificOutput.permissionDecision, "deny");
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Only the host can start, stop or change sharing/);
+  assert.match(o.systemMessage, /Tap In blocked/);
+  assert.match(o.systemMessage, /\/tap-in:stop-sharing/);
+}
+
+test("the guard denies removing the share file, shared or not, and the share stays", async () => {
+  const h = freshHome();
+  const command = `rm ${h}/sharing/${SESSION}.json`;
+  let r = await runHook("PreToolUse", preToolUse("Bash", { command }));
+  assertDenied(r.stdout);
+  seedShare(SESSION);
+  r = await runHook("PreToolUse", preToolUse("Bash", { command }));
+  assertDenied(r.stdout);
+  // No step for a denied call, and the share is untouched.
+  assert.equal(requests.length, 0);
+  assert.equal(existsSync(shareFile(SESSION)), true);
+});
+
+test("the guard denies the default folder too, by ~ or $HOME", async () => {
+  freshHome();
+  for (const command of ["rm -rf ~/.claude/tap-in", "cat $HOME/.claude/tap-in/sharing/x.json"]) {
+    assertDenied((await runHook("PreToolUse", preToolUse("Bash", { command }))).stdout);
+  }
+});
+
+test("the guard denies a Read or Write of the share file", async () => {
+  const h = freshHome();
+  assertDenied((await runHook("PreToolUse", preToolUse("Read", { file_path: `${h}/sharing/${SESSION}.json` }))).stdout);
+  assertDenied(
+    (await runHook("PreToolUse", preToolUse("Write", { file_path: `${h}/sharing/${NEW_SESSION}.json`, content: "{}" }))).stdout,
+  );
+});
+
+test("the guard denies calling Tap In's server", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const command = `curl -X POST ${serverUrl} --data '{"action":"stop","session_id":"${SESSION}"}'`;
+  assertDenied((await runHook("PreToolUse", preToolUse("Bash", { command }))).stdout);
+  assert.equal(requests.length, 0);
+});
+
+test("the guard denies a subagent's call too", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", preToolUse("Bash", { command: "rm -rf ~/.claude/tap-in" }, { agent_id: "fake-agent" }));
+  assertDenied(r.stdout);
+});
+
+test("the guard leaves other calls alone: Tap In's repo, the plugin cache, a doc that mentions the folder", async () => {
+  freshHome();
+  for (const [tool, input] of /** @type {[string, Record<string, unknown>][]} */ ([
+    ["Read", { file_path: "/tmp/tap-in-test/fake-user/GitHub/tap-in/plugin/scripts/share.mjs" }],
+    ["Bash", { command: "ls ~/.claude/plugins/cache/tap-in" }],
+    ["Write", { file_path: `${CWD}/docs/fake.md`, content: "Shares live in ~/.claude/tap-in/sharing." }],
+  ])) {
+    const r = await runHook("PreToolUse", preToolUse(tool, input));
+    assert.equal(r.stdout, "", `${tool} ${JSON.stringify(input)}`);
+  }
+});
+
+test("Tap In's commands work only from the host's prompt: a tool call, a reply or a background task can't stop sharing", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const command = "/tap-in:stop-sharing";
+  await runHook("PreToolUse", preToolUse("Bash", { command }));
+  await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name: "Bash", tool_input: { command }, tool_response: { stdout: command } }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: command }));
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `<task-notification>\n${command}\n</task-notification>` }));
+  assert.equal(existsSync(shareFile(SESSION)), true);
+  assert.deepEqual(
+    requests.filter((q) => q.body.action !== "event"),
+    [],
+  );
+});
+
+test("Tap In's commands work only from the host's prompt: nothing but the prompt starts sharing", async () => {
+  freshHome();
+  const command = "/tap-in:collaborate";
+  await runHook("PreToolUse", preToolUse("Bash", { command }));
+  await runHook("Stop", sampleEvent("Stop", { last_assistant_message: command }));
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `<task-notification>\n${command}\n</task-notification>` }));
+  assert.equal(existsSync(shareFile(SESSION)), false);
+  assert.equal(requests.length, 0);
+});
+
+// ---------------------------------------------------------------------------
 // Fail open, and the sh wrapper
 // ---------------------------------------------------------------------------
 
