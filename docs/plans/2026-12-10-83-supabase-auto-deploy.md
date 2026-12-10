@@ -163,6 +163,23 @@ One job, `deploy` (`timeout-minutes: 15`):
   - locally, `supabase db push --linked --dry-run` says "Remote database is up to date";
   - results recorded here. If a run fails, a fix goes in a follow-up PR.
 
+#### Stage 3 results (Dec 10)
+
+- **Where it went:** #85 merged Stages 1–2 as `769f42b`, as "Part of #83" rather than "Closes", so the issue stayed open until this check (Ali, Dec 10). These results land in a docs-only PR, which closes #83 and starts no deploy. They're also on #83 as a comment.
+- **Run [48616022839](https://github.com/alihusseini07/tap-in/actions/runs/48616022839),** a `push` to `main` from the merge, started because the workflow file is in its own `paths`: success, in 25 s.
+  - Link: "Finished supabase link." The `production` environment's token works from Actions.
+  - Push: "Remote database is up to date." There were no new migrations; #17's was deployed by hand on Dec 10.
+  - Deploy: "Deployed Functions on project felvhjsudefownltvgub: hook".
+  - Smoke test: "start returned a https://tap-in-live.vercel.app/s/ link, and stop revoked it."
+- **Run [48616172255](https://github.com/alihusseini07/tap-in/actions/runs/48616172255),** a `workflow_dispatch` from `main`: success, with the same four lines.
+- **The logs' `::error::…` text** is only the setup action's and the smoke step's scripts being echoed, not errors that happened. Search a log for the real lines above.
+- **Checked afterwards from a laptop:**
+  - `supabase db push --linked --dry-run`: "Remote database is up to date";
+  - `hook` is ACTIVE at v7, with versions added by Ali's token check and both runs (the `--use-api` key finding);
+  - 0 live sessions on the hosted project;
+  - 10 ended `deploy-check` sessions in all, from #32's checks, Stage 1 and the two runs.
+- **The issue's "done when" is met,** except that no run has yet applied a real new migration. The next PR with one (#78 or #18, likely) will be the first. If it fails, `CLAUDE.md` "Deploying" has the manual fallback.
+
 ## Tests first
 
 There's no unit test for a workflow. The proof is:
