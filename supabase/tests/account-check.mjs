@@ -13,7 +13,7 @@
 // verifyOtp, finish_account_move), checks who sees what, then deletes
 // everything it created. Exit code 0 means every check passed.
 //
-// Each run uses 3 anonymous sign-ins and sends 3 emails (local limits:
+// Each run uses 4 anonymous sign-ins and sends 4 emails (local limits:
 // `[auth.rate_limit]` in supabase/config.toml).
 
 import { randomUUID } from "node:crypto";
@@ -116,6 +116,16 @@ async function main() {
     check("an anonymous browser that attaches an email it hasn't proved is not an account", named.error?.code === "28000");
     const made = await intruder.rpc("create_device_code");
     check("so it can't make a connect code either", made.error?.code === "28000");
+    const { data: still } = await intruder.auth.getUser();
+    check("it stays anonymous, with no email, until the address confirms", still.user?.is_anonymous === true && !still.user?.email);
+    // The address's real owner then signs in with a code: their own user, not the intruder's.
+    const owner = createClient(keys.url, keys.publishable, NO_SESSION);
+    const ownerAnon = must(await owner.auth.signInAnonymously(), "owner anonymous").user.id;
+    userIds.push(ownerAnon);
+    await sleep(1100);
+    const ownerIn = await signIn(owner, `fake-not-mine-${run}@example.com`);
+    userIds.push(ownerIn.userId);
+    check("the address's owner signs in to their own user, not the intruder's", ownerIn.userId !== intruderId);
 
     // --- Stopping sharing still cuts the account off ---------------------
     must(await server.rpc("stop_sharing", { p_claude_session_id: claudeIds[0] }), "stop A");

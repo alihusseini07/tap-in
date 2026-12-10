@@ -80,14 +80,18 @@ function NameField({
   name: string | null
   onSaved: () => Promise<void>
 }) {
-  const [editing, setEditing] = useState(name === null)
+  // The form shows while the account has no name, or while it's being
+  // changed. Derived, not kept: the name can arrive after the page first loads
+  // (a sign-in link finishes moving the joins after it).
+  const [changing, setChanging] = useState(false)
+  const editing = changing || name === null
   const [value, setValue] = useState(name ?? localStorage.getItem(NAME_KEY) ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   // After Save or Cancel, focus goes back to Change rather than the page.
   const [returnFocus, setReturnFocus] = useState(false)
   const close = () => {
-    setEditing(false)
+    setChanging(false)
     setReturnFocus(true)
   }
 
@@ -106,7 +110,7 @@ function NameField({
           className={quietButton}
           onClick={() => {
             setValue(name)
-            setEditing(true)
+            setChanging(true)
           }}
         >
           Change
