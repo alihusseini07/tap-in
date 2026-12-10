@@ -3,10 +3,14 @@
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
 // docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md,
 // docs/plans/2026-12-09-14-steer-box.md, docs/plans/2026-12-09-16-approval-gate.md,
-// docs/plans/2026-12-10-17-answer-questions.md.
+// docs/plans/2026-12-10-17-answer-questions.md,
+// docs/plans/2026-12-10-78-wake-claude.md.
 //
 // One JSON body, POST only:
-//   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
+//   {"action": "start", "session_id": "<uuid>", "project": "<folder name>",
+//    "skills"?: [{"name", "description"}]}   (#78: the project's skills a
+//    viewer may pick, redacted on the laptop; a list the database refuses is
+//    dropped, and sharing starts without it)
 //     -> {"url": "<web>/s/<token>", "reused": bool}
 //     With "device_key" (#59: the plugin's key, once its Claude Code is
 //     linked to an account): the session records its host, and the reply
@@ -38,7 +42,15 @@
 //     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
 //         "answer", "note", "answered_by", "recommendation", "options",
 //         "repeat"}], "steers": [{"steer_id", "body", "author_name",
-//         "created_at", "repeat"}]}   or {} when there are none.
+//         "created_at", "repeat", "skill"}]}   or {} when there are none
+//        (#78: `skill` is a project skill the viewer asked Claude to run).
+//   {"action": "listen", "session_id": "<uuid>", "wait_s"?}
+//     -> the same as an event's deliver reply (#78): the plugin's idle
+//        listener leases pending answers and steers while Claude is idle,
+//        then wakes it with them. It records no step, so it never counts as
+//        the host being there (#43). With `wait_s` (0–20, default 0) it
+//        looks again every second until something comes or the time is up.
+//        {"live": false} when the session isn't live.
 //   {"action": "ack", "session_id": "<uuid>", "claim_id": "<uuid>"}
 //     -> {"delivered": n, "steers_delivered": n}   (#10, #14: the hook
 //        printed that claim's answers and steers; ack_answers and
@@ -116,6 +128,17 @@ function durationMs(body: Body): number | undefined {
   const v = body.duration_ms;
   return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 2_147_483_647 ? v : undefined;
 }
+
+/**
+ * #78: longest a `listen` may wait on the server, and how often it looks
+ * again. Well inside the edge runtime's wall-clock limit (150 s on the free
+ * plan), and short enough that the listener notices the host typing soon.
+ */
+const MAX_LISTEN_WAIT_S = 20;
+const LISTEN_STEP_MS = 1000;
+
+/** #78: longest skill list accepted, as JSON (30 skills of up to 64 + 300 characters fit). */
+const MAX_SKILLS_JSON = 20_000;
 
 /** Longest brief accepted, as JSON (the plugin caps each field well below this). */
 const MAX_BRIEF_JSON = 40_000;
@@ -211,6 +234,31 @@ export default {
       return live.data ? null : Response.json({ live: false });
     };
 
+    /**
+     * #10, #14, #78: lease the session's pending answers (claim_answers) and
+     * viewers' steers (claim_steers) under one claim id. The claim to send,
+     * null when there's nothing, or a server error.
+     */
+    const claimDelivery = async (where: string) => {
+      const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
+      if (claimed.error) return serverError(`${where}:claim`, claimed.error);
+      const rows = claimed.data ?? [];
+      // One claim for both, so the hook sends one ack: the answers' id, or a new one.
+      const claimId: string = rows[0]?.claim_id ?? crypto.randomUUID();
+      const steered = await db.rpc("claim_steers", { p_claude_session_id: sessionId, p_claim_id: claimId });
+      // Answers already leased still go out; the steers come at a later hook.
+      if (steered.error) console.error(JSON.stringify({ where: `${where}:claim_steers`, code: steered.error.code ?? "unknown" }));
+      const steers = steered.error ? [] : (steered.data ?? []);
+      if (rows.length === 0 && steers.length === 0) return null;
+      console.log(JSON.stringify({ action: "claim", from: where, claim: claimId, answers: rows.length, steers: steers.length }));
+      // claim_answers' columns are what goes out; the claim id once, not per answer.
+      return {
+        claim_id: claimId,
+        answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
+        steers,
+      };
+    };
+
     switch (body.action) {
       case "start": {
         // The folder name only, never a path (it can hold the host's username).
@@ -228,13 +276,20 @@ export default {
           if (found.error) return serverError("start", found.error);
           host = found.data;
         }
-        const { data, error } = await db
-          .rpc("start_sharing", {
-            p_claude_session_id: sessionId,
-            p_project: project ?? undefined,
-            p_host_user: host?.user_id ?? undefined,
-          })
-          .single<{ session_id: string; token: string; reused: boolean }>();
+        // #78: the project's skills viewers may pick, checked by valid_skills.
+        // A list it refuses mustn't stop sharing: start without it.
+        const skills = Array.isArray(body.skills) && JSON.stringify(body.skills).length <= MAX_SKILLS_JSON ? body.skills : undefined;
+        const start = (withSkills: boolean) =>
+          db
+            .rpc("start_sharing", {
+              p_claude_session_id: sessionId,
+              p_project: project ?? undefined,
+              p_skills: withSkills ? skills : undefined,
+              p_host_user: host?.user_id ?? undefined,
+            })
+            .single<{ session_id: string; token: string; reused: boolean }>();
+        let { data, error } = await start(skills !== undefined);
+        if (error?.code === "22023" && skills !== undefined) ({ data, error } = await start(false));
         if (error || !data) return serverError("start", error);
         console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host }));
         return Response.json(
@@ -285,23 +340,26 @@ export default {
         // context reaches the main agent (never a subagent's: its context
         // stays in the subagent).
         if (body.deliver !== true || !DELIVERY_EVENTS.has(event) || (body.agent_id !== undefined && body.agent_id !== null)) return Response.json({});
-        const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
-        if (claimed.error) return serverError("claim", claimed.error);
-        const rows = claimed.data ?? [];
-        // One claim for both, so the hook sends one ack: the answers' id, or a new one.
-        const claimId: string = rows[0]?.claim_id ?? crypto.randomUUID();
-        const steered = await db.rpc("claim_steers", { p_claude_session_id: sessionId, p_claim_id: claimId });
-        // Answers already leased still go out; the steers come at a later hook.
-        if (steered.error) console.error(JSON.stringify({ where: "claim_steers", code: steered.error.code ?? "unknown" }));
-        const steers = steered.error ? [] : (steered.data ?? []);
-        if (rows.length === 0 && steers.length === 0) return Response.json({});
-        console.log(JSON.stringify({ action: "claim", claim: claimId, answers: rows.length, steers: steers.length }));
-        // claim_answers' columns are what goes out; the claim id once, not per answer.
-        return Response.json({
-          claim_id: claimId,
-          answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
-          steers,
-        });
+        const claim = await claimDelivery("event");
+        return claim instanceof Response ? claim : Response.json(claim ?? {});
+      }
+
+      case "listen": {
+        // #78: the idle listener (a Stop hook with asyncRewake). The same
+        // lease as an event's deliver, but no step: polling isn't the host
+        // being there, so #43's idle end still fires.
+        const waitS = body.wait_s ?? 0;
+        if (typeof waitS !== "number" || !Number.isInteger(waitS) || waitS < 0 || waitS > MAX_LISTEN_WAIT_S) return badRequest();
+        const stopped = await notLive("listen");
+        if (stopped) return stopped;
+        const until = Date.now() + waitS * 1000;
+        for (;;) {
+          const claim = await claimDelivery("listen");
+          if (claim) return claim instanceof Response ? claim : Response.json(claim);
+          const left = until - Date.now();
+          if (left <= 0) return Response.json({});
+          await new Promise((resolve) => setTimeout(resolve, Math.min(LISTEN_STEP_MS, left)));
+        }
       }
 
       case "ack": {

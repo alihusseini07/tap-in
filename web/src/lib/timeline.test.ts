@@ -76,6 +76,7 @@ function steer(id: number, patch: Partial<Steer> = {}): Steer {
     body: 'Use the existing button styles',
     author_name: 'Maya',
     author_user: null,
+    skill: null,
     created_at: '2026-12-09T10:00:00.000Z',
     delivered_at: null,
     claim_id: null,

@@ -127,28 +127,28 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"status": string,"title": string | null
+                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
                   }
                   Update: {
-                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
                   }
                   Relationships: [
                     
                   ]
                 },"steers": {
                   Row: {
-                    "author_name": string,"author_user": string | null,"body": string,"claim_id": string | null,"claimed_at": string | null,"created_at": string,"delivered_at": string | null,"id": number,"session_id": string
+                    "author_name": string,"author_user": string | null,"body": string,"claim_id": string | null,"claimed_at": string | null,"created_at": string,"delivered_at": string | null,"id": number,"session_id": string,"skill": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_name": string,"author_user"?: string | null,"body": string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id": string
+                    "author_name": string,"author_user"?: string | null,"body": string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id": string,"skill"?: string | null
                   }
                   Update: {
-                    "author_name"?: string,"author_user"?: string | null,"body"?: string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id"?: string
+                    "author_name"?: string,"author_user"?: string | null,"body"?: string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id"?: string,"skill"?: string | null
                   }
                   Relationships: [
                     {
@@ -323,7 +323,7 @@ isOneToOne: false
                            },
 "claim_steers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: {
-              "author_name": string,"body": string,"created_at": string,"repeat": boolean,"steer_id": number
+              "author_name": string,"body": string,"created_at": string,"repeat": boolean,"skill": string,"steer_id": number
             }[]
                            },
 "create_approval":
@@ -390,7 +390,7 @@ isOneToOne: false
 { Args: { "p_device_id": string }; Returns: undefined
                            },
 "send_steer":
-{ Args: { "p_body": string,"p_session_id": string }; Returns: {
+{ Args: { "p_body": string,"p_session_id": string,"p_skill"?: string }; Returns: {
               "author_name": string,
 "author_user": string | null,
 "body": string,
@@ -399,7 +399,8 @@ isOneToOne: false
 "created_at": string,
 "delivered_at": string | null,
 "id": number,
-"session_id": string
+"session_id": string,
+"skill": string | null
             }
                           SetofOptions: {
         from: "*"
@@ -429,7 +430,7 @@ isOneToOne: false
             }[]
                            },
 "start_sharing":
-{ Args: { "p_claude_session_id": string,"p_host_user"?: string,"p_project"?: string }; Returns: {
+{ Args: { "p_claude_session_id": string,"p_host_user"?: string,"p_project"?: string,"p_skills"?: Json }; Returns: {
               "reused": boolean,"session_id": string,"token": string
             }[]
                            },
@@ -438,6 +439,9 @@ isOneToOne: false
                            },
 "valid_options":
 { Args: { "p_options": Json }; Returns: boolean
+                           },
+"valid_skills":
+{ Args: { "p_skills": Json }; Returns: boolean
                            },
 "viewer_name":
 { Args: { "p_session_id": string }; Returns: string

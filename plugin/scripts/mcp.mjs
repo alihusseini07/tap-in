@@ -38,6 +38,7 @@ import {
   writeCall,
 } from "./share.mjs";
 import { textCleaner } from "./steps.mjs";
+import { projectSkills } from "./skills.mjs";
 
 /** Protocol versions we speak, newest first. Claude Code 2.1.337 asks for 2025-11-25. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -92,7 +93,7 @@ async function askTeammate(args, toolUseId) {
         true,
       );
     }
-    started = await startShare(sessionId, projectDir);
+    started = await startShare(sessionId, projectDir, { skills: projectSkills(projectDir) });
     if (!started) {
       return result(
         `Not sent: Tap In couldn't reach its server to start sharing this session, so the brief wasn't sent. Nothing from this session was shared. ${NOT_YOURS}`,
@@ -128,7 +129,7 @@ async function askTeammate(args, toolUseId) {
   ];
   if (started) {
     lines.push(
-      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output and your replies are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
+      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
     );
   }
   return result(lines.join("\n"));

@@ -56,7 +56,7 @@ select throws_ok(format($$select * from public.start_device_link(%L)$$, current_
   'an account cannot call start_device_link');
 select throws_ok(format($$select * from public.device_account(%L)$$, current_setting('test.hash1')), '42501', null,
   'an account cannot call device_account');
-select throws_ok($$select * from public.start_sharing('fake-dev-one', 'x', '00000000-0000-4000-8000-000000000e01')$$, '42501', null,
+select throws_ok($$select * from public.start_sharing('fake-dev-one', 'x', p_host_user => '00000000-0000-4000-8000-000000000e01')$$, '42501', null,
   'an account cannot call start_sharing');
 select throws_ok($$select * from public.device_links$$, '42501', null, 'an account cannot read device_links');
 select throws_ok($$select key_hash from public.devices$$, '42501', null, 'an account cannot read key hashes');
@@ -135,7 +135,7 @@ select ok((select last_used_at is not null from public.devices where key_hash = 
 
 set local role service_role;
 select set_config('test.s1', (select row_to_json(r)::text
-  from public.start_sharing('fake-dev-one', 'demo-app', '00000000-0000-4000-8000-000000000e01') r), true);
+  from public.start_sharing('fake-dev-one', 'demo-app', p_host_user => '00000000-0000-4000-8000-000000000e01') r), true);
 select set_config('test.plain', (select row_to_json(r)::text from public.start_sharing('fake-dev-plain', 'demo-app') r), true);
 reset role;
 
@@ -154,7 +154,7 @@ reset role;
 
 -- The same link again (reused): one row for the host, not two.
 set local role service_role;
-select is((select reused from public.start_sharing('fake-dev-one', 'demo-app', '00000000-0000-4000-8000-000000000e01')), true,
+select is((select reused from public.start_sharing('fake-dev-one', 'demo-app', p_host_user => '00000000-0000-4000-8000-000000000e01')), true,
   'sharing again while live reuses the link');
 reset role;
 select is((select count(*)::int from public.viewers where user_id = '00000000-0000-4000-8000-000000000e01'), 1,
@@ -173,7 +173,7 @@ reset role;
 -- Sharing again after a stop: a new link, and the host joins it.
 set local role service_role;
 select set_config('test.s1again', (select row_to_json(r)::text
-  from public.start_sharing('fake-dev-one', 'demo-app', '00000000-0000-4000-8000-000000000e01') r), true);
+  from public.start_sharing('fake-dev-one', 'demo-app', p_host_user => '00000000-0000-4000-8000-000000000e01') r), true);
 reset role;
 select isnt(current_setting('test.s1again')::json->>'token', current_setting('test.s1')::json->>'token',
   'sharing again after a stop makes a new link');
@@ -204,7 +204,7 @@ reset role;
 set local role service_role;
 select is((select count(*)::int from public.device_account(current_setting('test.hash1'))), 0,
   'a disconnected key belongs to nobody');
-select set_config('test.s2', (select row_to_json(r)::text from public.start_sharing('fake-dev-two', 'demo-app', null) r), true);
+select set_config('test.s2', (select row_to_json(r)::text from public.start_sharing('fake-dev-two', 'demo-app', p_host_user => null) r), true);
 reset role;
 select is((select host_user from public.sessions where claude_session_id = 'fake-dev-two'), null,
   'so its next session has no host');

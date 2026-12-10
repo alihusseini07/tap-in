@@ -72,6 +72,12 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
   - Tap In's commands act only in the host's own prompt, its skills can't be run by Claude, and the server needs Claude's session id.
 - **Steers ride the answers' lease,** with one claim and one ack per hook. A note sent while Claude is idle waits for the host's next prompt; telling the host is #18.
 
+**Decided Dec 10 (Ali, during #78, waking an idle Claude):**
+
+- **A note or a teammate's answer wakes an idle Claude while shared,** through a background Stop listener (`asyncRewake`), on by default; the host can turn it off (`wake_on_notes`). Same labels and lease as before; no wake in `-p`. Before #78, a note sent while Claude was idle waited for the host's next prompt.
+- **Viewers can ask Claude to run one of the project's own skills** (`.claude/skills/`, only those Claude may invoke) from a picker on the page. Their names and descriptions are sent, redacted, when sharing starts. Tap In's commands and Claude Code's built-ins stay host-only.
+- **No per-viewer limit on wakes** for now, beyond Claude Code's own cap.
+
 **Decided Dec 9 (Ali, during #16, permission prompts):**
 
 - **Prompts are synced while shared.** Every permission prompt the host gets also shows on the live page, as an approval; whoever answers first decides, the host in the terminal or a viewer on the page.
@@ -134,7 +140,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
     - each tool call appears when it starts (PreToolUse) as a plain line: reading a file, searching, fetching a page, editing a file, running a command;
     - it's marked done, with a short result, when it finishes (PostToolUse);
     - plus the host's prompts and Claude's replies.
-  - **Steer box:** a note reaches Claude after its current step, usually within seconds.
+  - **Steer box:** a note reaches Claude after its current step, usually within seconds; if Claude is idle, it wakes it (#78).
   - **Limit:** Claude's own text shows up only once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
   - The rest: the host's permission prompts, answerable from the page while shared (#16), Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
 - **Layout (Ali, Dec 9, #50):**

@@ -6,6 +6,7 @@ import { setAccountName } from '../lib/account.ts'
 import { sendAnswer } from '../lib/answer.ts'
 import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
 import { sendSteer } from '../lib/steer.ts'
+import { skillsFrom } from '../lib/skills.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
@@ -190,10 +191,12 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   })
   // #14: a note to Claude, under the joined name, or a name asked for in the
   // note bar (a /d/ link with none), then remembered as an answer's is.
-  const sendNote = async (body: string, given: string | null) => {
+  // #78: or a request to run one of the project's skills.
+  const sendNote = async (body: string, given: string | null, skill: string | null) => {
     if (!state.session) return { ok: false as const, reason: 'failed' as const }
-    return rememberName(await sendSteer(client, { token, sessionId: state.session.id, name: given, body }), given)
+    return rememberName(await sendSteer(client, { token, sessionId: state.session.id, name: given, body, skill }), given)
   }
+  const skills = skillsFrom(state.session?.skills)
   // Flip through what needs an answer (Ali, Dec 9), in the order it was
   // asked. One answered while the panel is open keeps its place (Ali, Dec 10);
   // an answered decision opened from its card shows on its own.
@@ -278,7 +281,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
               </ol>
             </main>
           </div>
-          <NoteBar stopped={stopped} needsName={!viewer.trim()} send={sendNote} />
+          <NoteBar stopped={stopped} needsName={!viewer.trim()} skills={skills} send={sendNote} />
         </div>
         {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
         <AnimatePresence initial={false}>

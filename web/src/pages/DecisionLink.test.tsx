@@ -46,6 +46,7 @@ const session = {
   status: 'live',
   created_at: '2026-12-09T10:00:00Z',
   ended_at: null,
+  skills: [],
 }
 
 const fullBrief = {

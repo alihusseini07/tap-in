@@ -18,6 +18,12 @@
       "title": "Hard-to-undo commands",
       "description": "While a session is shared, Bash commands containing one of these always ask you first, even in auto mode, and you or a viewer on the live page can answer. Comma-separated, e.g. \"git push, rm -rf\". Leave empty for Tap In's list; \"none\" turns it off.",
       "default": ""
+    },
+    "wake_on_notes": {
+      "type": "string",
+      "title": "Notes wake Claude",
+      "description": "While a session is shared, a viewer's note or a teammate's answer wakes Claude when it's idle, so it acts on it without waiting for your next prompt. Leave empty to keep this on; \"off\" turns it off, and notes then wait for your next prompt.",
+      "default": ""
     }
   }
 }
