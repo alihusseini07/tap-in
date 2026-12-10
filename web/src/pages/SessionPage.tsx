@@ -11,6 +11,7 @@ import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems, type Decision } from '../lib/timeline.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { useMediaQuery } from '../lib/useMediaQuery.ts'
+import { usePresence } from '../lib/usePresence.ts'
 import type { Answering } from './brief/AnswerForm.tsx'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout, { TopBar } from './Layout.tsx'
@@ -44,6 +45,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // not joined with again here: the answer already did, and changing `name`
   // would reconnect the page.
   const [answeredAs, setAnsweredAs] = useState<string | null>(null)
+  // Who else is watching (#15): this browser shows up to the others once
+  // joined, under its name (blank: "Guest"), and leaves when sharing stops.
+  const others = usePresence(client, state.status === 'live' ? (state.session?.id ?? null) : null, answeredAs ?? name ?? '')
   const items = timelineItems(state.timeline)
   const { scroller, onScroll } = useStickToBottom(items.length)
 
@@ -191,6 +195,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
         }`}
       >
         <TopBar
+          compact
           end={
             <>
               {state.timeline.decisions.size > 0 && (
@@ -200,7 +205,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                   onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                 />
               )}
-              <ViewerMenu name={viewer} onChangeName={() => setEditing(true)} />
+              <ViewerMenu name={viewer} others={others} onChangeName={() => setEditing(true)} />
             </>
           }
         >
@@ -300,9 +305,14 @@ function Header({ state }: { state: LiveState }) {
         {session?.host_name && <p className="truncate text-xs text-subtle">{session.host_name}'s session</p>}
       </div>
       {state.status === 'live' && (
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-xs font-medium text-success-text">
-          <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-success" />
-          <span>Live</span>
+        // On phones, just the green dot (Ali, Dec 9, #15); "Live" stays for
+        // screen readers and on hover.
+        <span
+          title="Live"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium text-success-text sm:border sm:border-success-border sm:bg-success-soft sm:px-2 sm:py-0.5"
+        >
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-success sm:size-1.5" />
+          <span className="max-sm:sr-only">Live</span>
         </span>
       )}
       {state.status === 'stopped' && (

@@ -1,17 +1,33 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import type { Watcher } from '../../lib/presence.ts'
 import { useTheme } from '../../lib/theme.ts'
+import { Initials } from './Avatar.tsx'
+import Watchers from './Watchers.tsx'
 
 /**
- * The viewer, as one round avatar in the top bar (#50, Ali, Dec 9). Its menu
- * holds who they're watching as, Change name, and light or dark mode, so the
- * bar itself stays quiet. Escape or a click outside closes it.
+ * The viewer, as one round avatar in the top bar (#50, Ali, Dec 9); on
+ * phones, three dots (#15). The other viewers' avatars sit just before it and
+ * open the same menu (#15). The menu holds who they're watching as, everyone
+ * else watching (on phones the only place for every name), Change name, and
+ * light or dark mode, so the bar itself stays quiet. Escape or a click outside
+ * closes it.
  */
-export default function ViewerMenu({ name, onChangeName }: { name: string; onChangeName: () => void }) {
+export default function ViewerMenu({
+  name,
+  others,
+  onChangeName,
+}: {
+  name: string
+  others: Watcher[]
+  onChangeName: () => void
+}) {
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
   const shown = name || 'Guest'
+  const listId = useId()
+  const reduced = useReducedMotion()
 
   useEffect(() => {
     if (!open) return
@@ -34,16 +50,21 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
   }, [open])
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative flex items-center gap-2">
+      <Watchers others={others} open={open} onToggle={() => setOpen((o) => !o)} />
       <button
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex size-8 items-center justify-center rounded-full bg-fill-strong text-xs font-semibold text-foreground transition-shadow duration-150 hover:ring-2 hover:ring-border-strong"
+        // On phones the tap area grows to 44 px without changing the look.
+        className="relative flex size-8 items-center justify-center rounded-full text-muted transition-[box-shadow,background-color] duration-150 max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:hover:bg-fill sm:hover:ring-2 sm:hover:ring-border-strong"
       >
-        {initials(shown)}
+        {/* On phones, three dots instead of your initials (Ali, Dec 9, #15),
+            leaving the bar's avatars to the other viewers. */}
+        <Initials name={shown} className="max-sm:hidden" />
+        <MoreIcon />
       </button>
       <AnimatePresence>
         {open && (
@@ -51,12 +72,29 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
+            transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
             className="absolute top-full right-0 z-30 mt-2 w-60 rounded-card border border-border bg-surface p-1.5 shadow-lg"
           >
             <p className="px-2.5 pt-1.5 pb-2 text-sm text-muted">
               Watching as <span className="font-medium break-words text-foreground">{shown}</span>
             </p>
+            {others.length > 0 && (
+              <div className="border-t border-border px-2.5 pt-2 pb-2">
+                <p id={listId} className="text-xs text-subtle">
+                  Also watching
+                </p>
+                <ul aria-labelledby={listId} className="mt-1.5 max-h-48 space-y-1.5 overflow-y-auto">
+                  {others.map((watcher) => (
+                    <li key={watcher.userId} className="flex items-center gap-2 text-sm text-foreground">
+                      <Initials name={watcher.name} small />
+                      <span className="min-w-0 truncate" title={watcher.name}>
+                        {watcher.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="border-t border-border pt-1.5">
               <MenuButton
                 onClick={() => {
@@ -89,14 +127,13 @@ function MenuButton({ onClick, children }: { onClick: () => void; children: Reac
   )
 }
 
-/** "Priya (fake)" → "PF"; one word → its first letter. */
-function initials(name: string): string {
-  const letters = name
-    .replace(/[^\p{L}\p{N}\s]/gu, '')
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.charAt(0))
-    .slice(0, 2)
-    .join('')
-  return letters.toUpperCase() || '?'
+/** Three dots in a row: "more". */
+function MoreIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5 sm:hidden" fill="currentColor">
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </svg>
+  )
 }

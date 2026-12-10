@@ -16,6 +16,15 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+// Who's watching (#15): each call's session id and name.
+const presenceCalls: [string | null, string][] = []
+let watching: { userId: string; name: string }[] = []
+vi.mock('../lib/usePresence.ts', () => ({
+  usePresence: (_client: unknown, sessionId: string | null, name: string) => {
+    presenceCalls.push([sessionId, name])
+    return watching
+  },
+}))
 const sent: unknown[] = []
 vi.mock('../lib/answer.ts', () => ({
   sendAnswer: async (_client: unknown, args: unknown) => {
@@ -145,6 +154,8 @@ beforeEach(() => {
   joinedAs.length = 0
   steered.length = 0
   steerResult = { ok: true }
+  presenceCalls.length = 0
+  watching = []
 })
 afterEach(() => {
   cleanup()
@@ -398,6 +409,50 @@ describe('the session page', () => {
     show({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(screen.queryByRole('button', { name: /needs? you/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
+  })
+
+  test("shows this viewer to the others while live, under the joined name, and leaves when sharing stops", () => {
+    const { unmount } = show({})
+    expect(presenceCalls.at(-1)).toEqual([SESSION_ID, 'Maya'])
+    unmount()
+
+    show({ status: 'stopped' })
+    expect(presenceCalls.at(-1)).toEqual([null, 'Maya'])
+  })
+
+  test('the other viewers show beside your avatar, three at most, then +N', () => {
+    watching = ['Ana', 'Ben Cole', 'Chloé', 'Dev', 'Eli'].map((name, i) => ({ userId: `fake-user-${i}`, name }))
+    show({})
+    const bar = screen.getByRole('button', { name: 'Also watching: Ana, Ben Cole, Chloé, Dev, Eli' })
+    expect(bar.textContent).toBe('ABCC+2')
+    expect([...bar.querySelectorAll('[title]')].map((el) => el.getAttribute('title'))).toEqual([
+      'Ana',
+      'Ben Cole',
+      'Chloé',
+      'Dev, Eli',
+    ])
+  })
+
+  test('the avatars open your menu, which lists everyone else watching', () => {
+    watching = ['Ana', 'Ben Cole', 'Chloé', 'Dev', 'Eli'].map((name, i) => ({ userId: `fake-user-${i}`, name }))
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: /^Also watching/ }))
+    expect(screen.getByText(/Watching as/).textContent).toBe('Watching as Maya')
+    const list = screen.getByRole('list', { name: 'Also watching' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'AAna',
+      'BCBen Cole',
+      'CChloé',
+      'DDev',
+      'EEli',
+    ])
+  })
+
+  test('nobody else watching: no avatars or list, just your own', () => {
+    show({})
+    expect(screen.queryByRole('button', { name: /^Also watching/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
+    expect(screen.queryByText('Also watching')).toBeNull()
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {
