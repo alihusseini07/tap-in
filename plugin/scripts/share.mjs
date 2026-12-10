@@ -170,25 +170,79 @@ export async function startShare(sessionId, cwd, { promptId } = {}) {
 
 /** What the host is told when sharing starts, by /collaborate or ask_teammate. */
 export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return `Tap In is sharing this session. Anyone with this link can watch, steer, and approve or deny actions Claude asks you about: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
 }
 
 // ---------------------------------------------------------------------------
-// Call files (#8)
+// Per-call files (#8, #16)
 // ---------------------------------------------------------------------------
 
 /** Claude Code's call ids are toolu_… ; anything else never names a file. */
 const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
-/** Call files older than this belong to calls that never ran (denied). */
+/** Call and command files older than this belong to calls that never ran (denied). */
 const CALL_FILE_MAX_AGE_MS = 24 * 3600 * 1000;
 
-function callsDir() {
-  return join(tapInDir(), "calls");
+/**
+ * One folder of per-call files under tapInDir(): <folder>/<tool_use_id>.json,
+ * private to the host. An id that isn't shaped like Claude Code's never names
+ * a file, so it can't point outside the folder.
+ * @template T
+ * @typedef {{
+ *   read(id: unknown): T | null,
+ *   write(id: unknown, record: T): boolean,
+ *   remove(id: unknown): void,
+ *   ids(): string[],
+ *   sweep(maxAgeMs: number): void,
+ * }} CallFiles
+ */
+
+/**
+ * The per-call files in `folder`: ask_teammate's call files (#8) and #16's
+ * prompt notes (gate.mjs).
+ * @template T
+ * @param {string} folder
+ * @returns {CallFiles<T>}
+ */
+export function callFiles(folder) {
+  const dir = () => join(tapInDir(), folder);
+  const path = (/** @type {unknown} */ id) => (typeof id === "string" && CALL_ID.test(id) ? join(dir(), `${id}.json`) : null);
+  return {
+    read(id) {
+      const file = path(id);
+      if (!file) return null;
+      try {
+        const record = JSON.parse(readFileSync(file, "utf8"));
+        return record !== null && typeof record === "object" ? record : null;
+      } catch {
+        return null;
+      }
+    },
+    write(id, record) {
+      const file = path(id);
+      if (!file) return false;
+      writePrivate(file, record);
+      return true;
+    },
+    remove(id) {
+      const file = path(id);
+      if (file) rmSync(file, { force: true });
+    },
+    ids: () => safeReaddir(dir()).map((file) => file.replace(/\.json$/, "")).filter((id) => CALL_ID.test(id)),
+    sweep: (maxAgeMs) => sweepDir(dir(), maxAgeMs),
+  };
 }
 
-/** The call file's path, or null for an id that isn't safe as a file name. */
-function callPath(/** @type {unknown} */ toolUseId) {
-  return typeof toolUseId === "string" && CALL_ID.test(toolUseId) ? join(callsDir(), `${toolUseId}.json`) : null;
+/** Delete the files in `dir` older than `maxAgeMs`. */
+function sweepDir(/** @type {string} */ dir, /** @type {number} */ maxAgeMs) {
+  const now = Date.now();
+  for (const file of safeReaddir(dir)) {
+    try {
+      const path = join(dir, file);
+      if (now - statSync(path).mtimeMs > maxAgeMs) rmSync(path, { force: true });
+    } catch {
+      // Gone already.
+    }
+  }
 }
 
 /**
@@ -204,44 +258,18 @@ function callPath(/** @type {unknown} */ toolUseId) {
  * }} CallRecord
  */
 
-/** @returns {CallRecord | null} */
-export function readCall(/** @type {unknown} */ toolUseId) {
-  const path = callPath(toolUseId);
-  if (!path) return null;
-  try {
-    const record = JSON.parse(readFileSync(path, "utf8"));
-    return record !== null && typeof record === "object" ? record : null;
-  } catch {
-    return null;
-  }
-}
+/** @type {CallFiles<CallRecord>} */
+const calls = callFiles("calls");
 
+export const readCall = (/** @type {unknown} */ toolUseId) => calls.read(toolUseId);
 /** @returns {boolean} whether it was written */
-export function writeCall(/** @type {unknown} */ toolUseId, /** @type {CallRecord} */ record) {
-  const path = callPath(toolUseId);
-  if (!path) return false;
-  writePrivate(path, record);
-  return true;
-}
-
-export function deleteCall(/** @type {unknown} */ toolUseId) {
-  const path = callPath(toolUseId);
-  if (path) rmSync(path, { force: true });
-}
+export const writeCall = (/** @type {unknown} */ toolUseId, /** @type {CallRecord} */ record) => calls.write(toolUseId, record);
+export const deleteCall = (/** @type {unknown} */ toolUseId) => calls.remove(toolUseId);
 
 /** Delete call files left by calls that never ran, and old command files. */
 export function sweepCalls() {
-  const now = Date.now();
-  for (const dir of [callsDir(), commandsDir()]) {
-    for (const file of safeReaddir(dir)) {
-      try {
-        const path = join(dir, file);
-        if (now - statSync(path).mtimeMs > CALL_FILE_MAX_AGE_MS) rmSync(path, { force: true });
-      } catch {
-        // Gone already.
-      }
-    }
-  }
+  calls.sweep(CALL_FILE_MAX_AGE_MS);
+  sweepDir(commandsDir(), CALL_FILE_MAX_AGE_MS);
 }
 
 // ---------------------------------------------------------------------------

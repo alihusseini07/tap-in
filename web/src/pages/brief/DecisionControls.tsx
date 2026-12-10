@@ -1,8 +1,9 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { answerLabel, parseOptions, recommendedIndex, type Option } from '../../lib/brief.ts'
+import { answerLabel, awaitingAnswer, parseOptions, recommendedIndex, type Option } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Summary } from '../session/parts.tsx'
+import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
 import { Dot } from './Digest.tsx'
 
@@ -32,22 +33,26 @@ export default function DecisionControls({
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
   const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
+  // #16: a permission prompt is approved or denied, and only until its deadline.
+  const approval = decision.kind === 'approval'
+  const now = useNow(5_000)
 
   // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
   const [choice, setChoice] = useState<string | null>(null)
   const [sent, setSent] = useState(false)
-  const canAnswer = answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status)
+  const canAnswer =
+    answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status) && (!approval || awaitingAnswer(decision, now))
   const choose = canAnswer
     ? (answer: string) => {
         if (choice === null) onFormToggle?.(true)
         setChoice(answer)
       }
     : undefined
-  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0)
+  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0, decision.kind)
 
   // Collapsible, so the digest above gets the room when reading (Ali, Dec 9).
   const [shown, setShown] = useState(true)
-  const title = options.length ? 'Options' : 'Approve or reject'
+  const title = options.length ? 'Options' : approval ? 'Approve or deny' : 'Approve or reject'
   const pick = decision.recommendation ? `Claude recommends ${choiceLabel(decision.recommendation, options.length > 0)}` : null
 
   const reduced = useReducedMotion()
@@ -103,7 +108,7 @@ export default function DecisionControls({
               transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
               className="overflow-hidden text-sm text-muted"
             >
-              {[options.length > 0 && `${options.length} options`, answered ? `Answered: ${choiceLabel(answered, options.length > 0)}` : pick]
+              {[options.length > 0 && `${options.length} options`, answered ? `Answered: ${choiceLabel(answered, options.length > 0, decision.kind)}` : pick]
                 .filter(Boolean)
                 .join(' · ')}
             </motion.p>
@@ -157,7 +162,7 @@ export default function DecisionControls({
             ) : (
               <>
                 <ChoiceButton label="Approve" tone="approve" selected={choice === 'approve'} onClick={() => choose('approve')} />
-                <ChoiceButton label="Reject" tone="reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
+                <ChoiceButton label={approval ? 'Deny' : 'Reject'} tone="reject" selected={choice === 'reject'} onClick={() => choose('reject')} />
               </>
             )}
           </div>
@@ -167,6 +172,7 @@ export default function DecisionControls({
             answer={choice}
             label={chosenLabel}
             answering={answering}
+            finePrint={approval ? 'Answers are final: Claude Code acts on it right away.' : undefined}
             onSent={() => {
               onFormToggle?.(false)
               setSent(true)
@@ -187,10 +193,10 @@ export default function DecisionControls({
 /** Statuses answer_decision accepts. */
 const ANSWERABLE = new Set(['open', 'provisional', 'escalated'])
 
-/** What the Send button names: an option's label, or Approve, Reject, None of these. */
-function choiceLabel(choice: string, withOptions: boolean): string {
+/** What the Send button names: an option's label, or Approve, Reject (Deny for an approval), None of these. */
+function choiceLabel(choice: string, withOptions: boolean, kind?: string): string {
   if (choice === 'reject' && withOptions) return 'None of these'
-  return answerLabel(choice)
+  return answerLabel(choice, kind)
 }
 
 // Approve and Reject carry only a subtle green or red outline (Ali, Dec 9):

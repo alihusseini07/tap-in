@@ -25,6 +25,7 @@ export default function AnswerForm({
   answer,
   label,
   answering,
+  finePrint = 'Answers are final: Claude gets it at its next step.',
   onSent,
 }: {
   /** What's sent: an option's label, `approve` or `reject`. */
@@ -32,6 +33,8 @@ export default function AnswerForm({
   /** What the button says: "Send: <label>". */
   label: string
   answering: Answering
+  /** The line under Send; an approval's answer reaches Claude Code at once (#16). */
+  finePrint?: string
   onSent: () => void
 }) {
   const [note, setNote] = useState('')
@@ -91,7 +94,7 @@ export default function AnswerForm({
       >
         {sending ? 'Sending…' : `Send: ${label}`}
       </button>
-      <p className="text-xs text-subtle">Answers are final: Claude gets it at its next step.</p>
+      <p className="text-xs text-subtle">{finePrint}</p>
     </form>
   )
 }

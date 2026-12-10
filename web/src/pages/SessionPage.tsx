@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
-import { decisionOrder } from '../lib/brief.ts'
+import { awaitingAnswer, decisionOrder } from '../lib/brief.ts'
 import { sendSteer } from '../lib/steer.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -24,6 +24,7 @@ import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 import { useAnnouncements } from './session/useAnnouncements.ts'
+import { useNow } from './session/useNow.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
 
 // The live session (#13): opened from the /collaborate link (/s/), or from a
@@ -100,6 +101,8 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   }, [unknown, select])
   const wide = useMediaQuery('(min-width: 1024px)')
   const reduced = useReducedMotion()
+  // So an approval past its deadline (#16) drops out of the open count on its own.
+  const now = useNow(5_000)
   const announcement = useAnnouncements(state)
 
   if (name === null || editing) {
@@ -131,8 +134,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const entries = groupMinorSteps(items)
   const stopped = state.status === 'stopped'
   const host = state.session?.host_name ? `${state.session.host_name} (host)` : 'Host'
-  const ordered = decisionOrder(state.timeline.decisions.values())
-  const open = ordered.filter((d) => d.status === 'open')
+  // An approval past its deadline (#16) no longer counts as open.
+  const ordered = decisionOrder(state.timeline.decisions.values(), now)
+  const open = ordered.filter((d) => awaitingAnswer(d, now))
   const selected = selectedId ? state.timeline.decisions.get(selectedId) : undefined
   const missing = viaBrief && state.status === 'live' && state.decisionId !== null && !state.timeline.decisions.has(state.decisionId)
   // #10: answer under the joined name, or ask for one at answer time (a /d/
@@ -160,8 +164,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // Flip through what still needs an answer (Ali, Dec 9). An answered
   // decision opened from its card shows on its own; one answered while open
   // stays in the flip (last), so the next open one is still a flip away.
-  const stillFlipping = selected !== undefined && (selected.status === 'open' || selected.id === lastOpen)
-  const flipping = !selected ? [] : !stillFlipping ? [selected] : decisionOrder(selected.status === 'open' ? open : [...open, selected])
+  const selectedOpen = selected !== undefined && awaitingAnswer(selected, now)
+  const stillFlipping = selected !== undefined && (selectedOpen || selected.id === lastOpen)
+  const flipping = !selected ? [] : !stillFlipping ? [selected] : decisionOrder(selectedOpen ? open : [...open, selected], now)
   const panel = selected && (
     <DecisionPanel
       decisions={flipping}

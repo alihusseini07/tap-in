@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "decisions": {
                   Row: {
-                    "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"claim_id": string | null,"claimed_at": string | null,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"note": string | null,"options": NonNullable<Json>,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
+                    "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"claim_id": string | null,"claimed_at": string | null,"closed_reason": string | null,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"kind": string,"note": string | null,"options": NonNullable<Json>,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question": string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id": string,"source": string,"status"?: string,"tool_use_id"?: string | null
+                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"claim_id"?: string | null,"claimed_at"?: string | null,"closed_reason"?: string | null,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"kind"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question": string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id": string,"source": string,"status"?: string,"tool_use_id"?: string | null
                   }
                   Update: {
-                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question"?: string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id"?: string,"source"?: string,"status"?: string,"tool_use_id"?: string | null
+                    "answer"?: string | null,"answered_at"?: string | null,"answered_by"?: string | null,"answered_by_user"?: string | null,"assignee"?: string | null,"blocking"?: boolean,"brief"?: NonNullable<Json>,"claim_id"?: string | null,"claimed_at"?: string | null,"closed_reason"?: string | null,"created_at"?: string,"deadline"?: string | null,"delivered_at"?: string | null,"fallback"?: string | null,"id"?: string,"kind"?: string,"note"?: string | null,"options"?: NonNullable<Json>,"question"?: string,"recommendation"?: string | null,"recommendation_reason"?: string | null,"role"?: string | null,"session_id"?: string,"source"?: string,"status"?: string,"tool_use_id"?: string | null
                   }
                   Relationships: [
                     {
@@ -172,11 +172,13 @@ isOneToOne: false
 "brief": NonNullable<Json>,
 "claim_id": string | null,
 "claimed_at": string | null,
+"closed_reason": string | null,
 "created_at": string,
 "deadline": string | null,
 "delivered_at": string | null,
 "fallback": string | null,
 "id": string,
+"kind": string,
 "note": string | null,
 "options": NonNullable<Json>,
 "question": string,
@@ -194,6 +196,11 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"approval_result":
+{ Args: { "p_claude_session_id": string,"p_close"?: string,"p_duration_ms"?: number,"p_tool_use_id": string }; Returns: {
+              "answer": string,"answered_by": string,"closed_reason": string,"note": string,"status": string
+            }[]
+                           },
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
@@ -205,6 +212,11 @@ isOneToOne: false
 "claim_steers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: {
               "author_name": string,"body": string,"created_at": string,"repeat": boolean,"steer_id": number
+            }[]
+                           },
+"create_approval":
+{ Args: { "p_brief"?: Json,"p_claude_session_id": string,"p_question": string,"p_tool_use_id": string,"p_wait"?: string }; Returns: {
+              "decision_id": string,"reused": boolean
             }[]
                            },
 "create_decision":

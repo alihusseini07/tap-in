@@ -72,6 +72,14 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
   - Tap In's commands act only in the host's own prompt, its skills can't be run by Claude, and the server needs Claude's session id.
 - **Steers ride the answers' lease,** with one claim and one ack per hook. A note sent while Claude is idle waits for the host's next prompt; telling the host is #18.
 
+**Decided Dec 9 (Ali, during #16, permission prompts):**
+
+- **Prompts are synced while shared.** Every permission prompt the host gets also shows on the live page, as an approval; whoever answers first decides, the host in the terminal or a viewer on the page.
+- **A viewer answers only what the host's settings asked about,** in the host's place. Anything the settings deny never reaches a prompt, and the host's instructions to Claude still win.
+- **Nobody in 3 minutes:** the prompt stays with the host.
+- **Tap In's hard-to-undo list** (`git push`, `rm -rf`, migrations…) always prompts, even in auto mode; the host can change it in the plugin's settings.
+- **Follow-up (#71):** the host decides what viewers may do from the live session.
+
 **Also decided Dec 9 (Ali, during #50):**
 
 - **One page, not two.** The live session is a full-width chat, and decision briefs open in a panel beside it. A `/d/` link opens that page with the panel on its decision. Details are under "The decision brief" and "The live session" below.
@@ -121,7 +129,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
     - plus the host's prompts and Claude's replies.
   - **Steer box:** a note reaches Claude after its current step, usually within seconds.
   - **Limit:** Claude's own text shows up only once it's written. A stretch where Claude is thinking or writing without using tools shows nothing new live.
-  - The rest: approve/deny for gated actions, Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
+  - The rest: the host's permission prompts, answerable from the page while shared (#16), Claude's multiple-choice questions answerable from the page, presence (who's watching), decisions shown inline with who made them.
 - **Layout (Ali, Dec 9, #50):**
   - a full-screen chat, like an AI chat app: the host's prompts and viewers' steers are bubbles on the right; Claude's replies and actions run from the left;
   - finished actions read in the past tense ("Read `api/users.ts`"), and runs of reads and searches fold into one row;
@@ -133,7 +141,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 1. **Don't block by default.** `ask_teammate` returns at once: "Sent to Maya. Don't make this decision yourself; continue with work that doesn't depend on it." Her answer arrives later through the PostToolUse reply (`additionalContext`), the same path as steers.
 2. **If nothing else can proceed:** Claude says so and stops. The Stop hook can wait a few minutes for an answer; otherwise the host is notified when it arrives and resumes.
 3. **Deadline + fallback, set by the host:** after N minutes, go with Claude's recommendation marked *provisional, reviewer can overturn*, or escalate to a backup person.
-4. **Only hard-to-undo actions truly wait** (e.g. running a migration): a PreToolUse gate, within the hook timeout (default 600 s).
+4. **Only hard-to-undo actions truly wait** (e.g. running a migration), for the host's permission prompt. While shared, that prompt also shows on the page, and the host or a viewer answers it (#16, below). Tap In's hard-to-undo list always prompts, even in auto mode.
 
 ## Building the brief (cheap → rich)
 
@@ -179,7 +187,8 @@ One round, on the working demo (#22; the mock-brief round, #12, merged into it D
     - SessionEnd (#43): when the host quits, clears or switches away, stop the session's share (in a detached process: SessionEnd gets only 1.5 s).
     - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, keeps `/tap-in:ask-teammate`'s turn and the host's note locally (#11), and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
-    - PreToolUse: post "started: <action>" so viewers see it live; gates for hard-to-undo actions; answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
+    - PreToolUse: post "started: <action>" so viewers see it live; force a prompt for Tap In's hard-to-undo list (#16); answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
+    - PermissionRequest (#16): while shared, show the host's permission prompt on the page and wait up to 3 minutes for a viewer's answer; the host can answer in the terminal meanwhile.
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
     - Stop: post Claude's reply; if answers or steers are queued, keep Claude working.
 - **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime. Teammates sign in anonymously and join with the link's token. Tables, access rules and who uses what: `data-model.md` (#3).

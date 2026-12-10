@@ -33,7 +33,11 @@ export function DigestInfo({
           host's note as a message from them (Ali, Dec 9). */}
       <div className="space-y-5">
         <div className="space-y-1.5">
-          {brief.whyYou && <p className="text-sm text-subtle">{brief.whyYou}</p>}
+          {brief.whyYou && (
+            <p className="text-sm text-subtle">
+              <Summary text={brief.whyYou} />
+            </p>
+          )}
           <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
           {stopped && (
             <p className="flex items-center gap-2 text-sm text-muted">
@@ -76,7 +80,8 @@ export function DigestInfo({
       {brief.evidence.length > 0 && (
         <Section title="Evidence">
           {brief.evidence.map((item, i) => (
-            <Folded key={i} label={item.title} text={item.body} />
+            // A permission prompt's command is what's being approved (#16): shown open.
+            <Folded key={i} label={item.title} text={item.body} open={decision.kind === 'approval'} />
           ))}
         </Section>
       )}

@@ -98,7 +98,8 @@ Extra fields we saw per event (tested):
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers and viewers' steers as `additionalContext` (#10, #14). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
-| PreToolUse | First, on every call, shared or not: deny a call that names Tap In's local folder or its server (#14, the guard; see "Approvals" below). Post "started: <action>" so viewers see each action **while it happens**. Gate hard-to-undo actions; answer `AskUserQuestion` from the web page. For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
+| PreToolUse | First, on every call, shared or not: deny a call that names Tap In's local folder or its server (#14, the guard; see "Approvals" below). Post "started: <action>" so viewers see each action **while it happens**. While shared, note each call for its prompt (PermissionRequest has no `tool_use_id`) and force a prompt (`ask`) for a Bash command on Tap In's hard-to-undo list, even in auto mode (#16); answer `AskUserQuestion` from the web page (#17). For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
+| PermissionRequest (#16) | While shared: put the host's permission prompt on the live page as an approval, and wait up to 3 minutes (timeout 240 s) for a viewer's Approve (`allow`) or Deny (`deny`, naming the viewer). The host can answer in the terminal meanwhile. Nothing: the prompt stays with the host. Tap In's own tools, ExitPlanMode and AskUserQuestion stay terminal-only. See "Synced permission prompts" below. |
 | PostToolUse | Post "finished" with a short result; return pending answers (#10) and viewers' steers (#14) as `additionalContext`, never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. Return pending answers and steers, like PostToolUse (#10, #14). |
 | SessionEnd (#43) | Stop a shared session's share when the host quits, clears or switches away: mark it stop-pending, and hand the server call to a detached process, so the hook exits at once. Sends nothing for a session that wasn't shared. |
@@ -473,6 +474,45 @@ Tap In's guard (`plugin/scripts/guard.mjs`, #14) uses this so that only the host
   - the server needs Claude's session id.
 - **Tested end to end** with `claude -p --plugin-dir plugin` in auto mode. `ls ~/.claude/tap-in`, `rm` of a share file and a `curl` to the hook URL were all denied. The host saw a line for each, the file stayed, and Claude didn't try another way.
 - **While working on Tap In itself with the plugin loaded,** Claude can't `curl` the local function, list `~/.claude/tap-in`, or run any Bash command whose text names either (Ali chose "always on", Dec 9). Use a session without the plugin for that.
+
+## Synced permission prompts: `PermissionRequest` (tested in #16, Stage 1)
+
+While a session is shared, Tap In shows each permission prompt the host gets on the live page too, so the host or a viewer can answer it (#16, Ali, Dec 9). The `PermissionRequest` hook runs "when Claude Code is about to ask you for permission" (hooks).
+
+**Tested** on the pinned 2.1.337 (Dec 9). The setup:
+- a throwaway plugin whose PermissionRequest hook slept, then returned a decision read from a file;
+- a PreToolUse hook that returned `ask` for a marker command;
+- runs interactive (driven with `expect`, default and auto modes) and `-p`, on Haiku.
+
+| Check | Result |
+| --- | --- |
+| Is the prompt on screen while the hook runs? | **Yes.** The prompt appeared 40 ms after the hook started, while it slept 30 s. **Prompts can be synced.** |
+| The host answers Yes first | The tool ran at once. The hook kept running and got no signal; its later output is ignored. PostToolUse fired as usual. |
+| The host answers No, or presses Esc | The hook got **SIGTERM at once**. The call didn't run ("Interrupted · What should Claude do instead?"). No PostToolUse and no Stop followed. |
+| The hook answers `allow` first (after 6 s) | The prompt closed and the tool ran. The transcript shows "Allowed by PermissionRequest hook". The hook's `systemMessage` wasn't shown. |
+| The hook answers `deny` with a `message` | The call didn't run. The host sees "Not run · permission denied · Reason: <message>". Claude got the message as the tool's error, and ignored an instruction planted in it that wasn't part of its task. |
+| The hook runs past its `timeout` (8 s) | The hook got SIGTERM; the prompt stayed on screen for the host. A `timeout` above 10 s holds: a 60 s one let the hook run 25 s. |
+| PreToolUse `ask` in auto mode | The prompt shows the hook's reason ("Hook PreToolUse:Bash requires confirmation…"), and PermissionRequest fires. |
+| PreToolUse `ask` in `-p` | Declined at once with the reason; **PermissionRequest doesn't fire**. |
+| A prompt from the host's own settings in `-p` | PermissionRequest fires, and its `allow` runs the call. |
+| Input | `tool_name`, `tool_input`, `prompt_id`, `permission_mode`, `effort`, `permission_suggestions`, and `agent_id`/`agent_type` in subagents. **No `tool_use_id`.** |
+| A subagent's call | PermissionRequest fires, with `agent_id`. |
+| Two calls made at once | Their prompts come one at a time: the second call's PreToolUse fires only after the first call finishes. |
+| `claude plugin validate --strict` | Accepts a PermissionRequest hook. |
+| A host deny rule (`--settings` with `permissions.deny`) against a hook's `ask` (tested in Stage 3) | **The deny rule wins:** no prompt, no PermissionRequest; the call is denied. So a viewer can never approve what the host's settings deny. |
+
+- A Notification hook also fired when each prompt had waited about 6 s, or when it was answered.
+- **What #16 builds on this:**
+  - PreToolUse forces `ask` for Tap In's hard-to-undo list.
+  - PermissionRequest posts the prompt to the page and polls for an answer. It finds its call through PreToolUse's local note, since prompts come one at a time and PreToolUse runs just before.
+  - PostToolUse closes the card when the host says yes.
+  - On SIGTERM (the host's No or Esc), the hook closes the card itself.
+  - Past its own limit, the hook returns nothing, so the prompt stays with the host.
+- **Tested end to end (Stage 3)** with `claude --plugin-dir plugin` in auto mode on the local stack. A shared session ran a `git push` to a scratch repo with a local remote, and `seed-brief.mjs approve|reject` played the viewer:
+  - **approve:** the push ran, and the host saw "PostToolUse:Bash says: Tap In: Noor approved this from the live page." plus "Allowed by PermissionRequest hook";
+  - **deny:** the push didn't run, and the host saw "Not run · permission denied · Reason: Tap In: Noor, a viewer on Tap In's live page (not the host), denied this: …". The step closed as "Denied by Noor", and Claude told the host the denial came from a viewer, not from them;
+  - **the host's Yes:** the push ran, and the card closed as `answered`/`terminal`;
+  - **time-out** (wait cut to 12 s for the test): the card closed as `timeout`, and the prompt stayed on screen.
 
 ## Answering Claude's questions (`AskUserQuestion`)
 

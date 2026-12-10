@@ -71,13 +71,14 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `prompt_id` | Claude Code's id for the turn (#5). A random id, not a secret. |
 | `started_at`, `finished_at`, `duration_ms` | |
 
-### `decisions`: one row per decision brief
+### `decisions`: one row per decision brief, or per permission prompt (#16)
 
 | Column | Notes |
 | --- | --- |
 | `id` | uuid |
+| `kind` | #16. `choice` (a decision brief, the default) or `approval` (a permission prompt the host got while sharing, shown on the page so a viewer can answer it; see "Approvals" below) |
 | `session_id` | required. `ask_teammate` (#8) has to find its session when it creates the decision. |
-| `tool_use_id` | the `ask_teammate` call's id; unique |
+| `tool_use_id` | the `ask_teammate` call's id, or for an approval the prompted call's id; unique |
 | `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`: an `ask_teammate` call in the host's command turn, marked by the plugin's hooks, #11) |
 | `role`, `assignee` | who it's for ("designer", "Maya") |
 | `question` | the ask, in one line |
@@ -91,6 +92,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `answered_by`, `answered_by_user`, `answered_at` | display name, browser user id, time |
 | `delivered_at` | when the hook acknowledged returning the answer to Claude (#10); null means not yet |
 | `claim_id`, `claimed_at` | #10. The claim that holds the answer for delivery, and when it was made; the lease runs 60 s. Cleared by `answer_decision`. |
+| `closed_reason` | #16, approvals only. How one closed without a viewer's answer: `timeout` (nobody on the page answered in time; the prompt is the host's) or `terminal` (the host answered in their terminal: `answered`/`approve` if the call ran, `cancelled` for a no or Esc). Null otherwise. |
 
 **`brief` shape** (display only; the page renders it):
 
@@ -133,6 +135,12 @@ Empty fields are left out.
 - `source = 'host'` when the call is in the host's `/tap-in:ask-teammate` turn (same `prompt_id`);
 - `brief.host_note`: the host's words after the command, exactly as typed (trimmed at the ends), redacted, then **cut** to 280 characters with `…`. Cut, not refused: it's the host's text, so Claude couldn't fix it. The host is told when they type a longer one.
 
+**Approvals (#16).** While a session is shared, the plugin's PermissionRequest hook puts each permission prompt the host gets on the page as an `approval` (`create_approval`), and waits for a viewer's answer (`approval_result`), while the host can still answer it in their terminal.
+- No options, so only `approve` and `reject` answer it; `blocking = true`; `deadline` is when the hook stops waiting (3 minutes). Past it, `answer_decision` refuses it, even if the hook died.
+- `question` is "Run `<command>`?" or the step's summary; `brief` holds `why_you`, `undo` (`hard` for Tap In's list) and, for Bash, the whole command as one `evidence` item, redacted on the laptop (up to 2,000 characters).
+- No `/d/` link: viewers see it through the session they joined.
+- Its answer goes back only through the waiting hook, never through `claim_answers`.
+
 ### `steers`: notes from viewers to Claude
 
 | Column | Notes |
@@ -162,12 +170,12 @@ Each runs with the owner's rights and checks the caller itself.
 | Function | Does | Errors |
 | --- | --- | --- |
 | `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
-| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
+| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering), and for an approval only before its deadline (#16). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed, or an approval has timed out; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
-## Server-only functions (#4, #5, #6, #8, #10, #14, #43)
+## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #43)
 
-The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `steers.test.sql`, `idle_sessions.test.sql`).
+The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `steers.test.sql`, `idle_sessions.test.sql`, `approvals.test.sql`).
 
 | Function | Does |
 | --- | --- |
@@ -175,10 +183,12 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 | `record_step(p_claude_session_id, p_event, …, p_content)` | #5, #6. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step, with the prompt in `content`. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result, duration and `content`, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps; with `p_kind = 'reply'`, then adds Claude's reply after them. Subagent steps are never closed this way. `22023` when the event is missing what its step needs, or has the wrong kind. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, a session that ended (the host quit, cleared or switched away, #43) or was resumed, and `end_idle_sessions`. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
 | `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id always makes a new decision; the plugin always sends one, including for the host's `/ask-teammate` (#11), which goes through `ask_teammate`. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
-| `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
+| `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions of kind `choice` (approvals go back through their own hook, #16) that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
 | `ack_answers(p_claude_session_id, p_claim_id)` | #10. Sets `delivered_at` on the session's answers that claim still holds; returns how many. An answer claimed again since belongs to the newer claim. Works after the session stopped. |
 | `claim_steers(p_claude_session_id, p_claim_id)` | #14. Leases the live session's undelivered steers that no claim holds (never claimed, or claimed over 60 s ago), at most 3 at a time, oldest first, under the caller's `p_claim_id` (the Edge Function passes the same id it got from `claim_answers`, so one ack covers both). Returns per steer: `steer_id`, `body`, `author_name`, `created_at` and `repeat`. One statement that skips rows another claim has locked. Nothing for an unknown or ended session; `22023` for a null claim id. |
 | `ack_steers(p_claude_session_id, p_claim_id)` | #14. Sets `delivered_at` on the session's steers that claim still holds; returns how many. Works after the session stopped. |
+| `create_approval(p_claude_session_id, p_tool_use_id, p_question, p_brief, p_wait)` | #16. Puts a permission prompt on the page: an open, blocking `approval` with no options and `deadline = now() + p_wait`, for a **live** session only (no row otherwise, nothing written). Returns `{decision_id, reused}`. Idempotent on the call id (required); one from another session gives `22023`, as does a wait outside 10 seconds to 10 minutes. No link. Takes a share lock on the session row, like `create_decision`. |
+| `approval_result(p_claude_session_id, p_tool_use_id, p_close, p_duration_ms)` | #16. Returns the live session's approval for that call: `status`, `answer`, `note`, `answered_by`, `closed_reason`; no row for an unknown call or a session that isn't live. `p_close` closes it first: `timeout` (still open: `cancelled`, `timeout`), `ran` (the host approved in the terminal: `answered`, `approve`, `terminal`) or `stopped` (the host said no or pressed Esc: `cancelled`, `terminal`); `ran` and `stopped` also apply after a time-out, and `ran` with `p_duration_ms` (how long the call ran) also applies over a viewer's answer given after the call started: the host's Yes came first, so that answer changed nothing; and `ran` overrides a viewer's deny whatever its timing, since a call that ran wasn't denied (#16, audit). Otherwise a close never overrides a viewer's answer, and each is one `UPDATE` that Postgres re-checks after a row lock, so a viewer's answer that commits first is returned and a later one is refused. Returning a viewer's answer sets `delivered_at`. `22023` for another `p_close`. |
 | `session_last_seen(p_session_id)` | #43. When the host's plugin last wrote anything for the session: the latest of the session's `created_at`, its links' `created_at` (a new link when it's shared again), its steps' `started_at` and `finished_at`, and its decisions' `created_at`. Worked out rather than stored, so no event writes the `sessions` row (that would send every viewer a Realtime update per step). A teammate's answer or steer doesn't count. |
 | `end_idle_sessions(p_idle)` | #43. For a host who vanished without a SessionEnd hook (a crash, `kill -9`). Ends every `live` session whose `session_last_seen` is older than `p_idle`, through `stop_sharing` (links revoked, `ended`, so the #13 trigger tells open pages). Each session is locked (`skip locked`) and checked again first, so an event arriving meanwhile keeps it live; running it twice is safe. Returns how many it ended; `22023` for an interval under a minute. **`pg_cron` runs it every 5 minutes with 60 minutes** (job `end-idle-sessions`, Ali, Dec 9), so a vanished host's links close within about 65 minutes. |
 | `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
@@ -193,6 +203,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
   - **`deliver: true` (#10, #14)** on UserPromptSubmit, PostToolUse, PostToolUseFailure or Stop, without `agent_id`, also runs `claim_answers`, then `claim_steers` under the same claim id (the answers' id, or a new one). It returns `{claim_id, answers: [{decision_id, question, answer, note, answered_by, recommendation, options, repeat}], steers: [{steer_id, body, author_name, created_at, repeat}]}`, or `{}` when both are empty. If `claim_steers` fails, the answers still go out, with `steers: []`. A subagent's event never claims: its context goes to the subagent, not the main agent (#10, Stage 1).
 - `ack` (#10, #14): `{action, session_id, claim_id}` returns `{delivered, steers_delivered}`, through `ack_answers` and `ack_steers`. The hook sends it after printing a claim's answers and steers.
 - `ask` (#8): `{action, session_id, question, tool_use_id?, source?, role?, assignee?, options?, recommendation?, recommendation_reason?, brief?, blocking?}` returns `{url, decision_id, reused}`, where `url` is `TAP_IN_WEB_URL` plus `/d/<token>`. It records the decision through `create_decision`. A session that isn't live gets `409 {"error": "not live"}`: the plugin starts sharing first (Ali, Dec 9). A field that's present but empty, the wrong type or too long gets `400`, never a silent drop; so does a `brief` over 40,000 characters as JSON, and anything `create_decision` refuses (`22023`, `23514`). The plugin redacts every field before sending.
+- `gate` (#16): `{action, session_id, tool_use_id, question, brief?, wait_s?}` returns `{decision_id, reused}` through `create_approval` (`wait_s` 10–600, default 180), or `{"live": false}` when the session isn't live. A bad field, a `brief` over 40,000 characters as JSON, or anything `create_approval` refuses gets `400`.
+- `gate_result` (#16): `{action, session_id, tool_use_id, close?, duration_ms?}` (`duration_ms` with `ran`) returns `{status, answer, note, answered_by, closed_reason}` through `approval_result`; `{"live": false}` when the session isn't live; `404` for an unknown call. `close` is `timeout`, `ran` or `stopped`.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
 - Logs hold row ids, event names and counts only, never the token, Claude's session id or content.
@@ -246,9 +258,10 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
 | #14 steer box | `send_steer` from the note bar; `claim_steers` and `ack_steers` through the Edge Function's `event` (with `deliver`) and `ack`, under the answers' claim id (a lease, then one ack, as #10) |
 | #15 presence | Realtime Presence on the private channel `presence:<session id>`, guarded by two policies on `realtime.messages` (`can_view_session`); no table |
+| #16 synced prompts | `create_approval` and `approval_result` through the Edge Function's `gate` and `gate_result`: an `approval` decision per prompt, answered from the decision panel with `answer_decision` |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 
-Storage for approvals (#16) and question cards (#17) is decided when those issues are built (Ali, Dec 8).
+Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
 
 ## Testing
 

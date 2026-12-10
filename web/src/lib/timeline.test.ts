@@ -58,6 +58,8 @@ function decision(id: string, patch: Partial<Decision> = {}): Decision {
     delivered_at: null,
     claim_id: null,
     claimed_at: null,
+    kind: 'choice',
+    closed_reason: null,
     created_at: '2026-12-09T10:00:00.000Z',
     ...patch,
   }

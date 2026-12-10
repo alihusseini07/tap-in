@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
-import { forWhom } from '../../lib/brief.ts'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { awaitingAnswer, forWhom, parseOptions } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
 import DecisionControls from '../brief/DecisionControls.tsx'
 import { DigestInfo } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
+import { useNow } from './useNow.ts'
 
 /**
  * The decision panel (#50, Ali, Dec 9): beside the chat on desktop, full
@@ -79,7 +80,7 @@ export default function DecisionPanel({
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
         <div className="flex items-center gap-3">
-          <p className="text-sm font-medium text-muted">Decision</p>
+          <p className="text-sm font-medium text-muted">{decision.kind === 'approval' ? 'Approval' : 'Decision'}</p>
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
@@ -172,14 +173,40 @@ function DecisionView({
   // Picking an option opens the note form below the options. The tray keeps
   // the height it had (its options scroll down to the form) instead of
   // jumping up (Ali, Dec 9).
+  // Approve or deny alone is a short tray: picking one grows it smoothly to
+  // fit the buttons and the note form, no taller, up to the tray's cap
+  // (Ali, Dec 9).
   const tray = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<number | null>(null)
-  const onFormToggle = (opening: boolean) => setHeld(opening ? (held ?? tray.current?.offsetHeight ?? null) : null)
+  const [growing, setGrowing] = useState(false)
+  const reduced = useReducedMotion()
+  const short = parseOptions(decision.options).length === 0
+  // A closed approval has nothing left to choose: its status line says how
+  // it went, so no tray (Ali, Dec 9).
+  const now = useNow(5_000)
+  const noChoice = decision.kind === 'approval' && !awaitingAnswer(decision, now)
+  const onFormToggle = (opening: boolean) => {
+    if (!opening) return setHeld(null)
+    setHeld(held ?? tray.current?.offsetHeight ?? null)
+    if (short) setGrowing(true)
+  }
+  // Once the form is in, measure the height it needs (max-h still caps it),
+  // then animate from the held height to that.
+  useLayoutEffect(() => {
+    const el = tray.current
+    if (!growing || !el) return
+    const before = el.style.height
+    el.style.height = 'auto'
+    const fits = el.offsetHeight
+    el.style.height = before
+    setGrowing(false)
+    setHeld(fits)
+  }, [growing])
 
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-        <p className="text-sm text-muted">For {forWhom(decision)}</p>
+        <p className="text-sm text-muted">{decision.kind === 'approval' ? "The host's Claude Code is asking" : `For ${forWhom(decision)}`}</p>
         <h2
           data-question
           tabIndex={-1}
@@ -191,13 +218,17 @@ function DecisionView({
           <DigestInfo decision={decision} stopped={stopped} hostName={hostName} />
         </div>
       </div>
-      <div
-        ref={tray}
-        style={held === null ? undefined : { height: held }}
-        className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
-      >
-        <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
-      </div>
+      {!noChoice && (
+        <motion.div
+          ref={tray}
+          initial={false}
+          animate={{ height: held ?? 'auto' }}
+          transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
+          className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
+        >
+          <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
+        </motion.div>
+      )}
     </>
   )
 }

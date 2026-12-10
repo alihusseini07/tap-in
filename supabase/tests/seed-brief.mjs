@@ -9,6 +9,9 @@
 //   node supabase/tests/seed-brief.mjs plain     # approve or reject; Claude is waiting
 //   node supabase/tests/seed-brief.mjs step      # posts a live step to the newest seeded session
 //   node supabase/tests/seed-brief.mjs steer "…" # a viewer's note to the newest live session, seeded or real (#14)
+//   node supabase/tests/seed-brief.mjs approvals # a session with a waiting permission prompt and one of each closed kind (#16)
+//   node supabase/tests/seed-brief.mjs approve   # answers the newest live session's waiting prompt as Noor, seeded or real (#16)
+//   node supabase/tests/seed-brief.mjs reject "…" # the same, denying it, with an optional note
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
@@ -103,8 +106,9 @@ async function clean(server) {
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
 }
 
-async function seed(server, variant) {
-  const session = must(
+/** A new fake session, made by this script (so `clean` deletes it). */
+async function newSession(server) {
+  return must(
     await server
       .from("sessions")
       .insert({ claude_session_id: `${PREFIX}${randomUUID()}`, project: "fake-demo-app", host_name: "Sam" })
@@ -112,6 +116,25 @@ async function seed(server, variant) {
       .single(),
     "insert session",
   );
+}
+
+/** The newest live session, seeded or a real one shared on the local stack, or an error saying what to run. */
+async function newestLiveSession(server, hint) {
+  const [latest] = must(
+    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
+    "find session",
+  );
+  if (!latest) throw new Error(`No live session. Share one with /tap-in:collaborate, or run ${hint}.`);
+  return latest;
+}
+
+/** The web app's address for a link, as the Edge Function builds it. */
+function webUrl(path) {
+  return `${(process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "")}${path}`;
+}
+
+async function seed(server, variant) {
+  const session = await newSession(server);
 
   // A lively fake session (#50): prompts, replies, every kind of action
   // (a run of reads and searches that the page groups, a failed command and
@@ -218,10 +241,9 @@ async function seed(server, variant) {
     "insert link",
   );
 
-  const web = (process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "");
   console.log(`Seeded a "${variant}" brief (decision ${decision.id}).`);
-  console.log(`Brief:        ${web}/d/${link.token}`);
-  console.log(`Live session: ${web}/s/${link.token}`);
+  console.log(`Brief:        ${webUrl(`/d/${link.token}`)}`);
+  console.log(`Live session: ${webUrl(`/s/${link.token}`)}`);
 }
 
 /** Posts a running step to the newest seeded session, then finishes it, to watch rows arrive live. */
@@ -255,11 +277,7 @@ async function liveStep(server) {
  * before the note bar exists. Written as the server, as send_steer would.
  */
 async function steer(server, body) {
-  const [latest] = must(
-    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
-    "find session",
-  );
-  if (!latest) throw new Error("No live session. Share one with /tap-in:collaborate, or run this script without arguments.");
+  const latest = await newestLiveSession(server, "this script without arguments");
   const row = must(
     await server.from("steers").insert({ session_id: latest.id, body, author_name: "Noor" }).select("id").single(),
     "insert steer",
@@ -267,10 +285,108 @@ async function steer(server, body) {
   console.log(`Sent steer ${row.id} to the live session for "${latest.project ?? "(no project)"}". It reaches Claude at its next step.`);
 }
 
+/**
+ * A fake session with permission prompts on the page (#16): one waiting for
+ * an answer (with its running step), and one of each way a prompt closes.
+ * Written as the server, as create_approval and approval_result would.
+ */
+async function seedApprovals(server) {
+  const session = await newSession(server);
+  const start = Date.now() - 8 * 60_000;
+  const at = (seconds) => new Date(start + seconds * 1000).toISOString();
+  const listed = (command, match) => ({
+    why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
+    undo: "hard",
+    evidence: [{ title: "Command", body: command }],
+  });
+  const asked = { why_you: "Claude Code is asking the host before this runs." };
+  const approval = (n, question, brief, extra) => ({
+    session_id: session.id,
+    kind: "approval",
+    source: "claude",
+    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+    question,
+    brief,
+    blocking: true,
+    created_at: at(n),
+    deadline: new Date(start + n * 1000 + 180_000).toISOString(),
+    status: "open",
+    answer: null,
+    note: null,
+    answered_by: null,
+    answered_at: null,
+    closed_reason: null,
+    ...extra,
+  });
+  const waitingId = `toolu_fake_seed_${randomUUID()}`;
+  must(
+    await server.from("steps").insert([
+      { session_id: session.id, kind: "prompt", summary: "Ship the sign-up form to staging", content: "Ship the sign-up form to staging", started_at: at(0) },
+      { session_id: session.id, kind: "tool", tool_use_id: `toolu_fake_seed_${randomUUID()}`, tool_name: "Bash", summary: "Running `npm test`", detail: "Passed", status: "done", started_at: at(10), finished_at: at(40) },
+      { session_id: session.id, kind: "tool", tool_use_id: waitingId, tool_name: "Bash", summary: "Running `git push origin main`", status: "running", started_at: new Date().toISOString() },
+    ]),
+    "insert steps",
+  );
+  must(
+    await server.from("decisions").insert([
+      approval(60, "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", note: "Fine, it only changes the form's copy.", answered_by: "Noor", answered_at: at(70) }),
+      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
+      approval(120, "Run `npm publish`?", listed("npm publish", "npm publish"), { status: "answered", answer: "approve", answered_at: at(130), closed_reason: "terminal" }),
+      approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push"), { status: "cancelled", closed_reason: "terminal" }),
+      approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),
+      approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard"), { deadline: at(210) }),
+      {
+        ...approval(0, "Run `git push origin main`?", listed("git push origin main", "git push"), {}),
+        tool_use_id: waitingId,
+        created_at: new Date().toISOString(),
+        // 30 minutes, not the plugin's 3, so there's time to look at it.
+        deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
+      },
+    ]),
+    "insert approvals",
+  );
+  const link = must(await server.from("links").insert({ session_id: session.id }).select("token").single(), "insert link");
+  console.log("Seeded a session with permission prompts: one waiting (for 30 minutes), and one of each closed kind.");
+  console.log(`Live session: ${webUrl(`/s/${link.token}`)}`);
+}
+
+/**
+ * Answers the newest live session's waiting permission prompt as the fake
+ * viewer Noor (#16), seeded or real, so the plugin can be tested from a
+ * terminal. Written as the server, as answer_decision would.
+ */
+async function answerApproval(server, answer, note) {
+  const latest = await newestLiveSession(server, "`approvals`");
+  const [waiting] = must(
+    await server
+      .from("decisions")
+      .select("id, question")
+      .eq("session_id", latest.id)
+      .eq("kind", "approval")
+      .eq("status", "open")
+      .gt("deadline", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1),
+    "find approval",
+  );
+  if (!waiting) throw new Error(`No waiting permission prompt in the live session for "${latest.project ?? "(no project)"}".`);
+  must(
+    await server
+      .from("decisions")
+      .update({ status: "answered", answer, note: note || null, answered_by: "Noor", answered_at: new Date().toISOString() })
+      .eq("id", waiting.id)
+      .eq("status", "open")
+      .select("id"),
+    "answer approval",
+  );
+  console.log(`${answer === "approve" ? "Approved" : "Denied"} "${waiting.question}" as Noor.`);
+}
+
 async function main() {
   const arg = process.argv[2] ?? "full";
-  if (arg !== "clean" && arg !== "step" && arg !== "steer" && !(arg in DECISIONS)) {
-    console.error(`Unknown option "${arg}". Use one of: ${Object.keys(DECISIONS).join(", ")}, step, steer, clean.`);
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject"];
+  if (!extra.includes(arg) && !(arg in DECISIONS)) {
+    console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), ...extra].join(", ")}.`);
     process.exit(2);
   }
   const keys = localKeys();
@@ -278,6 +394,8 @@ async function main() {
   if (arg === "clean") await clean(server);
   else if (arg === "step") await liveStep(server);
   else if (arg === "steer") await steer(server, process.argv.slice(3).join(" ").trim() || "Fake steer: please use the existing button styles.");
+  else if (arg === "approvals") await seedApprovals(server);
+  else if (arg === "approve" || arg === "reject") await answerApproval(server, arg, process.argv.slice(3).join(" ").trim());
   else await seed(server, arg);
 }
 

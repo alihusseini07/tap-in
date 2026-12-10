@@ -41,6 +41,12 @@
 //   docs/plans/2026-12-09-14-steer-box.md): every PreToolUse, shared or not,
 //   subagents' included, denies a call that names Tap In's local folder or
 //   its server (guard.mjs). Local only; a denied call sends no step.
+// - Synced permission prompts (#16; plan:
+//   docs/plans/2026-12-09-16-approval-gate.md): while shared, every
+//   permission prompt the host gets also shows on the live page
+//   (PermissionRequest, gate.mjs), and a viewer or the host answers it.
+//   A Bash command on Tap In's hard-to-undo list always prompts (PreToolUse
+//   `ask`), even in auto mode.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -81,6 +87,7 @@ import { HOST_NOTE_MAX } from "./brief.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
+import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -263,7 +270,7 @@ function tapInTool(sessionId, name, event) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch and steer; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch, steer, and approve or deny actions Claude asks you about; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
@@ -301,6 +308,9 @@ async function handle(name, event) {
     return null;
   }
 
+  // #16: a prompt the host got, shown on the page while shared.
+  if (name === "PermissionRequest") return liveShare(sessionId) ? gatePermissionRequest(sessionId, event) : null;
+
   if (name === "SessionStart") {
     const output = await sessionStart(sessionId, event);
     if (output) return output;
@@ -326,9 +336,32 @@ async function handle(name, event) {
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
+  // #16: note the call for its prompt, and force one for the hard-to-undo list;
+  // after it ran, close its card on the page.
+  const gateOutput = await gateStep(sessionId, name, event);
   const output = await eventOutput(sessionId, name, event);
   // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
-  return mergeOutputs(toolOutput, output);
+  return mergeOutputs(mergeOutputs(toolOutput, gateOutput), output);
+}
+
+/**
+ * #16, failing open: PreToolUse notes the call (and asks for one on the
+ * list), PostToolUse and PostToolUseFailure close its card. Shared only,
+ * except that a note left from when it was shared is still deleted.
+ * @param {string} sessionId
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ * @returns {Promise<object | null>}
+ */
+async function gateStep(sessionId, name, event) {
+  try {
+    const shared = Boolean(liveShare(sessionId));
+    if (name === "PreToolUse") return shared ? gatePreToolUse(sessionId, event) : null;
+    if (name.startsWith("PostToolUse")) return await gateRan(sessionId, event, shared);
+  } catch {
+    // Fail open.
+  }
+  return null;
 }
 
 /** The guard (#14), failing open: if it throws, the call goes ahead. */

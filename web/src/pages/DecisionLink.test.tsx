@@ -83,6 +83,8 @@ function decision(patch: Partial<Decision> = {}): Decision {
     delivered_at: null,
     claim_id: null,
     claimed_at: null,
+    kind: 'choice',
+    closed_reason: null,
     created_at: '2026-12-09T10:01:00Z',
     ...patch,
   }
@@ -342,6 +344,35 @@ describe('answering (#10)', () => {
     fireEvent.click(send()!)
     await waitFor(() => expect(fake.calls.length).toBe(1))
     expect((fake.calls[0]!.args as { p_answer: string }).p_answer).toBe('reject')
+  })
+
+  test('a permission prompt (#16): the whole command, Approve and Deny, and an answer goes at once', async () => {
+    localStorage.setItem('tap-in:viewer-name', 'Maya')
+    const approval = {
+      kind: 'approval',
+      options: [],
+      recommendation: null,
+      blocking: true,
+      question: 'Run `git push origin main`?',
+      deadline: new Date(Date.now() + 120_000).toISOString(),
+      brief: { undo: 'hard', evidence: [{ title: 'Command', body: 'git push origin main --follow-tags' }] },
+    }
+    const { unmount } = show(withDecision(decision(approval)))
+    expect(screen.getByText("The host's Claude Code is asking")).toBeTruthy()
+    expect(screen.getByText('Approve or deny')).toBeTruthy()
+    expect(screen.getByText('git push origin main --follow-tags').closest('details')?.open).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Deny' }))
+    expect(send()?.textContent).toBe('Send: Deny')
+    expect(screen.getByText('Answers are final: Claude Code acts on it right away.')).toBeTruthy()
+    fireEvent.click(send()!)
+    await waitFor(() => expect(fake.calls.length).toBe(1))
+    expect((fake.calls[0]!.args as { p_answer: string }).p_answer).toBe('reject')
+    unmount()
+
+    // Past its deadline: the prompt is the host's, so no buttons.
+    show(withDecision(decision({ ...approval, deadline: new Date(Date.now() - 1_000).toISOString() })))
+    expect(screen.queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(screen.getAllByText("Nobody answered here in time. It's with the host.").length).toBeGreaterThan(0)
   })
 
   test('no remembered name: asks for one, Send waits for it, then joins with it and remembers it', async () => {

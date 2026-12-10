@@ -102,6 +102,8 @@ function decision(patch: Partial<Decision>): Decision {
     delivered_at: null,
     claim_id: null,
     claimed_at: null,
+    kind: 'choice',
+    closed_reason: null,
     created_at: '2026-12-09T10:01:00Z',
     ...patch,
   }
@@ -289,6 +291,61 @@ describe('the session page', () => {
     expect(item.textContent).toContain('Matches the mockups')
   })
 
+  test('a permission prompt (#16) reads "Approval needed" while it waits, and stops counting once its time is up', () => {
+    const approval = (patch: Partial<Decision>) =>
+      decision({ kind: 'approval', options: [], recommendation: null, blocking: true, question: 'Run `git push origin main`?', ...patch })
+    const soon = new Date(Date.now() + 120_000).toISOString()
+    const gone = new Date(Date.now() - 1_000).toISOString()
+    const { unmount } = show({ timeline: withRows({ decisions: [approval({ deadline: soon })] }) })
+    let item = entry('Run git push origin main?')
+    expect(item.textContent).toContain('Approval needed')
+    expect(item.textContent).toContain('Claude is waiting.')
+    expect(item.textContent).toContain('or it stays with the host')
+    expect(screen.getByRole('button', { name: 'Decisions, 1 needs you' })).toBeTruthy()
+    unmount()
+
+    show({ timeline: withRows({ decisions: [approval({ deadline: gone })] }) })
+    // Closed: a quiet row, not a card.
+    item = entry('Run git push origin main?')
+    expect(item.textContent).not.toContain('Approval needed')
+    expect(item.textContent).toContain("Nobody answered here in time. It's with the host.")
+    expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
+  })
+
+  test('a closed approval folds out in place, with a button to open it in the panel, which has no choice left', async () => {
+    show({
+      timeline: withRows({
+        decisions: [
+          decision({
+            kind: 'approval',
+            options: [],
+            recommendation: null,
+            question: 'Run `rm -rf build`?',
+            status: 'answered',
+            answer: 'reject',
+            answered_by: 'Noor',
+            note: 'We still need it.',
+            brief: { evidence: [{ title: 'Command', body: 'rm -rf build' }] },
+          }),
+        ],
+      }),
+    })
+    const toggle = screen.getByRole('button', { name: /rm -rf build/, expanded: false })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('We still need it.', { exact: false })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText("Noor's note")).toBeTruthy()
+    expect(screen.getByText('“We still need it.”')).toBeTruthy()
+    expect(screen.getAllByText('rm -rf build').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open in panel' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText('Denied by Noor.')).toBeTruthy()
+    expect(within(panel).queryByText('Approve or deny')).toBeNull()
+  })
+
   test("a steer shows who sent it, and whether it has reached Claude", () => {
     const { unmount } = show({ timeline: withRows({ steers: [steer({})] }) })
     let item = entry('Use the existing button styles')
@@ -392,6 +449,13 @@ describe('the session page', () => {
     expect(live()).toBe('New decision for Maya (designer): One-step or two-step sign-up?')
     rerender({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(live()).toBe('Maya answered: Two-step')
+
+    // #16: an approval that closes with no viewer's answer is announced too.
+    const approval = decision({ id: '00000000-0000-4000-8000-0000000000d2', kind: 'approval', options: [], question: 'Run `npm publish`?' })
+    rerender({ timeline: withRows({ decisions: [approval] }) })
+    expect(live()).toBe('Approval needed: Run npm publish?')
+    rerender({ timeline: withRows({ decisions: [{ ...approval, status: 'cancelled', closed_reason: 'terminal' }] }) })
+    expect(live()).toBe('Run npm publish? The host stopped it in their terminal.')
   })
 
   test('answering from the panel sends under the joined name', async () => {
