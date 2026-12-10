@@ -105,7 +105,7 @@
             "asyncRewake": true,
             "timeout": 3600,
             "rewakeMessage": "Tap In woke you: while you were idle, this came in from Tap In's live page.",
-            "rewakeSummary": "Tap In: a note from the live page woke Claude"
+            "rewakeSummary": "Tap In: the live page woke Claude"
           }
         ]
       }

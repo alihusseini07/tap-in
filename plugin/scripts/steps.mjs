@@ -337,7 +337,7 @@ export function stepFor(sessionId, name, event, scrub = redactorFor(event)) {
  * task notification with hooks.json's rewakeSummary. Kept equal to it by a
  * test.
  */
-export const WAKE_SUMMARY = "Tap In: a note from the live page woke Claude";
+export const WAKE_SUMMARY = "Tap In: the live page woke Claude";
 const WAKE_NOTIFICATION = `<task-notification>\n<summary>${WAKE_SUMMARY}</summary>`;
 
 /**
@@ -362,7 +362,7 @@ function buildStep(sessionId, name, event, clean) {
     if (notice) {
       body.kind = "notice";
       body.summary = /** @type {string} */ (event.prompt).trimStart().startsWith(WAKE_NOTIFICATION)
-        ? "A note from the live page woke Claude"
+        ? "The live page woke Claude"
         : "A background task finished";
       return body;
     }

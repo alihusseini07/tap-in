@@ -264,7 +264,7 @@ test("the woken turn's prompt: the host sees who sent what, once; the page gets 
   assert.match(out.systemMessage, /▌ Noor · note to Claude from Tap In's live page\n▌ Fake note: rename the button to Join\./);
   const step = requests.find((b) => b.action === "event");
   assert.equal(step?.kind, "notice");
-  assert.equal(step?.summary, "A note from the live page woke Claude");
+  assert.equal(step?.summary, "The live page woke Claude");
   assert.equal(step?.content, undefined);
   assert.ok(!JSON.stringify(requests).includes("rename the button"), "the note's text isn't sent back");
 

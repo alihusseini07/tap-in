@@ -20,7 +20,7 @@ export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: b
         )}
         {steer.body && <p className={steer.skill ? 'mt-1.5' : undefined}>{steer.body}</p>}
       </div>
-      <p className="px-1 text-xs text-subtle">{steer.delivered_at ? 'Sent to Claude' : stopped ? 'Not sent: the host stopped sharing' : "Waiting for Claude's next step"}</p>
+      <p className="px-1 text-xs text-subtle">{steer.delivered_at ? 'Sent to Claude' : stopped ? 'Not sent: the host stopped sharing' : 'Waiting for Claude'}</p>
     </div>
   )
 }
