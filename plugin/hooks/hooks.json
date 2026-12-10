@@ -1,5 +1,5 @@
 {
-  "description": "Tap In: every event runs one local script (scripts/hook.sh -> hook.mjs). Nothing is sent until /collaborate. SessionEnd has no timeout: its hooks share a 1.5 s budget that a plugin can't raise, so it stops a share in a detached process.",
+  "description": "Tap In: every event runs one local script (scripts/hook.sh -> hook.mjs). Nothing is sent until /collaborate. PermissionRequest waits up to 3 minutes for an answer from the live page (#16), so its timeout is 240. SessionEnd has no timeout: its hooks share a 1.5 s budget that a plugin can't raise, so it stops a share in a detached process.",
   "hooks": {
     "SessionStart": [
       {
@@ -39,6 +39,20 @@
               "PreToolUse"
             ],
             "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "${CLAUDE_PLUGIN_ROOT}/scripts/hook.sh",
+            "args": [
+              "PermissionRequest"
+            ],
+            "timeout": 240
           }
         ]
       }

@@ -42,15 +42,15 @@ const MIN_TEXT = 200;
  */
 const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
 
-/** A non-blank string, control characters stripped, cut to `max` (line breaks kept), or null. */
-function field(/** @type {unknown} */ value, /** @type {number} */ max) {
+/** A non-blank string, control characters stripped, cut to `max` (line breaks kept), or null. Also gate.mjs's, for a viewer's note (#16). */
+export function viewerText(/** @type {unknown} */ value, /** @type {number} */ max) {
   const s = str(typeof value === "string" ? value.replace(CONTROL, "") : value);
   return s ? cutBlock(s, max) : null;
 }
 
-/** A name, on one line. */
-function name(/** @type {unknown} */ value, /** @type {number} */ max) {
-  const s = field(value, max);
+/** A name, on one line. Also gate.mjs's (#16). */
+export function viewerName(/** @type {unknown} */ value, /** @type {number} */ max) {
+  const s = viewerText(value, max);
   return s ? cut(s, max) : null;
 }
 
@@ -58,15 +58,15 @@ function name(/** @type {unknown} */ value, /** @type {number} */ max) {
 function parseAnswer(/** @type {unknown} */ raw) {
   if (raw === null || typeof raw !== "object") return null;
   const a = /** @type {Record<string, unknown>} */ (raw);
-  const question = field(a.question, 500);
-  const answer = field(a.answer, 200);
+  const question = viewerText(a.question, 500);
+  const answer = viewerText(a.answer, 200);
   if (!question || !answer) return null;
   return {
     question,
     answer,
-    note: field(a.note, 2000),
-    by: name(a.answered_by, 100),
-    recommendation: field(a.recommendation, 200),
+    note: viewerText(a.note, 2000),
+    by: viewerName(a.answered_by, 100),
+    recommendation: viewerText(a.recommendation, 200),
     options: Array.isArray(a.options) ? a.options.filter((o) => typeof o === "string") : [],
     repeat: a.repeat === true,
   };
@@ -76,9 +76,9 @@ function parseAnswer(/** @type {unknown} */ raw) {
 function parseSteer(/** @type {unknown} */ raw) {
   if (raw === null || typeof raw !== "object") return null;
   const s = /** @type {Record<string, unknown>} */ (raw);
-  const body = field(s.body, 2000);
+  const body = viewerText(s.body, 2000);
   if (!body) return null;
-  return { body, by: name(s.author_name, 60), repeat: s.repeat === true };
+  return { body, by: viewerName(s.author_name, 60), repeat: s.repeat === true };
 }
 
 /** The answer in words, for Claude. */

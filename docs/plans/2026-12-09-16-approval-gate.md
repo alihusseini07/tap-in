@@ -188,6 +188,23 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - a subagent's prompt syncs too.
   - **End to end:** `claude --plugin-dir plugin` on the local stack, with a gated `git push` to a scratch repo: viewer approve, viewer deny, host answers first, time-out (with a short wait set for the test).
 
+**Stage 3 results (Dec 9):** done.
+- **Built:**
+  - `plugin/scripts/gate.mjs`;
+  - `hook.mjs` wiring (`gateStep`, and the PermissionRequest branch);
+  - the PermissionRequest hook in `hooks.json` (timeout 240);
+  - `userConfig.gated_commands`;
+  - the seed's `approvals`, `approve` and `reject`;
+  - `plugin/test/gate.test.mjs` (22 tests).
+- **The tests:** 13 of them failed against the committed hook (run with `TAP_IN_HOOK_UNDER_TEST`). The other 9 are list unit tests, or "steps aside" cases where the old hook's silence looks the same. `npm test` (234 plugin, 166 web), `npm run typecheck`, `npm run lint` and `npm run validate:plugin` pass. Node 20 isn't installed here, so CI's `plugin-node20` job is the check for that.
+- **End to end:** `claude --plugin-dir plugin`, auto mode, local stack, a shared session, `git push` to a scratch repo with a local remote. Viewer approve, viewer deny, the host's Yes, and time-out all behaved as planned; details are in `docs/claude-code-integration.md`.
+- **One more spike check:** a host deny rule beats a hook's `ask`. No prompt shows, PermissionRequest doesn't fire, and the call is denied (criterion 4).
+- **Deviations:**
+  - **Some prompts stay terminal-only:** Tap In's own tools (`ask_teammate`, `set_ask_prompt`), ExitPlanMode and AskUserQuestion. A viewer answering them would make the host's own choices about briefs and sharing (#8, #14), approve the host's plan, or do #17's job.
+  - **Test-only settings:** `TAP_IN_GATE_WAIT_MS` and `TAP_IN_GATE_POLL_MS`, like `TAP_IN_HOME`.
+  - **Shared helpers:** `share.mjs` now exports `writePrivate`. `answers.mjs` exports its viewer-text cleaners as `viewerText` and `viewerName` (renamed from `field` and `name`).
+  - **The host's line:** for a viewer's approval it comes from PostToolUse ("Tap In: Noor approved this from the live page."), since PermissionRequest's `systemMessage` isn't shown.
+
 ### Stage 4: The page
 
 - **Goal:** the issue's "Done when", from the browser.

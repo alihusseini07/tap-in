@@ -79,7 +79,7 @@ export function storedShareIds() {
 }
 
 /** A private file in a private folder under tapInDir(). */
-function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
+export function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
 }
