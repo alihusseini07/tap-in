@@ -2,7 +2,7 @@
 // MCP server (#8). Plans: docs/plans/2026-12-08-4-collaborate.md,
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
 // docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md,
-// docs/plans/2026-12-09-14-steer-box.md.
+// docs/plans/2026-12-09-14-steer-box.md, docs/plans/2026-12-09-16-approval-gate.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -35,6 +35,17 @@
 //     -> {"url": "<web>/d/<token>", "decision_id": "<uuid>", "reused": bool}
 //        409 {"error": "not live"} when the session isn't shared (#8: the
 //        plugin starts sharing first). Redacted on the laptop like events.
+//   {"action": "gate", "session_id": "<uuid>", "tool_use_id", "question",
+//    "brief"?, "wait_s"?}
+//     -> {"decision_id": "<uuid>", "reused": bool}   (#16: a permission
+//        prompt shown on the page as an approval, through create_approval)
+//        or {"live": false} when the session isn't live.
+//   {"action": "gate_result", "session_id": "<uuid>", "tool_use_id",
+//    "close"?: "timeout" | "ran" | "stopped"}
+//     -> {"status", "answer", "note", "answered_by", "closed_reason"}
+//        (#16: the hook polls the approval, or closes it, through
+//        approval_result), {"live": false} when the session isn't live, or
+//        404 for an unknown call.
 //   `kind` is "prompt" or "notice" on UserPromptSubmit, and "reply" on Stop
 //   (Claude's final reply for the turn, #6).
 //   The plugin builds every field on the laptop and redacts secrets in it
@@ -243,6 +254,49 @@ export default {
         if (!data) return Response.json({ error: "not live" }, { status: 409 });
         console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused }));
         return Response.json({ url: `${WEB_URL}/d/${data.token}`, decision_id: data.decision_id, reused: data.reused });
+      }
+
+      case "gate": {
+        // #16: a permission prompt, shown on the page as an approval.
+        const toolUseId = shortString(body, "tool_use_id");
+        const question = shortString(body, "question", 500);
+        const brief = body.brief ?? {};
+        const waitS = body.wait_s ?? 180;
+        if (!toolUseId || !question || !plainObject(brief) || JSON.stringify(brief).length > MAX_BRIEF_JSON) return badRequest();
+        if (typeof waitS !== "number" || !Number.isInteger(waitS) || waitS < 10 || waitS > 600) return badRequest();
+        const { data, error } = await db
+          .rpc("create_approval", {
+            p_claude_session_id: sessionId,
+            p_tool_use_id: toolUseId,
+            p_question: question,
+            p_brief: brief,
+            p_wait: `${waitS} seconds`,
+          })
+          .maybeSingle<{ decision_id: string; reused: boolean }>();
+        if (error?.code === "22023" || error?.code === "23514") return badRequest();
+        if (error) return serverError("gate", error);
+        if (!data) return Response.json({ live: false });
+        console.log(JSON.stringify({ action: "gate", decision: data.decision_id, reused: data.reused }));
+        return Response.json({ decision_id: data.decision_id, reused: data.reused });
+      }
+
+      case "gate_result": {
+        // #16: the waiting hook polls its approval, or closes it.
+        const toolUseId = shortString(body, "tool_use_id");
+        const close = body.close ?? null;
+        if (!toolUseId || (close !== null && close !== "timeout" && close !== "ran" && close !== "stopped")) return badRequest();
+        const { data, error } = await db
+          .rpc("approval_result", { p_claude_session_id: sessionId, p_tool_use_id: toolUseId, p_close: close ?? undefined })
+          .maybeSingle<{ status: string; answer: string | null; note: string | null; answered_by: string | null; closed_reason: string | null }>();
+        if (error) return serverError("gate_result", error);
+        if (!data) {
+          const live = await db.from("sessions").select("id").eq("claude_session_id", sessionId).eq("status", "live").maybeSingle();
+          if (live.error) return serverError("gate_result", live.error);
+          if (!live.data) return Response.json({ live: false });
+          return Response.json({ error: "no such approval" }, { status: 404 });
+        }
+        if (close) console.log(JSON.stringify({ action: "gate_result", close, status: data.status }));
+        return Response.json(data);
       }
 
       default:

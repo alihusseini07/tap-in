@@ -88,18 +88,18 @@ Reusing `decisions` gets the card, the panel's flip, Approve/Reject, the header 
 
 - **New migration** (`supabase migration new approval_gate`):
   - **`decisions.kind`:** `choice` (default, every existing row) or `approval`.
+  - **`decisions.closed_reason`:** for an approval that closed without a viewer's answer, `timeout` or `terminal` (the host answered in their terminal).
   - **`create_approval(p_claude_session_id, p_tool_use_id, p_question, p_brief, p_wait)`:**
-    - for a live session only, an `approval` decision with no options (only `approve` and `reject` answer it), `blocking = true`, `deadline = now() + p_wait`, and a `/d/` link;
-    - idempotent on the call id.
+    - for a live session only, an `approval` decision with no options (only `approve` and `reject` answer it), `blocking = true`, `deadline = now() + p_wait`. No `/d/` link: viewers see it through the session they joined;
+    - idempotent on the call id, which is required; the wait must be 10 s to 10 min.
   - **`approval_result(p_claude_session_id, p_tool_use_id, p_close)`:**
-    - returns `status`, `answer`, `note` and `answered_by`;
-    - `p_close` closes it if it's still open: `timeout` (the card closes, and the prompt is the host's), `ran` (the host approved in the terminal) or `didnt_run`;
+    - returns `status`, `answer`, `note`, `answered_by` and `closed_reason`;
+    - `p_close` closes it if no viewer answered: `timeout` (`cancelled`, `timeout`: the card closes, and the prompt is the host's), `ran` (`answered`, `approve`, `terminal`: the host approved in the terminal) or `stopped` (`cancelled`, `terminal`: the host said no or pressed Esc). `ran` and `stopped` also apply after a time-out, since the host may still answer then;
     - one statement each, so a viewer's last-second answer either wins (and is returned) or is refused, never lost.
     - It sets `delivered_at` when it returns a viewer's answer.
   - **`claim_answers`** (create or replace) skips approvals (criterion 7).
   - **`answer_decision`** (create or replace) refuses an approval past its deadline (`P0001`), so a card left open by a killed hook can't be answered.
   - Server-only grants, pgTAP, `npm run db:types`, `docs/data-model.md`.
-  - Finalising the exact statuses for "the host answered" (`answered` by the host, or `cancelled` with a reason) is part of this stage.
 - **Edge Function:** `gate` (create) and `gate_result` (poll, or close with `close`). Both return `{live: false}` once the session isn't live.
 
 ### The plugin
@@ -158,6 +158,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Verify:**
   - `supabase db reset`, `supabase test db`, `npm run typecheck:functions`;
   - pgTAP covers: live only, idempotent, approve and reject, refused past the deadline, each close against a late answer, `claim_answers` skips approvals, and browsers can't call the server functions.
+
+**Stage 2 results (Dec 9):** done.
+- **Migration** `20261210013402_approval_gate.sql`: `decisions.kind` and `closed_reason`, `create_approval`, `approval_result`, and `claim_answers` and `answer_decision` replaced as planned. Both new functions are server-only.
+- **Edge Function:** `gate` and `gate_result` added.
+- **Docs and types:** `docs/data-model.md` updated, `npm run db:types` regenerated.
+- **Checks:** `supabase db reset` then `supabase test db` passed: 360 tests, 43 of them new in `approvals.test.sql`, which failed before the migration. `deno check` passed (Docker, Deno 2.1.4). A `curl` smoke test of both actions on the local function covered create, repeat, poll, an unknown call, the time-out close, a bad close, and the live-false reply after a stop.
+- **Web:** typecheck and tests pass, after adding `kind` and `closed_reason` to three test fixtures.
+- **Deviations:**
+  - No `/d/` link for approvals, as nothing uses one.
+  - The host's answer is recorded in a new `closed_reason` column (`terminal`, `timeout`), so the page can word who answered.
+  - The plan's `didnt_run` close is named `stopped`.
 
 ### Stage 3: Plugin
 
