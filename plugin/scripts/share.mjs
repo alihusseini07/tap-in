@@ -23,8 +23,12 @@ import { redact } from "./redact.mjs";
 /** Longest starting or stopping may take (the first call can be a cold start). */
 export const COMMAND_TIMEOUT_MS = 6000;
 
-/** The local stack's function, used until the host sets server_url (#32 sets a hosted default). */
-const DEFAULT_SERVER_URL = "http://127.0.0.1:54321/functions/v1/hook";
+/**
+ * The hosted hook function (#32), used until the host sets server_url. Hooks
+ * never see plugin.json's default (#1), so it's repeated here; a test keeps
+ * the two the same.
+ */
+const DEFAULT_SERVER_URL = "https://felvhjsudefownltvgub.supabase.co/functions/v1/hook";
 
 export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 

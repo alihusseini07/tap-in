@@ -39,7 +39,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **While sharing, every prompt shows a one-line reminder** with the link.
 - **A shared session ends when the host quits Claude Code** (Ali, Dec 8; built in #43): `/exit`, closing the terminal, `/clear`, switching away with `/resume`, or the end of a `-p` run. A resumed session stops sharing too. The host runs `/collaborate` again to share it.
 - **The server ends a session idle for 60 minutes** (Ali, Dec 9, #43), for a host whose Claude Code crashed or was killed and ran no hook. The trade-off: a host who waits on a brief for over an hour without using Claude Code loses its links too.
-- **#4 stays on the local Supabase stack.** The hosted project comes with #32.
+- **#4 stays on the local Supabase stack.** The hosted project came with #32 (Dec 10): Supabase project `tap-in` and the web app at https://tap-in-live.vercel.app. The plugin defaults to the hosted function; development and CI stay on the local stack.
 
 **Also decided Dec 9 (Ali, during #8):**
 
@@ -197,8 +197,8 @@ One round, on the working demo (#22; the mock-brief round, #12, merged into it D
 - **Notifications:** link first; Slack DM if time allows.
 - **Stack (#2, Dec 8):**
   - **Plugin:** plain JavaScript with no npm dependencies and no build step, because installed plugins run as cloned. Hosts need Node 20+. The MCP server follows the same rule: a small hand-written stdio server, no SDK.
-  - **Web:** Vite + React + TypeScript with Tailwind v4, a static app hosted on Vercel (#32).
-  - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno).
+  - **Web:** Vite + React + TypeScript with Tailwind v4, a static app hosted on Vercel at https://tap-in-live.vercel.app (#32), deployed on every push to `main`.
+  - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno). A hosted project (`tap-in`, #32) for real use, where migrations and the function are deployed by hand (`CLAUDE.md`, "Deploying"; automating it is a follow-up).
 
 Details: `claude-code-integration.md` (Claude Code) and `data-model.md` (Supabase).
 

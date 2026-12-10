@@ -5,12 +5,13 @@
   "author": { "name": "Ali Husseini" },
   "repository": "https://github.com/alihusseini07/tap-in",
   "keywords": ["collaboration", "team", "hooks"],
+  "network": { "hosts": ["felvhjsudefownltvgub.supabase.co"] },
   "userConfig": {
     "server_url": {
       "type": "string",
       "title": "Tap In server URL",
-      "description": "The Tap In Edge Function that receives this plugin's events. Leave the default to use a local Supabase stack.",
-      "default": "http://127.0.0.1:54321/functions/v1/hook"
+      "description": "The Tap In Edge Function that receives this plugin's events. Leave the default to use Tap In's hosted server.",
+      "default": "https://felvhjsudefownltvgub.supabase.co/functions/v1/hook"
     },
     "gated_commands": {
       "type": "string",
