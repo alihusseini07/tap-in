@@ -468,8 +468,11 @@ describe('the note bar (#14)', () => {
     show({})
     fireEvent.change(box(), { target: { value: 'Fake note' } })
     fireEvent.click(sendButton())
-    expect((await screen.findByRole('alert')).textContent).toMatch(/couldn't send/i)
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/couldn't send/i)
     expect(box().value).toBe('Fake note')
+    // The box is described by whatever shows under it: the error, while there is one.
+    expect(document.getElementById(box().getAttribute('aria-describedby') ?? '')).toBe(alert)
   })
 
   test('a note over the limit shows the count and can\'t be sent', () => {

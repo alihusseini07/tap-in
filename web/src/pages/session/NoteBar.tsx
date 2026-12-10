@@ -110,9 +110,10 @@ export default function NoteBar({
             </svg>
           </button>
         </div>
+        {/* The error or the hint, whichever shows, describes the box (hintId). */}
         <div className="mt-1.5 flex justify-center gap-3 px-1 text-center text-xs text-pretty">
           {failure ? (
-            <p role="alert" className="font-medium text-danger-text">
+            <p id={hintId} role="alert" className="font-medium text-danger-text">
               {FAILURES[failure]}
             </p>
           ) : (
