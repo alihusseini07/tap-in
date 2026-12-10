@@ -44,12 +44,12 @@
      - for a viewer's **Approve:** `decision.behavior: "allow"`. The prompt exists only because the host's settings asked, so this stays within them. No `updatedPermissions` and no `updatedInput`;
      - for a viewer's **Deny:** `decision.behavior: "deny"`, with a `message` naming the viewer and their note, labelled as not from the host. It also closes the step as "Denied by Maya";
      - **on time-out, an unreachable server, or a share that stopped mid-wait:** nothing, so the prompt stays with the host. The page's card closes.
-- **If Claude Code kills the hook** (its timeout, or the host answering first), the output is discarded and the host's prompt decides. That's the safe way to fail.
-- **Closing the card when the host answers in the terminal:**
-  - The call's PostToolUse or PostToolUseFailure means it ran, so the host allowed it. The card closes as "The host approved it in their terminal", unless a viewer already answered.
-  - At Stop, any card still open for that turn closes as "Didn't run", for a host deny or an Esc.
-  - The plugin knows which cards are open from its local notes.
-- **If Stage 1 shows Claude Code doesn't draw the prompt until the hook returns,** true syncing isn't possible. Then I'll stop and come back with options: a short wait on the page first, then the prompt; or a page card that only shows the host's prompt, with no buttons.
+- **If Claude Code kills the hook** (its timeout), the prompt stays with the host (Stage 1). A command never runs because of it.
+- **Closing the card when the host answers in the terminal** (Stage 1):
+  - **Yes:** the hook keeps running, and the call's PostToolUse fires. PostToolUse closes the card as "The host approved it in their terminal", unless a viewer already answered. The waiting hook sees it closed and exits with nothing. PostToolUse also shows the host the line for a viewer's approval, since PermissionRequest's `systemMessage` isn't shown.
+  - **No, or Esc:** the hook gets SIGTERM at once, and no PostToolUse or Stop follows. The hook closes the card itself ("The host stopped it in their terminal") with a short POST, then exits.
+  - A card a dead hook left open stops taking answers at its deadline (`answer_decision`).
+- **`-p` runs:** a PreToolUse `ask` is declined straight away, and PermissionRequest never fires (Stage 1). So in a shared `-p` run, a command on the list is declined, since nobody can answer its prompt; only prompts from the host's own settings reach the page.
 
 ### The list
 
@@ -105,7 +105,7 @@ Reusing `decisions` gets the card, the panel's flip, Approve/Reject, the header 
 ### The plugin
 
 - A new `plugin/scripts/gate.mjs` holds the list matching, the brief, the call notes and the wait loop.
-  - `hook.mjs` gets the PreToolUse `ask`, a PermissionRequest branch, and the closes in PostToolUse, PostToolUseFailure and Stop.
+  - `hook.mjs` gets the PreToolUse `ask`, a PermissionRequest branch, the closes in PostToolUse and PostToolUseFailure, and a SIGTERM handler that closes the card.
   - `steps.mjs` and `hook.test.mjs` aren't edited, to stay clear of #57. Tests go in a new `plugin/test/gate.test.mjs`.
 - The guard still runs first on PreToolUse. A call it denies never reaches a prompt.
 - Viewer text (name, note) goes through the same control-character stripping as answers and steers (`answers.mjs`).
@@ -143,6 +143,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   7. Which events follow a host's deny or an Esc.
 - **Verify:** a findings table in the integration doc; nothing in `plugin/` changes. If check 1 fails, stop and bring Ali the options above.
 
+**Stage 1 results (Dec 9, pinned 2.1.337):** done. The full table is in `docs/claude-code-integration.md`, "Synced permission prompts".
+- **Syncing works:** the host's prompt is on screen while the PermissionRequest hook runs, and either side can answer first.
+- **The host's Yes** leaves the hook running. **No or Esc** sends it SIGTERM, with no PostToolUse or Stop after.
+- **The hook's answers:** `allow` closes the prompt, and `deny`'s message reaches both Claude and the host. Past its timeout, the hook is killed and the prompt stays.
+- **In auto mode,** a PreToolUse `ask` leads to PermissionRequest. **In `-p`** it's declined without one.
+- **No `tool_use_id`,** but prompts come one at a time, so the call note from PreToolUse matches. Subagents fire it too, with `agent_id`.
+- **Plan changes:** the card closes on SIGTERM rather than at Stop (Esc fires no Stop), and the host's line for an approval comes from PostToolUse. Both are in "Two hooks" above.
+
 ### Stage 2: Server
 
 - **Goal:** approvals can be created, answered, polled and closed; approvals never leak into `claim_answers`.
@@ -165,7 +173,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - the hook always answers before its timeout;
     - only allowed fields are sent: the command is redacted (a fake key in it never leaves), and an Edit sends its path only;
     - the call note matches the right call;
-    - PostToolUse and Stop close open cards;
+    - PostToolUse and SIGTERM close open cards;
     - a subagent's prompt syncs too.
   - **End to end:** `claude --plugin-dir plugin` on the local stack, with a gated `git push` to a scratch repo: viewer approve, viewer deny, host answers first, time-out (with a short wait set for the test).
 

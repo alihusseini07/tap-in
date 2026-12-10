@@ -465,6 +465,39 @@ Tap In's guard (`plugin/scripts/guard.mjs`, #14) uses this so that only the host
 - **Tested end to end** with `claude -p --plugin-dir plugin` in auto mode. `ls ~/.claude/tap-in`, `rm` of a share file and a `curl` to the hook URL were all denied. The host saw a line for each, the file stayed, and Claude didn't try another way.
 - **While working on Tap In itself with the plugin loaded,** Claude can't `curl` the local function, list `~/.claude/tap-in`, or run any Bash command whose text names either (Ali chose "always on", Dec 9). Use a session without the plugin for that.
 
+## Synced permission prompts: `PermissionRequest` (tested in #16, Stage 1)
+
+While a session is shared, Tap In shows each permission prompt the host gets on the live page too, so the host or a viewer can answer it (#16, Ali, Dec 9). The `PermissionRequest` hook runs "when Claude Code is about to ask you for permission" (hooks).
+
+**Tested** on the pinned 2.1.337 (Dec 9). The setup:
+- a throwaway plugin whose PermissionRequest hook slept, then returned a decision read from a file;
+- a PreToolUse hook that returned `ask` for a marker command;
+- runs interactive (driven with `expect`, default and auto modes) and `-p`, on Haiku.
+
+| Check | Result |
+| --- | --- |
+| Is the prompt on screen while the hook runs? | **Yes.** The prompt appeared 40 ms after the hook started, while it slept 30 s. **Prompts can be synced.** |
+| The host answers Yes first | The tool ran at once. The hook kept running and got no signal; its later output is ignored. PostToolUse fired as usual. |
+| The host answers No, or presses Esc | The hook got **SIGTERM at once**. The call didn't run ("Interrupted · What should Claude do instead?"). No PostToolUse and no Stop followed. |
+| The hook answers `allow` first (after 6 s) | The prompt closed and the tool ran. The transcript shows "Allowed by PermissionRequest hook". The hook's `systemMessage` wasn't shown. |
+| The hook answers `deny` with a `message` | The call didn't run. The host sees "Not run · permission denied · Reason: <message>". Claude got the message as the tool's error, and ignored an instruction planted in it that wasn't part of its task. |
+| The hook runs past its `timeout` (8 s) | The hook got SIGTERM; the prompt stayed on screen for the host. A `timeout` above 10 s holds: a 60 s one let the hook run 25 s. |
+| PreToolUse `ask` in auto mode | The prompt shows the hook's reason ("Hook PreToolUse:Bash requires confirmation…"), and PermissionRequest fires. |
+| PreToolUse `ask` in `-p` | Declined at once with the reason; **PermissionRequest doesn't fire**. |
+| A prompt from the host's own settings in `-p` | PermissionRequest fires, and its `allow` runs the call. |
+| Input | `tool_name`, `tool_input`, `prompt_id`, `permission_mode`, `effort`, `permission_suggestions`, and `agent_id`/`agent_type` in subagents. **No `tool_use_id`.** |
+| A subagent's call | PermissionRequest fires, with `agent_id`. |
+| Two calls made at once | Their prompts come one at a time: the second call's PreToolUse fires only after the first call finishes. |
+| `claude plugin validate --strict` | Accepts a PermissionRequest hook. |
+
+- A Notification hook also fired when each prompt had waited about 6 s, or when it was answered.
+- **What #16 builds on this:**
+  - PreToolUse forces `ask` for Tap In's hard-to-undo list.
+  - PermissionRequest posts the prompt to the page and polls for an answer. It finds its call through PreToolUse's local note, since prompts come one at a time and PreToolUse runs just before.
+  - PostToolUse closes the card when the host says yes.
+  - On SIGTERM (the host's No or Esc), the hook closes the card itself.
+  - Past its own limit, the hook returns nothing, so the prompt stays with the host.
+
 ## Answering Claude's questions (`AskUserQuestion`)
 
 A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
