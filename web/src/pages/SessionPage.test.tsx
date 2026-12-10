@@ -312,6 +312,39 @@ describe('the session page', () => {
     expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
   })
 
+  test('a closed approval folds out in place, with a button to open it in the panel, which has no choice left', async () => {
+    show({
+      timeline: withRows({
+        decisions: [
+          decision({
+            kind: 'approval',
+            options: [],
+            recommendation: null,
+            question: 'Run `rm -rf build`?',
+            status: 'answered',
+            answer: 'reject',
+            answered_by: 'Noor',
+            note: 'We still need it.',
+            brief: { evidence: [{ title: 'Command', body: 'rm -rf build' }] },
+          }),
+        ],
+      }),
+    })
+    const toggle = screen.getByRole('button', { name: /rm -rf build/, expanded: false })
+    expect(toggle.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByText('We still need it.', { exact: false })).toBeNull()
+    fireEvent.click(toggle)
+    expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText('“We still need it.”')).toBeTruthy()
+    expect(screen.getAllByText('rm -rf build').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open in panel' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText('Denied by Noor.')).toBeTruthy()
+    expect(within(panel).queryByText('Approve or deny')).toBeNull()
+  })
+
   test("a steer shows who sent it, and whether it has reached Claude", () => {
     const { unmount } = show({ timeline: withRows({ steers: [steer({})] }) })
     let item = entry('Use the existing button styles')

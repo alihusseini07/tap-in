@@ -1,11 +1,12 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { forWhom, parseOptions } from '../../lib/brief.ts'
+import { awaitingAnswer, forWhom, parseOptions } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
 import DecisionControls from '../brief/DecisionControls.tsx'
 import { DigestInfo } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
+import { useNow } from './useNow.ts'
 
 /**
  * The decision panel (#50, Ali, Dec 9): beside the chat on desktop, full
@@ -178,6 +179,10 @@ function DecisionView({
   const [held, setHeld] = useState<number | null>(null)
   const reduced = useReducedMotion()
   const short = parseOptions(decision.options).length === 0
+  // A closed approval has nothing left to choose: its status line says how
+  // it went, so no tray (Ali, Dec 9).
+  const now = useNow(5_000)
+  const noChoice = decision.kind === 'approval' && !awaitingAnswer(decision, now)
   const onFormToggle = (opening: boolean) => {
     if (!opening) return setHeld(null)
     const now = tray.current?.offsetHeight ?? null
@@ -201,15 +206,17 @@ function DecisionView({
           <DigestInfo decision={decision} stopped={stopped} hostName={hostName} />
         </div>
       </div>
-      <motion.div
-        ref={tray}
-        initial={false}
-        animate={{ height: held ?? 'auto' }}
-        transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
-        className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
-      >
-        <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
-      </motion.div>
+      {!noChoice && (
+        <motion.div
+          ref={tray}
+          initial={false}
+          animate={{ height: held ?? 'auto' }}
+          transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
+          className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
+        >
+          <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
+        </motion.div>
+      )}
     </>
   )
 }

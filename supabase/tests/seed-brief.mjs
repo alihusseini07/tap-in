@@ -331,14 +331,15 @@ async function seedApprovals(server) {
         ...approval(0, "Run `git push origin main`?", listed("git push origin main", "git push"), {}),
         tool_use_id: waitingId,
         created_at: new Date().toISOString(),
-        deadline: new Date(Date.now() + 180_000).toISOString(),
+        // 30 minutes, not the plugin's 3, so there's time to look at it.
+        deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       },
     ]),
     "insert approvals",
   );
   const link = must(await server.from("links").insert({ session_id: session.id }).select("token").single(), "insert link");
   const web = (process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "");
-  console.log("Seeded a session with permission prompts: one waiting (3 minutes), and one of each closed kind.");
+  console.log("Seeded a session with permission prompts: one waiting (for 30 minutes), and one of each closed kind.");
   console.log(`Live session: ${web}/s/${link.token}`);
 }
 

@@ -1,7 +1,7 @@
 import { awaitingAnswer, decisionStatus, forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
-import { Icon } from './icons.tsx'
+import ClosedApproval from './ClosedApproval.tsx'
 import { Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
 
@@ -26,35 +26,9 @@ export default function DecisionItem({
   const open = awaitingAnswer(decision, now)
   const approval = decision.kind === 'approval'
   const label = approval ? 'Approval needed' : `Decision for ${forWhom(decision)}`
-  // A closed approval is a quiet row, about an action row's height, so it
-  // doesn't pull the eye; an open one stays a full card (Ali, Dec 9).
-  if (approval && !open) {
-    return (
-      <button
-        type="button"
-        id={`decision-${decision.id}`}
-        onClick={onOpen}
-        aria-pressed={selected}
-        className={`my-1 flex w-full scroll-mt-4 items-start gap-3 rounded-control border bg-surface px-2 py-1.5 text-left transition-colors duration-150 hover:border-border-strong ${
-          selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
-        }`}
-      >
-        <span className="mt-px flex size-6 shrink-0 items-center justify-center text-subtle">
-          <Icon name="shield" />
-        </span>
-        <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
-          <span className="min-w-0 text-sm/6 break-words text-muted">
-            <Summary text={decision.question} />
-          </span>
-          <span className="flex shrink-0 items-center gap-2 self-center text-xs text-subtle">
-            <Dot tone={status.tone} />
-            <Summary text={status.text} />
-          </span>
-        </span>
-        <Icon name="chevron" className="mt-1.5 size-3.5 shrink-0 text-subtle" />
-      </button>
-    )
-  }
+  // A closed approval is a quiet row that folds out in place; an open one
+  // stays a full card, to draw the eye (Ali, Dec 9).
+  if (approval && !open) return <ClosedApproval decision={decision} status={status} selected={selected} onOpen={onOpen} />
   return (
     <button
       type="button"
