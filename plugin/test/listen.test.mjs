@@ -112,6 +112,7 @@ function start(/** @type {string} */ name, /** @type {string} */ input, { entryp
       CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl,
       CLAUDE_CODE_ENTRYPOINT: entrypoint,
       CLAUDE_PROJECT_DIR: "",
+      NO_COLOR: "1",
       ...env,
     },
   });
@@ -260,7 +261,7 @@ test("the woken turn's prompt: the host sees who sent what, once; the page gets 
   const r = await run("UserPromptSubmit", promptEvent);
   assert.equal(r.status, 0);
   const out = JSON.parse(r.stdout);
-  assert.match(out.systemMessage, /Tap In: Noor sent Claude a note: "Fake note: rename the button to Join\."/);
+  assert.match(out.systemMessage, /▌ Noor · note to Claude from Tap In's live page\n▌ Fake note: rename the button to Join\./);
   const step = requests.find((b) => b.action === "event");
   assert.equal(step?.kind, "notice");
   assert.equal(step?.summary, "A note from the live page woke Claude");
