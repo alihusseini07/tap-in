@@ -341,6 +341,21 @@ test("leftover locks and wake lines over a day old are swept when a listener sta
   for (const folder of ["listeners", "wakes"]) assert.equal(existsSync(join(home, folder, `${OLD}.json`)), false, folder);
 });
 
+test("a refused skill request: acked, kept for the host's next prompt, and no wake; a later note still wakes", async () => {
+  freshHome();
+  listenReplies = [
+    { claim_id: CLAIM, answers: [], steers: [{ steer_id: 1, body: "", author_name: "Rami", repeat: false, skill: "clear" }] },
+    steerClaim("Fake note after it"),
+  ];
+  const r = await run("Listen", stopEvent());
+  assert.equal(r.status, 2, "the note woke Claude; the refused request alone didn't");
+  assert.doesNotMatch(r.stdout, /Rami|clear/);
+  assert.equal(requests.filter((b) => b.action === "ack").length, 2, "both claims acked");
+  // Both claims' lines wait for the woken turn, in order.
+  const lines = JSON.parse(readFileSync(join(home, "wakes", `${SESSION}.json`), "utf8")).lines.join("\n");
+  assert.ok(lines.indexOf('Rami asked Claude to run the skill "clear"') < lines.indexOf("Fake note after it"), lines);
+});
+
 test("sharing stops: the listener leaves", async () => {
   freshHome();
   emptyListenMs = 300;

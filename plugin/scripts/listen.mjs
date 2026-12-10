@@ -71,6 +71,12 @@ export function endSession(/** @type {string} */ sessionId) {
   wakes.remove(sessionId);
 }
 
+/** Add the host's lines for this claim to any the woken turn hasn't shown yet. */
+function addWakeLines(/** @type {string} */ sessionId, /** @type {string} */ text) {
+  const shown = wakes.read(sessionId)?.lines;
+  wakes.write(sessionId, { lines: [...(Array.isArray(shown) ? shown : []), ...text.split("\n")] });
+}
+
 /** Locks and wake lines left by a crash or kill -9 (no SessionEnd) go after a day. */
 const LEFTOVER_MAX_AGE_MS = 24 * 3600 * 1000;
 
@@ -131,17 +137,14 @@ export async function listen(event) {
     }
     retryMs = RETRY_MS;
     const delivered = deliveryOutput(reply, { cwd: projectRoot(event) });
-    if (delivered && delivered.context === null) {
-      // Only refused skill requests (#78): the host hears at their next prompt; nothing wakes Claude.
-      wakes.write(sessionId, { lines: [...(takeWakeLines(sessionId)?.split("\n") ?? []), ...delivered.hostMessage.split("\n")] });
-      await post({ action: "ack", session_id: sessionId, claim_id: delivered.claimId }, CALL_TIMEOUT_MS);
-      continue;
-    }
     if (delivered) {
-      wakes.write(sessionId, { lines: [...(takeWakeLines(sessionId)?.split("\n") ?? []), ...delivered.hostMessage.split("\n")] });
-      await new Promise((resolve) => process.stdout.write(`${WAKE_HEAD}\n\n${delivered.context}\n`, () => resolve(undefined)));
-      // Printed, so ack it; a lost ack brings it again after the lease, marked as possibly seen.
+      addWakeLines(sessionId, delivered.hostMessage);
+      // Only refused skill requests (#78): nothing for Claude, so no wake; the host hears at their next prompt.
+      const text = delivered.context;
+      if (text !== null) await new Promise((resolve) => process.stdout.write(`${WAKE_HEAD}\n\n${text}\n`, () => resolve(undefined)));
+      // Printed (or only for the host), so ack it; a lost ack brings it again after the lease, marked as possibly seen.
       await post({ action: "ack", session_id: sessionId, claim_id: delivered.claimId }, CALL_TIMEOUT_MS);
+      if (text === null) continue;
       if (ours()) endListener(sessionId);
       return 2;
     }
