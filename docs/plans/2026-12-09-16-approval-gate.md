@@ -228,7 +228,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - The "Decisions" count leaves out an expired approval (`useNow` in `SessionPage`).
   - Screen readers hear "Approval needed: …".
   - The "why" line renders code spans, so `git push` shows as code.
-- **Tests:** 9 new Vitest tests (7 in `brief.test.ts`, 2 component tests). The component tests failed without the component changes. `npm test` (175 web), typecheck and lint pass.
+- **Tests:** 9 new Vitest tests (7 in `brief.test.ts`, 2 component tests). The component tests failed without the component changes. `npm test` (175 web at the time; 176 after later changes), typecheck and lint pass.
 - **Rendered:** checked at desktop width in light and dark with `seed-brief.mjs approvals`. Phone width waits for the review.
 - **Ali's input (Dec 9):**
   - **Closed approvals** are now quiet outlined rows, about an action row's height: a shield icon, the question, then the status. Open ones stay full cards, to draw attention.
@@ -236,6 +236,8 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Clicking a closed approval** now folds out a short view in place (`ClosedApproval.tsx`), rather than opening the panel. It shows the viewer's note, the command, and an "Open in panel" button for the whole of it.
   - **The panel shows no approve-or-deny tray** for an approval that's closed: there's nothing left to choose, and its status line says how it went.
   - **The seed's waiting approval** lasts 30 minutes rather than the plugin's 3, so a walkthrough link still has one to answer.
+
+**Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines (`gate.mjs` 417, `gate.test.mjs` 454, `seed-brief.mjs` 402, `hook.mjs` 485), to explain in the PR.
 
 **Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
 - **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.
