@@ -55,6 +55,18 @@ Links still work with no account. An account only lets someone be the same perso
 - **Local:** `supabase/config.toml` sets `site_url` to the dev server, 100 emails an hour, and the template; read the emails at Mailpit (`supabase status`: `MAILPIT_URL`). `node supabase/tests/account-check.mjs` checks the whole flow with real emails.
 - **Hosted:** custom SMTP (the built-in sender reaches only the Supabase organization's members, at 2 emails an hour), the Site URL and redirect URLs, and both templates (`CLAUDE.md`, "Deploying").
 
+### Linking Claude Code to an account (#59)
+
+From the terminal, like `gh auth login`:
+
+1. **The host types `/tap-in:connect`.** The plugin makes a device key (32 random bytes, base64url) and sends it with the Edge Function's `link_start`. The server stores only its SHA-256 hash, as a pending `device_links` row with a URL token and a short code (`XXXX-XXXX`), for 10 minutes (`start_device_link`). The plugin keeps the key in `~/.claude/tap-in/device.json` (0600) once the server took it. The host's terminal shows `<web>/connect/<token>` and the code; Claude never sees either.
+2. **The host opens the link, signs in, checks the code and approves** (`device_link_info`, then `approve_device_link`): the key becomes one of the account's `devices`.
+3. **Each `start` sends the key.** The function finds its account (`device_account`), and `start_sharing` records the session's host: `sessions.host_user`, `host_name` from the account's name, and a `viewers` row for the host's account on the `/s/` link. So the host's account gets in the way everyone does, and a stop cuts it off too. The plugin tells the host "sharing this session as <name>", so a laptop linked to the wrong account shows at once.
+
+- Claude's `session_id` is still the proof of which session it is. The key only says whose it is, and is sent only with `start` and `link_start`.
+- An unknown, pending or disconnected key shares as before, with no host.
+- Running `/tap-in:connect` again replaces the laptop's key: until the new link is approved, sessions aren't tied to the account.
+
 ## Tables
 
 All are in `public`, with RLS on. Timestamps are `timestamptz`. The migration has every check constraint. Types for the web app are in `web/src/lib/database.types.ts`; regenerate them with `npm run db:types`.
@@ -65,7 +77,8 @@ All are in `public`, with RLS on. Timestamps are `timestamptz`. The migration ha
 | --- | --- |
 | `id` | uuid |
 | `claude_session_id` | the hooks' `session_id`; unique. **Hidden from browsers** by a column grant. |
-| `title`, `host_name`, `project` | optional. `project` is the folder name only, never the full path. |
+| `title`, `host_name`, `project` | optional. `project` is the folder name only, never the full path. `host_name` is set from the host's account name when their Claude Code is linked (#59). |
+| `host_user` | #59. The host's account, when their Claude Code is linked. **Hidden from browsers** by the column grant, like `claude_session_id`. |
 | `status` | `live` or `ended` |
 | `created_at`, `ended_at` | |
 
@@ -185,6 +198,11 @@ Empty fields are left out.
 - **`profiles`:** `user_id` (primary key), `display_name` (1–60 characters, trimmed), `created_at`, `updated_at`. An account reads only its own row; it's written only by `set_profile_name` and `finish_account_move`. The account's name is its name in every session it joins.
 - **`account_moves`:** `ticket` (primary key; 128 random bits, 22 URL-safe characters), `anon_user`, `expires_at` (10 minutes). Server only: no browser can read it.
 
+### `devices` and `device_links`: linked Claude Code (#59)
+
+- **`devices`:** `id`, `user_id`, `key_hash` (the SHA-256, hex, of the plugin's device key; unique), `platform` (`macos`, `linux`, `windows` or `other`), `created_at`, `last_used_at` (set by each `start`), `revoked_at` (disconnected). An account reads its own rows, every column but `key_hash`.
+- **`device_links`:** pending links from `/tap-in:connect`: `token` (in the approve page's URL; 128 random bits), `code` (`XXXX-XXXX` from 32 unambiguous characters, shown in the terminal and on the page), `key_hash`, `platform`, `created_at`, `expires_at` (10 minutes), `used_at`. Server only. Rows expired over a day ago are cleared by the next `start_device_link`.
+
 ### `links` and `viewers`: access (never readable by browsers, except a browser's own `viewers` rows)
 
 - **`links`:**
@@ -207,6 +225,9 @@ Each runs with the owner's rights and checks the caller itself.
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 | `begin_account_move()` | #59. For an anonymous browser about to sign in: a one-time ticket (10 minutes) for moving its joins to the account. A new ticket replaces its earlier ones. | `28000` not signed in, or already an account |
 | `finish_account_move(p_ticket)` | #59. As the account: spends the ticket, then moves its anonymous user's `viewers` rows (keeping the account's own), `answered_by_user` and `author_user` to the account. Gives the account a name from the browser's latest join if it had none (never "Guest"), then makes the account's name its name in every session. Returns `{moved, display_name}` (the name is null when the page should ask for one). | `28000` not an account; `P0002` unknown, used or expired ticket |
+| `device_link_info(p_token)` | #59. For the approve page: a pending link's `code`, `platform` and `expires_at`. | `28000` not an account; `P0002` unknown, used or expired |
+| `approve_device_link(p_token)` | #59. Links the pending key to the caller's account (a `devices` row) and spends the link. Returns `{device_id, platform}`. | `28000` not an account; `P0002` unknown, used or expired |
+| `revoke_device(p_device_id)` | #59. Disconnects one of the caller's devices: its key stops working at once. | `28000` not an account; `P0002` not one of theirs |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 
 ## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43)
@@ -215,8 +236,10 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 
 | Function | Does |
 | --- | --- |
-| `start_sharing(p_claude_session_id, p_project)` | `/collaborate`. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
+| `start_sharing(p_claude_session_id, p_project, p_host_user)` | `/collaborate`. #59: with `p_host_user` (the account behind the plugin's device key), it also sets `host_user` and `host_name` (the account's name) and adds a `viewers` row for the host's account on the `/s/` link, on all three paths below. Returns `{session_id, token, reused}`. It locks the session row, so two calls at once can't make two links. **New session:** creates it, plus a session-wide link. **Live session with a live `/s/` link:** returns that link (`reused = true`), with no new rows. **Ended session:** makes it `live` again with a new link; the old links stay revoked. `22023` for a blank id. |
 | `record_step(p_claude_session_id, p_event, …, p_content)` | #5, #6. Records one hook event as a step, for a live session only; returns the step id or null. **UserPromptSubmit:** closes the main agent's running steps from earlier prompts, then adds a `prompt` (or `notice`) step, with the prompt in `content`. **PreToolUse:** adds a `running` step; a repeat or a late one changes nothing. **PostToolUse / PostToolUseFailure:** sets `done` or `failed` with the result, duration and `content`, even on a step closed as "Didn't finish", and adds the step if its PreToolUse was lost. **Stop:** closes the main agent's running steps; with `p_kind = 'reply'`, then adds Claude's reply after them. Subagent steps are never closed this way. `22023` when the event is missing what its step needs, or has the wrong kind. |
+| `start_device_link(p_key_hash, p_platform)` | #59, `link_start`. A pending link for the key's hash: returns `{token, code, expires_at}` (10 minutes). Clears links expired over a day ago. |
+| `device_account(p_key_hash)` | #59, `start`. The account a key belongs to, if it's linked and not disconnected: `{user_id, display_name}`; sets `last_used_at`. |
 | `stop_sharing(p_claude_session_id)` | `/tap-in:stop-sharing`, a session that ended (the host quit, cleared or switched away, #43) or was resumed, and `end_idle_sessions`. Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. Returns how many links it revoked; `0` for an unknown or already stopped session. |
 | `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id always makes a new decision; the plugin always sends one, including for the host's `/ask-teammate` (#11), which goes through `ask_teammate`. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
 | `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions of kind `choice` (approvals go back through their own hook, #16) that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
@@ -235,7 +258,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 
 **The Edge Function's actions** (POST, JSON body):
 
-- `start`: `{action, session_id, project}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`.
+- `start`: `{action, session_id, project, device_key?}` returns `{url, reused}`. The URL is `TAP_IN_WEB_URL` (default `http://localhost:5173`) plus `/s/<token>`. #59: with a linked `device_key`, the session records its host and the reply adds `linked: true` and `host_name` (the account's name, or null); an unknown or malformed key shares as before.
+- `link_start` (#59): `{action, device_key, platform?}`, with no session id, returns `{url, code, expires_at}` through `start_device_link`, where `url` is `TAP_IN_WEB_URL` plus `/connect/<token>`. Stores only the key's SHA-256. A malformed key or platform gets `400`.
 - `stop`: `{action, session_id}` returns `{links_revoked}`.
 - `event`: `{action, session_id, hook_event_name, tool_use_id?, tool_name?, kind?, summary?, result?, content?, agent_id?, prompt_id?, duration_ms?, deliver?}` returns `{}`. It records the step through `record_step` (#5, #6); SessionStart makes no step. `kind` is `prompt` or `notice` on UserPromptSubmit and `reply` on Stop. Events for a session that isn't live are ignored, and get `{"live": false}` (#43): the plugin then drops its share and tells the host, e.g. after `end_idle_sessions` ended it. An event missing what its step needs, or with the wrong kind, gets `400`. The plugin redacts every field before sending (#6).
   - **`deliver: true` (#10, #14)** on UserPromptSubmit, PostToolUse, PostToolUseFailure or Stop, without `agent_id`, also runs `claim_answers`, then `claim_steers` under the same claim id (the answers' id, or a new one). It returns `{claim_id, answers: [{decision_id, question, answer, note, answered_by, recommendation, options, repeat}], steers: [{steer_id, body, author_name, created_at, repeat}]}`, or `{}` when both are empty. If `claim_steers` fails, the answers still go out, with `steers: []`. A subagent's event never claims: its context goes to the subagent, not the main agent (#10, Stage 1).
@@ -247,7 +271,7 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 - `question_result` (#17): `{action, session_id, tool_use_id, close?, picks?}` (`picks` with `terminal`) returns `{parts: [...]}` through `question_result`; `{"live": false}` when the session isn't live; `404` for an unknown call. `close` is `timeout`, `terminal` or `stopped`.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
-- Logs hold row ids, event names and counts only, never the token, Claude's session id or content.
+- Logs hold row ids, event names and counts only, never the token, Claude's session id, a device key or code, or content.
 
 ## Delivering answers: a lease, then an acknowledgement (#10)
 

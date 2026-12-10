@@ -117,7 +117,7 @@ test("odd input never throws and isn't blocked", () => {
 test("every plugin skill keeps disable-model-invocation: Claude can't run Tap In's commands", () => {
   const skills = fileURLToPath(new URL("../skills/", import.meta.url));
   const names = readdirSync(skills);
-  assert.deepEqual([...names].sort(), ["ask-teammate", "collaborate", "stop-sharing"]);
+  assert.deepEqual([...names].sort(), ["ask-teammate", "collaborate", "connect", "stop-sharing"]);
   for (const name of names) {
     const text = readFileSync(join(skills, name, "SKILL.md"), "utf8");
     const front = /^---\n([\s\S]*?)\n---\n/.exec(text)?.[1] ?? "";

@@ -8,6 +8,14 @@
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
 //     -> {"url": "<web>/s/<token>", "reused": bool}
+//     With "device_key" (#59: the plugin's key, once its Claude Code is
+//     linked to an account): the session records its host, and the reply
+//     adds "host_name" (the account's name, or null) and "linked": true.
+//   {"action": "link_start", "device_key": "<43 base64url chars>",
+//    "platform"?: "macos" | "linux" | "windows" | "other"}
+//     -> {"url": "<web>/connect/<token>", "code": "XXXX-XXXX", "expires_at"}
+//        (#59: /tap-in:connect. Stores only the key's SHA-256 hash, as a link
+//        the host approves on the page within 10 minutes. No session id.)
 //   {"action": "stop", "session_id": "<uuid>"}
 //     -> {"links_revoked": n}
 //   {"action": "event", "session_id": "<uuid>", "hook_event_name": "...",
@@ -73,7 +81,7 @@
 // finds this URL can create junk sessions, but can't reach anyone's session.
 //
 // Logs hold ids and event names only: never the link token, Claude's session
-// id, or any content.
+// id, a device key or code, or any content.
 //
 // Types for the Supabase edge runtime (Deno).
 import "@supabase/functions-js/edge-runtime.d.ts";
@@ -121,6 +129,16 @@ function plainObject(v: unknown): Record<string, unknown> | undefined {
 
 const badRequest = () => Response.json({ error: "bad request" }, { status: 400 });
 
+/** #59: a device key is 32 random bytes, base64url (43 characters). */
+const DEVICE_KEY = /^[A-Za-z0-9_-]{43}$/;
+const PLATFORMS = new Set(["macos", "linux", "windows", "other"]);
+
+/** The SHA-256 of a device key, as hex: all the server ever stores. */
+async function keyHash(key: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key));
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 function serverError(where: string, error: { code?: string } | null) {
   // The error code only: messages can echo input values.
   console.error(JSON.stringify({ where, code: error?.code ?? "unknown" }));
@@ -140,9 +158,24 @@ export default {
       return badRequest();
     }
 
+    const db = ctx.supabaseAdmin;
+
+    // #59: linking Claude Code to an account needs no session.
+    if (body.action === "link_start") {
+      const key = shortString(body, "device_key");
+      if (!key || !DEVICE_KEY.test(key)) return badRequest();
+      const platform = body.platform === undefined ? "other" : shortString(body, "platform");
+      if (!platform || !PLATFORMS.has(platform)) return badRequest();
+      const { data, error } = await db
+        .rpc("start_device_link", { p_key_hash: await keyHash(key), p_platform: platform })
+        .single<{ token: string; code: string; expires_at: string }>();
+      if (error || !data) return serverError("link_start", error);
+      console.log(JSON.stringify({ action: "link_start" }));
+      return Response.json({ url: `${WEB_URL}/connect/${data.token}`, code: data.code, expires_at: data.expires_at });
+    }
+
     const sessionId = shortString(body, "session_id");
     if (!sessionId || !UUID.test(sessionId)) return badRequest();
-    const db = ctx.supabaseAdmin;
 
     /**
      * The reply when the session isn't live (never shared, stopped, or ended
@@ -159,12 +192,33 @@ export default {
       case "start": {
         // The folder name only, never a path (it can hold the host's username).
         const project = shortString(body, "project", 1000)?.split(/[\\/]/).pop()?.slice(0, 200) || null;
+        // #59: a linked Claude Code sends its device key, so the session
+        // records its host. An unknown, pending or disconnected key, or a
+        // malformed one, shares as before, with no host.
+        const key = shortString(body, "device_key");
+        let host: { user_id: string; display_name: string | null } | null = null;
+        if (key && DEVICE_KEY.test(key)) {
+          const found = await db.rpc("device_account", { p_key_hash: await keyHash(key) }).maybeSingle<{
+            user_id: string;
+            display_name: string | null;
+          }>();
+          if (found.error) return serverError("start", found.error);
+          host = found.data;
+        }
         const { data, error } = await db
-          .rpc("start_sharing", { p_claude_session_id: sessionId, p_project: project ?? undefined })
+          .rpc("start_sharing", {
+            p_claude_session_id: sessionId,
+            p_project: project ?? undefined,
+            p_host_user: host?.user_id ?? undefined,
+          })
           .single<{ session_id: string; token: string; reused: boolean }>();
         if (error || !data) return serverError("start", error);
-        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused }));
-        return Response.json({ url: `${WEB_URL}/s/${data.token}`, reused: data.reused });
+        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host }));
+        return Response.json(
+          host
+            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name }
+            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused },
+        );
       }
 
       case "stop": {

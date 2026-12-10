@@ -1,0 +1,80 @@
+// @ts-check
+// /tap-in:connect (#59): link this Claude Code to the host's Tap In account.
+// Plan: docs/plans/2026-12-10-59-accounts.md.
+//
+// From the terminal, like `gh auth login`: make a device key, send it to the
+// server (`link_start`, which keeps only its hash), and show the host a link
+// and a code. The host opens the link, signs in, checks the page shows the
+// same code, and approves. From then on `start` sends the key (share.mjs),
+// so the host's shared sessions are theirs.
+//
+// The link and code go only to the host's terminal (systemMessage), never
+// into Claude's context: while shared, Claude's reply is sent to viewers,
+// and a viewer who got the link could approve it as themselves and tie the
+// host's laptop to their own account. For the same reason, a shared
+// session's /tap-in:connect turn sends no reply (command_prompt_id), and its
+// prompt is never sent as a step (hook.mjs handles it first).
+//
+// Only the host's own prompt runs this (UserPromptSubmit), and the skill
+// sets disable-model-invocation, so Claude can't link anything. The key is
+// in ~/.claude/tap-in/, which the guard (#14) keeps Claude out of.
+
+import { COMMAND_TIMEOUT_MS, httpUrl, liveShare, newDeviceKey, post, saveDeviceKey, writeShare } from "./share.mjs";
+
+/** The server's code: XXXX-XXXX from 32 unambiguous characters. */
+const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
+
+/** What Claude is told, without the link or the code. */
+const FOR_CLAUDE_SHOWN =
+  "Tap In: the host's terminal now shows a link and a code for connecting this Claude Code to their Tap In account. You can't see them: never guess or write a link or code. Tell the host to open the link Tap In showed them and approve it, checking the page shows the same code; it works for 10 minutes.";
+
+/** The platform the server accepts, for the host's list of linked laptops. */
+export function platformName(/** @type {string} */ platform = process.platform) {
+  return platform === "darwin" ? "macos" : platform === "linux" ? "linux" : platform === "win32" ? "windows" : "other";
+}
+
+/**
+ * A line for the host only, plus what Claude may know.
+ * @param {string} forHost
+ * @param {string} forClaude
+ */
+function hostOnly(forHost, forClaude) {
+  return {
+    systemMessage: forHost,
+    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: forClaude },
+  };
+}
+
+/**
+ * /tap-in:connect, from the host's prompt.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ * @param {string} words what the host typed after the command
+ */
+export async function connectCommand(sessionId, event, words) {
+  // While shared, this turn's reply isn't sent to viewers (as /collaborate's).
+  const share = liveShare(sessionId);
+  if (share && typeof event.prompt_id === "string") writeShare(sessionId, { ...share, command_prompt_id: event.prompt_id });
+
+  if (words.trim()) {
+    const message =
+      "Tap In: linking with a code from the web page isn't available yet. Run /tap-in:connect with nothing after it.";
+    return hostOnly(message, message);
+  }
+
+  const key = newDeviceKey();
+  const reply = await post({ action: "link_start", device_key: key, platform: platformName() }, COMMAND_TIMEOUT_MS);
+  const url = httpUrl(reply?.url);
+  const code = typeof reply?.code === "string" && CODE.test(reply.code) ? reply.code : null;
+  if (!url || !code) {
+    const message =
+      "Tap In couldn't reach its server, so this Claude Code wasn't linked to an account. Nothing changed; try /tap-in:connect again.";
+    return hostOnly(message, message);
+  }
+  // Kept only once the server took it: a failed try leaves an earlier link working.
+  saveDeviceKey(key);
+  return hostOnly(
+    `Tap In: open this link to connect this Claude Code to your Tap In account: ${url} · Check the page shows the code ${code}, then approve. The link works for 10 minutes. Until you approve, sessions you share aren't tied to your account. Don't share this link.`,
+    FOR_CLAUDE_SHOWN,
+  );
+}

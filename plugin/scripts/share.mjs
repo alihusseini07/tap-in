@@ -14,7 +14,11 @@
 //   can mark an ask_teammate call in that turn as the host's.
 // - settings.json (#8): when Tap In forces the host's permission prompt for
 //   ask_teammate ("start" or "always").
+// - device.json (#59): the device key that links this Claude Code to the
+//   host's Tap In account, made by /tap-in:connect. The server keeps only
+//   its hash; `start` sends it so the session records its host.
 
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
@@ -41,8 +45,10 @@ export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
  * stopped here but the server hasn't confirmed the links are off yet: nothing
  * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
  * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
- * link) isn't sent.
- * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
+ * link) isn't sent, nor (#59) a /tap-in:connect turn's while shared.
+ * `linked` (#59): the server found this Claude Code's account when sharing
+ * started; `host_name` is that account's name, if it has one.
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -83,7 +89,7 @@ export function storedShareIds() {
 }
 
 /** A private file in a private folder under tapInDir(). */
-function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
+export function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
 }
@@ -162,19 +168,70 @@ export function httpUrl(/** @type {unknown} */ value) {
  */
 export async function startShare(sessionId, cwd, { promptId } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
-  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
+  // #59: a linked Claude Code says whose session it is.
+  const deviceKey = readDeviceKey() ?? undefined;
+  const reply = await post({ action: "start", session_id: sessionId, project, device_key: deviceKey }, COMMAND_TIMEOUT_MS);
   const url = httpUrl(reply?.url);
   if (!url) return null;
   /** @type {Share} */
   const share = { url, started_at: new Date().toISOString() };
   if (promptId !== undefined) share.command_prompt_id = promptId;
+  if (deviceKey && reply?.linked === true) {
+    share.linked = true;
+    const name = oneLine(reply.host_name, 60);
+    if (name) share.host_name = name;
+  }
   writeShare(sessionId, share);
   return url;
 }
 
-/** What the host is told when sharing starts, by /collaborate or ask_teammate. */
-export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+/** A server-given name for one terminal line: no control characters, cut to `max`. */
+function oneLine(/** @type {unknown} */ value, /** @type {number} */ max) {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
+}
+
+/**
+ * What the host is told when sharing starts, by /collaborate or ask_teammate.
+ * A linked Claude Code (#59) names the account it shares as, so a laptop
+ * linked to the wrong account shows at once.
+ * @param {string} url
+ * @param {Share | null} [share] the stored share, for the account
+ */
+export function sharingMessage(url, share) {
+  const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
+  return `Tap In is sharing this session${as}. Anyone with this link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+}
+
+// ---------------------------------------------------------------------------
+// The device key (#59)
+// ---------------------------------------------------------------------------
+
+/** 32 random bytes, base64url: what the Edge Function accepts. */
+const DEVICE_KEY = /^[A-Za-z0-9_-]{43}$/;
+
+function devicePath() {
+  return join(tapInDir(), "device.json");
+}
+
+/** This Claude Code's device key, or null when /tap-in:connect never ran. */
+export function readDeviceKey() {
+  try {
+    const key = JSON.parse(readFileSync(devicePath(), "utf8"))?.key;
+    return typeof key === "string" && DEVICE_KEY.test(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A new device key, not yet stored (saveDeviceKey keeps it once the server took it). */
+export function newDeviceKey() {
+  return randomBytes(32).toString("base64url");
+}
+
+/** Keeps `key` as this Claude Code's device key (0600), replacing any earlier one. */
+export function saveDeviceKey(/** @type {string} */ key) {
+  writePrivate(devicePath(), { key, created_at: new Date().toISOString() });
 }
 
 // ---------------------------------------------------------------------------

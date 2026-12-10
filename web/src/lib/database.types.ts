@@ -57,6 +57,34 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"device_links": {
+                  Row: {
+                    "code": string,"created_at": string,"expires_at": string,"key_hash": string,"platform": string,"token": string,"used_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"expires_at"?: string,"key_hash": string,"platform"?: string,"token"?: string,"used_at"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string,"platform"?: string,"token"?: string,"used_at"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"devices": {
+                  Row: {
+                    "created_at": string,"id": string,"key_hash": string,"last_used_at": string | null,"platform": string,"revoked_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"key_hash": string,"last_used_at"?: string | null,"platform"?: string,"revoked_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"key_hash"?: string,"last_used_at"?: string | null,"platform"?: string,"revoked_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"links": {
                   Row: {
                     "created_at": string,"decision_id": string | null,"revoked_at": string | null,"session_id": string,"token": string
@@ -99,14 +127,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"id": string,"project": string | null,"status": string,"title": string | null
+                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"status": string,"title": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
                   }
                   Update: {
-                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
+                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"status"?: string,"title"?: string | null
                   }
                   Relationships: [
                     
@@ -272,6 +300,11 @@ isOneToOne: false
               "answer": string,"answered_by": string,"closed_reason": string,"note": string,"status": string
             }[]
                            },
+"approve_device_link":
+{ Args: { "p_token": string }; Returns: {
+              "device_id": string,"platform": string
+            }[]
+                           },
 "begin_account_move":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -303,6 +336,16 @@ isOneToOne: false
               "decision_id": string,"part": number,"reused": boolean
             }[]
                            },
+"device_account":
+{ Args: { "p_key_hash": string }; Returns: {
+              "display_name": string,"user_id": string
+            }[]
+                           },
+"device_link_info":
+{ Args: { "p_token": string }; Returns: {
+              "code": string,"expires_at": string,"platform": string
+            }[]
+                           },
 "end_idle_sessions":
 { Args: { "p_idle": string }; Returns: number
                            },
@@ -319,6 +362,9 @@ isOneToOne: false
               "decision_id": string,"session_id": string
             }[]
                            },
+"new_device_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "profile_name":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -329,6 +375,9 @@ isOneToOne: false
                            },
 "record_step":
 { Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: number
+                           },
+"revoke_device":
+{ Args: { "p_device_id": string }; Returns: undefined
                            },
 "send_steer":
 { Args: { "p_body": string,"p_session_id": string }; Returns: {
@@ -364,8 +413,13 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"start_device_link":
+{ Args: { "p_key_hash": string,"p_platform"?: string }; Returns: {
+              "code": string,"expires_at": string,"token": string
+            }[]
+                           },
 "start_sharing":
-{ Args: { "p_claude_session_id": string,"p_project"?: string }; Returns: {
+{ Args: { "p_claude_session_id": string,"p_host_user"?: string,"p_project"?: string }; Returns: {
               "reused": boolean,"session_id": string,"token": string
             }[]
                            },
