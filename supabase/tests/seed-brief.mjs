@@ -9,6 +9,7 @@
 //   node supabase/tests/seed-brief.mjs plain     # approve or reject; Claude is waiting
 //   node supabase/tests/seed-brief.mjs step      # posts a live step to the newest seeded session
 //   node supabase/tests/seed-brief.mjs steer "…" # a viewer's note to the newest live session, seeded or real (#14)
+//   node supabase/tests/seed-brief.mjs demo      # `full`, plus permission prompts where a real session hits them, ending on a waiting `git push` (#16)
 //   node supabase/tests/seed-brief.mjs approvals # a session with a waiting permission prompt and one of each closed kind (#16)
 //   node supabase/tests/seed-brief.mjs approve   # answers the newest live session's waiting prompt as Noor, seeded or real (#16)
 //   node supabase/tests/seed-brief.mjs reject "…" # the same, denying it, with an optional note
@@ -133,7 +134,45 @@ function webUrl(path) {
   return `${(process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "")}${path}`;
 }
 
+/** Why the host is asked, for an approval on Tap In's hard-to-undo list, with the command. */
+const listed = (command, match) => ({
+  why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
+  undo: "hard",
+  evidence: [{ title: "Command", body: command }],
+});
+/** Why the host is asked, for a prompt from their own settings. */
+const asked = { why_you: "Claude Code is asking the host before this runs." };
+
+/**
+ * A permission prompt shown on the page (#16), created at `created`, open
+ * for the plugin's 3 minutes unless `extra` says how it went. Every column
+ * set, since one insert of rows with different columns sends nulls.
+ */
+function approvalRow(sessionId, created, question, brief, extra = {}) {
+  return {
+    session_id: sessionId,
+    kind: "approval",
+    source: "claude",
+    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+    question,
+    brief,
+    blocking: true,
+    created_at: created,
+    deadline: new Date(Date.parse(created) + 180_000).toISOString(),
+    status: "open",
+    answer: null,
+    note: null,
+    answered_by: null,
+    answered_at: null,
+    closed_reason: null,
+    ...extra,
+  };
+}
+
 async function seed(server, variant) {
+  // `demo` is `full`'s story plus the permission prompts (#16).
+  const demo = variant === "demo";
+  const base = demo ? "full" : variant;
   const session = await newSession(server);
 
   // A lively fake session (#50): prompts, replies, every kind of action
@@ -189,14 +228,14 @@ async function seed(server, variant) {
   const decision = must(
     await server
       .from("decisions")
-      .insert({ session_id: session.id, source: "claude", tool_use_id: `toolu_fake_seed_${randomUUID()}`, created_at: at(95), ...DECISIONS[variant] })
+      .insert({ session_id: session.id, source: "claude", tool_use_id: `toolu_fake_seed_${randomUUID()}`, created_at: at(95), ...DECISIONS[base] })
       .select("id")
       .single(),
     "insert decision",
   );
   // The full demo has two more decisions to flip through in the panel (#50):
   // one already answered, and an approve-or-reject still open.
-  if (variant === "full") {
+  if (base === "full") {
     must(
       await server.from("decisions").insert([
         {
@@ -235,6 +274,8 @@ async function seed(server, variant) {
       "insert more decisions",
     );
   }
+
+  if (demo) await addPrompts(server, session.id, at);
 
   const link = must(
     await server.from("links").insert({ session_id: session.id, decision_id: decision.id }).select("token").single(),
@@ -286,6 +327,55 @@ async function steer(server, body) {
 }
 
 /**
+ * `demo` (#16): the permission prompts a real session would hit along `full`'s
+ * story. Priya approves the form edit and denies wiping the build cache; the
+ * host stops the migration in their terminal (its step didn't finish); then
+ * the host asks to push, and that prompt is waiting (30 minutes, so there's
+ * time to look at it).
+ */
+async function addPrompts(server, sessionId, at) {
+  // The loading-state edit finished; then the host asks to ship it.
+  must(
+    await server
+      .from("steps")
+      .update({ status: "done", detail: "+4 −2", duration_ms: 140, started_at: at(320), finished_at: at(330) })
+      .eq("session_id", sessionId)
+      .eq("status", "running")
+      .select("id"),
+    "finish edit",
+  );
+  const pushId = `toolu_fake_seed_${randomUUID()}`;
+  must(
+    await server.from("steps").insert([
+      { session_id: sessionId, kind: "reply", summary: "The submit button now shows the Button's loading state while it sends.", content: "The submit button now shows the Button's loading state while it sends, as Priya suggested. Tests still pass.", started_at: at(340) },
+      { session_id: sessionId, kind: "prompt", summary: "Commit this and push it to main", content: "Commit this and push it to main", started_at: at(360) },
+      { session_id: sessionId, kind: "tool", tool_use_id: `toolu_fake_seed_${randomUUID()}`, tool_name: "Bash", summary: "Running `git commit -m \"Add sign-up with display name and avatar\"`", detail: "1 commit", status: "done", duration_ms: 210, started_at: at(370), finished_at: at(371) },
+      { session_id: sessionId, kind: "tool", tool_use_id: pushId, tool_name: "Bash", summary: "Running `git push origin main`", status: "running", started_at: new Date().toISOString() },
+    ]),
+    "insert push steps",
+  );
+  must(
+    await server.from("decisions").insert([
+      approvalRow(sessionId, at(139), "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", answered_by: "Priya", answered_at: at(139.5) }),
+      approvalRow(sessionId, at(165), "Run `rm -rf node_modules/.cache`?", listed("rm -rf node_modules/.cache", "rm -rf"), {
+        status: "answered",
+        answer: "reject",
+        note: "Leave the cache: a cold build takes ages here.",
+        answered_by: "Priya",
+        answered_at: at(168),
+      }),
+      approvalRow(sessionId, at(219), "Run `npm run db:migrate`?", listed("npm run db:migrate", "db:migrate"), { status: "cancelled", closed_reason: "terminal" }),
+      {
+        ...approvalRow(sessionId, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push")),
+        tool_use_id: pushId,
+        deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
+      },
+    ]),
+    "insert approvals",
+  );
+}
+
+/**
  * A fake session with permission prompts on the page (#16): one waiting for
  * an answer (with its running step), and one of each way a prompt closes.
  * Written as the server, as create_approval and approval_result would.
@@ -294,30 +384,7 @@ async function seedApprovals(server) {
   const session = await newSession(server);
   const start = Date.now() - 8 * 60_000;
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
-  const listed = (command, match) => ({
-    why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
-    undo: "hard",
-    evidence: [{ title: "Command", body: command }],
-  });
-  const asked = { why_you: "Claude Code is asking the host before this runs." };
-  const approval = (n, question, brief, extra) => ({
-    session_id: session.id,
-    kind: "approval",
-    source: "claude",
-    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
-    question,
-    brief,
-    blocking: true,
-    created_at: at(n),
-    deadline: new Date(start + n * 1000 + 180_000).toISOString(),
-    status: "open",
-    answer: null,
-    note: null,
-    answered_by: null,
-    answered_at: null,
-    closed_reason: null,
-    ...extra,
-  });
+  const approval = (n, question, brief, extra) => approvalRow(session.id, at(n), question, brief, extra);
   const waitingId = `toolu_fake_seed_${randomUUID()}`;
   must(
     await server.from("steps").insert([
@@ -336,9 +403,8 @@ async function seedApprovals(server) {
       approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),
       approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard"), { deadline: at(210) }),
       {
-        ...approval(0, "Run `git push origin main`?", listed("git push origin main", "git push"), {}),
+        ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push")),
         tool_use_id: waitingId,
-        created_at: new Date().toISOString(),
         // 30 minutes, not the plugin's 3, so there's time to look at it.
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       },
@@ -385,8 +451,8 @@ async function answerApproval(server, answer, note) {
 async function main() {
   const arg = process.argv[2] ?? "full";
   const extra = ["clean", "step", "steer", "approvals", "approve", "reject"];
-  if (!extra.includes(arg) && !(arg in DECISIONS)) {
-    console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), ...extra].join(", ")}.`);
+  if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
+    console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
   }
   const keys = localKeys();
