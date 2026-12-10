@@ -88,10 +88,10 @@ $$;
 -- - `timeout`: still open, so close it (`cancelled`, `timeout`): nobody on the
 --   page answered in time, and the prompt is the host's.
 -- - `ran`: the call ran, so the host approved it in their terminal
---   (`answered`, `approve`, `terminal`). Also after a time-out. And over a
---   viewer's answer given after the call started (`p_duration_ms` before
---   now): the host's Yes came first, so the viewer's answer changed nothing
---   (#16, audit).
+--   (`answered`, `approve`, `terminal`). Also after a time-out. Also over a
+--   viewer's deny, whenever it came: a call that ran wasn't denied. And over
+--   a viewer's approve given after the call started (`p_duration_ms` before
+--   now): the host's Yes came first (#16, audit).
 -- - `stopped`: the host said no or pressed Esc (`cancelled`, `terminal`). Also
 --   after a time-out.
 -- A close never overrides a viewer's answer. Each is one UPDATE whose WHERE
@@ -138,8 +138,10 @@ begin
      where d.id = v_id
        and (d.status = 'open'
             or (d.status = 'cancelled' and d.closed_reason = 'timeout')
-            or (d.status = 'answered' and d.closed_reason is null and p_duration_ms is not null
-                and d.answered_at > now() - make_interval(secs => p_duration_ms / 1000.0)));
+            or (d.status = 'answered' and d.closed_reason is null
+                and (d.answer = 'reject'
+                     or (p_duration_ms is not null
+                         and d.answered_at > now() - make_interval(secs => p_duration_ms / 1000.0)))));
   elsif p_close = 'stopped' then
     update public.decisions d
        set status = 'cancelled', closed_reason = 'terminal'

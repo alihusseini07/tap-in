@@ -1,4 +1,4 @@
-# Plan — Approve or deny hard-to-undo actions from the page (PreToolUse gate)
+# Plan — Sync the host's permission prompts to the live page (PermissionRequest)
 
 **Ticket:** [#16 Approve or deny hard-to-undo actions from the page (PreToolUse gate)](https://github.com/alihusseini07/tap-in/issues/16) · **Milestone:** M2 · Live session · **Branch:** `feat/approval-gate`
 
@@ -237,13 +237,18 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **The panel shows no approve-or-deny tray** for an approval that's closed: there's nothing left to choose, and its status line says how it went.
   - **The seed's waiting approval** lasts 30 minutes rather than the plugin's 3, so a walkthrough link still has one to answer.
 
-**Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines (`gate.mjs` 417, `gate.test.mjs` 454, `seed-brief.mjs` 402, `hook.mjs` 485), to explain in the PR.
+**Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines, to explain in the PR (counts after round 3: `gate.mjs` 428, `gate.test.mjs` 479, `seed-brief.mjs` 402, `hook.mjs` 485).
 
 **Pre-PR audit, round 2 (Dec 9):** it found one bug, now fixed. When the host answered Yes in the terminal, the command ran while the card stayed open, and a viewer answering in that window was recorded wrongly. A Deny left "Denied by Noor" on a command that ran (the note was deleted, so no `ran` close followed). An Approve credited Noor.
 - **The fix:** a viewer's answer keeps the note. PostToolUse's `ran` sends `duration_ms`, and `approval_result` lets `ran` override a viewer's answer given after the call started. The migration was edited in place, since it hasn't left the branch.
 - **"Approved by" line:** the host is told a viewer approved only when the server's reply says the viewer's answer stands.
 - **Tests added:** pgTAP for both orders (362 checks); a plugin test for the host-first race; and an `approvalFor` fail-closed test (246 plugin tests). The race test and the updated approve test failed against the previous hook.
 - **CLAUDE.md:** line 14 now says viewers answer the host's permission prompts.
+
+**Pre-PR audit, round 3 (Dec 9):** it found a narrower race: a viewer's Deny just before the host's Yes, inside a poll's 1.5 s gap, still stood on a call that ran.
+- **The fix:** `ran` now overrides any viewer's deny, whatever the timing, since a call that ran wasn't denied. An approve still stands only if it came before the call started. The migration was edited in place again, with a pgTAP case (363 checks).
+- **Checked end to end:** in a shared session, `sleep 8 && git push origin main` prompted. The host pressed Yes, and `seed-brief.mjs reject` denied it as Noor while it ran. The push reached the remote, the card ended `answered`/`approve`/`terminal`, and the step ended `done`.
+- **The plan's title** now names the PermissionRequest design.
 
 **Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
 - **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.

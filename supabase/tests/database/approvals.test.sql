@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(45);
+select plan(46);
 
 select has_column('public', 'decisions', 'kind', 'decisions has a kind');
 select has_column('public', 'decisions', 'closed_reason', 'decisions has a closed_reason');
@@ -223,6 +223,16 @@ select is(
      from public.approval_result('fake-apr-session', 'toolu_fake_apr_8', 'ran', 60000)),
   row('answered', 'approve', null::text, null::text, 'terminal')::text,
   'a viewer''s answer after the call started gives way to the host''s Yes');
+-- A viewer denied just before the host's Yes (inside a poll's gap): the call
+-- still ran, so it wasn't denied.
+update public.decisions set status = 'answered', answer = 'reject', note = 'Wait.', answered_by = 'Noor',
+       answered_at = now() - interval '1 minute', closed_reason = null
+ where id = (current_setting('test.a8')::json->>'decision_id')::uuid;
+select is(
+  (select row(status, answer, answered_by, closed_reason)::text
+     from public.approval_result('fake-apr-session', 'toolu_fake_apr_8', 'ran', 1000)),
+  row('answered', 'approve', null::text, 'terminal')::text,
+  'a call that ran was not denied, even when the deny came before it started');
 select is(
   (select row(status, answer, answered_by, closed_reason)::text
      from public.approval_result('fake-apr-session', 'toolu_fake_apr_1', 'ran', 0)),
