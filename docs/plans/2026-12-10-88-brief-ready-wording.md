@@ -27,15 +27,15 @@ One pass over every message that names a brief's recipient. The issue's list, pl
 
 | Where | Now | New |
 |---|---|---|
-| `mcp.mjs`, `ask_teammate`'s reply | "Sent to ${who}. Don't make this decision yourself…" | "Brief ready for ${who}. Tap In notifies nobody: the host passes the link on. Don't make this decision yourself…" |
+| `mcp.mjs`, `ask_teammate`'s reply | "Sent to ${who}. Don't make this decision yourself…" | "Brief ready for ${who}. Tap In notifies nobody: the host passes the brief link on. Don't make this decision yourself…" |
 | `mcp.mjs`, when it started sharing | "Tap In started sharing this session to send it" | "Tap In started sharing this session for the brief" |
 | `mcp.mjs`, `set_ask_prompt` | "ask the host before every brief is sent" | "ask the host before every brief" |
 | `hook.mjs`, PostToolUse line | "Tap In sent a brief to ${who}: <link>" | "Tap In: brief ready for ${who}. Send them this link: <link>" |
-| `hook.mjs`, consent prompt that starts sharing | "sending this brief to ${who} will start sharing…" | "making a brief for ${who} will start sharing…" |
-| `hook.mjs`, consent prompt ("always") | "Send this brief to ${who}?" | "Make a brief for ${who}? You pass its link on." |
-| `brief.mjs`, tool description | "Send a decision … to them as a short brief" | "Turn a decision … into a short brief, with a link the host passes on to them. Tap In notifies nobody." `role`'s description: who you think should decide. |
+| `hook.mjs`, consent prompt that starts sharing | "sending this brief to ${who} will start sharing…" | "making a brief for ${who} will start sharing… Nobody is notified: you pass the brief's link on." |
+| `hook.mjs`, consent prompt ("always") | "Send this brief to ${who}?" | "make a brief for ${who}? Nobody is notified: you pass its link on." |
+| `brief.mjs`, tool description | "Send a decision … to them as a short brief" | "Turn a decision … into a short brief, through Tap In, with a link the host passes on to them. Tap In notifies nobody." `role`'s description: who you think should decide; leave it out only when told to. |
 | `steps.mjs`, the live step | "Asking the team lead" (past: "Asked the team lead") | "Writing a decision brief" (past: "Wrote a decision brief", an existing verb in `web/src/lib/steps.ts`): no role, per the page decision |
-| `skills/ask-teammate/SKILL.md` | "Send a decision to a teammate", "say whose decision it is", "Never say a brief was sent unless the tool said 'Sent'" | "Make a brief … and get its link to pass on"; role and name only from the host's words, else leave them out; never say it was sent to anyone; say it's ready only if the tool said "Brief ready" |
+| `skills/ask-teammate/SKILL.md` | "Send a decision to a teammate", "say whose decision it is", "Never say a brief was sent unless the tool said 'Sent'" | "Turn a decision into a short brief … and get its link to pass on"; role and name only from the host's words, else leave them out; never say or imply anyone got the brief; say it's ready only if the tool said "Brief ready" |
 
 `forWhom` in `share.mjs` stays for the terminal and Claude's reply; `steps.mjs` stops using it. The header comments in `mcp.mjs` and `hook.mjs` that say "Sent" are updated too.
 
@@ -47,7 +47,7 @@ One pass over every message that names a brief's recipient. The issue's list, pl
 - `forWhom` in `web/src/lib/brief.ts` is then unused, so it goes, with its test.
 - `supabase/tests/seed-brief.mjs`: the seeded `ask_teammate` steps read "Writing a decision brief", like real ones. (A test script; the deploy workflow doesn't watch `supabase/tests/`.)
 
-**Docs:** CLAUDE.md ("It says 'Sent' only when the server confirms", the status paragraph's "sends a decision brief"), `docs/plan.md` (lines 51 and 147 quote "Sent to Maya"), `docs/data-model.md` (`role`, `assignee`: Claude's suggestion, not shown on the page since #88). Older plan docs stay as they were written.
+**Docs:** CLAUDE.md ("It says 'Sent' only when the server confirms", a clause at the end of the status paragraph (#88), and the "Nothing says a brief was sent to anyone" bullet), `docs/plan.md` (lines 51 and 147 quote "Sent to Maya"), `docs/data-model.md` (`role`, `assignee`: Claude's suggestion, not shown on the page since #88). Older plan docs stay as they were written.
 
 Why this over keeping the role on the page as "Claude suggests: …": Ali's call; a role nobody set up adds little before accounts, and hiding it is the smallest honest change.
 
