@@ -514,41 +514,58 @@ While a session is shared, Tap In shows each permission prompt the host gets on 
   - **the host's Yes:** the push ran, and the card closed as `answered`/`terminal`;
   - **time-out** (wait cut to 12 s for the test): the card closed as `timeout`, and the prompt stayed on screen.
 
-## Answering Claude's questions (`AskUserQuestion`)
+## Answering Claude's questions: `AskUserQuestion` (tested in #17, Stage 1)
 
-A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
+While a session is shared, Claude's multiple-choice questions show on the live page too, and a viewer or the host answers them (#17). The docs describe a PreToolUse hook answering for the user. The spike found PermissionRequest is the better place.
 
-- Return `permissionDecision: "allow"` **and** `updatedInput`. "allow" alone isn't enough for this tool.
-- `updatedInput` replaces the whole input. Echo back the original `questions` array and add `answers`:
-  - keyed by the question text;
-  - the value is the chosen option's label;
-  - for multi-select, labels joined with commas.
+**Tested** on the pinned 2.1.337 (Dec 10), with a throwaway plugin. Its hooks for `AskUserQuestion` logged each event and answered from a control file. Runs were interactive (driven with `expect`, auto and default modes) and `-p`, on Haiku.
+
+| Check | Result |
+| --- | --- |
+| Does PermissionRequest fire for `AskUserQuestion`? | **Yes, in auto and default modes.** It fires 50–130 ms after PreToolUse, with the question on screen (a Notification "Claude needs your permission" follows after 6 s). Its input has `tool_input.questions` and no `tool_use_id`, as for other tools. |
+| PermissionRequest answers `allow` with `updatedInput` (the original `questions` plus `answers`) | **The question is answered.** The terminal shows "Answered Claude's questions: · Which color? → Blue" and "Allowed by PermissionRequest hook". Claude gets `Your questions have been answered: "Which color?"="Blue".`, and assumed the host answered. |
+| The host answers first, while the hook waits | The hook keeps running with no signal, and its later answer is ignored. PostToolUse fires with the host's answer. The same as a permission prompt's Yes (#16). |
+| The host presses Esc while the hook waits | The hook gets **SIGTERM at once**. The terminal shows "Declined to answer Claude's questions". No PostToolUse and no Stop. The same as a permission prompt's No (#16). |
+| A PermissionRequest `timeout` of 360 s, the hook answering after 320 s | **Holds.** The question stayed on screen for 5 minutes 20 seconds, and the hook's answer went through. |
+| Answers for only some of a call's questions | **Accepted as is.** The prompt closes, and the questions left out are missing from Claude's result ("The result has no answer for 'Which color?'"). They aren't asked in the terminal. So a hook must answer all of a call's questions, or none. |
+| Multi-select | Labels joined with `", "` (`"Cheese, Basil"`), passed through as given. |
+| PostToolUse's `tool_response` | `{questions, answers, annotations}`, with the answers as Claude got them, whoever gave them. `tool_input` has the same `answers`. `duration_ms` is about 1. |
+| PostToolUse `additionalContext` and `systemMessage` | **Both work.** Claude got the context ("That answer came from Noor…") and repeated it. The host saw "PostToolUse:AskUserQuestion says: <message>". |
+| PreToolUse answers `allow` with `updatedInput` after 15 s | The question is answered too. But for the whole wait **the host sees no question**, only "running PreToolUse hook". |
+| `-p` | **`AskUserQuestion` isn't offered.** Claude said it had no such tool. |
+| Subagents | **Don't have it.** A general-purpose subagent reported no `AskUserQuestion` tool. Only the main agent asks. |
+
+**What #17 builds on this:**
+- **PermissionRequest, not PreToolUse:** the question is on screen in the terminal while the page has it, and whoever answers first decides, as for permission prompts (#16). PreToolUse would hide it from the host for the whole wait.
+- **It answers all of a call's questions at once,** once every card has a viewer's answer. If time runs out first, it answers nothing, so the host answers all of them in the terminal.
+- **Claude is told who answered** through PostToolUse's `additionalContext`, and the host through its `systemMessage`. PermissionRequest's own `systemMessage` isn't shown (#16).
+- **The host's answer** comes from PostToolUse's `tool_response.answers`, which closes the page's cards.
+- **On SIGTERM** (the host's Esc), the hook closes the cards itself.
 
 ```json
 {
   "hookSpecificOutput": {
-    "hookEventName": "PreToolUse",
-    "permissionDecision": "allow",
-    "updatedInput": {
-      "questions": [
-        {
-          "question": "One-step or two-step sign-up?",
-          "header": "Sign-up",
-          "options": [
-            {"label": "One-step", "description": "Email and password on one screen"},
-            {"label": "Two-step", "description": "Email first, then details"}
-          ],
-          "multiSelect": false
-        }
-      ],
-      "answers": {"One-step or two-step sign-up?": "One-step"}
+    "hookEventName": "PermissionRequest",
+    "decision": {
+      "behavior": "allow",
+      "updatedInput": {
+        "questions": [
+          {
+            "question": "One-step or two-step sign-up?",
+            "header": "Sign-up",
+            "options": [
+              {"label": "One-step", "description": "Email and password on one screen"},
+              {"label": "Two-step", "description": "Email first, then details"}
+            ],
+            "multiSelect": false
+          }
+        ],
+        "answers": {"One-step or two-step sign-up?": "One-step"}
+      }
     }
   }
 }
 ```
-
-- If nobody answers in time, return no decision so the normal prompt appears in the host's terminal.
-- In non-interactive `-p` runs, `AskUserQuestion` is offered only when the run has a permission host.
 
 ## Timeouts
 

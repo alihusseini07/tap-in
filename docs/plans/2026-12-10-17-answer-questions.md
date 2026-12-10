@@ -17,14 +17,14 @@
 
 ## Approach
 
-### Which hook waits: decided by the Stage 1 spike
+### Which hook waits: PermissionRequest (Stage 1)
 
-The issue says PreToolUse, which the docs support (`permissionDecision: "allow"` plus `updatedInput` with `answers`). Two things in the repo argue for checking PermissionRequest first:
+The issue says PreToolUse, which the docs support (`permissionDecision: "allow"` plus `updatedInput` with `answers`). The spike found PermissionRequest is better, and Ali agreed before the run to take it if it worked (Dec 10, `/let-go`):
 
-- **PreToolUse runs before the question is shown.** While it waits, the host probably sees no question at all. So in a shared session with nobody on the page, every question would stall the host for the whole wait. PreToolUse also has one entry for every tool, with a 10 s timeout.
-- **PermissionRequest may fire with the question on screen,** as #16 found for permission prompts. #16 left `AskUserQuestion` out of its sync (`NOT_SYNCED` in `gate.mjs`), but never tested this tool. If its `allow` takes `updatedInput.answers`, the host and the page can both answer at once, with no stall, as approvals already do.
+- **PreToolUse runs before the question is shown.** While it waits, the host sees only "running PreToolUse hook", never the question. In a shared session with nobody on the page, every question would stall the host for the whole wait.
+- **PermissionRequest fires with the question on screen,** in auto and default modes, and its `allow` with `updatedInput.answers` answers it. So the host and the page can both answer at once, as for approvals (#16). The host answering first leaves the hook running; Esc sends it SIGTERM.
 
-The spike tests both. Moving off PreToolUse goes against the issue's "Do", so Ali picks the hook after Stage 1. Stages 2–4 (storage, the wait, the card) work the same either way.
+So the plugin reuses #16's PermissionRequest hook and its call notes. `AskUserQuestion` leaves `NOT_SYNCED` and gets its own branch.
 
 ### What the page is sent (a new allowed field)
 
@@ -40,6 +40,10 @@ CLAUDE.md's allowed list gets a line for it, like #16's for the whole Bash comma
 ### Answers are mapped back by position
 
 `answers` is keyed by the original question text, and its values are the original labels. The page only ever has redacted text. So the hook keeps the original input locally and maps the viewer's pick back by position (question n, option k), then sends Claude Code the original text. The page's labels are never trusted as the answer.
+
+### All of a call's questions, or none (Stage 1)
+
+Claude Code takes answers for only some of a call's questions, and the rest are simply missing from Claude's result; they aren't asked in the terminal. So the hook answers only once every card of the call has a viewer's answer. If time runs out first, it answers nothing, and the host answers all of them in the terminal.
 
 ### Storage: a decision of kind `question`
 
@@ -61,10 +65,12 @@ As in #16, reusing `decisions` gets the card, the panel, option rows with tap-th
 - **#16's wait loop is moved out of `gate.mjs`, not copied** (`hook.mjs` is at 485 lines, `gate.mjs` at 388). It covers: create, poll every 1.5 s, stop on `live: false`, give up after 10 failed polls, and close on time-out, unless a viewer just answered. Approvals and questions both use it.
 - **The answer:**
   - `allow` with `updatedInput`, which is the original `questions` plus `answers`;
-  - Claude is told the answer came from a named viewer on Tap In's live page, not the host. That comes from `additionalContext` at the hook that answers, or at the call's PostToolUse; the spike checks which one reaches Claude;
-  - the host gets a line saying so.
-- **The host answers first:** PostToolUse closes the card as `terminal`. A viewer's answer that came after the question closed in the terminal doesn't stand.
-  - If PostToolUse's `tool_response` holds the host's pick, the card can show it ("The host picked One-step"), but only when the pick is one of the options' labels. Free text from the host is never sent. This is a small extra; Ali can drop it.
+  - Claude is told the answer came from a named viewer on Tap In's live page, not the host, through the call's PostToolUse `additionalContext` (Stage 1: it reaches Claude);
+  - the host gets a line saying so, from the same hook's `systemMessage` (PermissionRequest's isn't shown, #16).
+- **The host answers first:** PostToolUse closes the cards as `terminal`, and a viewer's answer that Claude didn't get doesn't stand. The hook notes locally what it answered, so PostToolUse can tell: if `tool_response.answers` differ from it, the host's answer won.
+  - PostToolUse's `tool_response.answers` holds the host's picks (Stage 1), so the cards can show them ("The host picked One-step"), but only picks that are one of the options' labels, redacted as the labels were. Free text from the host is never sent.
+- **The host's Esc** sends the hook SIGTERM (Stage 1): it closes the cards itself, as #16 does.
+- **The hook's timeout** goes from 240 s to 360 s, for the 5-minute wait. Approvals keep their own 3-minute limit.
 - **Sharing messages:** the four places that say what viewers can do (`share.mjs`, `hook.mjs`, `mcp.mjs` and `brief.mjs`, plus the collaborate skill's description and their tests) add "answer Claude's questions". #16's last audit round caught this late.
 - **Seed:** `seed-brief.mjs questions` seeds a session with a waiting question and closed ones, and `seed-brief.mjs answer "<label>"` answers the newest live question as Noor. The guard blocks `curl` to the local function from a session with the plugin loaded, so the seed plays the viewer end to end.
 
@@ -98,6 +104,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   7. **Where it can be called:** does a subagent ever call it (with `agent_id`)? Is it offered in `-p`?
 - **Verify:** a findings table in the integration doc; nothing in `plugin/` changes. Then Ali picks the hook.
 
+**Stage 1 results (Dec 10, pinned 2.1.337):** done. The full table is in `docs/claude-code-integration.md`, "Answering Claude's questions".
+- **PermissionRequest works:** it fires for `AskUserQuestion` with the question on screen, in auto and default modes. Its `allow` with `updatedInput.answers` answers it ("Allowed by PermissionRequest hook").
+- **The host first:** answering in the terminal leaves the hook running, and its later answer is ignored. Esc sends it SIGTERM, with no PostToolUse or Stop after. Both are the same as #16.
+- **PreToolUse hides the question:** while it waits, the host sees only "running PreToolUse hook". So the hook is PermissionRequest, as agreed before the run.
+- **Partial answers:** accepted as they are, and the missing questions are dropped, not asked in the terminal. So the hook answers all of a call's questions, or none.
+- **Answer formats:** multi-select is labels joined with ", ". PostToolUse's `tool_response.answers` holds whatever Claude got, so the host's picks are there too.
+- **Telling Claude and the host:** PostToolUse's `additionalContext` reaches Claude, and its `systemMessage` shows to the host.
+- **The 5-minute wait:** a 360 s plugin timeout holds; the hook answered after 320 s.
+- **Where it's called:** not in `-p`, where the tool isn't offered, and not in subagents, which don't have it. Only the main agent asks.
+- **Plan changes:** PermissionRequest, not PreToolUse; all or nothing; the host's picks from `tool_response`. They're in "Approach" above. Not tested: free text ("Other"), now out of scope (Ali, Dec 10).
+
 ### Stage 2: Server
 
 - **Goal:** questions can be created, answered from the page, polled and closed; they never reach `claim_answers`.
@@ -118,7 +135,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Goal:** in a real shared session, Claude's question shows as cards, `seed-brief.mjs answer` answers it and Claude carries on with that answer, knowing who gave it. The host can answer in the terminal, and on time-out the prompt is the host's.
 - **Changes:**
   - `question.mjs`, and the wait loop moved out of `gate.mjs`;
-  - the `hook.mjs` wiring, and `hooks.json` if the spike picks PreToolUse;
+  - the `hook.mjs` wiring, and `hooks.json`'s PermissionRequest timeout (360 s);
   - the sharing messages;
   - the seed's `questions` and `answer`;
   - `plugin/test/question.test.mjs`;
