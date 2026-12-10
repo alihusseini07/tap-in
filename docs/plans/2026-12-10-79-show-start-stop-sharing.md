@@ -46,6 +46,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Goal: `start_sharing` and `stop_sharing` record `sharing` steps; existing sessions get a start step.
 - Changes: the migration above; pgTAP tests in `supabase/tests/database/` (new `sharing_steps.test.sql`, and step counts in existing tests if a start step changes them); `npm run db:types`; `docs/data-model.md` (the `steps` kinds, what start and stop write).
 - Verify: `supabase db reset`, `supabase test db`, `npm run db:types` then `npm run typecheck`; `node supabase/tests/realtime-check.mjs`, since a stop now writes a step just before the revoke.
+- **Done (Dec 10).** Migration `20261210211808_sharing_steps.sql`; `sharing_steps.test.sql` (18 checks, failing before the migration); `supabase test db` 474/474; `realtime-check.mjs` 35/35, with a new check that an open page gets no stop step, so the "both lines" risk below doesn't happen; types regenerated (`stop_sharing` gains `p_idle?`); `npm run typecheck` and the Edge Function `deno check` pass; `docs/data-model.md` updated. Deviations:
+  - The `sharing` steps' status is null, not `done`, like prompts and notices (nothing runs).
+  - `stop_sharing` is replaced as `stop_sharing(text, boolean)` rather than overloaded, so the Edge Function's one-argument call stays unambiguous; `collaborate.test.sql`'s signature check and `steps.test.sql`'s order (now opening with the start step) changed with it.
+  - Checked on an isolated local stack (`project_id` `tap-in-79`, ports 564xx, from a scratch copy of `config.toml`), because the shared `tap-in` stack holds `feat/accounts`' migrations and a reset would wipe them.
 
 ### Stage 2: the lines on the page
 

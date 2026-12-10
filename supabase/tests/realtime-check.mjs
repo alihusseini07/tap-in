@@ -310,6 +310,12 @@ async function main() {
       !priya.events.some((e) => e.table === "sessions" && e.row.status === "ended"),
     );
     check(`${omar.name}: gets no ended broadcast (session B is still live)`, !got(omar, "broadcast", "ended", b.id));
+    // #79: stop_sharing adds a stop step in the same transaction, so an open
+    // page never gets it either, and draws its own stop line.
+    check(
+      `${priya.name}: gets no stop step (her access goes with it)`,
+      !priya.events.some((e) => e.table === "steps" && e.row.kind === "sharing" && e.row.summary === "The host stopped sharing"),
+    );
 
     // Presence after a stop: nobody can join session A's channel any more.
     if (priyaHere.channel) await priya.client.removeChannel(priyaHere.channel);
