@@ -21,6 +21,14 @@ function fakeClient(errors: { join?: { code: string; message: string }; answer?:
 const base = { token: 'fake-token', decisionId: DECISION_ID, answer: 'Two tables', note: '' }
 
 describe('sendAnswer', () => {
+  test("#17: Claude's question is answered with its picks, through answer_question", async () => {
+    const { client, calls } = fakeClient()
+    expect(await sendAnswer(client, { ...base, name: null, answer: ['Name', 'Company'], note: ' Short form ' })).toEqual({ ok: true })
+    expect(calls).toEqual([
+      { fn: 'answer_question', args: { p_decision_id: DECISION_ID, p_picks: ['Name', 'Company'], p_note: 'Short form' } },
+    ])
+  })
+
   test('a known name: answers straight away, with the note trimmed or left out', async () => {
     const { client, calls } = fakeClient()
     expect(await sendAnswer(client, { ...base, name: null, note: '  Keep it simple  ' })).toEqual({ ok: true })

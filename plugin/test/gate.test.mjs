@@ -188,11 +188,12 @@ test("gatedPatterns: empty means Tap In's list, `none` means none, otherwise the
   assert.deepEqual(gatedPatterns({ CLAUDE_PLUGIN_OPTION_GATED_COMMANDS: "make deploy, ,fly deploy " }), ["make deploy", "fly deploy"]);
 });
 
-test("hooks.json: PermissionRequest outlasts the 3-minute wait; PreToolUse stays short", () => {
+test("hooks.json: PermissionRequest outlasts the 3- and 5-minute waits; PreToolUse stays short", () => {
   const hooks = JSON.parse(readFileSync(hooksJson, "utf8")).hooks;
   const timeout = (/** @type {string} */ name) => hooks[name][0].hooks[0].timeout;
-  assert.equal(timeout("PermissionRequest"), 240);
-  assert.ok(timeout("PermissionRequest") * 1000 > 180_000 + 4 * 3000 + 1000, "the wait, the last requests and a margin fit");
+  assert.equal(timeout("PermissionRequest"), 360);
+  // #17: Claude's questions wait 5 minutes, the longest.
+  assert.ok(timeout("PermissionRequest") * 1000 > 300_000 + 4 * 3000 + 1000, "the wait, the last requests and a margin fit");
   assert.equal(timeout("PreToolUse"), 10);
   assert.deepEqual(hooks.PermissionRequest[0].hooks[0].args, ["PermissionRequest"]);
 });

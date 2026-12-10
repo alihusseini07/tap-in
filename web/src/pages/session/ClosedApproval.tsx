@@ -7,10 +7,11 @@ import { Icon } from './icons.tsx'
 import { Summary } from './parts.tsx'
 
 /**
- * A permission prompt that's closed (#16), as a quiet row about an action
- * row's height, so it doesn't pull the eye (Ali, Dec 9). Clicking it folds
- * out a short view right there: the viewer's note, the command, and a button
- * that opens the decision panel for the whole of it.
+ * A permission prompt (#16) or one of Claude's questions (#17) that's closed,
+ * as a quiet row about an action row's height, so it doesn't pull the eye
+ * (Ali, Dec 9). Clicking it folds out a short view right there: the viewer's
+ * note, the command, and a button that opens the decision panel for the
+ * whole of it.
  */
 export default function ClosedApproval({
   decision,
@@ -43,7 +44,7 @@ export default function ClosedApproval({
         className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left max-sm:py-2.5"
       >
         <span className="mt-px flex size-6 shrink-0 items-center justify-center text-subtle">
-          <Icon name="shield" />
+          <Icon name={decision.kind === 'question' ? 'ask' : 'shield'} />
         </span>
         <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <span className="min-w-0 text-sm/6 break-words text-muted">

@@ -1,8 +1,9 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
-import { answerLabel, awaitingAnswer, parseOptions, recommendedIndex, type Option } from '../../lib/brief.ts'
+import { useEffect, useId, useRef, useState } from 'react'
+import { answerLabel, awaitingAnswer, fromClaudeCode, parseOptions, recommendedIndex, type Option } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Summary } from '../session/parts.tsx'
+import { useOtherQuestions } from '../session/questionCall.ts'
 import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
 import { Dot } from './Digest.tsx'
@@ -13,7 +14,9 @@ import { Dot } from './Digest.tsx'
 /**
  * The choice: the options (or Approve and Reject) with Claude's pick, and,
  * with `answering`, tap one then confirm (#10). Once answered, the options
- * stay as the record, with the answer marked.
+ * stay as the record, with the answer marked. One of Claude's questions
+ * (#17) takes only its options: one, or for multi-select, tick one or more,
+ * then confirm.
  */
 export default function DecisionControls({
   decision,
@@ -35,41 +38,72 @@ export default function DecisionControls({
   const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
   // #16: a permission prompt is approved or denied, and only until its deadline.
   const approval = decision.kind === 'approval'
+  // #17: one of Claude's questions takes only its options, also only until its deadline.
+  const question = decision.kind === 'question'
+  const multi = question && decision.multi_select
+  // How many questions Claude asked in this call: it gets their answers all at once.
+  const asked = useOtherQuestions(decision).length + 1
   const now = useNow(5_000)
+  // The options' group is named by the tray's title, for screen readers.
+  const titleId = useId()
 
   // #10: tap a choice, then confirm it in the form below (Ali, Dec 9).
   const [choice, setChoice] = useState<string | null>(null)
+  // #17: a multi-select question's ticked options.
+  const [ticked, setTicked] = useState<string[]>([])
   const [sent, setSent] = useState(false)
   const canAnswer =
-    answering !== undefined && !stopped && !sent && ANSWERABLE.has(decision.status) && (!approval || awaitingAnswer(decision, now))
+    answering !== undefined &&
+    !stopped &&
+    !sent &&
+    ANSWERABLE.has(decision.status) &&
+    (!fromClaudeCode(decision.kind) || awaitingAnswer(decision, now))
   const choose = canAnswer
     ? (answer: string) => {
+        if (multi) {
+          const next = ticked.includes(answer) ? ticked.filter((t) => t !== answer) : [...ticked, answer]
+          if (ticked.length === 0 || next.length === 0) onFormToggle?.(next.length > 0)
+          return setTicked(next)
+        }
         if (choice === null) onFormToggle?.(true)
         setChoice(answer)
       }
     : undefined
-  const chosenLabel = choice === null ? '' : choiceLabel(choice, options.length > 0, decision.kind)
+  // Ticked options in the order Claude listed them.
+  const picks = options.map((o) => o.label).filter((label) => ticked.includes(label))
+  const chosenLabel = multi ? picks.join(', ') : choice === null ? '' : choiceLabel(choice, options.length > 0, decision.kind)
+  // Once answered, a question's picks; otherwise the answer.
+  const answeredLabels = question ? (decision.picks ?? []) : answered !== null ? [answered] : []
 
   // Collapsible, so the digest above gets the room when reading (Ali, Dec 9).
   const [shown, setShown] = useState(true)
-  const title = options.length ? 'Options' : approval ? 'Approve or deny' : 'Approve or reject'
+  const title = question
+    ? multi
+      ? 'Pick one or more'
+      : 'Pick one'
+    : options.length
+      ? 'Options'
+      : approval
+        ? 'Approve or deny'
+        : 'Approve or reject'
   const pick = decision.recommendation ? `Claude recommends ${choiceLabel(decision.recommendation, options.length > 0)}` : null
 
   const reduced = useReducedMotion()
 
-  // In the tray, opening the form scrolls down to it.
+  // In the tray, opening the form scrolls down to it; not for multi-select,
+  // where you're likely to tick more than one (#17 review, Ali, Dec 10).
   const scroller = useRef<HTMLDivElement>(null)
-  const formOpen = canAnswer && choice !== null
+  const formOpen = canAnswer && (multi ? picks.length > 0 : choice !== null)
   useEffect(() => {
     const pane = scroller.current
-    if (formOpen && pane) pane.scrollTo?.({ top: pane.scrollHeight, behavior: 'smooth' })
-  }, [formOpen])
+    if (formOpen && pane && !multi) pane.scrollTo?.({ top: pane.scrollHeight, behavior: 'smooth' })
+  }, [formOpen, multi])
 
   // A fixed title bar with a line under it; only what's below it scrolls, so
   // the title never moves (Ali, Dec 9).
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <h3 className="shrink-0 border-b border-border-strong px-5 pt-4 pb-2.5 text-base font-semibold text-foreground">
+      <h3 id={titleId} className="shrink-0 border-b border-border-strong px-5 pt-4 pb-2.5 text-base font-semibold text-foreground">
         <button
           type="button"
           aria-expanded={shown}
@@ -133,15 +167,16 @@ export default function DecisionControls({
     return (
       <div className="space-y-3">
         {options.length > 0 && (
-          <ol className="space-y-2">
+          <ol role="group" aria-labelledby={titleId} className="space-y-2">
             {options.map((option, i) => (
               <OptionRow
                 key={`${i}-${option.label}`}
                 option={option}
                 recommended={i === picked}
                 reason={i === picked ? decision.recommendation_reason : null}
-                chosen={answered !== null && answered === option.label}
-                selected={canAnswer && choice === option.label}
+                chosen={answeredLabels.includes(option.label)}
+                selected={canAnswer && (multi ? ticked.includes(option.label) : choice === option.label)}
+                tick={multi && canAnswer}
                 onSelect={choose && (() => choose(option.label))}
               />
             ))}
@@ -155,7 +190,7 @@ export default function DecisionControls({
             {decision.recommendation_reason && <Reason text={decision.recommendation_reason} />}
           </div>
         )}
-        {choose && (
+        {choose && !question && (
           <div className="flex flex-wrap gap-2">
             {options.length > 0 ? (
               <ChoiceButton label="None of these" selected={choice === 'reject'} onClick={() => choose('reject')} />
@@ -167,12 +202,18 @@ export default function DecisionControls({
             )}
           </div>
         )}
-        {canAnswer && answering && choice !== null && (
+        {formOpen && answering && (
           <AnswerForm
-            answer={choice}
+            answer={question ? (multi ? picks : [choice ?? '']) : (choice ?? '')}
             label={chosenLabel}
             answering={answering}
-            finePrint={approval ? 'Answers are final: Claude Code acts on it right away.' : undefined}
+            finePrint={
+              approval
+                ? 'Answers are final: Claude Code acts on it right away.'
+                : question
+                  ? questionFinePrint(asked)
+                  : undefined
+            }
             onSent={() => {
               onFormToggle?.(false)
               setSent(true)
@@ -188,6 +229,13 @@ export default function DecisionControls({
       </div>
     )
   }
+}
+
+/** #17: when Claude gets a question's answer, given how many it asked in the call. */
+function questionFinePrint(asked: number): string {
+  if (asked === 1) return 'Answers are final: Claude gets it right away.'
+  const all = asked === 2 ? 'both' : `all ${asked}`
+  return `Answers are final: Claude gets them once ${all} of its questions are answered.`
 }
 
 /** Statuses answer_decision accepts. */
@@ -236,6 +284,7 @@ function OptionRow({
   reason,
   chosen,
   selected,
+  tick = false,
   onSelect,
 }: {
   option: Option
@@ -243,6 +292,8 @@ function OptionRow({
   reason: string | null
   chosen: boolean
   selected: boolean
+  /** A multi-select question's row (#17): a box to tick, so more than one reads as allowed. */
+  tick?: boolean
   /** Set while the decision can be answered: the row is a button that selects it (#10). */
   onSelect?: () => void
 }) {
@@ -250,7 +301,8 @@ function OptionRow({
   const body = (
     <>
       <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-        <span className="font-medium break-words">
+        <span className="flex min-w-0 items-baseline gap-3 font-medium break-words">
+          {tick && <TickBox ticked={selected} />}
           <Summary text={option.label} />
         </span>
         {(recommended || chosen) && (
@@ -271,7 +323,8 @@ function OptionRow({
         )}
       </span>
       {option.tradeoff && (
-        <span className="mt-1 block text-sm break-words text-muted">
+        // Lined up with the label, past the tick box (#17 review).
+        <span className={`mt-1 block text-sm break-words text-muted ${tick ? 'pl-7' : ''}`}>
           <Summary text={option.tradeoff} />
         </span>
       )}
@@ -294,6 +347,26 @@ function OptionRow({
         <div className={`rounded-card border p-4 ${border}`}>{body}</div>
       )}
     </li>
+  )
+}
+
+/** A checkbox look for a multi-select row (#17); the row's button carries the state (aria-pressed). */
+function TickBox({ ticked }: { ticked: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`relative top-0.5 flex size-4 shrink-0 items-center justify-center rounded-sm border transition-colors duration-150 ${
+        // Empty, it's drawn in the subtle text colour: a border colour is too
+        // faint for a control (WCAG 1.4.11, #17 review).
+        ticked ? 'border-foreground bg-foreground text-background' : 'border-current text-subtle'
+      }`}
+    >
+      {ticked && (
+        <svg viewBox="0 0 24 24" className="size-3" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12l5 5 9-10" />
+        </svg>
+      )}
+    </span>
   )
 }
 

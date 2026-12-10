@@ -1,15 +1,17 @@
-import { awaitingAnswer, decisionStatus, forWhom } from '../../lib/brief.ts'
+import { awaitingAnswer, decisionStatus, forWhom, fromClaudeCode, kindName, parseBrief } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
 import ClosedApproval from './ClosedApproval.tsx'
 import { Summary } from './parts.tsx'
+import { useOtherQuestions } from './questionCall.ts'
 import { useNow } from './useNow.ts'
 
 /**
  * A decision, as one card where it was asked (#13, restyled in #50): who
  * it's for, the question, and its state, worded like the brief's status line
  * (#9). Clicking it opens the decision panel (#50), where it can be answered
- * (#10). A permission prompt (#16) reads "Approval needed" while it waits.
+ * (#10). A permission prompt (#16) reads "Approval needed" while it waits,
+ * and one of Claude's questions (#17) "Claude's question", with its header.
  * Spans, not paragraphs: a button may hold only phrasing content.
  */
 export default function DecisionItem({
@@ -22,13 +24,14 @@ export default function DecisionItem({
   onOpen?: () => void
 }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
-  const status = decisionStatus(decision, now)
+  const status = decisionStatus(decision, now, useOtherQuestions(decision))
   const open = awaitingAnswer(decision, now)
-  const approval = decision.kind === 'approval'
-  const label = approval ? 'Approval needed' : `Decision for ${forWhom(decision)}`
-  // A closed approval is a quiet row that folds out in place; an open one
-  // stays a full card, to draw the eye (Ali, Dec 9).
-  if (approval && !open) return <ClosedApproval decision={decision} status={status} selected={selected} onOpen={onOpen} />
+  const header = parseBrief(decision.brief).header
+  const named = kindName(decision.kind)?.waiting
+  const label = named ? `${named}${header ? ` · ${header}` : ''}` : `Decision for ${forWhom(decision)}`
+  // A closed approval or question is a quiet row that folds out in place; an
+  // open one stays a full card, to draw the eye (Ali, Dec 9).
+  if (fromClaudeCode(decision.kind) && !open) return <ClosedApproval decision={decision} status={status} selected={selected} onOpen={onOpen} />
   return (
     <button
       type="button"

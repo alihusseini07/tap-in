@@ -98,9 +98,9 @@ Extra fields we saw per event (tested):
 | --- | --- |
 | SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers and viewers' steers as `additionalContext` (#10, #14). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
-| PreToolUse | First, on every call, shared or not: deny a call that names Tap In's local folder or its server (#14, the guard; see "Approvals" below). Post "started: <action>" so viewers see each action **while it happens**. While shared, note each call for its prompt (PermissionRequest has no `tool_use_id`) and force a prompt (`ask`) for a Bash command on Tap In's hard-to-undo list, even in auto mode (#16); answer `AskUserQuestion` from the web page (#17). For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
-| PermissionRequest (#16) | While shared: put the host's permission prompt on the live page as an approval, and wait up to 3 minutes (timeout 240 s) for a viewer's Approve (`allow`) or Deny (`deny`, naming the viewer). The host can answer in the terminal meanwhile. Nothing: the prompt stays with the host. Tap In's own tools, ExitPlanMode and AskUserQuestion stay terminal-only. See "Synced permission prompts" below. |
-| PostToolUse | Post "finished" with a short result; return pending answers (#10) and viewers' steers (#14) as `additionalContext`, never on a subagent's event, then ack them. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
+| PreToolUse | First, on every call, shared or not: deny a call that names Tap In's local folder or its server (#14, the guard; see "Approvals" below). Post "started: <action>" so viewers see each action **while it happens**. While shared, note each call for its prompt (PermissionRequest has no `tool_use_id`) and force a prompt (`ask`) for a Bash command on Tap In's hard-to-undo list, even in auto mode (#16). For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
+| PermissionRequest (#16, #17) | While shared: put the host's permission prompt on the live page as an approval, and wait up to 3 minutes (timeout 360 s) for a viewer's Approve (`allow`) or Deny (`deny`, naming the viewer). The host can answer in the terminal meanwhile. Nothing: the prompt stays with the host. Tap In's own tools and ExitPlanMode stay terminal-only. For `AskUserQuestion` (#17): put Claude's questions on the page, a card each, and wait up to 5 minutes for viewers to answer all of them (`allow` with `updatedInput.answers`). See "Synced permission prompts" and "Answering Claude's questions" below. |
+| PostToolUse | Post "finished" with a short result; return pending answers (#10) and viewers' steers (#14) as `additionalContext`, never on a subagent's event, then ack them. For `AskUserQuestion` (#17): tell Claude which viewers answered its question, or close the cards as the host's. For `ask_teammate` (#8): show the host the brief link (and the share link, if the call started sharing). |
 | PostToolUseFailure | Mark the step failed (#5), with the error text, redacted (#6). A failed Write or Edit sends no error text: it can quote the file's text. Return pending answers and steers, like PostToolUse (#10, #14). |
 | SessionEnd (#43) | Stop a shared session's share when the host quits, clears or switches away: mark it stop-pending, and hand the server call to a detached process, so the hook exits at once. Sends nothing for a session that wasn't shared. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers and steers as `additionalContext`, which keeps the turn going so Claude acts on them (#10, #14). Delete `/tap-in:ask-teammate`'s command file at the end of its turn (#11). Waiting when Claude is blocked is #18. |
@@ -514,41 +514,58 @@ While a session is shared, Tap In shows each permission prompt the host gets on 
   - **the host's Yes:** the push ran, and the card closed as `answered`/`terminal`;
   - **time-out** (wait cut to 12 s for the test): the card closed as `timeout`, and the prompt stayed on screen.
 
-## Answering Claude's questions (`AskUserQuestion`)
+## Answering Claude's questions: `AskUserQuestion` (tested in #17, Stage 1)
 
-A PreToolUse hook (matcher `AskUserQuestion`) can answer for the user:
+While a session is shared, Claude's multiple-choice questions show on the live page too, and a viewer or the host answers them (#17). The docs describe a PreToolUse hook answering for the user. The spike found PermissionRequest is the better place.
 
-- Return `permissionDecision: "allow"` **and** `updatedInput`. "allow" alone isn't enough for this tool.
-- `updatedInput` replaces the whole input. Echo back the original `questions` array and add `answers`:
-  - keyed by the question text;
-  - the value is the chosen option's label;
-  - for multi-select, labels joined with commas.
+**Tested** on the pinned 2.1.337 (Dec 10), with a throwaway plugin. Its hooks for `AskUserQuestion` logged each event and answered from a control file. Runs were interactive (driven with `expect`, auto and default modes) and `-p`, on Haiku.
+
+| Check | Result |
+| --- | --- |
+| Does PermissionRequest fire for `AskUserQuestion`? | **Yes, in auto and default modes.** It fires 50–130 ms after PreToolUse, with the question on screen (a Notification "Claude needs your permission" follows after 6 s). Its input has `tool_input.questions` and no `tool_use_id`, as for other tools. |
+| PermissionRequest answers `allow` with `updatedInput` (the original `questions` plus `answers`) | **The question is answered.** The terminal shows "Answered Claude's questions: · Which color? → Blue" and "Allowed by PermissionRequest hook". Claude gets `Your questions have been answered: "Which color?"="Blue".`, and assumed the host answered. |
+| The host answers first, while the hook waits | The hook keeps running with no signal, and its later answer is ignored. PostToolUse fires with the host's answer. The same as a permission prompt's Yes (#16). |
+| The host presses Esc while the hook waits | The hook gets **SIGTERM at once**. The terminal shows "Declined to answer Claude's questions". No PostToolUse and no Stop. The same as a permission prompt's No (#16). |
+| A PermissionRequest `timeout` of 360 s, the hook answering after 320 s | **Holds.** The question stayed on screen for 5 minutes 20 seconds, and the hook's answer went through. |
+| Answers for only some of a call's questions | **Accepted as is.** The prompt closes, and the questions left out are missing from Claude's result ("The result has no answer for 'Which color?'"). They aren't asked in the terminal. So a hook must answer all of a call's questions, or none. |
+| Multi-select | Labels joined with `", "` (`"Cheese, Basil"`), passed through as given. |
+| PostToolUse's `tool_response` | `{questions, answers, annotations}`, with the answers as Claude got them, whoever gave them. `tool_input` has the same `answers`. `duration_ms` is about 1. |
+| PostToolUse `additionalContext` and `systemMessage` | **Both work.** Claude got the context ("That answer came from Noor…") and repeated it. The host saw "PostToolUse:AskUserQuestion says: <message>". |
+| PreToolUse answers `allow` with `updatedInput` after 15 s | The question is answered too. But for the whole wait **the host sees no question**, only "running PreToolUse hook". |
+| `-p` | **`AskUserQuestion` isn't offered.** Claude said it had no such tool. |
+| Subagents | **Don't have it.** A general-purpose subagent reported no `AskUserQuestion` tool. Only the main agent asks. |
+
+**What #17 builds on this:**
+- **PermissionRequest, not PreToolUse:** the question is on screen in the terminal while the page has it, and whoever answers first decides, as for permission prompts (#16). PreToolUse would hide it from the host for the whole wait.
+- **It answers all of a call's questions at once,** once every card has a viewer's answer. If time runs out first, it answers nothing, so the host answers all of them in the terminal.
+- **Claude is told who answered** through PostToolUse's `additionalContext`, and the host through its `systemMessage`. PermissionRequest's own `systemMessage` isn't shown (#16).
+- **The host's answer** comes from PostToolUse's `tool_response.answers`, which closes the page's cards.
+- **On SIGTERM** (the host's Esc), the hook closes the cards itself.
 
 ```json
 {
   "hookSpecificOutput": {
-    "hookEventName": "PreToolUse",
-    "permissionDecision": "allow",
-    "updatedInput": {
-      "questions": [
-        {
-          "question": "One-step or two-step sign-up?",
-          "header": "Sign-up",
-          "options": [
-            {"label": "One-step", "description": "Email and password on one screen"},
-            {"label": "Two-step", "description": "Email first, then details"}
-          ],
-          "multiSelect": false
-        }
-      ],
-      "answers": {"One-step or two-step sign-up?": "One-step"}
+    "hookEventName": "PermissionRequest",
+    "decision": {
+      "behavior": "allow",
+      "updatedInput": {
+        "questions": [
+          {
+            "question": "One-step or two-step sign-up?",
+            "header": "Sign-up",
+            "options": [
+              {"label": "One-step", "description": "Email and password on one screen"},
+              {"label": "Two-step", "description": "Email first, then details"}
+            ],
+            "multiSelect": false
+          }
+        ],
+        "answers": {"One-step or two-step sign-up?": "One-step"}
+      }
     }
   }
 }
 ```
-
-- If nobody answers in time, return no decision so the normal prompt appears in the host's terminal.
-- In non-interactive `-p` runs, `AskUserQuestion` is offered only when the run has a permission host.
 
 ## Timeouts
 

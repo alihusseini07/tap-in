@@ -3,7 +3,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
-import { awaitingAnswer, decisionOrder } from '../lib/brief.ts'
+import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
 import { sendSteer } from '../lib/steer.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
@@ -25,6 +25,7 @@ import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 import { useAnnouncements } from './session/useAnnouncements.ts'
 import { useNow } from './session/useNow.ts'
+import { DecisionsContext } from './session/questionCall.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
 
 // The live session (#13): opened from the /collaborate link (/s/), or from a
@@ -86,12 +87,11 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     select(null)
     opener.current?.focus()
   }, [select])
-  // The last decision the panel showed while it was open, so one answered in
-  // the panel keeps its flip arrows (set during render, React's pattern for
-  // state that follows an input).
-  const [lastOpen, setLastOpen] = useState<string | null>(null)
-  const shown = selectedId ? state.timeline.decisions.get(selectedId) : undefined
-  if (shown?.status === 'open' && lastOpen !== shown.id) setLastOpen(shown.id)
+  // What the flip holds while the panel is open: everything that needed an
+  // answer since it opened, so answering one doesn't move it or drop it
+  // (Ali, Dec 10). Set during render, React's pattern for state that follows
+  // an input; cleared when the panel closes.
+  const [kept, setKept] = useState<readonly string[]>([])
   // A decision in the address this session doesn't have (an old or pasted
   // link): drop it, rather than showing nothing (#50 review).
   // (`has` just checked it, so `get` can't be null.)
@@ -161,12 +161,14 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     if (!state.session) return { ok: false as const, reason: 'failed' as const }
     return rememberName(await sendSteer(client, { token, sessionId: state.session.id, name: given, body }), given)
   }
-  // Flip through what still needs an answer (Ali, Dec 9). An answered
-  // decision opened from its card shows on its own; one answered while open
-  // stays in the flip (last), so the next open one is still a flip away.
-  const selectedOpen = selected !== undefined && awaitingAnswer(selected, now)
-  const stillFlipping = selected !== undefined && (selectedOpen || selected.id === lastOpen)
-  const flipping = !selected ? [] : !stillFlipping ? [selected] : decisionOrder(selectedOpen ? open : [...open, selected], now)
+  // Flip through what needs an answer (Ali, Dec 9), in the order it was
+  // asked. One answered while the panel is open keeps its place (Ali, Dec 10);
+  // an answered decision opened from its card shows on its own.
+  const newlyOpen = selected ? open.filter((d) => !kept.includes(d.id)).map((d) => d.id) : []
+  if (!selected && kept.length > 0) setKept([])
+  else if (newlyOpen.length > 0) setKept([...kept, ...newlyOpen])
+  const inFlip = ordered.filter((d) => awaitingAnswer(d, now) || kept.includes(d.id)).sort(byAsked)
+  const flipping = !selected ? [] : inFlip.some((d) => d.id === selected.id) ? inFlip : [selected]
   const panel = selected && (
     <DecisionPanel
       decisions={flipping}
@@ -187,94 +189,97 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     // An app shell: the chat scrolls inside its own pane, so with the panel
     // open the two sit side by side as rounded panes on the canvas, rounded
     // only where they meet (Ali, Dec 9).
-    <div className="flex h-dvh overflow-hidden bg-canvas">
-      {/* Key events, read out by screen readers (not every step: that would be noise). */}
-      <p aria-live="polite" className="sr-only">
-        {announcement}
-      </p>
-      <div
-        // Behind the full-screen panel on phones, the chat can't be reached.
-        inert={Boolean(panel && !wide)}
-        className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[border-radius] duration-200 ${
-          split ? 'rounded-r-card border-r border-border-strong' : ''
-        }`}
-      >
-        <TopBar
-          compact
-          end={
-            <>
-              {state.timeline.decisions.size > 0 && (
-                <DecisionsButton
-                  active={selected !== undefined}
-                  open={state.status === 'live' ? open.length : 0}
-                  onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
-                />
-              )}
-              <ViewerMenu name={viewer} others={others} onChangeName={() => setEditing(true)} />
-            </>
-          }
+    // #17: one of Claude's questions words its status from the rest of its call.
+    <DecisionsContext.Provider value={state.timeline.decisions}>
+      <div className="flex h-dvh overflow-hidden bg-canvas">
+        {/* Key events, read out by screen readers (not every step: that would be noise). */}
+        <p aria-live="polite" className="sr-only">
+          {announcement}
+        </p>
+        <div
+          // Behind the full-screen panel on phones, the chat can't be reached.
+          inert={Boolean(panel && !wide)}
+          className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[border-radius] duration-200 ${
+            split ? 'rounded-r-card border-r border-border-strong' : ''
+          }`}
         >
-          <Header state={state} />
-        </TopBar>
-        <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
-          {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
-          <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
-            <Message state={state} empty={items.length === 0} missing={missing} />
-            <ol className="space-y-1">
-              <AnimatePresence initial={false}>
-                {entries.map((entry) => (
-                  <motion.li
-                    key={entryKey(entry)}
-                    initial={{ opacity: 0, y: 8 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    transition={{ duration: 0.2, ease: 'easeOut' }}
-                  >
-                    <Item entry={entry} stopped={stopped} host={host} selectedId={selectedId} onOpen={openPanel} />
-                  </motion.li>
-                ))}
-              </AnimatePresence>
-            </ol>
-          </main>
+          <TopBar
+            compact
+            end={
+              <>
+                {state.timeline.decisions.size > 0 && (
+                  <DecisionsButton
+                    active={selected !== undefined}
+                    open={state.status === 'live' ? open.length : 0}
+                    onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
+                  />
+                )}
+                <ViewerMenu name={viewer} others={others} onChangeName={() => setEditing(true)} />
+              </>
+            }
+          >
+            <Header state={state} />
+          </TopBar>
+          <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+            {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
+            <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
+              <Message state={state} empty={items.length === 0} missing={missing} />
+              <ol className="space-y-1">
+                <AnimatePresence initial={false}>
+                  {entries.map((entry) => (
+                    <motion.li
+                      key={entryKey(entry)}
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                    >
+                      <Item entry={entry} stopped={stopped} host={host} selectedId={selectedId} onOpen={openPanel} />
+                    </motion.li>
+                  ))}
+                </AnimatePresence>
+              </ol>
+            </main>
+          </div>
+          <NoteBar stopped={stopped} needsName={!viewer.trim()} send={sendNote} />
         </div>
-        <NoteBar stopped={stopped} needsName={!viewer.trim()} send={sendNote} />
+        {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
+        <AnimatePresence initial={false}>
+          {split && (
+            <motion.aside
+              key="panel"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: '33.333vw', opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
+              className="h-full shrink-0 overflow-hidden"
+            >
+              {/* The left padding is the gap where the canvas shows between the panes. */}
+              <div className="h-full w-[33.333vw] pl-2">
+                <div className="h-full overflow-hidden rounded-l-card border-l border-border-strong">{panel}</div>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
+        {/* Phones and narrow windows: full screen over the chat, for now (mobile is designed later). */}
+        <AnimatePresence>
+          {panel && !wide && (
+            <motion.div
+              key="sheet"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Decision"
+              className="fixed inset-0 z-20"
+            >
+              {panel}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
-      {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
-      <AnimatePresence initial={false}>
-        {split && (
-          <motion.aside
-            key="panel"
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: '33.333vw', opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
-            className="h-full shrink-0 overflow-hidden"
-          >
-            {/* The left padding is the gap where the canvas shows between the panes. */}
-            <div className="h-full w-[33.333vw] pl-2">
-              <div className="h-full overflow-hidden rounded-l-card border-l border-border-strong">{panel}</div>
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
-      {/* Phones and narrow windows: full screen over the chat, for now (mobile is designed later). */}
-      <AnimatePresence>
-        {panel && !wide && (
-          <motion.div
-            key="sheet"
-            initial={{ opacity: 0, y: 24 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 24 }}
-            transition={{ duration: 0.2, ease: 'easeOut' }}
-            role="dialog"
-            aria-modal="true"
-            aria-label="Decision"
-            className="fixed inset-0 z-20"
-          >
-            {panel}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </div>
+    </DecisionsContext.Provider>
   )
 }
 
