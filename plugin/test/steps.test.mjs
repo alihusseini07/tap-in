@@ -43,7 +43,7 @@ function hunk(/** @type {string} */ marks) {
 }
 
 /** An Edit's response, as Claude Code sends it. */
-function edited(/** @type {unknown[]} */ structuredPatch, extra = {}) {
+function edited(/** @type {unknown} */ structuredPatch, extra = {}) {
   return {
     filePath: FILE,
     oldString: LOCAL,
@@ -104,7 +104,7 @@ test("no counts when they'd be wrong or missing", () => {
     // Missing or malformed patches.
     post("Edit", edited([])),
     post("Edit", { filePath: FILE }),
-    post("Edit", edited(/** @type {any} */ ("not a patch"))),
+    post("Edit", edited("not a patch")),
     post("Edit", edited([{ lines: "not lines" }])),
     post("Edit", edited([null])),
     post("Edit", edited([{ lines: ["+a", 7] }])),
