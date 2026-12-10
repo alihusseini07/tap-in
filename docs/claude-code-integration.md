@@ -455,14 +455,15 @@ Matchers filter on tool name: a plain name, a `|` list or a regex.
 Tap In's guard (`plugin/scripts/guard.mjs`, #14) uses this so that only the host can start or stop sharing. On every PreToolUse, shared or not, subagents included, it denies a call that names Tap In's local folder (`~/.claude/tap-in`, or `TAP_IN_HOME`) or its server URL.
 
 - **What it checks:** Bash's `command`; the file tools' path fields (Read, Write, Edit, MultiEdit, NotebookEdit, Glob, Grep, LS), with `~`, `$HOME` and relative paths resolved; and WebFetch's `url`.
-- **Never** what a tool writes, so editing Tap In's own code and docs isn't blocked.
+- **For Write and Edit, only the path,** never what they write, so editing Tap In's own code and docs isn't blocked.
+- **For Bash, the whole command text,** so a command that only mentions the folder or the hook URL is denied too: a `grep` for the path, or a `git commit -m` or `gh pr create --body` that quotes it (found by the #14 pre-PR audit).
 - **A local server URL** is caught by `127.0.0.1`, `localhost`, `0.0.0.0` or `[::1]`.
 - **Best effort:** a path built in pieces, or a script, gets past it. The other locks don't depend on it:
   - commands act only in the host's prompt;
   - the skills set `disable-model-invocation`;
   - the server needs Claude's session id.
 - **Tested end to end** with `claude -p --plugin-dir plugin` in auto mode. `ls ~/.claude/tap-in`, `rm` of a share file and a `curl` to the hook URL were all denied. The host saw a line for each, the file stayed, and Claude didn't try another way.
-- **While working on Tap In itself with the plugin loaded,** Claude can't `curl` the local function or list `~/.claude/tap-in` (Ali chose "always on", Dec 9). Use a session without the plugin for that.
+- **While working on Tap In itself with the plugin loaded,** Claude can't `curl` the local function, list `~/.claude/tap-in`, or run any Bash command whose text names either (Ali chose "always on", Dec 9). Use a session without the plugin for that.
 
 ## Answering Claude's questions (`AskUserQuestion`)
 

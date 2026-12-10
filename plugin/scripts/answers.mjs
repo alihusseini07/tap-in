@@ -40,7 +40,7 @@ const MIN_TEXT = 200;
  * viewer text that could move the host's cursor, recolour their terminal or
  * flip how a line reads.
  */
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f‪-‮⁦-⁩]/g;
+const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
 
 /** A non-blank string, control characters stripped, cut to `max` (line breaks kept), or null. */
 function field(/** @type {unknown} */ value, /** @type {number} */ max) {

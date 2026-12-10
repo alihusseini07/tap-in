@@ -39,6 +39,11 @@ test("Bash naming Tap In's folder is blocked, however home is written", () => {
   }
 });
 
+test("Bash is checked as a whole: a command that only mentions the folder is blocked too (documented trade-off)", () => {
+  assert.equal(blocked("Bash", { command: 'git commit -m "Shares live in ~/.claude/tap-in/sharing"' }), true);
+  assert.equal(blocked("Bash", { command: 'grep -rn "~/.claude/tap-in" docs' }), true);
+});
+
 test("Bash calling Tap In's server is blocked, by 127.0.0.1 or localhost", () => {
   for (const command of [
     `curl -X POST ${SERVER} --data '{"action":"stop"}'`,

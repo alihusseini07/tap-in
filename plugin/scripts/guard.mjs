@@ -9,10 +9,12 @@
 // Tap In's local folder or its server, whoever asked for it (Ali, Dec 9:
 // always on, shared or not).
 //
-// Best effort: it checks where a tool acts (Bash's command, the file tools'
-// paths, WebFetch's URL), never what it writes, so editing Tap In's own code
-// and docs isn't blocked. A path built in pieces gets past it; the other
-// three locks don't depend on it.
+// Best effort: it checks where a tool acts (Bash's whole command, the file
+// tools' paths, WebFetch's URL). For Write and Edit that's only the path,
+// never what they write, so editing Tap In's own code and docs isn't
+// blocked. A Bash command that only mentions the folder or URL (a grep, a
+// commit message) is denied too. A path built in pieces gets past it; the
+// other three locks don't depend on it.
 
 import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
