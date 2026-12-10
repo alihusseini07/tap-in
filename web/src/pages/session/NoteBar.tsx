@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { leadingCommand, type Skill } from '../../lib/skills.ts'
+import { hostOnlyCommand, leadingCommand, type Skill } from '../../lib/skills.ts'
 import { STEER_MAX, type SteerFailure, type SteerResult } from '../../lib/steer.ts'
 
 const FAILURES: Record<SteerFailure, string> = {
@@ -55,7 +55,7 @@ export default function NoteBar({
   // A note typed as `/name …`: one of the project's skills, or a command only the host can run.
   const typed = picked ? null : leadingCommand(body)
   const typedSkill = typed && skills.some((s) => s.name === typed.name) ? typed.name : null
-  const hostOnly = typed && !typedSkill ? typed.name : null
+  const hostOnly = typed && !typedSkill && hostOnlyCommand(typed) ? typed.name : null
   const skill = picked ?? typedSkill
   const note = typedSkill ? (typed?.rest ?? '') : body
 

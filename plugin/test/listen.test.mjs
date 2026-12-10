@@ -13,7 +13,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -313,6 +313,30 @@ test("SessionEnd (/clear, quit) ends a running listener", async () => {
   const r = await l.done;
   assert.equal(r.status, 0);
   assert.equal(r.stdout, "");
+});
+
+test("SessionEnd drops wake lines no woken turn showed (a later /resume would show them stale)", async () => {
+  freshHome();
+  listenReplies = [steerClaim("Fake note never shown")];
+  assert.equal((await run("Listen", stopEvent())).status, 2);
+  assert.ok(existsSync(join(home, "wakes", `${SESSION}.json`)));
+  await run("SessionEnd", JSON.stringify({ session_id: SESSION, cwd: "/tmp/x", hook_event_name: "SessionEnd", reason: "prompt_input_exit" }));
+  assert.equal(existsSync(join(home, "wakes", `${SESSION}.json`)), false);
+});
+
+test("leftover locks and wake lines over a day old are swept when a listener starts", async () => {
+  freshHome();
+  const OLD = "00000000-0000-4000-8000-0000000000aa";
+  for (const folder of ["listeners", "wakes"]) {
+    mkdirSync(join(home, folder), { recursive: true });
+    const file = join(home, folder, `${OLD}.json`);
+    writeFileSync(file, "{}");
+    const twoDaysAgo = new Date(Date.now() - 48 * 3600 * 1000);
+    utimesSync(file, twoDaysAgo, twoDaysAgo);
+  }
+  listenReplies = [{ live: false }];
+  await run("Listen", stopEvent());
+  for (const folder of ["listeners", "wakes"]) assert.equal(existsSync(join(home, folder, `${OLD}.json`)), false, folder);
 });
 
 test("sharing stops: the listener leaves", async () => {

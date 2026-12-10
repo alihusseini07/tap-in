@@ -740,9 +740,14 @@ describe('project skills in the note bar (#78)', () => {
       fireEvent.keyDown(box(), { key: 'Enter' })
     }
     expect(steered).toEqual([])
-    // A path isn't a command.
-    fireEvent.change(box(), { target: { value: '/api/users is slow' } })
-    expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(false)
+    // A path isn't a command, and nor is a note that only starts with a slash word.
+    for (const note of ['/api/users is slow', '/tmp is full again']) {
+      fireEvent.change(box(), { target: { value: note } })
+      expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(false)
+    }
+    // A built-in with words after it is still the host's.
+    fireEvent.change(box(), { target: { value: '/clear the context please' } })
+    expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(true)
   })
 
   test('a skill request shows in the timeline with its skill and note', () => {

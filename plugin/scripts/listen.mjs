@@ -64,6 +64,15 @@ export function endListener(/** @type {string} */ sessionId) {
   locks.remove(sessionId);
 }
 
+/** SessionEnd (#78, audit): the conversation is over, so lines no woken turn showed go too (a later /resume would show them stale). */
+export function endSession(/** @type {string} */ sessionId) {
+  endListener(sessionId);
+  wakes.remove(sessionId);
+}
+
+/** Locks and wake lines left by a crash or kill -9 (no SessionEnd) go after a day. */
+const LEFTOVER_MAX_AGE_MS = 24 * 3600 * 1000;
+
 /**
  * The host's lines for the notes that woke Claude, for the woken turn's
  * UserPromptSubmit (the terminal line Claude Code shows for a wake is fixed,
@@ -98,6 +107,8 @@ export async function listen(event) {
   if (event.agent_id || headless() || !wakeOnNotes()) return 0;
   if (!liveShare(sessionId)) return 0;
 
+  locks.sweep(LEFTOVER_MAX_AGE_MS);
+  wakes.sweep(LEFTOVER_MAX_AGE_MS);
   const token = randomUUID();
   locks.write(sessionId, { token, pid: process.pid, started_at: new Date().toISOString() });
   // /exit sends SIGTERM (#78, Stage 1): leave quietly.

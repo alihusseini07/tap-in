@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { leadingCommand, skillsFrom } from './skills.ts'
+import { hostOnlyCommand, leadingCommand, skillsFrom } from './skills.ts'
 
 // The project's skills from the session row, and commands typed in the note
 // bar (#78). All data is fake.
@@ -28,6 +28,19 @@ describe('skillsFrom', () => {
     expect(skillsFrom(undefined)).toEqual([])
     expect(skillsFrom({ name: 'x' })).toEqual([])
     expect(skillsFrom('[]')).toEqual([])
+  })
+})
+
+describe('hostOnlyCommand', () => {
+  test("a plugin's command, a built-in, or a lone /name", () => {
+    expect(hostOnlyCommand({ name: 'tap-in:stop-sharing', rest: 'now' })).toBe(true)
+    expect(hostOnlyCommand({ name: 'clear', rest: 'the context' })).toBe(true)
+    expect(hostOnlyCommand({ name: 'Model', rest: 'opus' })).toBe(true)
+    expect(hostOnlyCommand({ name: 'pr-architecture-review', rest: '' })).toBe(true)
+  })
+
+  test('a note that only starts with a slash word is a note', () => {
+    expect(hostOnlyCommand({ name: 'tmp', rest: 'is full' })).toBe(false)
   })
 })
 

@@ -31,6 +31,27 @@ export function skillsFrom(json: Json | undefined): Skill[] {
 }
 
 /**
+ * Claude Code's built-in commands: nothing outside the terminal can run them,
+ * so the note bar never sends one (#78). Not every one, just those a viewer
+ * might plausibly type.
+ */
+const BUILT_INS = new Set([
+  'add-dir', 'agents', 'bug', 'clear', 'compact', 'config', 'context', 'cost', 'doctor', 'exit', 'export', 'fast',
+  'help', 'hooks', 'ide', 'init', 'login', 'logout', 'mcp', 'memory', 'model', 'permissions', 'plugin', 'quit',
+  'remote-control', 'resume', 'review', 'rewind', 'status', 'statusline', 'theme', 'upgrade', 'usage', 'vim',
+])
+
+/**
+ * Whether a typed command that isn't one of the project's skills is one only
+ * the host can run: a plugin's (`/tap-in:collaborate`), a built-in, or a
+ * lone `/name` (a skill this page doesn't offer). A note that merely starts
+ * with a slash word ("/tmp is full") isn't.
+ */
+export function hostOnlyCommand(command: { name: string; rest: string }): boolean {
+  return command.rest === '' || command.name.includes(':') || BUILT_INS.has(command.name.toLowerCase())
+}
+
+/**
  * A note that starts with a command, `/name` then a space or the end: the
  * command's name (`clear`, `tap-in:collaborate`, `pre-pr-audit`) and the rest
  * of the note. Null for anything else, e.g. "/api/users is slow".

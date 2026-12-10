@@ -99,7 +99,7 @@ import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
-import { LISTEN, endListener, listen, takeWakeLines } from "./listen.mjs";
+import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectSkills } from "./skills.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
@@ -317,8 +317,8 @@ async function handle(name, event) {
 
   // First: SessionEnd only ever stops a share, and never posts an event.
   if (name === "SessionEnd") {
-    // #78: /clear leaves a running listener alive; this lets it go.
-    endListener(sessionId);
+    // #78: /clear leaves a running listener alive; this lets it go, with its unshown lines.
+    endSession(sessionId);
     sessionEnd(sessionId, event);
     return null;
   }
