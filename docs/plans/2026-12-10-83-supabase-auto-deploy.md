@@ -107,6 +107,18 @@ One job, `deploy` (`timeout-minutes: 15`):
 - **Changes:** the docs listed above.
 - **Verify:** `npm run lint`, `npm run typecheck`, `npm test` and `npm run build` (nothing in them should change), and a read-through of "Deploying".
 
+#### Stage 2 results (Dec 10)
+
+- **`CLAUDE.md`:**
+  - **"Deploying" (#32, #83)** opens with what deploys by itself: Vercel for the web app, and the workflow for the database and functions. It covers when the workflow runs, its four steps, the token in the `production` environment, its limits, and what to do when a run fails. The manual steps stay as the fallback, now matching the workflow's commands (`--include-all`; `functions deploy --use-api` for every function);
+  - the CI section says the deploy workflow isn't a check;
+  - the repo layout has the workflow's line;
+  - the status line has a #83 clause.
+- **`docs/plan.md`:** the Supabase line says deploys are automatic.
+- **#32's plan doc:** its deploy-drift note and "Out of scope" line point at #83 as done.
+- **`docs/data-model.md`:** unchanged, as planned. It points to "Deploying".
+- **Checks:** `npm run lint` and `npm run typecheck` pass, `npm test` passes (269 plugin, 189 web) and `npm run build` passes; nothing in them changed. No "follow-up" wording about automating deploys is left in `CLAUDE.md` or `docs/`.
+
 ### Stage 3: First real run (after the merge)
 
 - **Goal:** the issue's "done when", on GitHub.
