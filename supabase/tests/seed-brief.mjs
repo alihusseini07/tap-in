@@ -106,8 +106,9 @@ async function clean(server) {
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
 }
 
-async function seed(server, variant) {
-  const session = must(
+/** A new fake session, made by this script (so `clean` deletes it). */
+async function newSession(server) {
+  return must(
     await server
       .from("sessions")
       .insert({ claude_session_id: `${PREFIX}${randomUUID()}`, project: "fake-demo-app", host_name: "Sam" })
@@ -115,6 +116,25 @@ async function seed(server, variant) {
       .single(),
     "insert session",
   );
+}
+
+/** The newest live session, seeded or a real one shared on the local stack, or an error saying what to run. */
+async function newestLiveSession(server, hint) {
+  const [latest] = must(
+    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
+    "find session",
+  );
+  if (!latest) throw new Error(`No live session. Share one with /tap-in:collaborate, or run ${hint}.`);
+  return latest;
+}
+
+/** The web app's address for a link, as the Edge Function builds it. */
+function webUrl(path) {
+  return `${(process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "")}${path}`;
+}
+
+async function seed(server, variant) {
+  const session = await newSession(server);
 
   // A lively fake session (#50): prompts, replies, every kind of action
   // (a run of reads and searches that the page groups, a failed command and
@@ -221,10 +241,9 @@ async function seed(server, variant) {
     "insert link",
   );
 
-  const web = (process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "");
   console.log(`Seeded a "${variant}" brief (decision ${decision.id}).`);
-  console.log(`Brief:        ${web}/d/${link.token}`);
-  console.log(`Live session: ${web}/s/${link.token}`);
+  console.log(`Brief:        ${webUrl(`/d/${link.token}`)}`);
+  console.log(`Live session: ${webUrl(`/s/${link.token}`)}`);
 }
 
 /** Posts a running step to the newest seeded session, then finishes it, to watch rows arrive live. */
@@ -258,11 +277,7 @@ async function liveStep(server) {
  * before the note bar exists. Written as the server, as send_steer would.
  */
 async function steer(server, body) {
-  const [latest] = must(
-    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
-    "find session",
-  );
-  if (!latest) throw new Error("No live session. Share one with /tap-in:collaborate, or run this script without arguments.");
+  const latest = await newestLiveSession(server, "this script without arguments");
   const row = must(
     await server.from("steers").insert({ session_id: latest.id, body, author_name: "Noor" }).select("id").single(),
     "insert steer",
@@ -276,14 +291,7 @@ async function steer(server, body) {
  * Written as the server, as create_approval and approval_result would.
  */
 async function seedApprovals(server) {
-  const session = must(
-    await server
-      .from("sessions")
-      .insert({ claude_session_id: `${PREFIX}${randomUUID()}`, project: "fake-demo-app", host_name: "Sam" })
-      .select("id")
-      .single(),
-    "insert session",
-  );
+  const session = await newSession(server);
   const start = Date.now() - 8 * 60_000;
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
   const listed = (command, match) => ({
@@ -338,9 +346,8 @@ async function seedApprovals(server) {
     "insert approvals",
   );
   const link = must(await server.from("links").insert({ session_id: session.id }).select("token").single(), "insert link");
-  const web = (process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "");
   console.log("Seeded a session with permission prompts: one waiting (for 30 minutes), and one of each closed kind.");
-  console.log(`Live session: ${web}/s/${link.token}`);
+  console.log(`Live session: ${webUrl(`/s/${link.token}`)}`);
 }
 
 /**
@@ -349,11 +356,7 @@ async function seedApprovals(server) {
  * terminal. Written as the server, as answer_decision would.
  */
 async function answerApproval(server, answer, note) {
-  const [latest] = must(
-    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
-    "find session",
-  );
-  if (!latest) throw new Error("No live session. Share one with /tap-in:collaborate, or run `approvals`.");
+  const latest = await newestLiveSession(server, "`approvals`");
   const [waiting] = must(
     await server
       .from("decisions")

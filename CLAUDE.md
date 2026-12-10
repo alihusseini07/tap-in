@@ -176,7 +176,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `hooks/hooks.json` — the eight hooks, each running `scripts/hook.sh <Event>`. PermissionRequest's `timeout` is 240 s, for its 3-minute wait (#16). SessionEnd has no `timeout`: a plugin's can't raise its 1.5 s budget.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs` and `steps.mjs`: share files, `startShare`, call files, `settings.json` and `forWhom` (#8), and `/ask-teammate`'s command files (#11).
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs`, `steps.mjs` and `gate.mjs`: share files, `startShare`, `settings.json` and `forWhom` (#8), `/ask-teammate`'s command files (#11), and `callFiles`, the one store for per-call files (ask_teammate's `calls/`, #8; #16's prompt notes in `prompts/`).
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.

@@ -128,6 +128,17 @@ export default {
     if (!sessionId || !UUID.test(sessionId)) return badRequest();
     const db = ctx.supabaseAdmin;
 
+    /**
+     * The reply when the session isn't live (never shared, stopped, or ended
+     * for being idle, #43): `{"live": false}`, so the plugin stops sharing too.
+     * Null when it is live; a server error if the check fails.
+     */
+    const notLive = async (where: string) => {
+      const live = await db.from("sessions").select("id").eq("claude_session_id", sessionId).eq("status", "live").maybeSingle();
+      if (live.error) return serverError(where, live.error);
+      return live.data ? null : Response.json({ live: false });
+    };
+
     switch (body.action) {
       case "start": {
         // The folder name only, never a path (it can hold the host's username).
@@ -173,10 +184,8 @@ export default {
         // ended for being idle, #43), and for a Stop with no reply.
         console.log(JSON.stringify({ action: "event", event, step: data }));
         if (data === null) {
-          const live = await db.from("sessions").select("id").eq("claude_session_id", sessionId).eq("status", "live").maybeSingle();
-          if (live.error) return serverError("event", live.error);
-          // Not live: tell the plugin, so it stops sharing too (#43).
-          if (!live.data) return Response.json({ live: false });
+          const stopped = await notLive("event");
+          if (stopped) return stopped;
         }
 
         // #10, #14: lease pending answers and steers, on events whose
@@ -295,12 +304,7 @@ export default {
           })
           .maybeSingle<{ status: string; answer: string | null; note: string | null; answered_by: string | null; closed_reason: string | null }>();
         if (error) return serverError("gate_result", error);
-        if (!data) {
-          const live = await db.from("sessions").select("id").eq("claude_session_id", sessionId).eq("status", "live").maybeSingle();
-          if (live.error) return serverError("gate_result", live.error);
-          if (!live.data) return Response.json({ live: false });
-          return Response.json({ error: "no such approval" }, { status: 404 });
-        }
+        if (!data) return (await notLive("gate_result")) ?? Response.json({ error: "no such approval" }, { status: 404 });
         if (close) console.log(JSON.stringify({ action: "gate_result", close, status: data.status }));
         return Response.json(data);
       }

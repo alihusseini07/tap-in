@@ -25,9 +25,7 @@
 // and the prompt stays terminal-only.
 
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, statSync } from "node:fs";
-import { join } from "node:path";
-import { ASK_TOOL, SET_PROMPT_TOOL, post, safeReaddir, tapInDir, writePrivate } from "./share.mjs";
+import { ASK_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
 import { cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
 
@@ -139,35 +137,8 @@ export function gatedBy(command, patterns) {
  *   gated: string | null, approval?: boolean }} PromptNote
  */
 
-/** Claude Code's call ids are toolu_… ; anything else never names a file. */
-const CALL_ID = /^[A-Za-z0-9_-]{1,100}$/;
-
-function notesDir() {
-  return join(tapInDir(), "prompts");
-}
-function notePath(/** @type {unknown} */ toolUseId) {
-  return typeof toolUseId === "string" && CALL_ID.test(toolUseId) ? join(notesDir(), `${toolUseId}.json`) : null;
-}
-
-/** @returns {PromptNote | null} */
-function readNote(/** @type {unknown} */ toolUseId) {
-  const path = notePath(toolUseId);
-  if (!path) return null;
-  try {
-    const note = JSON.parse(readFileSync(path, "utf8"));
-    return note !== null && typeof note === "object" ? note : null;
-  } catch {
-    return null;
-  }
-}
-function writeNote(/** @type {unknown} */ toolUseId, /** @type {PromptNote} */ note) {
-  const path = notePath(toolUseId);
-  if (path) writePrivate(path, note);
-}
-function deleteNote(/** @type {unknown} */ toolUseId) {
-  const path = notePath(toolUseId);
-  if (path) rmSync(path, { force: true });
-}
+/** @type {import("./share.mjs").CallFiles<PromptNote>} */
+const notes = callFiles("prompts");
 
 /** JSON with sorted keys, so the same input always hashes the same. */
 function stable(/** @type {unknown} */ value) {
@@ -189,10 +160,11 @@ function callHash(/** @type {Record<string, unknown>} */ event) {
  * @param {Record<string, unknown>} event
  */
 export function gatePreToolUse(sessionId, event) {
-  sweepNotes();
+  // Notes left by calls that never finished (denied, interrupted).
+  notes.sweep(NOTE_MAX_AGE_MS);
   const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
   const gated = event.tool_name === "Bash" ? gatedBy(input.command, gatedPatterns()) : null;
-  writeNote(event.tool_use_id, {
+  notes.write(event.tool_use_id, {
     session_id: sessionId,
     agent_id: typeof event.agent_id === "string" ? event.agent_id : null,
     hash: callHash(event),
@@ -209,19 +181,6 @@ export function gatePreToolUse(sessionId, event) {
   };
 }
 
-/** Delete notes left by calls that never finished (denied, interrupted). */
-function sweepNotes() {
-  const now = Date.now();
-  for (const file of safeReaddir(notesDir())) {
-    try {
-      const path = join(notesDir(), file);
-      if (now - statSync(path).mtimeMs > NOTE_MAX_AGE_MS) rmSync(path, { force: true });
-    } catch {
-      // Gone already.
-    }
-  }
-}
-
 /**
  * The call a prompt is for: the newest note from this session and subagent
  * with the same tool and input. Prompts come one at a time, right after
@@ -232,9 +191,8 @@ function findCall(/** @type {string} */ sessionId, /** @type {Record<string, unk
   const agent = typeof event.agent_id === "string" ? event.agent_id : null;
   /** @type {{ toolUseId: string, note: PromptNote } | null} */
   let best = null;
-  for (const file of safeReaddir(notesDir())) {
-    const toolUseId = file.replace(/\.json$/, "");
-    const note = readNote(toolUseId);
+  for (const toolUseId of notes.ids()) {
+    const note = notes.read(toolUseId);
     if (!note || note.session_id !== sessionId || note.hash !== hash || note.agent_id !== agent || note.approval) continue;
     if (!best || note.at > best.note.at) best = { toolUseId, note };
   }
@@ -333,7 +291,7 @@ export async function gatePermissionRequest(sessionId, event) {
   // it (a close for a card that never came gets a 404) (#16, audit).
   process.once("SIGTERM", async () => {
     await post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId, close: "stopped" }, STOP_TIMEOUT_MS);
-    deleteNote(toolUseId);
+    notes.remove(toolUseId);
     process.exit(0);
   });
 
@@ -350,7 +308,7 @@ export async function gatePermissionRequest(sessionId, event) {
     REQUEST_TIMEOUT_MS,
   );
   if (!created || typeof created.decision_id !== "string") return null;
-  writeNote(toolUseId, { ...note, approval: true });
+  notes.write(toolUseId, { ...note, approval: true });
 
   const until = Date.now() + waitMs;
   let failed = 0;
@@ -411,8 +369,8 @@ async function decide(sessionId, toolUseId, note, approval, answer) {
  * @returns {Promise<{ systemMessage: string } | null>}
  */
 export async function gateRan(sessionId, event, shared) {
-  const note = readNote(event.tool_use_id);
-  deleteNote(event.tool_use_id);
+  const note = notes.read(event.tool_use_id);
+  notes.remove(event.tool_use_id);
   if (!note?.approval || note.session_id !== sessionId || !shared) return null;
   const ms = event.duration_ms;
   const r = await post(
