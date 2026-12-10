@@ -86,6 +86,10 @@ test('the email, then a pasted code signs in by itself; a new account names itse
   await toCodeStep()
   expect(screen.getByText('noor@example.com')).toBeTruthy()
   expect(fake.calls[0]?.fn).toBe('signInWithOtp')
+  // The email's link never carries a link token: where to go next stays in this browser.
+  const sent = fake.calls[0]?.args as { options: { emailRedirectTo: string } } | undefined
+  expect(sent?.options.emailRedirectTo).toBe(`${window.location.origin}/sign-in`)
+  expect(localStorage.getItem('tap-in:sign-in-next')).toBe('/connect/fake-token')
 
   fireEvent.paste(screen.getByLabelText('Digit 1 of 6'), { clipboardData: { getData: () => '123 456' } })
   await waitFor(() =>
@@ -135,4 +139,13 @@ test('already signed in with a name: straight on to where it was going', async (
 test('after signing out on the account page, the sign-in page says so', async () => {
   show('/sign-in', { signedOut: true })
   expect((await screen.findByRole('status')).textContent).toBe('You signed out of this browser.')
+})
+
+test('landing from the email\'s link (no ?next=), it goes where this browser kept', async () => {
+  localStorage.setItem('tap-in:sign-in-next', '/connect/fake-token')
+  fake.user = { id: 'u1', email: 'noor@example.com', is_anonymous: false }
+  fake.profile = { display_name: 'Noor' }
+  show('/sign-in')
+  expect(await screen.findByText('Approve page')).toBeTruthy()
+  expect(localStorage.getItem('tap-in:sign-in-next')).toBeNull()
 })

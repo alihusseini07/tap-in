@@ -6,7 +6,7 @@ import type { Database } from '../lib/database.types.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
-import { safeNext } from './auth/next.ts'
+import { NEXT_KEY, safeNext } from './auth/next.ts'
 import { NAME_KEY, WithSupabase } from './connection.tsx'
 import { primaryButton, quietButton, textInput } from './home/styles.ts'
 
@@ -43,7 +43,8 @@ export default function SignInPage() {
 
 function SignIn({ client }: { client: SupabaseClient<Database> }) {
   const [params] = useSearchParams()
-  const next = safeNext(params.get('next'))
+  // ?next= in this tab; or, landing from the email's link, what this browser kept.
+  const next = safeNext(params.get('next') ?? localStorage.getItem(NEXT_KEY))
   const [account, refresh] = useAccount(client)
   const [skipName, setSkipName] = useState(false)
   // How many of this browser's joins came along, for the account page to say.
@@ -64,6 +65,7 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
     if (account.account.name === null && !skipName) {
       return <NameStep client={client} onDone={() => void refresh()} onSkip={() => setSkipName(true)} />
     }
+    localStorage.removeItem(NEXT_KEY)
     return <Navigate to={next} replace state={{ moved }} />
   }
 
@@ -120,7 +122,9 @@ function EmailAndCode({
     setBusy(true)
     setError(null)
     setNotice(null)
-    const result = await sendCode(client, address, `${window.location.origin}/sign-in?next=${encodeURIComponent(next)}`)
+    // The email's link goes to plain /sign-in: where to go next stays in this browser.
+    localStorage.setItem(NEXT_KEY, next)
+    const result = await sendCode(client, address, `${window.location.origin}/sign-in`)
     setBusy(false)
     if (!result.ok) {
       setError(SEND_FAILURES[result.reason])
