@@ -51,6 +51,11 @@
 //   docs/plans/2026-12-10-17-answer-questions.md): while shared, an
 //   AskUserQuestion call also shows on the live page (PermissionRequest,
 //   question.mjs), and viewers or the host answer it.
+// - Waking an idle Claude (#78; plan: docs/plans/2026-12-10-78-wake-claude.md):
+//   a second Stop hook, `Listen`, runs in the background (asyncRewake) while
+//   shared and wakes Claude when an answer or a viewer's note comes
+//   (listen.mjs). The host's next prompt and SessionEnd end it; the woken
+//   turn's UserPromptSubmit shows the host who sent what.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -93,6 +98,7 @@ import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
+import { LISTEN, endListener, listen, takeWakeLines } from "./listen.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -309,6 +315,8 @@ async function handle(name, event) {
 
   // First: SessionEnd only ever stops a share, and never posts an event.
   if (name === "SessionEnd") {
+    // #78: /clear leaves a running listener alive; this lets it go.
+    endListener(sessionId);
     sessionEnd(sessionId, event);
     return null;
   }
@@ -325,7 +333,10 @@ async function handle(name, event) {
   }
 
   if (name === "UserPromptSubmit") {
-    const notice = [takeNotice(sessionId), takeProcessNotice()].filter(Boolean).join("\n");
+    // #78: Claude is busy again, so an idle listener gives up; for a turn a
+    // wake started, the host sees who sent what.
+    endListener(sessionId);
+    const notice = [takeNotice(sessionId), takeProcessNotice(), takeWakeLines(sessionId)].filter(Boolean).join("\n");
     const output = await promptOutput(sessionId, event);
     return notice ? mergeOutputs({ systemMessage: notice }, output) : output;
   }
@@ -494,15 +505,20 @@ async function eventOutput(sessionId, name, event) {
   };
 }
 
+/** @returns {Promise<number>} the exit code: 0, or 2 when the listener wakes Claude (#78) */
 async function main() {
   try {
     const name = process.argv[2] ?? "";
-    if (name === FINISH_STOP) return await finishStops();
+    if (name === FINISH_STOP) {
+      await finishStops();
+      return 0;
+    }
     const raw = await readStdin(name === "SessionEnd" ? SESSION_END_STDIN_MS : STDIN_TIMEOUT_MS);
     const event = JSON.parse(raw);
-    if (event === null || typeof event !== "object") return;
+    if (event === null || typeof event !== "object") return 0;
+    if (name === LISTEN) return await listen(event);
     const output = await handle(name, event);
-    if (!output) return;
+    if (!output) return 0;
     // Wait for the write: Node writes to a pipe asynchronously on macOS.
     await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
     // #10, #14: answers or steers were printed, so ack their claim. If the
@@ -512,7 +528,7 @@ async function main() {
   } catch {
     // Fail open: print nothing.
   }
+  return 0;
 }
 
-await main();
-process.exit(0);
+process.exit(await main());

@@ -333,6 +333,14 @@ export function stepFor(sessionId, name, event, scrub = redactorFor(event)) {
 }
 
 /**
+ * How a turn Tap In's listener woke starts (#78, Stage 1): Claude Code's
+ * task notification with hooks.json's rewakeSummary. Kept equal to it by a
+ * test.
+ */
+export const WAKE_SUMMARY = "Tap In: a note from the live page woke Claude";
+const WAKE_NOTIFICATION = `<task-notification>\n<summary>${WAKE_SUMMARY}</summary>`;
+
+/**
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
@@ -348,12 +356,14 @@ function buildStep(sessionId, name, event, clean) {
   const tool = typeof body.tool_name === "string" ? body.tool_name : "a tool";
 
   if (name === "UserPromptSubmit") {
-    // Claude Code's own prompt when a background task finishes (#5, Stage 1).
-    // Its text stays local.
+    // Claude Code's own prompt when a background task finishes (#5, Stage 1),
+    // or when Tap In's listener woke Claude (#78). Its text stays local.
     const notice = typeof event.prompt === "string" && event.prompt.trimStart().startsWith("<task-notification>");
     if (notice) {
       body.kind = "notice";
-      body.summary = "A background task finished";
+      body.summary = /** @type {string} */ (event.prompt).trimStart().startsWith(WAKE_NOTIFICATION)
+        ? "A note from the live page woke Claude"
+        : "A background task finished";
       return body;
     }
     const prompt = clean(str(event.prompt));
