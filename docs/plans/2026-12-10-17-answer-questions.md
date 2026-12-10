@@ -1,0 +1,188 @@
+# Plan — Answer Claude's multiple-choice questions (AskUserQuestion) from the page
+
+**Ticket:** [#17 Answer Claude's multiple-choice questions (AskUserQuestion) from the page](https://github.com/alihusseini07/tap-in/issues/17) · **Milestone:** M2 · Live session · **Branch:** `feat/answer-questions`
+
+> While a session is shared, when Claude asks the host a multiple-choice question (`AskUserQuestion`), the question also shows on the live page: as a card in the chat and in the decision panel's flip, counted in "Decisions". A viewer taps an option and confirms, and Claude gets the answer, labelled as that viewer's, not the host's. If nobody on the page answers in time, the normal terminal prompt is the host's. It builds on #16's synced permission prompts: the same kind of card, wait loop and server calls.
+
+## Success criteria
+
+1. A question answered in the browser reaches Claude (the issue's "Done when").
+2. If nobody answers in time, no answer is returned and the normal terminal prompt appears for the host (the issue's "Done when").
+3. Claude is told who answered: a named viewer on Tap In's page, not the host. The host sees a line saying so.
+4. Not shared: nothing is sent, nothing waits, and the question is the host's as today.
+5. What the page gets is built on the laptop from allowed fields, redacted: each question, its header, and its options' labels and descriptions. If redaction fails, or the redacted options can't be told apart, or a field is over a limit, nothing is posted and the question stays terminal-only.
+6. If the host answers in their terminal first, the card closes as "The host answered in their terminal", and a viewer can no longer answer it.
+7. A question's answer reaches Claude only through its own call, never later as a "teammate answered" context (`claim_answers`).
+8. Every wait ends inside its hook's timeout. If Claude Code kills the hook, the host's prompt goes ahead.
+
+## Approach
+
+### Which hook waits: decided by the Stage 1 spike
+
+The issue says PreToolUse, which the docs support (`permissionDecision: "allow"` plus `updatedInput` with `answers`). Two things in the repo argue for checking PermissionRequest first:
+
+- **PreToolUse runs before the question is shown.** While it waits, the host probably sees no question at all. So in a shared session with nobody on the page, every question would stall the host for the whole wait. PreToolUse also has one entry for every tool, with a 10 s timeout.
+- **PermissionRequest may fire with the question on screen,** as #16 found for permission prompts. #16 left `AskUserQuestion` out of its sync (`NOT_SYNCED` in `gate.mjs`), but never tested this tool. If its `allow` takes `updatedInput.answers`, the host and the page can both answer at once, with no stall, as approvals already do.
+
+The spike tests both. Moving off PreToolUse goes against the issue's "Do", so Ali picks the hook after Stage 1. Stages 2–4 (storage, the wait, the card) work the same either way.
+
+### What the page is sent (a new allowed field)
+
+Today `AskUserQuestion` sends only "Asking the host a question" (pinned by `hook.test.mjs`); its input is tool input, which CLAUDE.md says is never sent. This adds one allowed field, built on the laptop:
+
+- for each question: the question text, the header, and each option's label and description, redacted with `textCleaner`;
+- the step's summary stays as it is.
+
+CLAUDE.md's allowed list gets a line for it, like #16's for the whole Bash command.
+
+**Fail closed** (the question stays terminal-only) if redaction throws, two options' labels match after redaction, or a field is over a `decisions` limit (question 500 characters, label 200, five options).
+
+### Answers are mapped back by position
+
+`answers` is keyed by the original question text, and its values are the original labels. The page only ever has redacted text. So the hook keeps the original input locally and maps the viewer's pick back by position (question n, option k), then sends Claude Code the original text. The page's labels are never trusted as the answer.
+
+### Storage: a decision of kind `question`
+
+As in #16, reusing `decisions` gets the card, the panel, option rows with tap-then-confirm, the count, Realtime and RLS.
+
+- **New migration** (`supabase migration new answer_questions`):
+  - `decisions.kind` gains `question`;
+  - `create_question(…)`: live sessions only, open, blocking, with options and `deadline = now() + wait`, idempotent on the call. No `/d/` link;
+  - `question_result(…)`: poll, or close with `timeout`, `terminal` (the host answered) or `stopped` (Esc). A close never overrides a viewer's answer that came first, except for the host-first race below. Returning a viewer's answer marks it delivered;
+  - answering a question: one of its option labels, or for multi-select a list of them (Ali, Dec 10), and nothing past its deadline. `approve` and `reject` are refused;
+  - `claim_answers` already takes only `choice` decisions; a test pins that questions stay out.
+- **A call with 2–4 questions is 2–4 decisions** (Ali, Dec 10). `decisions.tool_use_id` is unique, so each row's id is `<call id>:<n>`.
+- **Edge Function:** `question` and `question_result` actions, beside `gate` and `gate_result`.
+- pgTAP, `npm run db:types`, `docs/data-model.md`.
+
+### The plugin
+
+- **A new module, `plugin/scripts/question.mjs`,** with its own test file. It holds building the questions, the local copy of the original input, mapping the answer back, and the hook's answer.
+- **#16's wait loop is moved out of `gate.mjs`, not copied** (`hook.mjs` is at 485 lines, `gate.mjs` at 388). It covers: create, poll every 1.5 s, stop on `live: false`, give up after 10 failed polls, and close on time-out, unless a viewer just answered. Approvals and questions both use it.
+- **The answer:**
+  - `allow` with `updatedInput`, which is the original `questions` plus `answers`;
+  - Claude is told the answer came from a named viewer on Tap In's live page, not the host. That comes from `additionalContext` at the hook that answers, or at the call's PostToolUse; the spike checks which one reaches Claude;
+  - the host gets a line saying so.
+- **The host answers first:** PostToolUse closes the card as `terminal`. A viewer's answer that came after the question closed in the terminal doesn't stand.
+  - If PostToolUse's `tool_response` holds the host's pick, the card can show it ("The host picked One-step"), but only when the pick is one of the options' labels. Free text from the host is never sent. This is a small extra; Ali can drop it.
+- **Sharing messages:** the four places that say what viewers can do (`share.mjs`, `hook.mjs`, `mcp.mjs` and `brief.mjs`, plus the collaborate skill's description and their tests) add "answer Claude's questions". #16's last audit round caught this late.
+- **Seed:** `seed-brief.mjs questions` seeds a session with a waiting question and closed ones, and `seed-brief.mjs answer "<label>"` answers the newest live question as Noor. The guard blocks `curl` to the local function from a session with the plugin loaded, so the seed plays the viewer end to end.
+
+### The page
+
+As in the issue's #50 note: a card in the chat and in the panel's flip; the panel's option rows and tap-then-confirm (`DecisionControls`); a place in the "Decisions" count. Each visible change goes through `/clean-ui build`, one at a time, with light and dark screenshots for Ali, then `/clean-ui review`.
+
+- **The `kind === 'approval'` checks are generalised** where a question behaves the same: the deadline (`awaitingAnswer`, `decisionOrder`, the count), the closed row and the status lines.
+- **Wording (draft):**
+  - the card says "Claude's question" while it waits;
+  - the panel's eyebrow says "The host's Claude Code is asking";
+  - status lines: "Claude is waiting. Answer by 3:05 PM, or it goes to the host.", "Answered by Noor: One-step", "The host answered in their terminal.", "Nobody answered here in time. It's with the host.";
+  - the options keep their descriptions.
+- A closed question is a quiet row, like a closed approval. Whether it reuses `ClosedApproval`'s fold-out is decided at build time, with Ali.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Spike (no product code)
+
+- **Goal:** find which hook can answer `AskUserQuestion` while sharing, and what Claude Code accepts as an answer, before building on it.
+- **Changes:** a throwaway plugin in the scratchpad, on the pinned CLI (2.1.337), driven interactively with `expect` (and `-p` where it applies), as #16's spike was. Findings go in `docs/claude-code-integration.md`'s "Answering Claude's questions" section; this plan changes if they change it.
+- **Checks:**
+  1. **PermissionRequest:** does it fire for `AskUserQuestion`, with the question on screen while the hook runs? Does `allow` with `updatedInput.answers` answer it? If the host answers first, is the hook left running (like Yes) or sent SIGTERM? What does Esc do? Is it the same in auto mode?
+  2. **PreToolUse:** confirm that `allow` with `updatedInput` answers it. While the hook waits, what does the host see? Can a second PreToolUse entry with matcher `AskUserQuestion` and a longer timeout sit beside the general one? How do the two run together (both run; the script would need a distinct argument so the step isn't posted twice)? What does Esc do during the wait?
+  3. **Answer shapes:** a multi-question call with answers for only some questions (is the rest asked in the terminal, or is it refused?); the multi-select format (labels joined with ", "); a value that isn't one of the labels (free text, "Other").
+  4. **Telling Claude:** does `additionalContext` from the answering hook, or from the call's PostToolUse, reach Claude? Is a `systemMessage` shown to the host?
+  5. **PostToolUse's `tool_response`** for `AskUserQuestion`: does it hold the host's picks?
+  6. **A 5-minute wait** (Ali, Dec 10): a plugin PermissionRequest `timeout` of about 360 s holds, alone or as an `AskUserQuestion` matcher next to the general entry.
+  7. **Where it can be called:** does a subagent ever call it (with `agent_id`)? Is it offered in `-p`?
+- **Verify:** a findings table in the integration doc; nothing in `plugin/` changes. Then Ali picks the hook.
+
+### Stage 2: Server
+
+- **Goal:** questions can be created, answered from the page, polled and closed; they never reach `claim_answers`.
+- **Changes:** the migration, the Edge Function's `question` and `question_result`, pgTAP (`supabase/tests/database/questions.test.sql`), `npm run db:types`, `docs/data-model.md`.
+- **Verify:** `supabase db reset`, `supabase test db`, `npm run typecheck:functions` (Docker form). pgTAP covers:
+  - live sessions only;
+  - idempotent per call;
+  - an option label is accepted, while `approve`, `reject` and anything else are refused;
+  - refused past the deadline;
+  - each close against a late answer, and the host-first race;
+  - `claim_answers` skips questions;
+  - browsers can't call the server functions.
+
+  The tests are seen failing before the migration.
+
+### Stage 3: Plugin
+
+- **Goal:** in a real shared session, Claude's question shows as cards, `seed-brief.mjs answer` answers it and Claude carries on with that answer, knowing who gave it. The host can answer in the terminal, and on time-out the prompt is the host's.
+- **Changes:**
+  - `question.mjs`, and the wait loop moved out of `gate.mjs`;
+  - the `hook.mjs` wiring, and `hooks.json` if the spike picks PreToolUse;
+  - the sharing messages;
+  - the seed's `questions` and `answer`;
+  - `plugin/test/question.test.mjs`;
+  - docs: `docs/claude-code-integration.md`, `docs/plan.md`, and CLAUDE.md's key behaviours, allowed fields and status line.
+- **Verify:**
+  - `npm test`, `npm run typecheck`, `npm run validate:plugin`; CI's `plugin-node20` for Node 20;
+  - **tests:**
+    - not shared means nothing is sent and no answer is given;
+    - only allowed fields are sent, redacted: a fake key in an option never leaves;
+    - colliding or oversized options fail closed;
+    - the answer maps back to the original text by position;
+    - a viewer's answer, a time-out, the server down mid-wait, and `live: false` mid-wait;
+    - the host answering first closes the card;
+    - Claude's text names the viewer, not the host;
+    - the wait always ends inside the hook's timeout;
+    - `gate.test.mjs` still passes after the loop moves;
+  - **end to end:** `claude --plugin-dir plugin` on the local stack, with a prompt that makes Claude ask. Cover a viewer's answer, the host answering first, and a time-out (wait cut short for the test).
+
+### Stage 4: The page
+
+- **Goal:** the issue's "Done when", from the browser.
+- **Changes:** `brief.ts` (status, deadline, order, count), `DecisionItem`, the panel's eyebrow, `DecisionControls` only where needed, the closed row, and Vitest. Each visible change goes through `/clean-ui build`, one at a time, with screenshots; then `/clean-ui review`.
+- **Verify:**
+  - `npm test`, lint, build;
+  - a real session where a question is answered from the page, one is answered in the terminal, and one times out;
+  - desktop width and phone width (390 × 844 iframe), in light and dark;
+  - a "see it yourself" walkthrough with seeded links.
+
+## Tests first
+
+- **Stage 2:** pgTAP for each rule, seen failing before the migration.
+- **Stage 3:** `question.test.mjs`: building and redacting the questions, the fail-closed cases and mapping the answer back first; then the hook paths against a fake server, seen failing against the current hook.
+- **Stage 4:** Vitest for the wording, the deadline and the count, before the components change.
+
+## Manual steps for Ali
+
+None to build it: the local stack is enough. Stage 4 ends with a walkthrough Ali can follow in his own browser and terminal.
+
+## Out of scope
+
+- The host choosing what viewers may do (#71).
+- Telling viewers outside the page (#23), and waiting when Claude is blocked (#18).
+- `ExitPlanMode` stays terminal-only.
+- Deploying (#32, in parallel on another worktree).
+
+## Risks and assumptions
+
+- **The whole design rests on Stage 1.** If neither hook can answer the question while leaving the host a working prompt, Ali picks between a short PreToolUse wait (the host waits that long) and dropping it.
+- **PreToolUse path:** the host gets no question until the wait ends, so the wait would have to be short. A second PreToolUse entry needs care so the step isn't posted twice.
+- **Claude writes the question and the options,** so they can quote code or secrets. Redaction is best effort; the allowed list (these fields only, never the transcript) stays the first line of defence.
+- **#32 runs in parallel** and edits CLAUDE.md (deploy URL and steps). Expect a small merge in CLAUDE.md's status line.
+- **Claude Code changes:** the `answers` format isn't in the hooks reference's schema. If a CLI update changes it, Stage 1's findings are what to re-check.
+
+## Company cards
+
+The closest is `palladium-law-harness`'s "Approve-before-write permission gate". Tap In's own #16 gate is the closer fit, so nothing is reused from outside.
+
+## Decided with Ali (Dec 10, Stage 0)
+
+- **One card per question.** A call with 2–4 questions shows as 2–4 cards. Claude gets the answers once every card is answered, or only some of them if Stage 1 shows Claude Code takes partial answers.
+- **Single and multi-select are both in scope.** "Other" (free text in place of the options) stays terminal-only. A viewer's note still goes to Claude with their pick.
+  - **Server:** a multi-select question takes a list of labels. Each label is checked against the question's options. A single-choice question takes exactly one. The exact column and function shapes are settled in Stage 2.
+  - **Page:** a multi-select question gets checkboxes in place of single-pick rows, then the same confirm step.
+- **The wait is 5 minutes.** That's longer than PermissionRequest's current 240 s timeout:
+  - on the PermissionRequest route, the hook's timeout goes up to about 360 s, either for the whole entry or for an `AskUserQuestion` matcher. Stage 1 checks that a plugin timeout that long holds. Approvals keep their own 3-minute limit;
+  - on the PreToolUse route, the host would see no question for up to 5 minutes. If Stage 1 forces that route, the wait comes back to Ali.
+- **A viewer's answer is final, and labelled.** Like an approval, it answers the question in the host's place. Claude is told it came from the named viewer, not the host, and the host gets a line saying so.
