@@ -189,9 +189,16 @@ export function viewersCan() {
   return `watch, ${steer}, answer Claude's questions, and approve or deny actions Claude asks you about`;
 }
 
+/**
+ * What sharing sends, for the host's messages (#6; #78: the project's skills,
+ * so viewers can pick one).
+ */
+export const SHARED_WHAT =
+  "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
+
 /** What the host is told when sharing starts, by /collaborate or ask_teammate. */
 export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can ${viewersCan()}: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return `Tap In is sharing this session. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
 }
 
 // ---------------------------------------------------------------------------

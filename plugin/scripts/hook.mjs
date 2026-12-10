@@ -76,6 +76,7 @@ import {
   post,
   readCall,
   readShare,
+  SHARED_WHAT,
   sharingMessage,
   startShare,
   viewersCan,
@@ -100,7 +101,7 @@ import { stepFor } from "./steps.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
-import { projectSkills } from "./skills.mjs";
+import { projectRoot, projectSkills } from "./skills.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -170,7 +171,7 @@ function tell(name, message) {
  */
 async function startSharing(sessionId, event) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const url = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(event.cwd) });
+  const url = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)) });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
@@ -283,7 +284,7 @@ function tapInTool(sessionId, name, event) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
@@ -490,7 +491,7 @@ async function eventOutput(sessionId, name, event) {
     deleteShare(sessionId);
     return { systemMessage: SERVER_ENDED };
   }
-  const delivered = deliver ? deliveryOutput(reply, { cwd: event.cwd }) : null;
+  const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 
   const lines = [];
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.

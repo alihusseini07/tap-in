@@ -105,6 +105,16 @@ function skillFiles(cwd) {
 }
 
 /**
+ * The project's folder, for finding its skills: Claude Code's
+ * CLAUDE_PROJECT_DIR, which stays put when Claude `cd`s into a subfolder (as
+ * the MCP server uses), else the event's cwd.
+ * @param {Record<string, unknown>} event
+ */
+export function projectRoot(event) {
+  return process.env.CLAUDE_PROJECT_DIR || (typeof event.cwd === "string" ? event.cwd : undefined);
+}
+
+/**
  * The project's skills a viewer may pick, to send when sharing starts:
  * model-invocable only, names unique, descriptions redacted and cut, at most
  * 30. Empty on any error: sharing never waits on this.

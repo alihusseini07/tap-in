@@ -202,6 +202,8 @@ function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {
       TAP_IN_HOME: home || freshHome(),
       CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
       CLAUDE_PID: pid,
+      // #78: the project's skills come from here; never this repo's own when the tests run inside Claude Code.
+      CLAUDE_PROJECT_DIR: "",
       ...extraEnv,
     };
     const child = spawn(process.execPath, [hookMjs, name], { env });
@@ -280,7 +282,7 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
   assert.match(o.systemMessage, /\/tap-in:stop-sharing/);
   // What's shared (#6, Ali, Dec 8).
-  assert.match(o.systemMessage, /Prompts, commands, command output and Claude's replies are shared, with secrets redacted/);
+  assert.match(o.systemMessage, /Prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
   assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.equal(statSync(shareFile(SESSION)).mode & 0o777, 0o600);

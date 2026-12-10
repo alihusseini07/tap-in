@@ -28,6 +28,7 @@
 import { randomUUID } from "node:crypto";
 import { UUID, callFiles, liveShare, post, wakeOnNotes } from "./share.mjs";
 import { deliveryOutput } from "./answers.mjs";
+import { projectRoot } from "./skills.mjs";
 
 /** hook.mjs's argument for this hook (hooks.json). */
 export const LISTEN = "Listen";
@@ -129,7 +130,7 @@ export async function listen(event) {
       continue;
     }
     retryMs = RETRY_MS;
-    const delivered = deliveryOutput(reply, { cwd: event.cwd });
+    const delivered = deliveryOutput(reply, { cwd: projectRoot(event) });
     if (delivered && delivered.context === null) {
       // Only refused skill requests (#78): the host hears at their next prompt; nothing wakes Claude.
       wakes.write(sessionId, { lines: [...(takeWakeLines(sessionId)?.split("\n") ?? []), ...delivered.hostMessage.split("\n")] });

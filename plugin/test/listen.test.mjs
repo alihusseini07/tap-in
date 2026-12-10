@@ -111,6 +111,7 @@ function start(/** @type {string} */ name, /** @type {string} */ input, { entryp
       TAP_IN_HOME: home || freshHome(),
       CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl,
       CLAUDE_CODE_ENTRYPOINT: entrypoint,
+      CLAUDE_PROJECT_DIR: "",
       ...env,
     },
   });
@@ -405,6 +406,20 @@ test("Stage 5: /tap-in:collaborate sends the project's skills Claude may run, wi
   await run("UserPromptSubmit", JSON.stringify({ session_id: SESSION, cwd: project, hook_event_name: "UserPromptSubmit", prompt_id: "p9", prompt: "/tap-in:collaborate" }));
   const startBody = requests.find((b) => b.action === "start");
   assert.deepEqual(startBody?.skills, [{ name: "pre-pr-audit", description: "Fake audit" }]);
+});
+
+test("skills come from CLAUDE_PROJECT_DIR, not a subfolder Claude cd'd into", async () => {
+  freshHome({ shared: false });
+  const project = join(home, "demo-app");
+  mkdirSync(join(project, ".claude", "skills", "pre-pr-audit"), { recursive: true });
+  writeFileSync(join(project, ".claude", "skills", "pre-pr-audit", "SKILL.md"), "---\nname: pre-pr-audit\n---\nFake.\n");
+  mkdirSync(join(project, "web"));
+  await run(
+    "UserPromptSubmit",
+    JSON.stringify({ session_id: SESSION, cwd: join(project, "web"), hook_event_name: "UserPromptSubmit", prompt_id: "p10", prompt: "/tap-in:collaborate" }),
+    { env: { CLAUDE_PROJECT_DIR: project } },
+  );
+  assert.deepEqual(requests.find((b) => b.action === "start")?.skills, [{ name: "pre-pr-audit", description: null }]);
 });
 
 // ---------------------------------------------------------------------------
