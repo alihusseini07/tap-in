@@ -21,11 +21,11 @@ The issue asked for web only, with the start time from `sessions.created_at`. Pl
 
 **The record: a `sharing` step.** A new migration (`supabase migration new sharing_steps`):
 - adds `'sharing'` to `steps.kind`'s check;
-- redefines `start_sharing` to insert a step (`kind 'sharing'`, summary "The host started sharing", `status 'done'`) when it creates a session or revives an ended one, not when it reuses a live session's link;
-- redefines `stop_sharing` to insert "The host stopped sharing" when it ends a live session, before it revokes the links (the 60-minute idle end calls `stop_sharing`, so it gets one too; see open questions);
+- redefines `start_sharing` to insert a step (`kind 'sharing'`, summary "The host started sharing", status null, as for prompts and notices) when it creates a session or revives an ended one, not when it reuses a live session's link;
+- redefines `stop_sharing` to insert "The host stopped sharing" when it ends a live session, in the same transaction as the revoke (the 60-minute idle end calls it with `p_idle`, so its step says why);
 - backfills one start step, at `created_at`, for each existing session, so sessions shared before the deploy still open with it.
 
-The summaries are fixed server text, never from the laptop. `session_last_seen` (#43) reads steps' times, but the start step is no later than the new link, and the stop step lands on an ended session, so idle ending doesn't change. The plugin's closing of running steps (#5) ignores it: it's `done`.
+The summaries are fixed server text, never from the laptop. `session_last_seen` (#43) reads steps' times, but the start step is no later than the new link, and the stop step lands on an ended session, so idle ending doesn't change. The plugin's closing of running steps (#5) ignores it: its status is null.
 
 **The page.** A `sharing` step renders as a quiet centred line, like a notice, with its time in a `<time dateTime>` element, through `StepItem`. Times use the existing `formatDeadline` logic ("3:30 PM" today, "Thu 9:00 AM" another day), renamed to `formatClock` since it's no longer only for deadlines.
 
@@ -83,6 +83,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - `SessionPage.test.tsx`: a `sharing` step renders its summary and a `<time>`; a stopped page's last entry is "The host stopped sharing" with a `<time>`; the old line above the chat is gone; the badge and the note bar's "Sharing stopped" stay (changes the existing "stopped sharing, an invalid link and an error each say so" test); with only the start step, the empty hint shows under it.
 - `brief.test.ts`: the renamed `formatClock` keeps `formatDeadline`'s cases.
 
+## Pre-PR audit
+
+- **Round 1 (Dec 10): pass, four fixes.** On a `/d/` link whose decision is missing, the empty hint showed under "This decision isn't available." (a new test in `DecisionLink.test.tsx` failed first, then passed); a missing comma in `docs/data-model.md`; doubled wording in `CLAUDE.md`'s `tests/database/` line, and its `realtime-check.mjs` line now names the #79 check; this doc's Approach and Risks now match what was built. The database checks ran on the isolated `tap-in-79` stack. Left for Ali: the open question on an idle end's wording on an open page, and an optional note on #79's scope change in `docs/plan.md`.
+
 ## Manual steps for Ali
 
 None before merge. On merge, #83's workflow deploys the migration to the hosted project (its backfill adds a start step to every hosted session).
@@ -94,7 +98,7 @@ None before merge. On merge, #83's workflow deploys the migration to the hosted 
 ## Risks and assumptions
 
 - The backfill's start step for a session that was stopped and re-shared before the deploy is at `created_at` (its first start); earlier stops and restarts weren't recorded and can't be recovered.
-- A browser's Realtime may deliver the stop step's insert before the revoke hides it, if Realtime checks access before the transaction's revoke is visible. Then an open page would show both the real stop step and its own line. The Stage 1 realtime check and the Stage 2 real stop show which; if both arrive, the page drops its own line when it holds a stop step newer than the last start.
+- ~~A browser's Realtime may deliver the stop step's insert before the revoke hides it, so an open page shows two stop lines.~~ Ruled out in Stage 1: Realtime checks access after the commit, so an open page never gets it (`realtime-check.mjs` pins it).
 - Times are in the viewer's clock and locale, like deadlines.
 
 ## Decisions

@@ -63,7 +63,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | --- | --- |
 | `id` | bigint identity; also the display order |
 | `session_id` | |
-| `kind` | `prompt` (host), `tool`, `reply` (Claude's final reply for a turn, from Stop, #6) `notice` (e.g. "A background task finished", for Claude Code's own `<task-notification>` prompts) or `sharing` (#79: "The host started sharing", "The host stopped sharing" or "Sharing ended: no activity for an hour", written by `start_sharing` and `stop_sharing` themselves, never from the laptop) |
+| `kind` | `prompt` (host), `tool`, `reply` (Claude's final reply for a turn, from Stop, #6), `notice` (e.g. "A background task finished", for Claude Code's own `<task-notification>` prompts) or `sharing` (#79: "The host started sharing", "The host stopped sharing" or "Sharing ended: no activity for an hour", written by `start_sharing` and `stop_sharing` themselves, never from the laptop) |
 | `tool_use_id` | unique per session. PreToolUse inserts a tool step as `running`; PostToolUse updates the same row. |
 | `tool_name`, `agent_id` | `agent_id` is set inside subagents |
 | `summary` | the plain line, e.g. "Reading `src/signup.tsx`", "Running `npm test`", or a prompt's or reply's first line (1–500 characters). Built and redacted on the laptop. |

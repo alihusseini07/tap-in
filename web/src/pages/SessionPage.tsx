@@ -256,7 +256,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                 </AnimatePresence>
               </ol>
               {/* Under the start line while nothing else has happened (#79). */}
-              {!stopped && items.every((item) => item.type === 'step' && item.row.kind === 'sharing') && (
+              {!stopped && !missing && items.every((item) => item.type === 'step' && item.row.kind === 'sharing') && (
                 <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p>
               )}
             </main>

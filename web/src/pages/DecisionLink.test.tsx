@@ -174,6 +174,8 @@ describe('joining', () => {
   test('a decision the page cannot find says so', () => {
     show({})
     expect(screen.getByText("This decision isn't available.")).toBeTruthy()
+    // Just that, not the empty chat's hint too (#79 audit).
+    expect(screen.queryByText("Claude's actions will appear here as they happen.")).toBeNull()
   })
 
   test('sharing stopped before the decision loaded: says the host stopped', () => {
