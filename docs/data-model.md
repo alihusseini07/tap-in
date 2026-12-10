@@ -84,7 +84,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `call_id`, `part` | #17, questions only (and required for them). The `AskUserQuestion` call's id, and the question's place in it (0–3). Unique together: a call has up to four questions. |
 | `multi_select` | #17. Whether a question takes more than one option. False for the other kinds. |
 | `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`: an `ask_teammate` call in the host's command turn, marked by the plugin's hooks, #11) |
-| `role`, `assignee` | who it's for ("designer", "Maya") |
+| `role`, `assignee` | who it's for ("designer", "Maya"), as Claude or the host's words suggest; both optional. Nobody is sent the brief (the host passes its link on), so the page doesn't show them (#88) |
 | `question` | the ask, in one line |
 | `options` | JSON array of `{label, tradeoff}`, at most 5. Every option needs a string `label` of 1–200 characters (the most `answer` holds), checked by `valid_options()`. Empty for a plain approve or reject. |
 | `recommendation`, `recommendation_reason` | Claude's pick and why |

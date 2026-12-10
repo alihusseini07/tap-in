@@ -41,7 +41,7 @@ One pass over every message that names a brief's recipient. The issue's list, pl
 
 **Page (`web/`, through `clean-ui`, one change at a time with Ali):**
 
-- `DecisionPanel.tsx`: the small line above a brief's question, "For the team lead", becomes a line without a recipient (proposed: "Decision brief"; Ali picks the words in the stage).
+- `DecisionPanel.tsx`: the small line above a brief's question, "For the team lead", goes; approvals and questions keep theirs (Ali, Dec 10, at the review: the header already says Decision).
 - `DecisionItem.tsx`: "Decision for the team lead" becomes "Decision".
 - `useAnnouncements.ts`: "New decision for the team lead: …" becomes "New decision: …".
 - `forWhom` in `web/src/lib/brief.ts` is then unused, so it goes, with its test.
@@ -70,12 +70,24 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - Not seen live: the consent prompt's wording, which unit tests pin. It's in the manual check after merge.
   - Deviation: `role` is optional (see Decisions). `steps.mjs` no longer imports `forWhom`.
 
-### Stage 2: the page drops the role
+### Stage 2: the page drops the role ✅
 
 - Goal: no brief shows a role or name on the page.
 - Changes: `DecisionPanel.tsx`, `DecisionItem.tsx`, `useAnnouncements.ts`, `web/src/lib/brief.ts` and its test, `SessionPage.test.tsx`, `DecisionLink.test.tsx`, `seed-brief.mjs`.
 - Run `/clean-ui build` for the two labels, one at a time with screenshots in light and dark, then `/clean-ui review` on the change.
 - Verify: `npm test -w web`, `npm run lint`, `npm run typecheck`, `npm run build`; in the browser (local stack, `node supabase/tests/seed-brief.mjs full`) at desktop width and in a 390 × 844 iframe, light and dark; then a "see it yourself" walkthrough.
+- **Done (Dec 10).**
+  - Built with "Decision brief" as the panel's line. Ali looked, then picked review finding 2: the header already says "Decision", so the line is gone for briefs.
+  - `npm test -w web` (204), lint, typecheck and build pass.
+  - Rendered in light and dark at desktop width, and at 390 px (no sideways scroll):
+    - the card reads "Decision";
+    - the step reads "Wrote a decision brief";
+    - the panel opens on the question.
+  - `docs/data-model.md`: `role` and `assignee` are optional, and the page doesn't show them.
+- **Review (`/clean-ui review`):**
+  1. ux-heuristics, 2: a viewer can't tell from the card or panel whether a brief is theirs. The only cue left is the "why you" line. **Follow-up:** #84 brings a real recipient back, or the card could show "why you".
+  2. ux-heuristics, 1: "Decision" in the header, then "Decision brief". **Fixed** (Ali picked it).
+  3. web-design-guidelines and accessibility: nothing on the changed lines.
 
 ## Tests first
 
@@ -97,6 +109,6 @@ Changed first, and seen failing, before the wording:
 - Sending to a teammate by name (#84); once it's in, "Sent to Noor" becomes true for a named send, and this wording stays for briefs passed on by link.
 - The brief's "why you" line (`why_you`) stays: it speaks to whoever opens the link, and claims no sending.
 
-## Open questions
+## Follow-ups
 
-- The words for the panel's small line above a brief's question, once the role goes (proposed "Decision brief"): settled with Ali in Stage 2.
+- The card and panel don't say whether a brief is for the viewer (review finding 1); #84 brings a real recipient back.

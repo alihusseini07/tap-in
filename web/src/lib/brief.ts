@@ -130,14 +130,6 @@ export function awaitingAnswer(d: Pick<Decision, 'status' | 'deadline'> & Partia
   return !fromClaudeCode(d.kind) || !d.deadline || Date.parse(d.deadline) > now
 }
 
-/** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
-export function forWhom({ assignee, role }: Pick<Decision, 'assignee' | 'role'>): string {
-  if (assignee && role) return `${assignee} (${role})`
-  if (assignee) return assignee
-  if (role) return `the ${role}`
-  return 'a teammate'
-}
-
 /** An answer as words: "approve" and "reject" capitalised ("Deny" for an approval, #16), an option label as it is. */
 export function answerLabel(answer: string | null, kind?: string): string {
   if (answer === 'approve') return 'Approve'

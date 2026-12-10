@@ -275,10 +275,13 @@ describe('the session page', () => {
     expect(entry('A background task finished')).toBeTruthy()
   })
 
-  test('a decision shows who it is for, then the answer and who made it', () => {
+  test('a decision shows as a decision, then the answer and who made it', () => {
     const { unmount } = show({ timeline: withRows({ decisions: [decision({})] }) })
     let item = entry('One-step or two-step sign-up?')
-    expect(item.textContent).toContain('Maya (designer)')
+    // #88: not who it's for: Claude picked the role, and nobody was sent it.
+    expect(item.textContent).toContain('Decision')
+    expect(item.textContent).not.toContain('designer')
+    expect(item.textContent).not.toContain('Maya')
     // Worded like the brief's status line (decisionStatus in brief.ts).
     expect(item.textContent).toContain('Claude is continuing other work.')
     unmount()
@@ -452,7 +455,8 @@ describe('the session page', () => {
       )
     }
     rerender({ timeline: withRows({ decisions: [decision({})] }) })
-    expect(live()).toBe('New decision for Maya (designer): One-step or two-step sign-up?')
+    // #88: never who it's for; Claude picked the role and nobody was sent it.
+    expect(live()).toBe('New decision: One-step or two-step sign-up?')
     rerender({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(live()).toBe('Maya answered: Two-step')
 
