@@ -69,7 +69,13 @@ export default function ClosedApproval({
             className="overflow-hidden"
           >
             <div className="space-y-3 pr-3 pb-3 pl-11">
-              {decision.note && <p className="text-sm break-words text-muted">“{decision.note}”</p>}
+              {decision.note && (
+                // Labelled, so it reads as the viewer's note, not a status (Ali, Dec 9).
+                <div>
+                  <p className="text-xs text-subtle">{decision.answered_by ? `${decision.answered_by}'s note` : 'Their note'}</p>
+                  <p className="mt-0.5 text-sm break-words text-muted">“{decision.note}”</p>
+                </div>
+              )}
               {command && (
                 <pre className="max-h-40 overflow-auto rounded-control border border-border bg-inset p-3 font-mono text-xs/5 whitespace-pre-wrap break-words text-foreground">
                   {command}

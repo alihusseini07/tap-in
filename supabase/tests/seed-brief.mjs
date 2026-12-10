@@ -321,8 +321,8 @@ async function seedApprovals(server) {
   );
   must(
     await server.from("decisions").insert([
-      approval(60, "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", note: "Fine, it only changes the form's copy.", answered_by: "Noor (fake)", answered_at: at(70) }),
-      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor (fake)", answered_at: at(100) }),
+      approval(60, "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", note: "Fine, it only changes the form's copy.", answered_by: "Noor", answered_at: at(70) }),
+      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
       approval(120, "Run `npm publish`?", listed("npm publish", "npm publish"), { status: "answered", answer: "approve", answered_at: at(130), closed_reason: "terminal" }),
       approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push"), { status: "cancelled", closed_reason: "terminal" }),
       approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),

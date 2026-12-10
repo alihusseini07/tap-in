@@ -335,6 +335,7 @@ describe('the session page', () => {
     expect(screen.queryByText('We still need it.', { exact: false })).toBeNull()
     fireEvent.click(toggle)
     expect(toggle.getAttribute('aria-expanded')).toBe('true')
+    expect(screen.getByText("Noor's note")).toBeTruthy()
     expect(screen.getByText('“We still need it.”')).toBeTruthy()
     expect(screen.getAllByText('rm -rf build').length).toBeGreaterThan(0)
     expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
