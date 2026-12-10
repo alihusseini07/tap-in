@@ -185,3 +185,36 @@ export async function signOut(client: Client): Promise<void> {
   localStorage.removeItem(MOVE_KEY)
   await client.auth.signOut()
 }
+
+/** A Claude Code linked to the account (#59, Stage 2), as the account page lists it. */
+export interface Device {
+  id: string
+  platform: string
+  createdAt: string
+  lastUsedAt: string | null
+}
+
+/** The account's linked Claude Code, newest first; disconnected ones are left out. */
+export async function listDevices(client: Client): Promise<Device[] | null> {
+  try {
+    const { data, error } = await client
+      .from('devices')
+      .select('id, platform, created_at, last_used_at, revoked_at')
+      .is('revoked_at', null)
+      .order('created_at', { ascending: false })
+    if (error || !data) return null
+    return data.map((d) => ({ id: d.id, platform: d.platform, createdAt: d.created_at, lastUsedAt: d.last_used_at }))
+  } catch {
+    return null
+  }
+}
+
+/** Disconnects one of the account's Claude Code: its key stops working at once. */
+export async function disconnectDevice(client: Client, id: string): Promise<boolean> {
+  try {
+    const { error } = await client.rpc('revoke_device', { p_device_id: id })
+    return !error
+  } catch {
+    return false
+  }
+}

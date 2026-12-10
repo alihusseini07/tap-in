@@ -1,7 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
-import { currentAccount, finishPendingMove, MOVE_KEY, sendCode, setAccountName, signOut, verifyCode } from './account.ts'
+import {
+  currentAccount,
+  disconnectDevice,
+  finishPendingMove,
+  listDevices,
+  MOVE_KEY,
+  sendCode,
+  setAccountName,
+  signOut,
+  verifyCode,
+} from './account.ts'
 
 // account.ts with a fake client: a fake auth that records calls, and rpc
 // results by name. All data is fake.
@@ -203,5 +213,41 @@ describe('setAccountName and signOut', () => {
     await signOut(client)
     expect(calls.map((c) => c.fn)).toEqual(['signOut'])
     expect(localStorage.getItem(MOVE_KEY)).toBeNull()
+  })
+})
+
+describe('listDevices and disconnectDevice', () => {
+  function devicesClient(rows: unknown[] | null, revokeError?: Err) {
+    const calls: { fn: string; args?: unknown }[] = []
+    const query = {
+      select: (cols: string) => (calls.push({ fn: 'select', args: cols }), query),
+      is: (col: string, value: unknown) => (calls.push({ fn: 'is', args: [col, value] }), query),
+      order: async () => ({ data: rows, error: rows ? null : { message: 'down' } }),
+    }
+    const client = {
+      from: () => query,
+      rpc: async (fn: string, args: unknown) => (calls.push({ fn, args }), { error: revokeError ?? null }),
+    }
+    return { client: client as unknown as SupabaseClient<Database>, calls }
+  }
+
+  test('lists linked devices, never asking for key hashes, and leaves disconnected ones out', async () => {
+    const { client, calls } = devicesClient([
+      { id: 'd1', platform: 'macos', created_at: '2026-12-10T10:00:00Z', last_used_at: null, revoked_at: null },
+    ])
+    expect(await listDevices(client)).toEqual([{ id: 'd1', platform: 'macos', createdAt: '2026-12-10T10:00:00Z', lastUsedAt: null }])
+    expect(String(calls[0]?.args)).not.toContain('key_hash')
+    expect(calls[1]).toEqual({ fn: 'is', args: ['revoked_at', null] })
+  })
+
+  test('a failed load is null, so the page can say so', async () => {
+    expect(await listDevices(devicesClient(null).client)).toBeNull()
+  })
+
+  test('disconnecting calls revoke_device and reports whether it worked', async () => {
+    const ok = devicesClient([])
+    expect(await disconnectDevice(ok.client, 'd1')).toBe(true)
+    expect(ok.calls).toEqual([{ fn: 'revoke_device', args: { p_device_id: 'd1' } }])
+    expect(await disconnectDevice(devicesClient([], { code: 'P0002', message: 'no such device' }).client, 'd1')).toBe(false)
   })
 })
