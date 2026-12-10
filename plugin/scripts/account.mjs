@@ -75,6 +75,27 @@ export function copyToClipboard(/** @type {string} */ text) {
   return false;
 }
 
+/**
+ * Colour for the host's terminal line (Ali, Dec 10), as #78 does for
+ * viewers' notes and answers: Claude Code renders these codes in a hook's
+ * systemMessage. NO_COLOR (no-color.org) leaves them out.
+ * @param {string} code an SGR code, e.g. "1;94"
+ * @param {string} text
+ */
+function styled(code, text) {
+  return process.env.NO_COLOR ? text : `\u001b[${code}m${text}\u001b[0m`;
+}
+
+/** A block of lines behind a coloured bar, with a bold coloured heading first. */
+function barred(/** @type {string} */ colour, /** @type {string} */ heading, /** @type {string[]} */ lines) {
+  const bar = styled(`1;${colour}`, "▌");
+  return [`\n${bar} ${styled(`1;${colour}`, heading)}`, ...lines.map((line) => `${bar} ${line}`)].join("\n");
+}
+
+/** Blue: something for the host to do. Green: done. */
+const TO_DO = "94";
+const DONE = "92";
+
 /** The platform the server accepts, for the host's list of linked laptops. */
 export function platformName(/** @type {string} */ platform = process.platform) {
   return platform === "darwin" ? "macos" : platform === "linux" ? "linux" : platform === "win32" ? "windows" : "other";
@@ -118,17 +139,15 @@ export async function connectCommand(sessionId, event, words) {
   const replaced = readDeviceKey() !== null;
   saveDeviceKey(key);
   const copied = copyToClipboard(url);
-  // The link on its own line, so it stands out and the terminal can open it (Ali, Dec 10).
-  const lines = [
-    "Tap In: connect this Claude Code to your Tap In account.",
-    "",
-    `  ${url}`,
-    copied ? "  (copied to your clipboard)" : "",
-    "",
-    `Open it, check the page shows the code ${code}, then approve. It works for 10 minutes; don't share it.`,
-    `Until you approve, sessions you share aren't tied to your account.${replaced ? " This replaces this Claude Code's earlier link." : ""}`,
-  ].filter((line, i, all) => line !== "" || all[i - 1] !== "");
-  return hostOnly(lines.join("\n"), FOR_CLAUDE_SHOWN + (copied ? FOR_CLAUDE_COPIED : ""));
+  // The link on its own line, bold, so it stands out and the terminal can open it (Ali, Dec 10).
+  const message = barred(TO_DO, "Tap In · Connect this Claude Code to your account", [
+    `${styled("1;97", url)}${copied ? `  ${styled("2", "copied to your clipboard")}` : ""}`,
+    `Open it, check the page shows the code ${styled("1;97", code)}, then approve.`,
+    `It works for 10 minutes; don't share it. Until you approve, sessions you share aren't tied to your account.${
+      replaced ? " This replaces this Claude Code's earlier link." : ""
+    }`,
+  ]);
+  return hostOnly(message, FOR_CLAUDE_SHOWN + (copied ? FOR_CLAUDE_COPIED : ""));
 }
 
 /**
@@ -162,7 +181,10 @@ async function claimCode(words) {
   const email = oneLine(sent.reply.email, 200);
   const who = [name, email && `(${email})`].filter(Boolean).join(" ") || "your Tap In account";
   return hostOnly(
-    `Tap In: this Claude Code is now linked to ${who}. Sessions you share from it show as that account's. If that isn't your account, run /tap-in:connect again to link your own.`,
+    barred(DONE, "Tap In · Claude Code is connected", [
+      `Linked to ${styled("1;97", who)}. Sessions you share from it show as that account's.`,
+      "If that isn't your account, run /tap-in:connect again to link your own.",
+    ]),
     "Tap In linked this Claude Code to the host's Tap In account; the account is named in the host's terminal. Tell the host it worked, without guessing who the account is.",
   );
 }

@@ -120,6 +120,8 @@ function runHook(/** @type {string} */ name, /** @type {string} */ input, url = 
         ...process.env,
         TAP_IN_HOME: tapInHome,
         TAP_IN_CLIPBOARD: join(tapInHome, "clipboard.sh"),
+        // Plain text by default, so the tests read the words; one test checks the colour.
+        NO_COLOR: "1",
         CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
         CLAUDE_PID: "4343",
         ...extraEnv,
@@ -170,11 +172,21 @@ test("/tap-in:connect: the link stands on its own line and is copied to the clip
   freshHome();
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
   const o = out(r.stdout);
-  assert.ok(o.systemMessage.split("\n").includes(`  ${CONNECT_URL}`), "the link is a line of its own");
-  assert.match(o.systemMessage, /\(copied to your clipboard\)/);
+  assert.ok(o.systemMessage.split("\n").includes(`▌ ${CONNECT_URL}  copied to your clipboard`), "the link is a line of its own");
   assert.equal(clipboard(), CONNECT_URL);
   assert.match(o.hookSpecificOutput.additionalContext, /in the host's clipboard/);
   assert.ok(!o.hookSpecificOutput.additionalContext.includes(CONNECT_URL));
+});
+
+test("/tap-in:connect in colour (Ali, Dec 10): a blue bar and heading, the link and code in bold; NO_COLOR leaves it out", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }), serverUrl, { NO_COLOR: "" });
+  const message = out(r.stdout).systemMessage;
+  assert.ok(message.includes("\u001b[1;94m▌\u001b[0m"), "a blue bar");
+  assert.ok(message.includes(`\u001b[1;97m${CONNECT_URL}\u001b[0m`), "the link in bold");
+  assert.ok(message.includes(`\u001b[1;97m${CODE}\u001b[0m`), "the code in bold");
+  const linked = out((await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect ABCD-2345" }), serverUrl, { NO_COLOR: "" })).stdout);
+  assert.ok(linked.systemMessage.includes("\u001b[1;92m▌\u001b[0m"), "a green bar once linked");
 });
 
 test("/tap-in:connect with no clipboard: still shows the link, and doesn't claim it was copied", async () => {
@@ -208,7 +220,7 @@ test("/tap-in:connect <code>: claims it with a new key, keeps the key, and names
   assert.match(String(sent.device_key), /^[A-Za-z0-9_-]{43}$/);
   assert.equal(JSON.parse(readFileSync(devicePath(), "utf8")).key, sent.device_key);
   const o = out(r.stdout);
-  assert.match(o.systemMessage, /now linked to Ali \(fake-ali@example\.com\)/);
+  assert.match(o.systemMessage, /Linked to Ali \(fake-ali@example\.com\)/);
   assert.ok(!o.hookSpecificOutput.additionalContext.includes("fake-ali@example.com"), "Claude isn't told the email");
 });
 
