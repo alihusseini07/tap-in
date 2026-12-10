@@ -101,7 +101,7 @@ Written by Claude at the moment it asks (it has the full context), checked again
 2. **Options (2–3):** one line of trade-off each, plus Claude's recommendation and why.
 3. **What it affects:** areas/files touched; how hard it is to undo (easy / hard).
 4. **Only the context needed:** the task's goal, decisions already made in the session (with who made them), constraints. Nothing else.
-5. **Evidence, folded:** the relevant snippet (schema, diff, screenshot) and Claude's own reasoning from the transcript.
+5. **Evidence, folded:** the relevant snippet (schema, diff, screenshot), written by Claude into the brief. Its reasoning comes with its recommendation; nothing is read from the transcript (Dec 9, #21 dropped).
 6. **Respond:** tap an option, approve / reject, or add a note. "Open live session" for more: the brief's link opens the whole session.
 7. **Status line:** "Claude is continuing other work; answer by 3:00 pm" or "Claude is waiting on this."
 
@@ -126,7 +126,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
   - a full-screen chat, like an AI chat app: the host's prompts and viewers' steers are bubbles on the right; Claude's replies and actions run from the left;
   - finished actions read in the past tense ("Read `api/users.ts`"), and runs of reads and searches fold into one row;
   - one rounded, smoothly animated look in light and dark, from design tokens.
-- **Later:** take over a step, comments on steps, branching, replying to a specific step (click an action to reference it in the note box).
+- **Later (stretch):** take over a step (#28), branching (#29), and replying to a specific step (#56: click an action to reference it in the note box), which also covers comments on steps.
 
 ## Avoiding deadlock while waiting
 
@@ -137,10 +137,12 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 
 ## Building the brief (cheap → rich)
 
-- **Catch-up card (no AI):** original request, Claude's task list, decisions so far with names, files changed.
-- **Claude's reasoning:** hooks receive `transcript_path`; the plugin reads Claude's last few messages locally and attaches them. The transcript is written asynchronously and can lag, so take the last few turns.
-- **Claude-written brief:** `ask_teammate(role, question, options, recommendation, context)`, an MCP tool bundled in the plugin. The host can trigger it with a slash command (e.g. `/ask-teammate`).
-- **Stretch:** a separate model summarizes the log and answers the reviewer's questions without touching the session (needs an API key: OpenRouter or a free Gemini key).
+- **Claude-written brief:** `ask_teammate(role, question, options, recommendation, context)`, an MCP tool bundled in the plugin. The host can trigger it with a slash command (`/ask-teammate`).
+- **Dropped Dec 9 (Ali, ticket cleanup):**
+  - the catch-up card (#20): on desktop the chat beside the panel already shows what Claude did and the earlier decisions; on phones, getting from the panel back to the chat is part of #55;
+  - Claude's reasoning from the transcript (#21): Claude already writes it into the brief (`recommendation_reason`, `context`, `evidence`), and the transcript is never sent.
+- **AI digest (#65), behind a spike (#73):** a separate model writes 3–4 lines on what led to the decision, from the brief and the recent step summaries. It's built only if the spike shows it adds something over Claude's own brief (Ali, Dec 9).
+- **Stretch:** a catch-up for late joiners and the reviewer's questions answered by a separate model, without touching the session (#27; needs an API key: OpenRouter or a free Gemini key).
 
 ## Use cases
 
@@ -153,10 +155,10 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 
 ## Labs input to gather (this week)
 
-Ask 3–5 Labs engineers/designers/leads:
+One round, on the working demo (#22; the mock-brief round, #12, merged into it Dec 9). Ask 3–5 Labs engineers/designers/leads:
 
 - When did you last need a teammate's call mid-build? How did you ask, and how long did it take?
-- Show a mock brief: can you decide from this in under a minute? What's missing, what's noise?
+- Show a brief from the demo: can you decide from this in under a minute? What's missing, what's noise?
 - Where would you want it: Slack DM, a link, email?
 - As the asker: would you rather Claude wait, carry on, or go with its recommendation after a deadline?
 - What would make you never use this?
@@ -198,14 +200,14 @@ Details: `claude-code-integration.md` (Claude Code) and `data-model.md` (Supabas
 
 ## Schedule (4 days + weekend buffer)
 
-Reordered Dec 8 so that `/collaborate` comes first. Reordered again Dec 9 (Ali): the live timeline (#13) first but lean, since the brief page reuses its connection layer; then decision hand-off (#8–#11); then the rest of the live session (#14–#17), reusing #10's answer channel. Epics: #47 (live session, M2) and #48 (decision hand-off, M3). Viewers type a name for now; a better way to identify them is to brainstorm later (named links, Slack identity, optional sign-in).
+Reordered Dec 8 so that `/collaborate` comes first. Reordered again Dec 9 (Ali): the live timeline (#13) first but lean, since the brief page reuses its connection layer; then decision hand-off (#8–#11); then the rest of the live session (#14–#17), reusing #10's answer channel. Epics: #47 (live session, M2) and #48 (decision hand-off, M3). Reworked Dec 9 (Ali, ticket cleanup): the catch-up card (#20) and transcript reasoning (#21) were dropped, an AI digest spike (#73) took their place, and the mock-brief feedback round (#12) merged into #22. Viewers type a name for now; a better way to identify them is to brainstorm later (named links, Slack identity, optional sign-in).
 
 | Day | Goal | Feature |
 | --- | --- | --- |
 | Tue Dec 8 | Hook approach decided (#1, done). Scaffold, schema. `/collaborate` creates the session and prints the link; actions are posted as they start and finish: one-line summaries first (#5), then prompts, commands, Bash output, errors and Claude's replies, redacted on the laptop (#6). | Base |
-| Wed Dec 9 | Live session page: actions appear live as they happen, steer box, presence; approvals and Claude's questions answerable from the page (same answer channel). Mock brief to 2–3 Labs people. | Base |
+| Wed Dec 9 | Live session page: actions appear live as they happen, steer box, presence; approvals and Claude's questions answerable from the page (same answer channel). ~~Mock brief to 2–3 Labs people~~ (merged into Friday's round). | Base |
 | Thu Dec 10 | Decision hand-off: `ask_teammate`, brief page (phone-friendly), one-tap answer delivered back to Claude, `/ask-teammate`. | Hand-off |
-| Fri Dec 11 | Non-blocking waiting, deadline + provisional fallback, catch-up card + transcript reasoning. Demo task picked; Labs feedback round 2. | Hand-off |
+| Fri Dec 11 | Non-blocking waiting (#18), deadline + provisional fallback (#19), the AI digest spike (#73; then #65 if it's worth it). Demo task picked and one Labs feedback round on the working demo (#22). | Hand-off |
 | Sat–Sun Dec 12–13 (buffer) | Catch-up first. Then, in order: Slack DM delivery, polish, backup recording, pitch slides. Freeze features Sunday afternoon. | Polish |
 | Mon Dec 14 | Showcase. | |
 
@@ -215,6 +217,7 @@ Rule for the buffer: it's for finishing and polishing what's planned, not for ne
 
 1. **Role routing:** each teammate has a specialty; decisions go to the right person automatically (design → designer, data model → architect). Low–medium effort.
 2. **Audience vote mode:** many people vote on Claude's questions from their phones; the most popular answer wins. Low effort once question cards work; rehearse before demoing live.
-3. **AI summary + reviewer Q&A:** a separate model summarizes the session log and answers the reviewer's questions without touching the Claude session. Needs its own API key.
-4. **Take over a step; comments on steps.** Takeover is medium effort (edited work must get back into Claude's context); comments are low.
+3. **AI catch-up for late joiners + reviewer Q&A (#27):** a separate model summarizes the session log and answers the reviewer's questions without touching the Claude session. Needs its own API key. The digest on the brief moved to M4 (#65, behind its spike #73).
+4. **Take over a step (#28).** Medium effort: edited work must get back into Claude's context.
 5. **Branching:** rewind to an earlier step and try another path. High effort; pitch-only this week.
+6. **Reply to a specific step (#56):** click an action to reference it in a note to Claude; also covers comments on steps. Low–medium effort.

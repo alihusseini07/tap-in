@@ -163,6 +163,15 @@ What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's t
 | Grep (files mode) | `numFiles`, `filenames`, `mode: "files_with_matches"` |
 | WebSearch | `query`, `results` |
 | Agent | `status`, `agentId`, `content` |
+| Edit | `filePath`, `oldString`, `newString`, `originalFile`, `structuredPatch`, `userModified`, `replaceAll` (#57) |
+| Write | `type` (`create` or `update`), `filePath`, `content`, `structuredPatch`, `originalFile`, `userModified` (#57) |
+
+**Edit and Write's `structuredPatch` (#57; Claude Code 2.1.341):** a list of hunks `{ oldStart, oldLines, newStart, newLines, lines }`, where each line starts with `+` (added), `-` (removed) or a space (unchanged context). No file header lines.
+
+- Every Edit had one: a replaced line, a `replace_all` edit, lines only deleted, a line only inserted.
+- A new file (Write, `type: "create"`) has an empty patch and `originalFile: null`, so its lines are counted from `content`.
+- Overwriting a file (Write, `type: "update"`) has a patch like an Edit's.
+- The SDK's types also list an optional `gitDiff` (with `additions` and `deletions`) and `staged` (held for review, file unchanged); neither appeared in these runs. They have no MultiEdit tool.
 
 ## Plugin bundling
 
