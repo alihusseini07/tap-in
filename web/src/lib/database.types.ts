@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "decisions": {
+            "account_moves": {
+                  Row: {
+                    "anon_user": string,"expires_at": string,"ticket": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anon_user": string,"expires_at"?: string,"ticket"?: string
+                  }
+                  Update: {
+                    "anon_user"?: string,"expires_at"?: string,"ticket"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"decisions": {
                   Row: {
                     "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"call_id": string | null,"claim_id": string | null,"claimed_at": string | null,"closed_reason": string | null,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"kind": string,"multi_select": boolean,"note": string | null,"options": NonNullable<Json>,"part": number | null,"picks": (string)[] | null,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
                   }
@@ -68,6 +82,20 @@ isOneToOne: false
       referencedRelation: "sessions"
       referencedColumns: ["id"]
     }
+                  ]
+                },"profiles": {
+                  Row: {
+                    "created_at": string,"display_name": string,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"display_name": string,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"display_name"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"sessions": {
                   Row: {
@@ -244,6 +272,9 @@ isOneToOne: false
               "answer": string,"answered_by": string,"closed_reason": string,"note": string,"status": string
             }[]
                            },
+"begin_account_move":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
@@ -275,10 +306,21 @@ isOneToOne: false
 "end_idle_sessions":
 { Args: { "p_idle": string }; Returns: number
                            },
+"finish_account_move":
+{ Args: { "p_ticket": string }; Returns: {
+              "display_name": string,"moved": number
+            }[]
+                           },
+"is_account":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string
             }[]
+                           },
+"profile_name":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "question_result":
 { Args: { "p_call_id": string,"p_claude_session_id": string,"p_close"?: string,"p_picks"?: Json }; Returns: {
@@ -309,6 +351,19 @@ isOneToOne: false
 "session_last_seen":
 { Args: { "p_session_id": string }; Returns: string
                            },
+"set_profile_name":
+{ Args: { "p_name": string }; Returns: {
+              "created_at": string,
+"display_name": string,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "start_sharing":
 { Args: { "p_claude_session_id": string,"p_project"?: string }; Returns: {
               "reused": boolean,"session_id": string,"token": string

@@ -1,0 +1,187 @@
+// Optional accounts (#59): sign in with an email code, keeping the sessions
+// this browser joined. Plain functions, tested with a fake client. Plan:
+// docs/plans/2026-12-10-59-accounts.md; tables and functions:
+// docs/data-model.md, "Accounts".
+//
+// Links work with no account: the live page signs in anonymously (#13). To
+// sign in, the page sends an email holding a 6-digit code and a link:
+//
+//   1. sendCode: while still anonymous, take a one-time ticket for moving
+//      this browser's joins (begin_account_move), keep it in localStorage,
+//      then send the email (signInWithOtp makes the account the first time);
+//   2. verifyCode: sign in with the code (a new user, or the email's
+//      existing one), then move the joins with the ticket
+//      (finish_account_move). The link lands on the app instead, which calls
+//      finishPendingMove itself.
+//
+// The code is the main path: it signs in the same tab, so the browser that
+// joined the sessions is the one that signs in.
+import type { SupabaseClient, User } from '@supabase/supabase-js'
+import type { Database } from './database.types.ts'
+
+type Client = SupabaseClient<Database>
+
+export interface Account {
+  userId: string
+  email: string
+  /** The account's name, or null until it sets one. */
+  name: string | null
+}
+
+/** Where the move ticket waits between sending the code and signing in. */
+export const MOVE_KEY = 'tap-in:account-move'
+/** The server's tickets last 10 minutes. */
+const MOVE_TTL_MS = 10 * 60_000
+
+/** The longest account name (profiles.display_name). */
+export const NAME_MAX = 60
+
+export type SendFailure = 'invalid-email' | 'rate-limited' | 'failed'
+export type VerifyFailure = 'wrong-code' | 'rate-limited' | 'failed'
+
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+const CODE = /^\d{6}$/
+
+type AuthError = { code?: string; status?: number } | null | undefined
+
+function authFailure(error: AuthError): 'rate-limited' | 'invalid-email' | 'wrong-code' | 'failed' {
+  if (error?.status === 429 || error?.code?.startsWith('over_')) return 'rate-limited'
+  if (error?.code === 'email_address_invalid' || error?.code === 'validation_failed') return 'invalid-email'
+  if (error?.code === 'otp_expired' || error?.code === 'otp_disabled') return 'wrong-code'
+  return 'failed'
+}
+
+const isAccount = (user: User | null | undefined): user is User => !!user && !user.is_anonymous
+
+function readTicket(): { ticket: string; at: number } | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(MOVE_KEY) ?? 'null')
+    if (value && typeof value === 'object' && 'ticket' in value && 'at' in value) {
+      const { ticket, at } = value as { ticket: unknown; at: unknown }
+      if (typeof ticket === 'string' && typeof at === 'number') return { ticket, at }
+    }
+  } catch {
+    // A malformed value is dropped below.
+  }
+  localStorage.removeItem(MOVE_KEY)
+  return null
+}
+
+async function profileName(client: Client): Promise<string | null> {
+  const { data } = await client.from('profiles').select('display_name').maybeSingle()
+  return data?.display_name ?? null
+}
+
+/** The signed-in account, or null for an anonymous browser or none. */
+export async function currentAccount(client: Client): Promise<Account | null> {
+  const { data } = await client.auth.getSession()
+  const user = data.session?.user
+  if (!isAccount(user)) return null
+  return { userId: user.id, email: user.email ?? '', name: await profileName(client) }
+}
+
+/**
+ * Sends the sign-in email to `email`. `redirectTo` is where its link lands
+ * (this app). An anonymous browser first takes a ticket for moving its joins;
+ * if that fails, the email still goes and the joins stay with the browser.
+ */
+export async function sendCode(
+  client: Client,
+  email: string,
+  redirectTo: string,
+): Promise<{ ok: true } | { ok: false; reason: SendFailure }> {
+  const address = email.trim().toLowerCase()
+  if (!EMAIL.test(address)) return { ok: false, reason: 'invalid-email' }
+  try {
+    const { data } = await client.auth.getSession()
+    if (data.session?.user.is_anonymous) {
+      const { data: ticket, error } = await client.rpc('begin_account_move')
+      if (!error && typeof ticket === 'string') {
+        localStorage.setItem(MOVE_KEY, JSON.stringify({ ticket, at: Date.now() }))
+      }
+    }
+    const { error } = await client.auth.signInWithOtp({
+      email: address,
+      options: { emailRedirectTo: redirectTo, shouldCreateUser: true },
+    })
+    if (!error) return { ok: true }
+    const reason = authFailure(error)
+    return { ok: false, reason: reason === 'wrong-code' ? 'failed' : reason }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
+/**
+ * Moves this browser's joins to the signed-in account, if a ticket is
+ * waiting. Returns how many joins moved. A spent, expired or refused ticket
+ * is dropped: signing in still worked, the joins just stay behind. An
+ * anonymous browser keeps its ticket until it signs in.
+ */
+export async function finishPendingMove(client: Client): Promise<number> {
+  const pending = readTicket()
+  if (!pending) return 0
+  if (Date.now() - pending.at > MOVE_TTL_MS) {
+    localStorage.removeItem(MOVE_KEY)
+    return 0
+  }
+  const { data } = await client.auth.getSession()
+  if (!isAccount(data.session?.user)) return 0
+  localStorage.removeItem(MOVE_KEY)
+  try {
+    const { data: rows, error } = await client.rpc('finish_account_move', { p_ticket: pending.ticket })
+    return error ? 0 : (rows?.[0]?.moved ?? 0)
+  } catch {
+    return 0
+  }
+}
+
+/** Signs in with the emailed code, then moves this browser's joins. */
+export async function verifyCode(
+  client: Client,
+  email: string,
+  code: string,
+): Promise<{ ok: true; account: Account; moved: number } | { ok: false; reason: VerifyFailure }> {
+  const token = code.replace(/\s+/g, '')
+  if (!CODE.test(token)) return { ok: false, reason: 'wrong-code' }
+  try {
+    const { data, error } = await client.auth.verifyOtp({ email: email.trim().toLowerCase(), token, type: 'email' })
+    if (error || !isAccount(data.user)) {
+      const reason = authFailure(error)
+      return { ok: false, reason: reason === 'invalid-email' ? 'wrong-code' : reason }
+    }
+    const moved = await finishPendingMove(client)
+    return {
+      ok: true,
+      account: { userId: data.user.id, email: data.user.email ?? '', name: await profileName(client) },
+      moved,
+    }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
+/** Sets the account's name; it becomes its name in every session it joined. */
+export async function setAccountName(
+  client: Client,
+  name: string,
+): Promise<{ ok: true } | { ok: false; reason: 'invalid' | 'signed-out' | 'failed' }> {
+  const trimmed = name.trim()
+  if (!trimmed || trimmed.length > NAME_MAX) return { ok: false, reason: 'invalid' }
+  try {
+    const { error } = await client.rpc('set_profile_name', { p_name: trimmed })
+    if (!error) return { ok: true }
+    return { ok: false, reason: error.code === '28000' ? 'signed-out' : error.code === '23514' ? 'invalid' : 'failed' }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
+/**
+ * Signs out. The browser then has no user: the next link it opens signs in
+ * anonymously again, without the account's sessions.
+ */
+export async function signOut(client: Client): Promise<void> {
+  localStorage.removeItem(MOVE_KEY)
+  await client.auth.signOut()
+}

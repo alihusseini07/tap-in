@@ -8,6 +8,7 @@ The tables in Supabase that the plugin and the web app (the live session page, w
 | --- | --- | --- | --- |
 | **The server** (our Edge Function) | the Supabase secret key, kept in the function's environment | everything | everything (RLS doesn't apply) |
 | **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
+| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile | the same, plus its own name (`set_profile_name`) and moving a browser's joins to it (`finish_account_move`) |
 | **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
 
 - **The plugin never holds a Supabase key.** It sends its events to the Edge Function (`supabase/functions/hook/`), which writes them.
@@ -39,6 +40,20 @@ Realtime only shows a browser the rows its row-level security (RLS) allows, and 
 - **Hosted project:** Authentication → Sign In / Providers → "Allow anonymous sign-ins".
 - **Rate limit:** Supabase limits anonymous sign-ins per IP address (30 an hour locally; `[auth.rate_limit] anonymous_users`). It's 300 an hour on the hosted project (#32, Dec 10), since a room on one Wi-Fi network shares an IP.
 - **CAPTCHA stays off** on the hosted project (Authentication → Attack Protection). The page sends no CAPTCHA token, so turning it on would break every link. Adding it is a web change (#32's plan, "Out of scope").
+
+## Accounts (#59): optional, with an email code
+
+Links still work with no account. An account only lets someone be the same person across browsers and sessions (the dashboard, #60; teams and asks by name, #84). Plan: `docs/plans/2026-12-10-59-accounts.md`; the page's side is `web/src/lib/account.ts`.
+
+1. **The page sends an email** with Supabase Auth's `signInWithOtp`: a 6-digit code and a link (`supabase/templates/sign_in.html`, for both a new email's "confirm signup" and a known one's "magic link"). Before that, an anonymous browser calls `begin_account_move()` and keeps the one-time ticket it returns (10 minutes) in `localStorage`.
+2. **The person types the code** (`verifyOtp`), in the same tab, so the browser that joined the sessions is the one that signs in. The link also works, on the device that opens it. A new email makes a new user; a known one signs in to its account.
+3. **The page calls `finish_account_move(ticket)`.** It moves the anonymous user's `viewers` rows (and `decisions.answered_by_user`, `steers.author_user`) to the account. Access then follows the account to any browser it signs in on, through the same `viewers` rows and links: `can_view_session` doesn't change, and stopping sharing cuts an account off like anyone else.
+
+- **Not in place** (#59, Stage 1): `updateUser({ email })` on an anonymous user keeps its id, but on the local stack it attached the email with no email and no proof, and an email with an account already fails (`email_exists`). So every sign-in is a new session for the account, and the joins are moved.
+- **Every account function refuses anonymous users** (`is_account()`: signed in, and the JWT's `is_anonymous` is false). Anyone with a link holds the `authenticated` role, so a grant alone isn't enough.
+- **The email** stays in `auth.users`: no other user can read it, and it's never a display name.
+- **Local:** `supabase/config.toml` sets `site_url` to the dev server, 100 emails an hour, and the template; read the emails at Mailpit (`supabase status`: `MAILPIT_URL`). `node supabase/tests/account-check.mjs` checks the whole flow with real emails.
+- **Hosted:** custom SMTP (the built-in sender reaches only the Supabase organization's members, at 2 emails an hour), the Site URL and redirect URLs, and both templates (`CLAUDE.md`, "Deploying").
 
 ## Tables
 
@@ -165,6 +180,11 @@ Empty fields are left out.
 | `delivered_at` | when the hook acknowledged returning the steer to Claude (#14); null means not yet. The page's bubble reads "Sent to Claude" once it's set. |
 | `claim_id`, `claimed_at` | #14. The claim that holds the steer for delivery, and when it was made; the lease runs 60 s. Shares its id with the answers claimed by the same event. |
 
+### `profiles` and `account_moves`: accounts (#59)
+
+- **`profiles`:** `user_id` (primary key), `display_name` (1–60 characters, trimmed), `created_at`, `updated_at`. An account reads only its own row; it's written only by `set_profile_name` and `finish_account_move`. The account's name is its name in every session it joins.
+- **`account_moves`:** `ticket` (primary key; 128 random bits, 22 URL-safe characters), `anon_user`, `expires_at` (10 minutes). Server only: no browser can read it.
+
 ### `links` and `viewers`: access (never readable by browsers, except a browser's own `viewers` rows)
 
 - **`links`:**
@@ -181,10 +201,13 @@ Each runs with the owner's rights and checks the caller itself.
 
 | Function | Does | Errors |
 | --- | --- | --- |
-| `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
+| `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name is the account's name (#59), else the browser's earlier name in that session, else "Guest" | `28000` not signed in; `P0002` invalid or revoked link |
 | `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering), and for an approval only before its deadline (#16). Not for a question (#17). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed, or an approval has timed out; `22023` not an option, `approve` or `reject`, or a question; `23514` note over 2,000 characters |
 | `answer_question(p_decision_id, p_picks, p_note)` | #17. Answers one of Claude's questions: records the picks (trimmed), `answer` (them joined with ", "), the note and who answered, and sets `status = 'answered'`. Only while it's `open` and before its deadline. | `P0002` no such question, or not a viewer; `P0001` closed, or timed out; `22023` not a question, no picks, more than one for a single-choice question, the same option twice, or a pick that isn't one of its options; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
+| `begin_account_move()` | #59. For an anonymous browser about to sign in: a one-time ticket (10 minutes) for moving its joins to the account. A new ticket replaces its earlier ones. | `28000` not signed in, or already an account |
+| `finish_account_move(p_ticket)` | #59. As the account: spends the ticket, then moves its anonymous user's `viewers` rows (keeping the account's own), `answered_by_user` and `author_user` to the account. Gives the account a name from the browser's latest join if it had none (never "Guest"), then makes the account's name its name in every session. Returns `{moved, display_name}` (the name is null when the page should ask for one). | `28000` not an account; `P0002` unknown, used or expired ticket |
+| `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 
 ## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43)
 
@@ -286,6 +309,7 @@ Approvals (#16) are decisions of kind `approval`. Storage for question cards (#1
 | --- | --- |
 | `supabase db reset` | the migrations apply to a fresh local database |
 | `supabase test db` | the access rules: pgTAP tests in `supabase/tests/database/` |
+| `node supabase/tests/account-check.mjs` | #59. Signing in with an emailed code keeps a browser's joins, on a second browser too, and a stop still cuts the account off. Local stack only; reads the codes from Mailpit; uses 2 anonymous sign-ins and 2 emails per run, and cleans up after itself. |
 | `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13). Local stack only; uses 4 anonymous sign-ins per run, and cleans up after itself. |
 
 All test data is fake.

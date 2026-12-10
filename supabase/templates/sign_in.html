@@ -1,0 +1,8 @@
+<!-- Tap In's sign-in email (#59), for both new and returning emails. Paste the
+     same text into the hosted project's "Magic Link" and "Confirm signup"
+     templates (CLAUDE.md, "Deploying"). -->
+<h2>Your Tap In sign-in code</h2>
+<p>Type this code on the Tap In page you signed in from:</p>
+<p style="font-size: 28px; font-weight: 600; letter-spacing: 4px; font-family: monospace;">{{ .Token }}</p>
+<p>Or <a href="{{ .ConfirmationURL }}">sign in with this link</a> on this device. The sessions you joined in another browser come with you only if you type the code there.</p>
+<p>The code works for one hour. If you didn't ask for it, you can ignore this email.</p>
