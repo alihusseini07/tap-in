@@ -2,7 +2,6 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { Watcher } from '../../lib/presence.ts'
 import { useTheme } from '../../lib/theme.ts'
-import { useMediaQuery } from '../../lib/useMediaQuery.ts'
 import { Initials } from './Avatar.tsx'
 import Watchers from './Watchers.tsx'
 
@@ -27,7 +26,6 @@ export default function ViewerMenu({
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
   const shown = name || 'Guest'
-  const wide = useMediaQuery('(min-width: 640px)')
   const listId = useId()
   const reduced = useReducedMotion()
 
@@ -60,16 +58,13 @@ export default function ViewerMenu({
         aria-expanded={open}
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
-        className={`rounded-full transition-[box-shadow,background-color] duration-150 ${
-          wide
-            ? 'hover:ring-2 hover:ring-border-strong'
-            : // The tap area grows to 44 px without changing the look.
-              'relative flex size-8 items-center justify-center text-muted after:absolute after:-inset-1.5 hover:bg-fill'
-        }`}
+        // On phones the tap area grows to 44 px without changing the look.
+        className="relative flex size-8 items-center justify-center rounded-full text-muted transition-[box-shadow,background-color] duration-150 max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:hover:bg-fill sm:hover:ring-2 sm:hover:ring-border-strong"
       >
         {/* On phones, three dots instead of your initials (Ali, Dec 9, #15),
             leaving the bar's avatars to the other viewers. */}
-        {wide ? <Initials name={shown} /> : <MoreIcon />}
+        <Initials name={shown} className="max-sm:hidden" />
+        <MoreIcon />
       </button>
       <AnimatePresence>
         {open && (
@@ -135,7 +130,7 @@ function MenuButton({ onClick, children }: { onClick: () => void; children: Reac
 /** Three dots in a row: "more". */
 function MoreIcon() {
   return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5 sm:hidden" fill="currentColor">
       <circle cx="5" cy="12" r="1.75" />
       <circle cx="12" cy="12" r="1.75" />
       <circle cx="19" cy="12" r="1.75" />
