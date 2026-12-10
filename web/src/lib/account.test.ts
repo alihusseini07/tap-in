@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
 import {
+  approveDeviceLink,
   currentAccount,
+  deviceLinkInfo,
   disconnectDevice,
   finishPendingMove,
   listDevices,
@@ -249,5 +251,38 @@ describe('listDevices and disconnectDevice', () => {
     expect(await disconnectDevice(ok.client, 'd1')).toBe(true)
     expect(ok.calls).toEqual([{ fn: 'revoke_device', args: { p_device_id: 'd1' } }])
     expect(await disconnectDevice(devicesClient([], { code: 'P0002', message: 'no such device' }).client, 'd1')).toBe(false)
+  })
+})
+
+describe('deviceLinkInfo and approveDeviceLink', () => {
+  test('a pending link gives its code to compare', async () => {
+    const { client, calls } = fakeClient({
+      user: ACCOUNT,
+      rpc: { device_link_info: { data: [{ code: 'KQ7M-4TXD', platform: 'macos', expires_at: '2026-12-10T12:10:00Z' }] } },
+    })
+    expect(await deviceLinkInfo(client, 'fake-token')).toEqual({
+      ok: true,
+      link: { code: 'KQ7M-4TXD', platform: 'macos', expiresAt: '2026-12-10T12:10:00Z' },
+    })
+    expect(calls).toEqual([{ fn: 'device_link_info', args: { p_token: 'fake-token' } }])
+  })
+
+  test('each error becomes a reason the page can word', async () => {
+    const cases: [Err, string][] = [
+      [{ code: 'P0002', message: 'expired' }, 'gone'],
+      [{ code: '28000', message: 'sign in' }, 'signed-out'],
+      [{ code: '08006', message: 'down' }, 'failed'],
+    ]
+    for (const [error, reason] of cases) {
+      const { client } = fakeClient({ user: ACCOUNT, rpc: { device_link_info: { error }, approve_device_link: { error } } })
+      expect(await deviceLinkInfo(client, 'fake-token')).toEqual({ ok: false, reason })
+      expect(await approveDeviceLink(client, 'fake-token')).toEqual({ ok: false, reason })
+    }
+  })
+
+  test('approving calls approve_device_link with the token', async () => {
+    const { client, calls } = fakeClient({ user: ACCOUNT, rpc: { approve_device_link: { data: [{ device_id: 'd1' }] } } })
+    expect(await approveDeviceLink(client, 'fake-token')).toEqual({ ok: true })
+    expect(calls).toEqual([{ fn: 'approve_device_link', args: { p_token: 'fake-token' } }])
   })
 })

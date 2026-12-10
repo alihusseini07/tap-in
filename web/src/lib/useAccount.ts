@@ -39,3 +39,25 @@ export function useAccount(client: SupabaseClient<Database>): [AccountState, () 
 
   return [state, refresh]
 }
+
+/**
+ * Goes up by one whenever the browser's user changes from one to another, or
+ * signs out (in this tab or another), but not on its first sign-in. The live
+ * page keys its connection on it, so it connects again as the new user.
+ */
+export function useIdentityGeneration(client: SupabaseClient<Database>): number {
+  const [generation, setGeneration] = useState(0)
+  useEffect(() => {
+    let current: string | null | undefined
+    void client.auth.getSession().then(({ data }) => {
+      current ??= data.session?.user.id ?? null
+    })
+    const { data } = client.auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id ?? null
+      if (current && next !== current) setGeneration((g) => g + 1)
+      current = next
+    })
+    return () => data.subscription.unsubscribe()
+  }, [client])
+  return generation
+}

@@ -125,7 +125,7 @@ export default function SignIn({
   return (
     <form onSubmit={submitCode} className="space-y-3" noValidate>
       <p className="text-pretty">
-        We sent a 6-digit code to <span className="font-medium break-all">{sentTo}</span>. It works for an hour.
+        We sent a 6-digit code to <span className="font-medium break-words">{sentTo}</span>. It works for an hour.
       </p>
       <label className="block">
         <span className="text-sm font-medium">Code</span>

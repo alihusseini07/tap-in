@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
+import { setAccountName } from '../lib/account.ts'
 import { sendAnswer } from '../lib/answer.ts'
 import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
 import { sendSteer } from '../lib/steer.ts'
@@ -9,6 +10,7 @@ import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems, type Decision } from '../lib/timeline.ts'
+import { useAccount, useIdentityGeneration } from '../lib/useAccount.ts'
 import { useLiveSession } from '../lib/useLiveSession.ts'
 import { useMediaQuery } from '../lib/useMediaQuery.ts'
 import { usePresence } from '../lib/usePresence.ts'
@@ -32,7 +34,17 @@ import { useStickToBottom } from './session/useStickToBottom.ts'
 // decision's link (/d/), which opens the decision panel on it (#50).
 export default function SessionPage() {
   const { token = '' } = useParams()
-  return <WithSupabase title="Live session">{(client) => <LiveSession client={client} token={token} />}</WithSupabase>
+  return <WithSupabase title="Live session">{(client) => <Identity client={client} token={token} />}</WithSupabase>
+}
+
+/**
+ * #59: when the browser's user changes under an open page (signing in or out
+ * in another tab), connect again as the new user: their joins, name and
+ * presence are its own.
+ */
+function Identity({ client, token }: { client: SupabaseClient<Database>; token: string }) {
+  const generation = useIdentityGeneration(client)
+  return <LiveSession key={generation} client={client} token={token} />
 }
 
 function LiveSession({ client, token }: { client: SupabaseClient<Database>; token: string }) {
@@ -40,9 +52,14 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // Dec 9). It asks for no name: reading should cost no taps (#9).
   const viaBrief = useMatch('/d/:token') !== null
   // A returning viewer joins straight away under the remembered name (Ali, Dec 9).
-  const [name, setName] = useState<string | null>(() => localStorage.getItem(NAME_KEY) ?? (viaBrief ? '' : null))
+  const [storedName, setName] = useState<string | null>(() => localStorage.getItem(NAME_KEY) ?? (viaBrief ? '' : null))
   const [editing, setEditing] = useState(false)
-  const state = useLiveSession(client, token, editing ? null : name)
+  // #59: a signed-in account joins under its own name, with no name form.
+  // Wait for it before joining, so the page doesn't join twice.
+  const [account, refreshAccount] = useAccount(client)
+  const accountName = account.status === 'signed-in' ? account.account.name : null
+  const name = account.status === 'loading' ? null : (accountName ?? storedName)
+  const state = useLiveSession(client, token, editing || account.status === 'loading' ? null : name)
   // A name given while answering from a /d/ link (#10). Shown and reused, but
   // not joined with again here: the answer already did, and changing `name`
   // would reconnect the page.
@@ -105,12 +122,25 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const now = useNow(5_000)
   const announcement = useAnnouncements(state)
 
+  if (account.status === 'loading') {
+    return (
+      <Layout title="Live session">
+        <p className="text-muted">Connecting…</p>
+      </Layout>
+    )
+  }
+
   if (name === null || editing) {
     return (
       <NameForm
         initial={name ?? ''}
-        onJoin={(chosen) => {
+        onJoin={async (chosen) => {
           localStorage.setItem(NAME_KEY, chosen)
+          // Signed in: the account's name changes, everywhere it's joined.
+          if (account.status === 'signed-in' && chosen !== 'Guest') {
+            await setAccountName(client, chosen)
+            await refreshAccount()
+          }
           setName(chosen)
           setEditing(false)
         }}
@@ -214,7 +244,12 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                     onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                   />
                 )}
-                <ViewerMenu name={viewer} others={others} onChangeName={() => setEditing(true)} />
+                <ViewerMenu
+                  name={viewer}
+                  others={others}
+                  signedIn={account.status === 'signed-in'}
+                  onChangeName={() => setEditing(true)}
+                />
               </>
             }
           >

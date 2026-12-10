@@ -1,5 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { Link } from 'react-router'
 import type { Watcher } from '../../lib/presence.ts'
 import { useTheme } from '../../lib/theme.ts'
 import { Initials } from './Avatar.tsx'
@@ -11,15 +12,18 @@ import Watchers from './Watchers.tsx'
  * open the same menu (#15). The menu holds who they're watching as, everyone
  * else watching (on phones the only place for every name), Change name, and
  * light or dark mode, so the bar itself stays quiet. Escape or a click outside
- * closes it.
+ * closes it. #59: it also leads to the account, or to signing in.
  */
 export default function ViewerMenu({
   name,
   others,
+  signedIn = false,
   onChangeName,
 }: {
   name: string
   others: Watcher[]
+  /** #59: signed in with an account, so "Your account" rather than "Sign in". */
+  signedIn?: boolean
   onChangeName: () => void
 }) {
   const [open, setOpen] = useState(false)
@@ -107,6 +111,15 @@ export default function ViewerMenu({
               <MenuButton onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
                 {theme === 'dark' ? 'Light mode' : 'Dark mode'}
               </MenuButton>
+              {/* #59: opens in a new tab, so leaving doesn't close the session. */}
+              <Link
+                to="/"
+                target="_blank"
+                className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
+              >
+                {signedIn ? 'Your account' : 'Sign in'}{' '}
+                <span className="sr-only">(opens in a new tab)</span>
+              </Link>
             </div>
           </motion.div>
         )}

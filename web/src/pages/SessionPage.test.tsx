@@ -44,6 +44,24 @@ vi.mock('../lib/steer.ts', () => ({
   },
 }))
 
+// #59: the browser's account, and names the page gave it.
+type AccountState =
+  | { status: 'loading' }
+  | { status: 'signed-out' }
+  | { status: 'signed-in'; account: { userId: string; email: string; name: string | null } }
+let accountState: AccountState = { status: 'signed-out' }
+const accountNames: string[] = []
+vi.mock('../lib/useAccount.ts', () => ({
+  useAccount: () => [accountState, async () => {}],
+  useIdentityGeneration: () => 0,
+}))
+vi.mock('../lib/account.ts', () => ({
+  setAccountName: async (_client: unknown, name: string) => {
+    accountNames.push(name)
+    return { ok: true }
+  },
+}))
+
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
 const session = {
   id: SESSION_ID,
@@ -162,6 +180,8 @@ beforeEach(() => {
   steerResult = { ok: true }
   presenceCalls.length = 0
   watching = []
+  accountState = { status: 'signed-out' }
+  accountNames.length = 0
 })
 afterEach(() => {
   cleanup()
@@ -173,6 +193,46 @@ describe('the session page', () => {
     localStorage.clear()
     show({})
     expect(screen.getByLabelText('Your name')).toBeTruthy()
+  })
+
+  test('#59: a signed-in account joins under its name, with no name form, and its menu leads to the account', () => {
+    localStorage.clear()
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    show({})
+    expect(screen.queryByLabelText('Your name')).toBeNull()
+    expect(joinedAs.at(-1)).toBe('Noor')
+    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
+    expect(screen.getByRole('link', { name: /^Your account\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/')
+  })
+
+  test('#59: an account wins over a name this browser remembered', () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    show({})
+    expect(joinedAs.at(-1)).toBe('Noor')
+    expect(joinedAs).not.toContain('Maya')
+  })
+
+  test('#59: while the account loads, the page waits rather than joining twice', () => {
+    accountState = { status: 'loading' }
+    show({})
+    expect(joinedAs.every((name) => name === null)).toBe(true)
+    expect(screen.getByText('Connecting…')).toBeTruthy()
+  })
+
+  test('#59: a signed-in viewer changing their name changes the account\'s', async () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(accountNames).toEqual(['Noor K']))
+  })
+
+  test('#59: a viewer with no account is offered Sign in', () => {
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
+    expect(screen.getByRole('link', { name: /^Sign in\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/')
   })
 
   test('a blank name joins as Guest, so the header and the server agree', () => {

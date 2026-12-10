@@ -25,7 +25,7 @@ export default function Account({
     <div className="space-y-10">
       <div className="space-y-2">
         <p className="text-muted">
-          Signed in as <span className="font-medium break-all text-foreground">{account.email}</span>
+          Signed in as <span className="font-medium break-words text-foreground">{account.email}</span>
         </p>
         <p role="status" className="text-pretty">
           {notice}

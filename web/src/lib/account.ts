@@ -218,3 +218,44 @@ export async function disconnectDevice(client: Client, id: string): Promise<bool
     return false
   }
 }
+
+/** A pending /tap-in:connect link, as the approve page shows it (#59). */
+export interface DeviceLink {
+  code: string
+  platform: string
+  expiresAt: string
+}
+
+export type LinkFailure = 'gone' | 'signed-out' | 'failed'
+
+const linkFailure = (error: { code?: string }): LinkFailure =>
+  error.code === 'P0002' ? 'gone' : error.code === '28000' ? 'signed-out' : 'failed'
+
+/** The code a pending link should show, for the approve page to compare with the terminal. */
+export async function deviceLinkInfo(
+  client: Client,
+  token: string,
+): Promise<{ ok: true; link: DeviceLink } | { ok: false; reason: LinkFailure }> {
+  try {
+    const { data, error } = await client.rpc('device_link_info', { p_token: token })
+    if (error) return { ok: false, reason: linkFailure(error) }
+    const row = data?.[0]
+    if (!row) return { ok: false, reason: 'gone' }
+    return { ok: true, link: { code: row.code, platform: row.platform, expiresAt: row.expires_at } }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
+/** Links the pending Claude Code to the signed-in account. */
+export async function approveDeviceLink(
+  client: Client,
+  token: string,
+): Promise<{ ok: true } | { ok: false; reason: LinkFailure }> {
+  try {
+    const { error } = await client.rpc('approve_device_link', { p_token: token })
+    return error ? { ok: false, reason: linkFailure(error) } : { ok: true }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
