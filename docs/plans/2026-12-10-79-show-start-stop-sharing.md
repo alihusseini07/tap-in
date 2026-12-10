@@ -66,6 +66,15 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Goal: an easy way to watch a stop, the whole change reviewed, docs current.
 - Changes: `seed-brief.mjs` gains `stop` (calls `stop_sharing` for the newest live local session, so the links are revoked and open pages hear it), and seeded sessions get a start step; `/clean-ui review` on the live page (fix only what Ali picks; the rest goes under "Follow-ups" here); `CLAUDE.md` status line, layout notes (`seed-brief.mjs`'s `stop`, the `sharing` kind) and "Key behaviours" where they describe what a stop shows.
 - Verify: `npm test`, `typecheck`, `lint`, `build`, `supabase test db`; a "see it yourself" walkthrough with fresh seeded links.
+- **Done (Dec 10).** `seed-brief.mjs stop` stops the newest live session through `stop_sharing`; seeded sessions open with a start step 5 s before their first step. Checked with an open page each time: the stop line appears, the page sticks to the bottom; dark at 390 × 844 too. `CLAUDE.md`: status line, the "Every start and stop is a `sharing` step" key behaviour, layout and commands notes. Checks: web 211/211, plugin 306/306, `lint`, `typecheck`, `build`, `validate:plugin` all pass.
+  - Deviation, caught while checking: backdating a seeded session's `created_at` to its start step made "the newest live session" (`step`, `steer`, `approve`, `answer`, `stop`) pick the wrong one, so only the start step is backdated.
+- **`clean-ui review` (Dec 10),** rendered on seeded and driven sessions, light and dark, desktop and 390 × 844:
+  - `ux-heuristics`: no issue in the new lines. Visibility of system status improves: the timeline now says when sharing began and ended, matching the badge and note bar. Score 9/10 for this change, the point off for the open question below (an idle end shows as the host's stop on an open page).
+  - `web-design-guidelines`: no findings in `SharingLine.tsx` or the `SessionPage.tsx` change. Decorative hairlines are `aria-hidden`; time in `<time dateTime>` with `tabular-nums`; text wraps (`text-pretty`, `min-w-4` rules) with no sideways scroll at 390 px.
+  - `accessibility`: `text-subtle` on `background` at 12 px is about 4.7:1 light and 6.5:1 dark (AA); read out as "The host started sharing at 4:25 PM" (the dot is hidden, " at " is screen-reader only); the stop is still announced once by `useAnnouncements`; motion is 200 ms opacity and y, off under reduced motion (`MotionConfig reducedMotion="user"`).
+  - Nothing to fix. Follow-ups, all predating #79 and outside it:
+    1. On a re-share's new link, steps left `running` at the earlier stop keep spinning (the server never closes them at a stop).
+    2. After a stop, open question cards still say "Claude is waiting. Answer by …" with "Answer ›" (`DecisionItem` doesn't know the session stopped; the panel and note bar do).
 
 ## Tests first
 
