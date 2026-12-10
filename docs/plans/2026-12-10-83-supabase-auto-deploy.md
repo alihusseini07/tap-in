@@ -86,6 +86,21 @@ One job, `deploy` (`timeout-minutes: 15`):
     - the smoke-test script, unchanged;
   - make sure the token is never printed: the CLI reads it from the environment, and the script echoes no headers.
 
+#### Stage 1 results (Dec 10)
+
+- **`.github/workflows/deploy-supabase.yml`** as planned, with `environment: production`. `PROJECT_REF` and `WEB_URL` are workflow-level `env`.
+- **`actionlint`** 1.7.12 (Docker, the version CI pins), with shellcheck 0.11.0 in the image, so the `run:` blocks were checked too: 0 errors in both workflows.
+- **Each command as written, from this machine** (CLI 2.122.0, logged in; the workflow gets the same access through `SUPABASE_ACCESS_TOKEN`):
+  - `supabase link --project-ref felvhjsudefownltvgub`: linked;
+  - `supabase db push --linked --include-all --yes`: "Remote database is up to date";
+  - `supabase functions deploy --project-ref felvhjsudefownltvgub --use-api`: it uploaded `index.ts` and `deno.json` and deployed `hook` as **v4**, ACTIVE, `verify_jwt` false. Bundling on Supabase's side counts as a new version even with no code change, so every run will add one; that's harmless. v4 still has #17's actions: `question_result` for an unknown call on a live session returns 404 "no such question";
+  - **the smoke step**, taken from the file with only the UUID source swapped (`uuidgen` on macOS), run three ways:
+    - against the real function, it passes;
+    - with a wrong `WEB_URL`, it fails with "start didn't return a … link: {"reused":false}";
+    - with an unreachable project, it fails with "… link: no reply".
+    - The link is never printed.
+- **Deviation, found by the failure-path test:** as first written, a failed `start` check exited before `stop`. That left the fake session **live**, with an open link, until the 60-minute idle end. The test's own leftover was stopped by hand, and 0 live sessions remain. The step now always runs `stop` before judging either reply. All three paths were re-run after the fix, with 0 live sessions after each.
+
 ### Stage 2: Docs
 
 - **Goal:** `CLAUDE.md` and the plan docs describe deploys as automatic, with the manual fallback.
