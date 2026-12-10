@@ -1,10 +1,7 @@
 import { useState } from 'react'
-import { answerLabel, decisionStatus, forWhom, fromClaudeCode } from '../../lib/brief.ts'
+import { answerLabel, decisionStatus, forWhom, fromClaudeCode, kindName } from '../../lib/brief.ts'
 import type { LiveState } from '../../lib/liveSession.ts'
 import type { Timeline } from '../../lib/timeline.ts'
-
-/** How a new permission prompt (#16) or question from Claude (#17) is read out. */
-const NEW: Record<string, string> = { approval: 'Approval needed', question: "Claude's question" }
 
 /**
  * What to read out when something important changes: a new decision, an
@@ -24,7 +21,8 @@ export function useAnnouncements(state: LiveState): string {
       for (const d of decisions.values()) {
         const before = seen.decisions.get(d.id)
         const what = d.question.replaceAll('`', '')
-        if (!before) said.push(NEW[d.kind] ? `${NEW[d.kind]}: ${what}` : `New decision for ${forWhom(d)}: ${what}`)
+        const named = kindName(d.kind)?.waiting
+        if (!before) said.push(named ? `${named}: ${what}` : `New decision for ${forWhom(d)}: ${what}`)
         else if (before.status === 'open' && d.status !== 'open' && d.answered_by) {
           said.push(`${d.answered_by} answered: ${answerLabel(d.answer, d.kind)}`)
         } else if (before.status === 'open' && d.status !== 'open' && fromClaudeCode(d.kind)) {

@@ -110,6 +110,17 @@ export function fromClaudeCode(kind: string | undefined): boolean {
 }
 
 /**
+ * What a decision the host's Claude Code waits on is called (#16, #17): on
+ * its card and read out while it waits (`waiting`), and atop the panel
+ * (`title`). Null for a decision brief, which is named for whom it's for.
+ */
+export function kindName(kind: string | undefined): { waiting: string; title: string } | null {
+  if (kind === 'approval') return { waiting: 'Approval needed', title: 'Approval' }
+  if (kind === 'question') return { waiting: "Claude's question", title: "Claude's question" }
+  return null
+}
+
+/**
  * Still waiting for an answer from the page: open, and for an approval (#16)
  * or a question (#17) before its deadline. Past it, the hook has given up
  * and it's the host's, so it no longer counts as open.

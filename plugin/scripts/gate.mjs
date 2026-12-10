@@ -28,7 +28,7 @@ import { createHash } from "node:crypto";
 import { ASK_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
 import { cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
-import { REQUEST_TIMEOUT_MS, STOP_TIMEOUT_MS, waitForPage } from "./wait.mjs";
+import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
 /**
  * Tap In's hard-to-undo list (a draft Ali can trim): Bash commands that
@@ -277,14 +277,11 @@ export async function gatePermissionRequest(sessionId, event) {
   const approval = approvalFor(sessionId, { ...event, tool_use_id: toolUseId }, note.gated);
   if (!approval) return null;
 
-  // The host's No or Esc ends this hook (Stage 1): close the card first.
-  // Set before the card is made, so a No while it's being made still closes
-  // it (a close for a card that never came gets a 404) (#16, audit).
-  process.once("SIGTERM", async () => {
-    await post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId, close: "stopped" }, STOP_TIMEOUT_MS);
-    notes.remove(toolUseId);
-    process.exit(0);
-  });
+  // The host's No or Esc: close the card. Set before the card is made.
+  closeOnStop(
+    (ms) => post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId, close: "stopped" }, ms),
+    () => notes.remove(toolUseId),
+  );
 
   const waitMs = gateWaitMs();
   const created = await post(

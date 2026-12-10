@@ -29,7 +29,7 @@ import { callFiles, post } from "./share.mjs";
 import { cut, str, textCleaner } from "./steps.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
 import { findCall } from "./gate.mjs";
-import { REQUEST_TIMEOUT_MS, STOP_TIMEOUT_MS, waitForPage } from "./wait.mjs";
+import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
 export const QUESTION_TOOL = "AskUserQuestion";
 
@@ -205,13 +205,11 @@ export async function questionPermissionRequest(sessionId, event) {
   const result = (close, extra = {}, ms = REQUEST_TIMEOUT_MS) =>
     post({ action: "question_result", session_id: sessionId, tool_use_id: toolUseId, ...(close ? { close } : {}), ...extra }, ms);
 
-  // The host's Esc ends this hook (Stage 1): close the cards first. Set
-  // before they're made, so an Esc while they're being made still closes them.
-  process.once("SIGTERM", async () => {
-    await result("stopped", {}, STOP_TIMEOUT_MS);
-    pages.remove(toolUseId);
-    process.exit(0);
-  });
+  // The host's Esc: close the cards. Set before they're made.
+  closeOnStop(
+    (ms) => result("stopped", {}, ms),
+    () => pages.remove(toolUseId),
+  );
 
   const waitMs = questionWaitMs();
   const created = await post(

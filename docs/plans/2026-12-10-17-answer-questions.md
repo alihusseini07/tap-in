@@ -240,6 +240,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **The tick box's `rounded-sm`,** a radius the house style didn't list: Ali kept it (Dec 10), since `rounded-control` makes the 16 px box look like a radio button. CLAUDE.md's house style now lists it as an exception.
 - **Skipped (Ali, Dec 10):** a second whole-change `/clean-ui review`. The review already covered every UI file in this change, and the fixes were re-checked rendered in both modes and at phone width.
 
+**`/pr-architecture-review` (Dec 10):** one Strong finding and three Worth exploring. Ali asked for the Strong one, and whichever of the others were worth it:
+- **Fixed (Strong): the close on SIGTERM was written twice,** in `gate.mjs` and `question.mjs`, including the rule that it's set before the card is made. It's now one `closeOnStop(close, cleanup)` in `wait.mjs`. Both files' SIGTERM tests pass unchanged.
+- **Fixed: what each kind is called** was spread over the card, the announcements and the panel. It's now one `kindName(kind)` in `brief.ts`, giving the waiting label ("Approval needed", "Claude's question") and the panel's title.
+- **Fixed: the seed's two full-row builders** now share one `waitedRow`, with `approvalRow` and `questionRow` adding their own fields. Every seed command was re-run (`approvals`, `questions`, `demo`, `approve`, `reject`, `answer`), and every kind and state came out right. The script is 14 lines shorter.
+- **Not done: a shared test setup** for `hook.test.mjs`, `gate.test.mjs` and `question.test.mjs`. Each file's fake server and settings differ enough that a shared module would need its own options. It would also touch two test files this issue otherwise leaves alone.
+- **Checks:** `npm test` (265 plugin, 189 web), typecheck, lint, build and `validate:plugin` pass.
+
 ## Tests first
 
 - **Stage 2:** pgTAP for each rule, seen failing before the migration.

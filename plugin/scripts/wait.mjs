@@ -1,13 +1,14 @@
 // @ts-check
 // The PermissionRequest hook's wait for the live page (#16, #17): poll the
 // server until a viewer answers, the host answers in their terminal, sharing
-// stops, or time runs out, then close what's still open. Shared by synced
-// permission prompts (gate.mjs) and Claude's questions (question.mjs).
+// stops, or time runs out, then close what's still open; and the close when
+// the host's No or Esc ends the hook. Shared by synced permission prompts
+// (gate.mjs) and Claude's questions (question.mjs).
 
 /** Each request's limit; PermissionRequest's own timeout (hooks.json) is 360 s. */
 export const REQUEST_TIMEOUT_MS = 3000;
 /** The close on SIGTERM must be quick: Claude Code is ending the hook. */
-export const STOP_TIMEOUT_MS = 1000;
+const STOP_TIMEOUT_MS = 1000;
 /** Give up after this many failed polls in a row (the server is down). */
 const MAX_FAILED_POLLS = 10;
 
@@ -18,6 +19,23 @@ function pollMs() {
 }
 
 const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * The host's No or Esc ends the waiting hook with SIGTERM (#16, #17, Stage 1):
+ * then `close` closes what's on the page (given STOP_TIMEOUT_MS, as Claude
+ * Code is ending the hook), `cleanup` removes the local file, and the hook
+ * exits. Call it before the card is made, so a No while it's being made
+ * still closes it (a close for a card that never came gets a 404) (#16, audit).
+ * @param {(timeoutMs: number) => Promise<unknown>} close
+ * @param {() => void} cleanup
+ */
+export function closeOnStop(close, cleanup) {
+  process.once("SIGTERM", async () => {
+    await close(STOP_TIMEOUT_MS);
+    cleanup();
+    process.exit(0);
+  });
+}
 
 /**
  * Wait up to `waitMs` for the page. `settled` reads a reply: `{ value }` once

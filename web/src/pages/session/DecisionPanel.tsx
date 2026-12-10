@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { awaitingAnswer, forWhom, fromClaudeCode } from '../../lib/brief.ts'
+import { awaitingAnswer, forWhom, fromClaudeCode, kindName } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
 import DecisionControls from '../brief/DecisionControls.tsx'
@@ -80,7 +80,7 @@ export default function DecisionPanel({
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
         <div className="flex items-center gap-3">
-          <p className="text-sm font-medium text-muted">{PANEL_TITLE[decision.kind] ?? 'Decision'}</p>
+          <p className="text-sm font-medium text-muted">{kindName(decision.kind)?.title ?? 'Decision'}</p>
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
@@ -155,9 +155,6 @@ function FlipButton({ label, disabled, onClick, path }: { label: string; disable
     </button>
   )
 }
-
-/** The panel's title per kind: a permission prompt (#16), Claude's question (#17). */
-const PANEL_TITLE: Record<string, string> = { approval: 'Approval', question: "Claude's question" }
 
 /** One decision: its digest scrolling, its choice pinned at the bottom. */
 function DecisionView({

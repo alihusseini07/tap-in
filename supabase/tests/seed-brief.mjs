@@ -146,29 +146,32 @@ const listed = (command, match) => ({
 const asked = { why_you: "Claude Code is asking the host before this runs." };
 
 /**
- * A permission prompt shown on the page (#16), created at `created`, open
- * for the plugin's 3 minutes unless `extra` says how it went. Every column
- * set, since one insert of rows with different columns sends nulls.
+ * A row the host's Claude Code waits on (#16, #17): created at `created`,
+ * open for the plugin's wait (`waitMs`) unless `fields` say how it went.
+ * Every column set, since one insert of rows with different columns sends nulls.
  */
-function approvalRow(sessionId, created, question, brief, extra = {}) {
+function waitedRow(sessionId, kind, waitMs, created, question, fields) {
   return {
     session_id: sessionId,
-    kind: "approval",
+    kind,
     source: "claude",
-    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
     question,
-    brief,
     blocking: true,
     created_at: created,
-    deadline: new Date(Date.parse(created) + 180_000).toISOString(),
+    deadline: new Date(Date.parse(created) + waitMs).toISOString(),
     status: "open",
     answer: null,
     note: null,
     answered_by: null,
     answered_at: null,
     closed_reason: null,
-    ...extra,
+    ...fields,
   };
+}
+
+/** A permission prompt shown on the page (#16), open for the plugin's 3 minutes. */
+function approvalRow(sessionId, created, question, brief, extra = {}) {
+  return waitedRow(sessionId, "approval", 180_000, created, question, { tool_use_id: `toolu_fake_seed_${randomUUID()}`, brief, ...extra });
 }
 
 async function seed(server, variant) {
@@ -450,34 +453,17 @@ async function answerApproval(server, answer, note) {
   console.log(`${answer === "approve" ? "Approved" : "Denied"} "${waiting.question}" as Noor.`);
 }
 
-/**
- * One of Claude's questions on the page (#17), part `part` of the call
- * `callId`, created at `created` and open for the plugin's 5 minutes unless
- * `extra` says how it went. Every column set, as in approvalRow.
- */
+/** One of Claude's questions on the page (#17), part `part` of the call `callId`, open for the plugin's 5 minutes. */
 function questionRow(sessionId, callId, part, created, question, header, options, extra = {}) {
-  return {
-    session_id: sessionId,
-    kind: "question",
-    source: "claude",
+  return waitedRow(sessionId, "question", 300_000, created, question, {
     call_id: callId,
     part,
-    question,
     options,
     multi_select: false,
     brief: { header },
-    blocking: true,
-    created_at: created,
-    deadline: new Date(Date.parse(created) + 300_000).toISOString(),
-    status: "open",
-    answer: null,
     picks: null,
-    note: null,
-    answered_by: null,
-    answered_at: null,
-    closed_reason: null,
     ...extra,
-  };
+  });
 }
 
 /** Picks as the server stores them: the labels, and `answer` them joined. */
