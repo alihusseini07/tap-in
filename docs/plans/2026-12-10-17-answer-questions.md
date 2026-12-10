@@ -55,7 +55,7 @@ As in #16, reusing `decisions` gets the card, the panel, option rows with tap-th
   - `question_result(…)`: poll, or close with `timeout`, `terminal` (the host answered) or `stopped` (Esc). A close never overrides a viewer's answer that came first, except for the host-first race below. Returning a viewer's answer marks it delivered;
   - answering a question: one of its option labels, or for multi-select a list of them (Ali, Dec 10), and nothing past its deadline. `approve` and `reject` are refused;
   - `claim_answers` already takes only `choice` decisions; a test pins that questions stay out.
-- **A call with 2–4 questions is 2–4 decisions** (Ali, Dec 10). `decisions.tool_use_id` is unique, so each row's id is `<call id>:<n>`.
+- **A call with 2–4 questions is 2–4 decisions** (Ali, Dec 10), tied together by two new columns, `call_id` and `part` (Stage 2).
 - **Edge Function:** `question` and `question_result` actions, beside `gate` and `gate_result`.
 - pgTAP, `npm run db:types`, `docs/data-model.md`.
 
@@ -129,6 +129,25 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - browsers can't call the server functions.
 
   The tests are seen failing before the migration.
+
+**Stage 2 results (Dec 10):** done.
+- **Migration** `20261210144616_answer_questions.sql`:
+  - `decisions` gains `kind = 'question'`, plus `call_id`, `part`, `multi_select` and `picks`;
+  - new functions: `create_questions` and `question_result`, both server-only, and `answer_question` for browsers;
+  - `answer_decision` now refuses a question.
+- **Edge Function:** `question` and `question_result` added.
+- **Docs and types:** `docs/data-model.md` updated, `npm run db:types` regenerated, and four new fields added to three web test fixtures.
+- **Checks:**
+  - pgTAP: `supabase db reset` then `supabase test db` passed 427 tests. The 64 new ones in `questions.test.sql` failed before the migration.
+  - `deno check` passed (Docker, Deno 2.1.4).
+  - A `curl` smoke test of both actions on the local function passed. It covered create, repeat, bad input, poll, an unknown call, a bad close, the time-out and terminal closes, and the live-false reply after a stop.
+  - Web: typecheck and its 176 tests pass.
+- **Deviations:**
+  - **`call_id` and `part` columns,** not `<call id>:<n>` in `tool_use_id`. A call's rows are found without pattern matching (`_` is a `LIKE` wildcard in `toolu_…` ids), and `tool_use_id` stays the prompted call's id for the other kinds.
+  - **A new browser function, `answer_question`,** that takes a list of picks for multi-select. `answer_decision` keeps its one-label signature and refuses questions.
+  - **`decisions.answer` now holds up to 1,100 characters,** since a multi-select answer is up to five labels of 200 joined with ", ". `picks` keeps the labels themselves.
+  - **The host's answer closes as `terminal`, not `ran`.** It takes the host's picks, which are kept only if they're all the question's options, so text the host typed is never stored.
+  - **Esc (`stopped`) also clears viewers' answers** that Claude never got, since the hook answers all or none.
 
 ### Stage 3: Plugin
 

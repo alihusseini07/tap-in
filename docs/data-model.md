@@ -71,14 +71,16 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `prompt_id` | Claude Code's id for the turn (#5). A random id, not a secret. |
 | `started_at`, `finished_at`, `duration_ms` | |
 
-### `decisions`: one row per decision brief, or per permission prompt (#16)
+### `decisions`: one row per decision brief, per permission prompt (#16), or per question Claude asks (#17)
 
 | Column | Notes |
 | --- | --- |
 | `id` | uuid |
-| `kind` | #16. `choice` (a decision brief, the default) or `approval` (a permission prompt the host got while sharing, shown on the page so a viewer can answer it; see "Approvals" below) |
+| `kind` | #16. `choice` (a decision brief, the default) or `approval` (a permission prompt the host got while sharing, shown on the page so a viewer can answer it; see "Approvals" below). #17: `question` (one of Claude's `AskUserQuestion` questions; see "Questions" below). |
 | `session_id` | required. `ask_teammate` (#8) has to find its session when it creates the decision. |
-| `tool_use_id` | the `ask_teammate` call's id, or for an approval the prompted call's id; unique |
+| `tool_use_id` | the `ask_teammate` call's id, or for an approval the prompted call's id; unique. Null for a question. |
+| `call_id`, `part` | #17, questions only (and required for them). The `AskUserQuestion` call's id, and the question's place in it (0–3). Unique together: a call has up to four questions. |
+| `multi_select` | #17. Whether a question takes more than one option. False for the other kinds. |
 | `source` | `claude` (`ask_teammate`) or `host` (`/ask-teammate`: an `ask_teammate` call in the host's command turn, marked by the plugin's hooks, #11) |
 | `role`, `assignee` | who it's for ("designer", "Maya") |
 | `question` | the ask, in one line |
@@ -88,11 +90,12 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `blocking` | is Claude waiting on this? Drives the status line. |
 | `status` | `open`, `answered`, `provisional`, `escalated` or `cancelled` |
 | `deadline`, `fallback` | #19. `fallback` is `recommend` or `escalate`. |
-| `answer`, `note` | an option's label, or `approve` / `reject`, plus an optional note. `approve` and `reject` are accepted even when there are options; there, `approve` means "go with Claude's recommendation". |
+| `answer`, `note` | an option's label, or `approve` / `reject`, plus an optional note. `approve` and `reject` are accepted even when there are options; there, `approve` means "go with Claude's recommendation". For a question, its picks joined with ", " (up to 1,100 characters). |
+| `picks` | #17, questions only. The chosen labels, a viewer's or the host's, 1–5 of the question's options. Null when the host typed their own answer in the terminal, which is never stored. |
 | `answered_by`, `answered_by_user`, `answered_at` | display name, browser user id, time |
 | `delivered_at` | when the hook acknowledged returning the answer to Claude (#10); null means not yet |
 | `claim_id`, `claimed_at` | #10. The claim that holds the answer for delivery, and when it was made; the lease runs 60 s. Cleared by `answer_decision`. |
-| `closed_reason` | #16, approvals only. How one closed without a viewer's answer: `timeout` (nobody on the page answered in time; the prompt is the host's) or `terminal` (the host answered in their terminal: `answered`/`approve` if the call ran, `cancelled` for a no or Esc). Null otherwise. |
+| `closed_reason` | #16, approvals and (#17) questions. How one closed without a viewer's answer: `timeout` (nobody on the page answered in time; the prompt is the host's) or `terminal` (the host answered in their terminal: for an approval, `answered`/`approve` if the call ran, `cancelled` for a no or Esc; for a question, `answered` with the host's picks, or `cancelled` for Esc). Null otherwise. |
 
 **`brief` shape** (display only; the page renders it):
 
@@ -141,6 +144,14 @@ Empty fields are left out.
 - No `/d/` link: viewers see it through the session they joined.
 - Its answer goes back only through the waiting hook, never through `claim_answers`.
 
+**Questions (#17).** While a session is shared, the plugin's PermissionRequest hook puts each `AskUserQuestion` call on the page: one `question` per question, 1–4 per call (`create_questions`). It waits for viewers' answers (`question_result`), while the host can still answer in their terminal.
+- `options` are the question's options, `{label, tradeoff}`, with Claude's description as the `tradeoff`; `brief.header` is its short header. All of it is redacted on the laptop.
+- A viewer answers with `answer_question`: one option, or for `multi_select` one or more. `answer_decision` refuses a question.
+- `blocking = true`; `deadline` is when the hook stops waiting (5 minutes, Ali, Dec 10). Past it, `answer_question` refuses it.
+- No `/d/` link.
+- **All or none:** the hook hands Claude every part's answer at once, only when every part has a viewer's answer. Claude Code drops questions left out of an answer, rather than asking the host (#17, Stage 1).
+- Their answers go back only through the waiting hook, never through `claim_answers`.
+
 ### `steers`: notes from viewers to Claude
 
 | Column | Notes |
@@ -170,12 +181,13 @@ Each runs with the owner's rights and checks the caller itself.
 | Function | Does | Errors |
 | --- | --- | --- |
 | `join_session(p_token, p_display_name)` | joins the link's session and returns `{session_id, decision_id}`; a blank name keeps the browser's earlier name in that session, or becomes "Guest" on a first join | `28000` not signed in; `P0002` invalid or revoked link |
-| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering), and for an approval only before its deadline (#16). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed, or an approval has timed out; `22023` not an option, `approve` or `reject`; `23514` note over 2,000 characters |
+| `answer_decision(p_decision_id, p_answer, p_note)` | records the answer, note and who answered, sets `status = 'answered'`, and clears `delivered_at` and any claim (#10) so the answer reaches Claude. Works while the decision is `open`, `provisional` (overturning Claude's fallback, #19) or `escalated` (the backup answering), and for an approval only before its deadline (#16). Not for a question (#17). | `P0002` no such decision, or not a viewer (the same error either way); `P0001` the decision is closed, or an approval has timed out; `22023` not an option, `approve` or `reject`, or a question; `23514` note over 2,000 characters |
+| `answer_question(p_decision_id, p_picks, p_note)` | #17. Answers one of Claude's questions: records the picks (trimmed), `answer` (them joined with ", "), the note and who answered, and sets `status = 'answered'`. Only while it's `open` and before its deadline. | `P0002` no such question, or not a viewer; `P0001` closed, or timed out; `22023` not a question, no picks, more than one for a single-choice question, the same option twice, or a pick that isn't one of its options; `23514` note over 2,000 characters |
 | `send_steer(p_session_id, p_body)` | posts a trimmed steer as the viewer | `P0002` not a viewer; `23514` empty, missing or over 2,000 characters |
 
-## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #43)
+## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43)
 
-The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `steers.test.sql`, `idle_sessions.test.sql`, `approvals.test.sql`).
+The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't: `execute` is revoked from `anon` and `authenticated`, and pgTAP checks it (`supabase/tests/database/collaborate.test.sql`, `steps.test.sql`, `decisions.test.sql`, `answers.test.sql`, `steers.test.sql`, `idle_sessions.test.sql`, `approvals.test.sql`, `questions.test.sql`).
 
 | Function | Does |
 | --- | --- |
@@ -189,6 +201,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 | `ack_steers(p_claude_session_id, p_claim_id)` | #14. Sets `delivered_at` on the session's steers that claim still holds; returns how many. Works after the session stopped. |
 | `create_approval(p_claude_session_id, p_tool_use_id, p_question, p_brief, p_wait)` | #16. Puts a permission prompt on the page: an open, blocking `approval` with no options and `deadline = now() + p_wait`, for a **live** session only (no row otherwise, nothing written). Returns `{decision_id, reused}`. Idempotent on the call id (required); one from another session gives `22023`, as does a wait outside 10 seconds to 10 minutes. No link. Takes a share lock on the session row, like `create_decision`. |
 | `approval_result(p_claude_session_id, p_tool_use_id, p_close, p_duration_ms)` | #16. Returns the live session's approval for that call: `status`, `answer`, `note`, `answered_by`, `closed_reason`; no row for an unknown call or a session that isn't live. `p_close` closes it first: `timeout` (still open: `cancelled`, `timeout`), `ran` (the host approved in the terminal: `answered`, `approve`, `terminal`) or `stopped` (the host said no or pressed Esc: `cancelled`, `terminal`); `ran` and `stopped` also apply after a time-out, and `ran` with `p_duration_ms` (how long the call ran) also applies over a viewer's answer given after the call started: the host's Yes came first, so that answer changed nothing; and `ran` overrides a viewer's deny whatever its timing, since a call that ran wasn't denied (#16, audit). Otherwise a close never overrides a viewer's answer, and each is one `UPDATE` that Postgres re-checks after a row lock, so a viewer's answer that commits first is returned and a later one is refused. Returning a viewer's answer sets `delivered_at`. `22023` for another `p_close`. |
+| `create_questions(p_claude_session_id, p_call_id, p_questions, p_wait)` | #17. Puts one `AskUserQuestion` call on the page: an open, blocking `question` per question, with `call_id`, `part`, its options, `multi_select`, its `brief` and `deadline = now() + p_wait`, for a **live** session only (no rows otherwise, nothing written). `p_questions` is 1–4 objects `{question, options: [{label, tradeoff?}], multi_select?, brief?}`, with 2–5 options of different labels each. Returns `{decision_id, part, reused}` per question. Idempotent on the call id (required); one from another session gives `22023`, as do bad questions and a wait outside 10 seconds to 10 minutes; the table's checks give `23514` (lengths, a label over 200). No link. Takes a share lock on the session row. |
+| `question_result(p_claude_session_id, p_call_id, p_close, p_picks)` | #17. Returns the live session's questions for that call, one row per part: `decision_id`, `part`, `status`, `answer`, `picks`, `note`, `answered_by`, `closed_reason`; no rows for an unknown call or a session that isn't live. `p_close` closes them first: `timeout` (the parts still open: `cancelled`, `timeout`), `terminal` (the host answered in the terminal and Claude got their answer: every part `answered`, `terminal`, viewers' answers included; `p_picks` is the host's labels per part, kept only where they're all the part's options) or `stopped` (the host pressed Esc: every undelivered part `cancelled`, `terminal`, viewers' answers included). A host's `terminal` close is never changed again. Once every part has a viewer's answer, they're all marked delivered. `22023` for another `p_close`. |
 | `session_last_seen(p_session_id)` | #43. When the host's plugin last wrote anything for the session: the latest of the session's `created_at`, its links' `created_at` (a new link when it's shared again), its steps' `started_at` and `finished_at`, and its decisions' `created_at`. Worked out rather than stored, so no event writes the `sessions` row (that would send every viewer a Realtime update per step). A teammate's answer or steer doesn't count. |
 | `end_idle_sessions(p_idle)` | #43. For a host who vanished without a SessionEnd hook (a crash, `kill -9`). Ends every `live` session whose `session_last_seen` is older than `p_idle`, through `stop_sharing` (links revoked, `ended`, so the #13 trigger tells open pages). Each session is locked (`skip locked`) and checked again first, so an event arriving meanwhile keeps it live; running it twice is safe. Returns how many it ended; `22023` for an interval under a minute. **`pg_cron` runs it every 5 minutes with 60 minutes** (job `end-idle-sessions`, Ali, Dec 9), so a vanished host's links close within about 65 minutes. |
 | `broadcast_session_ended()` | #13. A trigger, not called directly: when a session's status turns `ended`, sends `ended` on the public Broadcast topic `session:<id>` (see Realtime). |
@@ -205,6 +219,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 - `ask` (#8): `{action, session_id, question, tool_use_id?, source?, role?, assignee?, options?, recommendation?, recommendation_reason?, brief?, blocking?}` returns `{url, decision_id, reused}`, where `url` is `TAP_IN_WEB_URL` plus `/d/<token>`. It records the decision through `create_decision`. A session that isn't live gets `409 {"error": "not live"}`: the plugin starts sharing first (Ali, Dec 9). A field that's present but empty, the wrong type or too long gets `400`, never a silent drop; so does a `brief` over 40,000 characters as JSON, and anything `create_decision` refuses (`22023`, `23514`). The plugin redacts every field before sending.
 - `gate` (#16): `{action, session_id, tool_use_id, question, brief?, wait_s?}` returns `{decision_id, reused}` through `create_approval` (`wait_s` 10–600, default 180), or `{"live": false}` when the session isn't live. A bad field, a `brief` over 40,000 characters as JSON, or anything `create_approval` refuses gets `400`.
 - `gate_result` (#16): `{action, session_id, tool_use_id, close?, duration_ms?}` (`duration_ms` with `ran`) returns `{status, answer, note, answered_by, closed_reason}` through `approval_result`; `{"live": false}` when the session isn't live; `404` for an unknown call. `close` is `timeout`, `ran` or `stopped`.
+- `question` (#17): `{action, session_id, tool_use_id, questions, wait_s?}` returns `{decisions: [{decision_id, part, reused}]}` through `create_questions` (`wait_s` 10–600, default 300), or `{"live": false}` when the session isn't live. A bad field, more than four questions, over 40,000 characters as JSON, or anything `create_questions` refuses gets `400`.
+- `question_result` (#17): `{action, session_id, tool_use_id, close?, picks?}` (`picks` with `terminal`) returns `{parts: [...]}` through `question_result`; `{"live": false}` when the session isn't live; `404` for an unknown call. `close` is `timeout`, `terminal` or `stopped`.
 - `project` is cut down to the folder name.
 - Bad input gets `400 {"error": "bad request"}`.
 - Logs hold row ids, event names and counts only, never the token, Claude's session id or content.

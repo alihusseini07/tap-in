@@ -2,7 +2,8 @@
 // MCP server (#8). Plans: docs/plans/2026-12-08-4-collaborate.md,
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
 // docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md,
-// docs/plans/2026-12-09-14-steer-box.md, docs/plans/2026-12-09-16-approval-gate.md.
+// docs/plans/2026-12-09-14-steer-box.md, docs/plans/2026-12-09-16-approval-gate.md,
+// docs/plans/2026-12-10-17-answer-questions.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -46,6 +47,21 @@
 //        (#16: the hook polls the approval, or closes it, through
 //        approval_result), {"live": false} when the session isn't live, or
 //        404 for an unknown call.
+//   {"action": "question", "session_id": "<uuid>", "tool_use_id", "questions",
+//    "wait_s"?}
+//     -> {"decisions": [{"decision_id", "part", "reused"}]}   (#17: an
+//        AskUserQuestion call shown on the page, one decision per question,
+//        through create_questions; `questions` is 1–4
+//        {question, options: [{label, tradeoff?}], multi_select?, brief?})
+//        or {"live": false} when the session isn't live.
+//   {"action": "question_result", "session_id": "<uuid>", "tool_use_id",
+//    "close"?: "timeout" | "terminal" | "stopped", "picks"?}
+//     -> {"parts": [{"decision_id", "part", "status", "answer", "picks",
+//         "note", "answered_by", "closed_reason"}]}   (#17: the hook polls
+//        the call's questions, or closes them, through question_result;
+//        `picks` with `terminal` is the host's labels per part),
+//        {"live": false} when the session isn't live, or 404 for an
+//        unknown call.
 //   `kind` is "prompt" or "notice" on UserPromptSubmit, and "reply" on Stop
 //   (Claude's final reply for the turn, #6).
 //   The plugin builds every field on the laptop and redacts secrets in it
@@ -307,6 +323,48 @@ export default {
         if (!data) return (await notLive("gate_result")) ?? Response.json({ error: "no such approval" }, { status: 404 });
         if (close) console.log(JSON.stringify({ action: "gate_result", close, status: data.status }));
         return Response.json(data);
+      }
+
+      case "question": {
+        // #17: Claude's AskUserQuestion call, one decision per question.
+        const toolUseId = shortString(body, "tool_use_id");
+        const questions = body.questions;
+        const waitS = body.wait_s ?? 300;
+        if (!toolUseId || !Array.isArray(questions) || questions.length < 1 || questions.length > 4) return badRequest();
+        if (!questions.every((q) => plainObject(q)) || JSON.stringify(questions).length > MAX_BRIEF_JSON) return badRequest();
+        if (typeof waitS !== "number" || !Number.isInteger(waitS) || waitS < 10 || waitS > 600) return badRequest();
+        const { data, error } = await db.rpc("create_questions", {
+          p_claude_session_id: sessionId,
+          p_call_id: toolUseId,
+          p_questions: questions,
+          p_wait: `${waitS} seconds`,
+        });
+        if (error?.code === "22023" || error?.code === "23514") return badRequest();
+        if (error) return serverError("question", error);
+        const rows = (data ?? []) as { decision_id: string; part: number; reused: boolean }[];
+        if (!rows.length) return Response.json({ live: false });
+        console.log(JSON.stringify({ action: "question", parts: rows.length, reused: rows[0].reused }));
+        return Response.json({ decisions: rows });
+      }
+
+      case "question_result": {
+        // #17: the waiting hook polls the call's questions, or closes them.
+        const toolUseId = shortString(body, "tool_use_id");
+        const close = body.close ?? null;
+        const picks = body.picks ?? null;
+        if (!toolUseId || (close !== null && close !== "timeout" && close !== "terminal" && close !== "stopped")) return badRequest();
+        if (picks !== null && (!Array.isArray(picks) || JSON.stringify(picks).length > 10_000)) return badRequest();
+        const { data, error } = await db.rpc("question_result", {
+          p_claude_session_id: sessionId,
+          p_call_id: toolUseId,
+          p_close: close ?? undefined,
+          p_picks: close === "terminal" && picks ? picks : undefined,
+        });
+        if (error) return serverError("question_result", error);
+        const parts = (data ?? []) as Record<string, unknown>[];
+        if (!parts.length) return (await notLive("question_result")) ?? Response.json({ error: "no such question" }, { status: 404 });
+        if (close) console.log(JSON.stringify({ action: "question_result", close, parts: parts.length }));
+        return Response.json({ parts });
       }
 
       default:

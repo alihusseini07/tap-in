@@ -85,6 +85,10 @@ function decision(patch: Partial<Decision> = {}): Decision {
     claimed_at: null,
     kind: 'choice',
     closed_reason: null,
+    call_id: null,
+    part: null,
+    multi_select: false,
+    picks: null,
     created_at: '2026-12-09T10:01:00Z',
     ...patch,
   }
