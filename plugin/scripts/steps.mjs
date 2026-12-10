@@ -18,7 +18,7 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact } from "./redact.mjs";
-import { ASK_TOOL, SET_PROMPT_TOOL, forWhom } from "./share.mjs";
+import { ASK_TOOL, SET_PROMPT_TOOL } from "./share.mjs";
 
 /** Longest summary or result sent (the table allows 500). */
 const MAX_LINE = 200;
@@ -199,10 +199,11 @@ function toolSummary(tool, input, cwd, clean) {
       return "Asking the host a question";
     case "ToolSearch":
       return "Loading a tool";
-    // Tap In's own tools (#8). Who the brief is for, not the brief: the
-    // decision row carries that, and the live page shows it.
+    // Tap In's own tools (#8). Not the brief: the decision row carries it.
+    // Not who it's for either: Claude picks the role, nobody is sent
+    // anything, and the page doesn't show it (#88).
     case ASK_TOOL:
-      return `Asking ${forWhom(text("role", 60), text("assignee", 60))}`;
+      return "Writing a decision brief";
     case SET_PROMPT_TOOL:
       return "Changing when Tap In asks the host";
   }

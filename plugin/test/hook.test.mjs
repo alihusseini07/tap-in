@@ -499,7 +499,7 @@ const SUMMARIES = [
   ["TodoWrite", { todos: [{ content: LOCAL_TOOL_INPUT }] }, "Updating the to-do list"],
   ["AskUserQuestion", { questions: [{ question: LOCAL_TOOL_INPUT }] }, "Asking the host a question"],
   ["ToolSearch", { query: "select:WebSearch" }, "Loading a tool"],
-  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: LOCAL_TOOL_INPUT }, "Asking a teammate"],
+  ["mcp__plugin_tap-in_tapin__ask_teammate", { question: LOCAL_TOOL_INPUT }, "Writing a decision brief"],
   ["mcp__plugin_tap-in_tapin__set_ask_prompt", { prompt: "always" }, "Changing when Tap In asks the host"],
   ["mcp__fake_server__do_thing", { anything: LOCAL_TOOL_INPUT }, "Using `do_thing` (`fake_server`)"],
   ["SomeNewTool", { anything: LOCAL_TOOL_INPUT }, "Using `SomeNewTool`"],
@@ -1219,9 +1219,11 @@ const askEvent = (/** @type {string} */ name, /** @type {Record<string, unknown>
     tool_name: ASK_TOOL,
     tool_use_id: ASK_ID,
     tool_input: { question: "One-step or two-step sign-up?", role: "designer", assignee: "Maya" },
-    tool_response: [{ type: "text", text: "Sent to Maya (designer)." }],
+    tool_response: [{ type: "text", text: "Brief ready for Maya (designer)." }],
     ...extra,
   });
+/** What a success message must never say: nobody is notified (#88). */
+const NOT_SENT_TO = /\bsent (it |the brief )?to\b|\bsent (a|the) brief\b/i;
 const writeSettings = (/** @type {Record<string, unknown>} */ settings) => {
   writeFileSync(join(home, "settings.json"), JSON.stringify(settings));
 };
@@ -1246,8 +1248,9 @@ test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it s
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.hookEventName, "PreToolUse");
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
-  assert.match(o.hookSpecificOutput.permissionDecisionReason, /start sharing this session/);
-  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Maya \(designer\)/);
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /^Tap In: making a brief for Maya \(designer\) will start sharing this session\./);
+  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Nobody is notified: you pass the brief's link on\./);
+  assert.doesNotMatch(o.hookSpecificOutput.permissionDecisionReason, NOT_SENT_TO);
   assert.equal(requests.length, 0);
 });
 
@@ -1259,12 +1262,12 @@ test("ask_teammate PreToolUse, a stop-pending share counts as not shared: forces
   assert.equal(out(r.stdout).hookSpecificOutput.permissionDecision, "ask");
 });
 
-test("ask_teammate PreToolUse, shared (default setting): no forced prompt; the step reads Asking Maya (designer)", async () => {
+test("ask_teammate PreToolUse, shared (default setting): no forced prompt; the step reads Writing a decision brief", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   assert.equal(r.stdout, "");
-  assert.equal(requests[0]?.body.summary, "Asking Maya (designer)");
+  assert.equal(requests[0]?.body.summary, "Writing a decision brief");
 });
 
 test("ask_teammate PreToolUse, shared, ask_prompt always: forces the prompt for every brief", async () => {
@@ -1274,19 +1277,25 @@ test("ask_teammate PreToolUse, shared, ask_prompt always: forces the prompt for 
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
-  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Send this brief to Maya \(designer\)/);
+  assert.equal(o.hookSpecificOutput.permissionDecisionReason, "Tap In: make a brief for Maya (designer)? Nobody is notified: you pass its link on.");
   assert.equal(requests.length, 1, "the step is still sent");
 });
 
-test("ask_teammate step without an assignee reads Asking the designer; the role is redacted", async () => {
+test("#88: the ask_teammate step never names the role or the person, which the page doesn't show", async () => {
   freshHome();
   seedShare(SESSION);
   await runHook("PreToolUse", askEvent("PreToolUse", { tool_input: { question: "Q?", role: "designer" } }));
-  assert.equal(requests[0]?.body.summary, "Asking the designer");
+  assert.equal(requests[0]?.body.summary, "Writing a decision brief");
   requests = [];
   const key = fakeKey("r");
   await runHook("PreToolUse", askEvent("PreToolUse", { tool_input: { question: "Q?", role: key } }));
   assert.ok(!JSON.stringify(requests[0]?.body).includes(key));
+});
+
+test("#88: with no role or name, the forced prompt says the brief is for a teammate", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", askEvent("PreToolUse", { tool_input: { question: "Q?" } }));
+  assert.match(out(r.stdout).hookSpecificOutput.permissionDecisionReason, /^Tap In: making a brief for a teammate will start sharing this session\./);
 });
 
 test("a call id that isn't safe as a file name: no call file", async () => {
@@ -1313,7 +1322,8 @@ test("ask_teammate PostToolUse: shows the host the brief link, then deletes the 
   mkdirSync(join(home, "calls"), { recursive: true });
   writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL } }));
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
-  assert.equal(out(r.stdout).systemMessage, `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
+  assert.equal(out(r.stdout).systemMessage, `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`);
+  assert.doesNotMatch(out(r.stdout).systemMessage, NOT_SENT_TO);
   assert.equal(existsSync(callFile(ASK_ID)), false);
   assert.equal(requests.length, 1, "the step is still sent");
 });
@@ -1331,7 +1341,7 @@ test("ask_teammate PostToolUse after starting sharing: the sharing line first, t
   assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer \(a note wakes Claude when it's idle\), answer Claude's questions, and approve or deny actions Claude asks you about: /);
   assert.ok(lines[0].includes(FAKE_URL));
   assert.match(lines[0], /secrets redacted/);
-  assert.equal(lines[1], `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
+  assert.equal(lines[1], `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`);
 });
 
 test("#78: with wake_on_notes off, the sharing message and the consent prompt don't say a note wakes Claude", async () => {
@@ -1504,7 +1514,7 @@ test("the forced prompt says the note goes with the brief, only when there is on
   writeSettings({ ask_prompt: "always" });
   await runHook("UserPromptSubmit", askCommand());
   const always = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
-  assert.match(always.permissionDecisionReason, /Send this brief to Maya \(designer\)\? Your note goes with it\./);
+  assert.match(always.permissionDecisionReason, /make a brief for Maya \(designer\)\? Nobody is notified: you pass its link on\. Your note goes with it\./);
 });
 
 test("command files over a day old are swept at the next ask_teammate PreToolUse", async () => {
@@ -1713,7 +1723,7 @@ test("ask_teammate's own PostToolUse keeps its brief line next to an answer", as
   deliverReply = claimReply(claimed());
   const o = out((await runHook("PostToolUse", askEvent("PostToolUse"))).stdout);
   assert.deepEqual(o.systemMessage.split("\n"), [
-    `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`,
+    `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`,
     ...answerLines("Two-step"),
   ]);
   assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);

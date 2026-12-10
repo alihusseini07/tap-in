@@ -16,8 +16,10 @@
 // - starts sharing if the session isn't shared (Ali, Dec 9), but only when
 //   the call file says the hook made Claude Code ask the host for this call
 //   (`may_start`). The hook can fail open, so the server checks;
-// - sends the brief to the Edge Function, and says "Sent" only when the
-//   server confirms the decision. Fields outside the schema are never sent;
+// - sends the brief to the Edge Function, and says "Brief ready" only when
+//   the server confirms the decision. Fields outside the schema are never
+//   sent. It never says the brief went to anyone: Tap In notifies nobody,
+//   and the host passes the link on (#88);
 // - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
 //   sends `source: "host"` and the host's note as `brief.host_note`,
 //   redacted and cut to 280 characters (prepareHostNote).
@@ -124,12 +126,12 @@ async function askTeammate(args, toolUseId) {
     sent: started ? { who, brief_url: briefUrl, session_url: started } : { who, brief_url: briefUrl },
   });
   const lines = [
-    `Sent to ${who}. Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.`,
+    `Brief ready for ${who}. Tap In notifies nobody: the host passes the brief link on. Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.`,
     `Give the host this brief link to pass on: ${briefUrl}`,
   ];
   if (started) {
     lines.push(
-      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
+      `Tap In started sharing this session for the brief: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
     );
   }
   return result(lines.join("\n"));
@@ -142,7 +144,7 @@ function setAskPromptTool(args) {
   setAskPrompt(prompt);
   return result(
     prompt === "always"
-      ? "Tap In will now ask the host before every brief is sent."
+      ? "Tap In will now ask the host before every brief."
       : "Tap In will now ask the host only when a brief would start sharing this session.",
   );
 }

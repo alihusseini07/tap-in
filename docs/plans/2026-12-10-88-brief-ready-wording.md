@@ -17,6 +17,7 @@
 - **Claude's success word is "Brief ready"**, not "Sent": Claude echoed "Sent" in the demo. The skill checks for "Brief ready". Failures keep "Not sent", which is still true (nothing left the laptop).
 - **The page doesn't show the role for now** ("disable this for now, leave it for when we have accounts adding their roles"). It replaces the issue's "label it as Claude's suggestion". `role` and `assignee` are still sent and stored as today; only the page stops showing them. #84 brings a real recipient back.
 - **When the host names no one, the brief says "a teammate".** The skill tells Claude to set `role` and `assignee` only from the host's words. Claude's own `ask_teammate` calls (outside the command) still pick a role, and the terminal still shows it ("Brief ready for the team lead"), as Claude's suggestion of who to pass it to.
+- **`role` becomes optional** (Ali, Dec 10, during Stage 1). "A teammate" needs a brief with no role, but the tool's schema and `prepareAsk` required one. The server and the table already took a brief without it. The fields, limits and what's sent don't change: a brief with no role just sends none. The tool's description still asks Claude for a role on its own calls ("Leave it out only when told to").
 
 ## Approach
 
@@ -54,13 +55,20 @@ Why this over keeping the role on the page as "Claude suggests: …": Ali's call
 
 Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
 
-### Stage 1: the plugin's wording
+### Stage 1: the plugin's wording ✅
 
 - Goal: nothing in the terminal or Claude's reply says a brief was sent to someone; the host is told to pass the link on.
 - Changes: `mcp.mjs`, `hook.mjs`, `brief.mjs`, `steps.mjs`, `skills/ask-teammate/SKILL.md`, their tests; CLAUDE.md, `docs/plan.md`, `docs/data-model.md`.
 - Verify:
   - `npm test -w plugin`, `npm run typecheck`, `npm run validate:plugin`;
   - a real interactive session, `claude --plugin-dir plugin` (hosted server), in a throwaway project: `/tap-in:ask-teammate` with no words, then `/tap-in:ask-teammate designer: …`. Check the consent prompt, the line under the call, and what Claude says. (Interactive: `-p` declines the forced prompt.) Stop sharing after.
+- **Done (Dec 10).**
+  - Tests first: against the committed scripts, the 10 changed or new hook tests and 7 MCP tests failed; with the change, `npm test -w plugin` passes (308), and `npm run typecheck` and `npm run validate:plugin` pass.
+  - Real sessions, on the hosted server. There's no tmux here to drive an interactive session, so each run was one `claude -p` with `--input-format stream-json`: several prompts in one session. It ran `/tap-in:collaborate` first, so the brief didn't need the forced prompt, and allowed `ask_teammate` with `--allowedTools`. Each run's share ended with the run.
+    - Bare `/tap-in:ask-teammate`, after a turn naming an open decision: Claude sent no role and no name. The reply was "Brief ready for a teammate. Tap In notifies nobody: the host passes the brief link on. …". The host's line was "Tap In: brief ready for a teammate. Send them this link: …/d/…". Claude told the host "The brief is ready. Here's the link to pass on to a teammate".
+    - `/tap-in:ask-teammate designer: …`: role `designer`, no name. The host's line was "Tap In: brief ready for the designer. Send them this link: …". Claude said "The brief for the designer is ready. Send them this link".
+    - Not seen live: the consent prompt's wording, which unit tests pin. It's in the manual check after merge.
+  - Deviation: `role` is optional (see Decisions). `steps.mjs` no longer imports `forWhom`.
 
 ### Stage 2: the page drops the role
 
