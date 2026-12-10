@@ -134,27 +134,24 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // #10: answer under the joined name, or ask for one at answer time (a /d/
   // link in a browser with no name), then remember it.
   const viewer = answeredAs ?? name
-  const answeringFor = (d: Decision): Answering => ({
-    needsName: !viewer.trim(),
-    send: async (answer, note, given) => {
-      const result = await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note })
-      if (result.ok && given !== null) {
-        localStorage.setItem(NAME_KEY, given.trim())
-        setAnsweredAs(given.trim())
-      }
-      return result
-    },
-  })
-  // #14: a note to Claude, under the joined name, or a name asked for in the
-  // note bar (a /d/ link with none), then remembered as an answer's is.
-  const sendNote = async (body: string, given: string | null) => {
-    if (!state.session) return { ok: false as const, reason: 'failed' as const }
-    const result = await sendSteer(client, { token, sessionId: state.session.id, name: given, body })
+  /** A name given while answering or sending a note is remembered once the send works (#10, #14). */
+  const rememberName = <R extends { ok: boolean }>(result: R, given: string | null): R => {
     if (result.ok && given !== null) {
       localStorage.setItem(NAME_KEY, given.trim())
       setAnsweredAs(given.trim())
     }
     return result
+  }
+  const answeringFor = (d: Decision): Answering => ({
+    needsName: !viewer.trim(),
+    send: async (answer, note, given) =>
+      rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given),
+  })
+  // #14: a note to Claude, under the joined name, or a name asked for in the
+  // note bar (a /d/ link with none), then remembered as an answer's is.
+  const sendNote = async (body: string, given: string | null) => {
+    if (!state.session) return { ok: false as const, reason: 'failed' as const }
+    return rememberName(await sendSteer(client, { token, sessionId: state.session.id, name: given, body }), given)
   }
   // Flip through what still needs an answer (Ali, Dec 9). An answered
   // decision opened from its card shows on its own; one answered while open
