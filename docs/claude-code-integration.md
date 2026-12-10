@@ -59,7 +59,7 @@ For each event, the script:
 - **`systemMessage`** in the JSON shows a message to the user.
 - **Plugin paths:** `${CLAUDE_PLUGIN_ROOT}` (the installed plugin folder) and `${CLAUDE_PLUGIN_DATA}` (a data folder that survives updates). Both are also exported as environment variables.
 - **Exec form** (`command` plus `args`) runs with no shell, so paths with spaces are safe.
-- **Background hooks:** `async: true` runs the hook in the background, "which means the hook can't block or rewrite the result". Only useful for pure logging.
+- **Background hooks:** `async: true` runs the hook in the background, "which means the hook can't block or rewrite the result". Only useful for pure logging. `asyncRewake: true` also runs in the background, and exit 2 wakes Claude: see "Waking an idle Claude" (#78).
 
 ### Cost, timeouts and failing open
 
@@ -448,6 +448,35 @@ Other controls:
 
 - A top-level `decision: "block"` plus `reason` works on UserPromptSubmit, PostToolUse, Stop and others.
 - On Stop, exit code 2 keeps Claude working instead of stopping.
+
+## Waking an idle Claude: `asyncRewake` (tested in #78, Stage 1)
+
+An idle session runs no hooks, so `additionalContext` can't reach it. A command hook with `asyncRewake: true` runs in the background, and when it exits with code 2 it wakes Claude, even when the session is idle. Tap In's listener is a second Stop hook with it (plan: `docs/plans/2026-12-10-78-wake-claude.md`).
+
+**Tested in #78, Stage 1** (Dec 10, pinned 2.1.337, a throwaway plugin; interactive sessions driven with `expect`, plus one `-p` run):
+
+| Check | Result |
+| --- | --- |
+| `asyncRewake`, `rewakeMessage`, `rewakeSummary` and `timeout: 3600` in a plugin's `hooks.json` | **Accepted** by `claude plugin validate --strict`, with no warning. The CLI marks the two `rewake*` keys `@internal`, so they may change. |
+| Exit 2 from the background Stop hook, Claude idle | **Woke Claude within a second**, and Claude acted on the text (it repeated each marker word). |
+| What Claude gets | A `<task-notification>` whose `<summary>` is `rewakeSummary`, then a system reminder: `rewakeMessage`, a space, and the hook's **stderr, or stdout if stderr is empty** (stderr wins when both have text). Without `rewakeMessage` the prefix is `Stop hook blocking error from command "…":`. |
+| What the host sees | One line in the transcript, `⏺ <rewakeSummary>` (default "Stop hook feedback"). It's fixed per hook: a `rewakeSummary` printed as JSON on stdout was ignored (the CLI honours it only for plugins from Anthropic's official marketplace). |
+| UserPromptSubmit for the woken turn | **It fires**, and its `prompt` is that whole `<task-notification>` text, the note included. The woken turn's Stop has `stop_hook_active: true`. |
+| The host typing when a wake arrives | Their half-typed draft stayed in the input box while the woken turn ran. |
+| Exit 0 | No wake, and nothing shown to the host. |
+| `/clear` with a listener running | **The old listener kept running** into the new conversation (SessionEnd fired with the old id; SessionStart `clear`; then the new conversation's Stop started a second listener). Nothing stops it but the hook itself. |
+| `/exit` | Every running listener got SIGTERM. |
+| `-p` | **The hook ran in line:** the run's Stop waited for the listener (20 s in the test) before the run ended. The hook saw `CLAUDE_CODE_ENTRYPOINT=sdk-cli` (`cli` interactively). The CLI backgrounds `asyncRewake` only when interactive or with streaming input. |
+
+Read from the CLI's code, not tested:
+- **The wake cap:** `CLAUDE_CODE_STOP_HOOK_BLOCK_CAP`, default 8. Wakes are counted per event and command; a run of 2 s or more resets the count, and so does a real prompt. Past the cap, the text is held for the next turn, not dropped. A listener that waits for notes runs well over 2 s.
+- **The timeout:** without `timeout`, 600 s.
+
+So Tap In's listener:
+- exits at once under `sdk-*` entrypoints, so a `-p` run never waits on it;
+- gives up when its session's lock goes, which SessionEnd and the host's next prompt delete;
+- writes its text to stdout only, with a fixed `rewakeMessage`;
+- starts even when `stop_hook_active` is true.
 
 ## Approvals: PreToolUse `permissionDecision`
 
