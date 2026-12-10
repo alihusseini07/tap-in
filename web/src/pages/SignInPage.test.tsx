@@ -55,9 +55,9 @@ afterEach(() => {
   localStorage.clear()
 })
 
-function show(path = '/sign-in?next=%2Fconnect%2Ffake-token') {
+function show(path = '/sign-in?next=%2Fconnect%2Ffake-token', state?: unknown) {
   render(
-    <MemoryRouter initialEntries={[path]}>
+    <MemoryRouter initialEntries={[{ pathname: path.split('?')[0], search: path.includes('?') ? `?${path.split('?')[1]}` : '', state }]}>
       <Routes>
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/connect/:token" element={<p>Approve page</p>} />
@@ -108,6 +108,7 @@ test('typing moves box to box; a wrong code says so and empties the boxes', asyn
   }
   expect((await screen.findByRole('alert')).textContent).toMatch(/doesn't match, or it has expired/)
   expect((screen.getByLabelText('Digit 1 of 6') as HTMLInputElement).value).toBe('')
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Digit 1 of 6')))
 })
 
 test('"Send a new code" waits 30 seconds first', async () => {
@@ -129,4 +130,9 @@ test('already signed in with a name: straight on to where it was going', async (
   fake.profile = { display_name: 'Noor' }
   show()
   expect(await screen.findByText('Approve page')).toBeTruthy()
+})
+
+test('after signing out on the account page, the sign-in page says so', async () => {
+  show('/sign-in', { signedOut: true })
+  expect((await screen.findByRole('status')).textContent).toBe('You signed out of this browser.')
 })

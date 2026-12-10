@@ -32,6 +32,9 @@ export default function ConnectCode({
 }) {
   const [view, setView] = useState<View>({ step: 'making' })
   const [copied, setCopied] = useState(false)
+  // Copy failed (no clipboard access): say so, and select the command instead.
+  const [copyFailed, setCopyFailed] = useState(false)
+  const commandText = useRef<HTMLElement>(null)
   const result = useRef<HTMLParagraphElement>(null)
   // Only the newest request's code is shown: a new code replaces the old one
   // on the server, so an older reply arriving late must be ignored.
@@ -117,12 +120,23 @@ export default function ConnectCode({
       <div className={panel}>
         <p className="font-medium">In Claude Code, type:</p>
         <div className="flex items-center gap-2 rounded-control bg-fill py-1 pr-1 pl-3">
-          <code className="min-w-0 flex-1 font-mono text-base break-words">{command}</code>
+          <code ref={commandText} className="min-w-0 flex-1 font-mono text-base break-words select-all">
+            {command}
+          </code>
           <button
             type="button"
             className={quietButton}
             onClick={() => {
-              void navigator.clipboard?.writeText(command).then(() => setCopied(true))
+              const fail = () => {
+                setCopyFailed(true)
+                const text = commandText.current
+                if (text) window.getSelection()?.selectAllChildren(text)
+              }
+              if (!navigator.clipboard) return fail()
+              navigator.clipboard.writeText(command).then(() => {
+                setCopied(true)
+                setCopyFailed(false)
+              }, fail)
             }}
           >
             {copied ? 'Copied' : 'Copy'}
@@ -131,6 +145,11 @@ export default function ConnectCode({
             {copied ? 'Copied the command.' : ''}
           </span>
         </div>
+        {copyFailed && (
+          <p role="alert" className="text-sm font-medium text-danger-text">
+            Couldn't copy it here. The command is selected: copy it with your keyboard.
+          </p>
+        )}
         <p className="text-sm text-pretty text-muted">
           The code works once, for 10 minutes. Only type it into your own Claude Code: it links that Claude Code to this
           account.

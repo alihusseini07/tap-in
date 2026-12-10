@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { Navigate, useSearchParams } from 'react-router'
+import { Navigate, useLocation, useSearchParams } from 'react-router'
 import { NAME_MAX, sendCode, setAccountName, verifyCode, type SendFailure, type VerifyFailure } from '../lib/account.ts'
 import type { Database } from '../lib/database.types.ts'
 import { useAccount } from '../lib/useAccount.ts'
@@ -31,6 +31,12 @@ const VERIFY_FAILURES: Record<VerifyFailure, string> = {
 
 const fullWidth = (button: string) => `${button} w-full`
 
+/**
+ * Focus a field when the page opens only where there's a mouse: on phones
+ * it would pop the keyboard before the page has been read (clean-ui review).
+ */
+const focusOnOpen = () => typeof window !== 'undefined' && window.matchMedia?.('(pointer: fine)').matches === true
+
 export default function SignInPage() {
   return <WithSupabase title="Sign in to Tap In">{(client) => <SignIn client={client} />}</WithSupabase>
 }
@@ -42,6 +48,8 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
   const [skipName, setSkipName] = useState(false)
   // How many of this browser's joins came along, for the account page to say.
   const [moved, setMoved] = useState(0)
+  // Coming from Sign out on the account page: say it worked.
+  const signedOut = (useLocation().state as { signedOut?: boolean } | null)?.signedOut === true
 
   if (account.status === 'loading') {
     return (
@@ -63,6 +71,7 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
     <EmailAndCode
       client={client}
       next={next}
+      signedOut={signedOut}
       onSignedIn={(count) => {
         setMoved(count)
         void refresh()
@@ -74,10 +83,12 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
 function EmailAndCode({
   client,
   next,
+  signedOut,
   onSignedIn,
 }: {
   client: SupabaseClient<Database>
   next: string
+  signedOut: boolean
   onSignedIn: (moved: number) => void
 }) {
   const [email, setEmail] = useState('')
@@ -89,6 +100,12 @@ function EmailAndCode({
   const [waitUntil, setWaitUntil] = useState(0)
   const [now, setNow] = useState(() => Date.now())
   const emailInput = useRef<HTMLInputElement>(null)
+  const boxes = useRef<HTMLDivElement>(null)
+  // The boxes are disabled while a code is checked, so focus drops to the
+  // page; after a wrong code, put it back on the first box (clean-ui review).
+  useEffect(() => {
+    if (error && sentTo && !busy) boxes.current?.querySelector('input')?.focus()
+  }, [error, sentTo, busy])
 
   // Tick once a second while "Send a new code" is waiting.
   useEffect(() => {
@@ -96,7 +113,8 @@ function EmailAndCode({
     const timer = setInterval(() => setNow(Date.now()), 1000)
     return () => clearInterval(timer)
   }, [waitUntil])
-  const waitS = Math.max(0, Math.ceil((waitUntil - now) / 1000))
+  // In 5-second steps, so a screen reader on the button isn't read a new number every second.
+  const waitS = Math.max(0, Math.ceil((waitUntil - now) / 5000) * 5)
 
   const send = async (address: string) => {
     setBusy(true)
@@ -149,6 +167,11 @@ function EmailAndCode({
         footer="Links from teammates work without an account."
       >
         <form onSubmit={submitEmail} className="space-y-4" noValidate>
+          {signedOut && !error && (
+            <p role="status" className="font-medium">
+              You signed out of this browser.
+            </p>
+          )}
           <label className="block">
             <span className="text-sm font-medium">Email</span>
             <input
@@ -159,7 +182,7 @@ function EmailAndCode({
               autoComplete="email"
               inputMode="email"
               spellCheck={false}
-              autoFocus
+              autoFocus={focusOnOpen()}
               value={email}
               placeholder="you@example.com"
               aria-invalid={error ? true : undefined}
@@ -203,7 +226,7 @@ function EmailAndCode({
         </p>
       }
     >
-      <div className="space-y-4">
+      <div ref={boxes} className="space-y-4">
         <CodeBoxes
           value={code}
           onChange={setCode}
@@ -284,7 +307,7 @@ function NameStep({
             name="display-name"
             autoComplete="name"
             maxLength={NAME_MAX}
-            autoFocus
+            autoFocus={focusOnOpen()}
             value={value}
             placeholder="Noor"
             aria-invalid={error ? true : undefined}

@@ -67,6 +67,7 @@ export default function CodeBoxes({
             boxes.current[index] = element
           }}
           value={digit}
+          name={index === 0 ? 'code' : `code-${index + 1}`}
           disabled={disabled}
           // The whole code fills in from the first box (iOS and Android offer it there).
           autoComplete={index === 0 ? 'one-time-code' : 'off'}

@@ -42,7 +42,7 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
         account={state.account}
         notice={notice}
         onChange={refresh}
-        onSignOut={() => navigate('/sign-in', { replace: true })}
+        onSignOut={() => navigate('/sign-in', { replace: true, state: { signedOut: true } })}
       />
     </Layout>
   )
