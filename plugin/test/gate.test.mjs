@@ -44,6 +44,8 @@ let polls = [{ status: "open", answer: null, note: null, answered_by: null, clos
 let closeReplies = {};
 /** gate_result answers 500. */
 let pollsFail = false;
+/** How long `gate` takes to answer (ms). */
+let gateDelayMs = 0;
 let pollCount = 0;
 
 const OPEN = { status: "open", answer: null, note: null, answered_by: null, closed_reason: null };
@@ -63,7 +65,10 @@ const server = createServer((req, res) => {
     requests.push(body);
     const send = (/** @type {number} */ status, /** @type {unknown} */ reply) =>
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(reply));
-    if (body.action === "gate") return send(200, { decision_id: "11111111-1111-4111-8111-111111111111", reused: false });
+    if (body.action === "gate") {
+      setTimeout(() => send(200, { decision_id: "11111111-1111-4111-8111-111111111111", reused: false }), gateDelayMs);
+      return;
+    }
     if (body.action === "gate_result") {
       if (body.close) return send(200, closeReplies[body.close] ?? { ...OPEN, status: "cancelled" });
       if (pollsFail) return send(500, { error: "server error" });
@@ -92,6 +97,7 @@ afterEach(() => {
   polls = [OPEN];
   closeReplies = {};
   pollsFail = false;
+  gateDelayMs = 0;
   pollCount = 0;
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
@@ -388,6 +394,27 @@ test("the host's No or Esc (SIGTERM): the card closes as stopped", async () => {
   assert.equal(r.stdout, "");
   assert.deepEqual(closes(), ["stopped"]);
   assert.deepEqual(notes(), []);
+});
+
+test("the host's No while the card is being made still closes it", async () => {
+  freshHome();
+  seedShare();
+  const e = bash(PUSH);
+  await runHook("PreToolUse", e.pre);
+  gateDelayMs = 2000;
+  const r = await runHook("PermissionRequest", e.prompt, {
+    onSpawn: (child) => {
+      const timer = setInterval(() => {
+        if (requests.some((q) => q.action === "gate")) {
+          clearInterval(timer);
+          child.kill("SIGTERM");
+        }
+      }, 10);
+      child.on("close", () => clearInterval(timer));
+    },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(closes(), ["stopped"]);
 });
 
 test("the server can't be reached to create the card: the prompt stays terminal-only", async () => {

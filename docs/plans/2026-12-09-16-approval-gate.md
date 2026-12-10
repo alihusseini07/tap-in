@@ -250,6 +250,8 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Checked end to end:** in a shared session, `sleep 8 && git push origin main` prompted. The host pressed Yes, and `seed-brief.mjs reject` denied it as Noor while it ran. The push reached the remote, the card ended `answered`/`approve`/`terminal`, and the step ended `done`.
 - **The plan's title** now names the PermissionRequest design.
 
+**Pre-PR audit, round 4 (Dec 9):** nothing blocked. Fixed its one optional nit: the SIGTERM close is now set before the card is made. Before, the host pressing No or Esc while the `gate` request was out (up to 3 s) left the card open until its deadline. A test with a slow `gate` reply checks it, and failed against the previous hook. Left for Ali: the file sizes, to explain in the PR.
+
 **Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
 - **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.
 - **Passes:** global `:focus-visible` rings on the new buttons; names and `aria-expanded` on the fold-out; words beside every status dot; reduced motion on both new animations; curly quotes.
