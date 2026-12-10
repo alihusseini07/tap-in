@@ -41,7 +41,7 @@
 //        prompt shown on the page as an approval, through create_approval)
 //        or {"live": false} when the session isn't live.
 //   {"action": "gate_result", "session_id": "<uuid>", "tool_use_id",
-//    "close"?: "timeout" | "ran" | "stopped"}
+//    "close"?: "timeout" | "ran" | "stopped", "duration_ms"?}
 //     -> {"status", "answer", "note", "answered_by", "closed_reason"}
 //        (#16: the hook polls the approval, or closes it, through
 //        approval_result), {"live": false} when the session isn't live, or
@@ -286,7 +286,13 @@ export default {
         const close = body.close ?? null;
         if (!toolUseId || (close !== null && close !== "timeout" && close !== "ran" && close !== "stopped")) return badRequest();
         const { data, error } = await db
-          .rpc("approval_result", { p_claude_session_id: sessionId, p_tool_use_id: toolUseId, p_close: close ?? undefined })
+          .rpc("approval_result", {
+            p_claude_session_id: sessionId,
+            p_tool_use_id: toolUseId,
+            p_close: close ?? undefined,
+            // With `ran`: how long the call ran, so a viewer's answer given after it started gives way (#16, audit).
+            p_duration_ms: close === "ran" ? durationMs(body) : undefined,
+          })
           .maybeSingle<{ status: string; answer: string | null; note: string | null; answered_by: string | null; closed_reason: string | null }>();
         if (error) return serverError("gate_result", error);
         if (!data) {

@@ -134,9 +134,9 @@ export function gatedBy(command, patterns) {
 /**
  * prompts/<tool_use_id>.json: the session, the subagent, a hash of the call
  * (tool and input), when, the list fragment it matched, and once it's on the
- * page, `approval` and the viewer who approved it.
+ * page, `approval`.
  * @typedef {{ session_id: string, agent_id: string | null, hash: string, at: number,
- *   gated: string | null, approval?: boolean, approved_by?: string }} PromptNote
+ *   gated: string | null, approval?: boolean }} PromptNote
  */
 
 /** Claude Code's call ids are toolu_… ; anything else never names a file. */
@@ -274,9 +274,10 @@ function question(/** @type {string} */ summary) {
  * @param {string} sessionId
  * @param {Record<string, unknown>} event the PermissionRequest event, with its call's tool_use_id
  * @param {string | null} gated the list fragment it matched
+ * @param {(cwd: string | null) => (text: string) => string} [cleaner] the redactor; tests pass one that throws
  * @returns {{ question: string, brief: Record<string, unknown>, summary: string, step: Record<string, unknown> } | null}
  */
-export function approvalFor(sessionId, event, gated) {
+export function approvalFor(sessionId, event, gated, cleaner = textCleaner) {
   try {
     const step = stepFor(sessionId, "PreToolUse", event);
     const summary = typeof step.summary === "string" && step.summary ? step.summary : "Use a tool";
@@ -290,7 +291,7 @@ export function approvalFor(sessionId, event, gated) {
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
     const command = event.tool_name === "Bash" ? str(input.command) : null;
     if (command) {
-      const shown = textCleaner(typeof event.cwd === "string" ? event.cwd : null)(command);
+      const shown = cleaner(typeof event.cwd === "string" ? event.cwd : null)(command);
       if (shown) brief.evidence = [{ title: "Command", body: cutBlock(shown, MAX_COMMAND) }];
     }
     return { question: question(summary), brief, summary, step };
@@ -379,12 +380,10 @@ export async function gatePermissionRequest(sessionId, event) {
  * @param {{ approve: boolean, by: string, note: string | null }} answer
  */
 async function decide(sessionId, toolUseId, note, approval, answer) {
-  if (answer.approve) {
-    // PostToolUse shows the host the line: PermissionRequest's systemMessage isn't shown (Stage 1).
-    writeNote(toolUseId, { ...note, approval: true, approved_by: answer.by });
-    return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } };
-  }
-  deleteNote(toolUseId);
+  // The note stays either way: if the host's Yes came first, Claude Code
+  // ignores this answer and the call runs, and PostToolUse's `ran` then puts
+  // the record right (#16, audit).
+  if (answer.approve) return { hookSpecificOutput: { hookEventName: "PermissionRequest", decision: { behavior: "allow" } } };
   // A denied call gets no PostToolUse: close its step here, not as "Didn't finish".
   await post({ ...approval.step, hook_event_name: "PostToolUseFailure", result: `Denied by ${answer.by}` }, REQUEST_TIMEOUT_MS);
   const said = answer.note ? `: "${answer.note}"` : ".";
@@ -401,8 +400,9 @@ async function decide(sessionId, toolUseId, note, approval, answer) {
 
 /**
  * PostToolUse / PostToolUseFailure: the call ran. If its prompt was on the
- * page, close the card (the host approved it, unless a viewer did), and show
- * the host who approved it.
+ * page, close the card: the host approved it, unless a viewer did before the
+ * call started (the server tells from how long it ran). Show the host a
+ * viewer's approval: PermissionRequest's systemMessage isn't shown (Stage 1).
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  * @param {boolean} shared
@@ -411,7 +411,18 @@ async function decide(sessionId, toolUseId, note, approval, answer) {
 export async function gateRan(sessionId, event, shared) {
   const note = readNote(event.tool_use_id);
   deleteNote(event.tool_use_id);
-  if (!note?.approval || note.session_id !== sessionId) return null;
-  if (shared) await post({ action: "gate_result", session_id: sessionId, tool_use_id: event.tool_use_id, close: "ran" }, REQUEST_TIMEOUT_MS);
-  return note.approved_by ? { systemMessage: `Tap In: ${note.approved_by} approved this from the live page.` } : null;
+  if (!note?.approval || note.session_id !== sessionId || !shared) return null;
+  const ms = event.duration_ms;
+  const r = await post(
+    {
+      action: "gate_result",
+      session_id: sessionId,
+      tool_use_id: event.tool_use_id,
+      close: "ran",
+      ...(typeof ms === "number" && Number.isInteger(ms) && ms >= 0 ? { duration_ms: ms } : {}),
+    },
+    REQUEST_TIMEOUT_MS,
+  );
+  const viewer = viewerAnswer(r);
+  return viewer?.approve ? { systemMessage: `Tap In: ${viewer.by} approved this from the live page.` } : null;
 }

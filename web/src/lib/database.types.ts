@@ -197,7 +197,7 @@ isOneToOne: false
         isSetofReturn: false
       } },
 "approval_result":
-{ Args: { "p_claude_session_id": string,"p_close"?: string,"p_tool_use_id": string }; Returns: {
+{ Args: { "p_claude_session_id": string,"p_close"?: string,"p_duration_ms"?: number,"p_tool_use_id": string }; Returns: {
               "answer": string,"answered_by": string,"closed_reason": string,"note": string,"status": string
             }[]
                            },

@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_GATED, gatedBy, gatedPatterns } from "../scripts/gate.mjs";
+import { DEFAULT_GATED, approvalFor, gatedBy, gatedPatterns } from "../scripts/gate.mjs";
 
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const hooksJson = fileURLToPath(new URL("../hooks/hooks.json", import.meta.url));
@@ -39,9 +39,9 @@ let requests = [];
 /** Replies to gate_result polls, in order; the last one repeats. */
 /** @type {Record<string, unknown>[]} */
 let polls = [{ status: "open", answer: null, note: null, answered_by: null, closed_reason: null }];
-/** The reply to the final close (close: "timeout"). */
-/** @type {Record<string, unknown> | null} */
-let closeReply = null;
+/** Replies to closes, by kind ("timeout", "ran", "stopped"); default: cancelled. */
+/** @type {Record<string, Record<string, unknown>>} */
+let closeReplies = {};
 /** gate_result answers 500. */
 let pollsFail = false;
 let pollCount = 0;
@@ -65,7 +65,7 @@ const server = createServer((req, res) => {
       res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(reply));
     if (body.action === "gate") return send(200, { decision_id: "11111111-1111-4111-8111-111111111111", reused: false });
     if (body.action === "gate_result") {
-      if (body.close) return send(200, body.close === "timeout" && closeReply ? closeReply : { ...OPEN, status: "cancelled" });
+      if (body.close) return send(200, closeReplies[body.close] ?? { ...OPEN, status: "cancelled" });
       if (pollsFail) return send(500, { error: "server error" });
       const reply = polls[Math.min(pollCount, polls.length - 1)];
       pollCount++;
@@ -90,7 +90,7 @@ let home = "";
 afterEach(() => {
   requests = [];
   polls = [OPEN];
-  closeReply = null;
+  closeReplies = {};
   pollsFail = false;
   pollCount = 0;
   if (home) rmSync(home, { recursive: true, force: true });
@@ -263,8 +263,10 @@ test("a viewer's Approve allows the call; PostToolUse closes the card and tells 
   assert.equal(gate.wait_s, 10, "the shortest wait the server takes");
 
   requests = [];
+  closeReplies = { ran: answered("approve", "Noor") }; // the viewer's answer came before the call started
   const post = await runHook("PostToolUse", e.post);
   assert.deepEqual(closes(), ["ran"]);
+  assert.equal(requests.find((q) => q.close === "ran")?.duration_ms, 5, "sends how long the call ran");
   assert.match(JSON.parse(post.stdout).systemMessage, /Tap In: Noor approved this from the live page\./);
   assert.deepEqual(notes(), [], "the note is gone");
 });
@@ -284,7 +286,30 @@ test("a viewer's Deny denies the call with their name and note, labelled, and cl
   const step = requests.find((q) => q.action === "event" && q.hook_event_name === "PostToolUseFailure");
   assert.equal(step?.tool_use_id, "toolu_gate_1");
   assert.match(step?.result, /^Denied by No\[31mor$/);
+});
+
+test("the host's Yes came first, then a viewer answered: PostToolUse puts the record right", async () => {
+  // Claude Code ignores the hook's late answer and runs the call (Stage 1).
+  freshHome();
+  seedShare();
+  const e = bash(PUSH);
+  await runHook("PreToolUse", e.pre);
+  polls = [answered("reject", "Noor", "Not now.")];
+  assert.match((await runHook("PermissionRequest", e.prompt)).stdout, /"deny"/);
+  requests = [];
+  closeReplies = { ran: { status: "answered", answer: "approve", note: null, answered_by: null, closed_reason: "terminal" } };
+  const post = await runHook("PostToolUse", e.post);
+  assert.deepEqual(closes(), ["ran"], "the note survived the deny, so the card is closed");
+  assert.doesNotMatch(post.stdout, /approved this from the live page/, "the host approved it, not Noor");
   assert.deepEqual(notes(), []);
+});
+
+test("approvalFor fails closed: if redaction throws, nothing is prepared to send", () => {
+  const throws = () => () => {
+    throw new Error("fake redaction failure");
+  };
+  const event = JSON.parse(JSON.stringify(bash(PUSH).prompt));
+  assert.equal(approvalFor(SESSION, { ...event, tool_use_id: "toolu_gate_1" }, "git push", throws), null);
 });
 
 test("nobody answers in time: the card closes and the prompt stays with the host", async () => {
@@ -303,7 +328,7 @@ test("a viewer's answer that beats the time-out close still counts", async () =>
   seedShare();
   const e = bash(PUSH);
   await runHook("PreToolUse", e.pre);
-  closeReply = answered("approve", "Noor");
+  closeReplies = { timeout: answered("approve", "Noor") };
   const r = await runHook("PermissionRequest", e.prompt, { env: { TAP_IN_GATE_WAIT_MS: "200" } });
   assert.equal(JSON.parse(r.stdout).hookSpecificOutput.decision.behavior, "allow");
 });

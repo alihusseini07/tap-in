@@ -239,6 +239,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 **Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines (`gate.mjs` 417, `gate.test.mjs` 454, `seed-brief.mjs` 402, `hook.mjs` 485), to explain in the PR.
 
+**Pre-PR audit, round 2 (Dec 9):** it found one bug, now fixed. When the host answered Yes in the terminal, the command ran while the card stayed open, and a viewer answering in that window was recorded wrongly. A Deny left "Denied by Noor" on a command that ran (the note was deleted, so no `ran` close followed). An Approve credited Noor.
+- **The fix:** a viewer's answer keeps the note. PostToolUse's `ran` sends `duration_ms`, and `approval_result` lets `ran` override a viewer's answer given after the call started. The migration was edited in place, since it hasn't left the branch.
+- **"Approved by" line:** the host is told a viewer approved only when the server's reply says the viewer's answer stands.
+- **Tests added:** pgTAP for both orders (362 checks); a plugin test for the host-first race; and an `approvalFor` fail-closed test (246 plugin tests). The race test and the updated approve test failed against the previous hook.
+- **CLAUDE.md:** line 14 now says viewers answer the host's permission prompts.
+
 **Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
 - **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.
 - **Passes:** global `:focus-visible` rings on the new buttons; names and `aria-expanded` on the fold-out; words beside every status dot; reduced motion on both new animations; curly quotes.

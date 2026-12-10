@@ -88,7 +88,10 @@ $$;
 -- - `timeout`: still open, so close it (`cancelled`, `timeout`): nobody on the
 --   page answered in time, and the prompt is the host's.
 -- - `ran`: the call ran, so the host approved it in their terminal
---   (`answered`, `approve`, `terminal`). Also after a time-out.
+--   (`answered`, `approve`, `terminal`). Also after a time-out. And over a
+--   viewer's answer given after the call started (`p_duration_ms` before
+--   now): the host's Yes came first, so the viewer's answer changed nothing
+--   (#16, audit).
 -- - `stopped`: the host said no or pressed Esc (`cancelled`, `terminal`). Also
 --   after a time-out.
 -- A close never overrides a viewer's answer. Each is one UPDATE whose WHERE
@@ -99,7 +102,8 @@ $$;
 create function public.approval_result(
   p_claude_session_id text,
   p_tool_use_id text,
-  p_close text default null
+  p_close text default null,
+  p_duration_ms integer default null
 )
 returns table (status text, answer text, note text, answered_by text, closed_reason text)
 language plpgsql volatile set search_path = ''
@@ -129,9 +133,13 @@ begin
      where d.id = v_id and d.status = 'open';
   elsif p_close = 'ran' then
     update public.decisions d
-       set status = 'answered', answer = 'approve', closed_reason = 'terminal', answered_at = now()
+       set status = 'answered', answer = 'approve', closed_reason = 'terminal', answered_at = now(),
+           note = null, answered_by = null, answered_by_user = null
      where d.id = v_id
-       and (d.status = 'open' or (d.status = 'cancelled' and d.closed_reason = 'timeout'));
+       and (d.status = 'open'
+            or (d.status = 'cancelled' and d.closed_reason = 'timeout')
+            or (d.status = 'answered' and d.closed_reason is null and p_duration_ms is not null
+                and d.answered_at > now() - make_interval(secs => p_duration_ms / 1000.0)));
   elsif p_close = 'stopped' then
     update public.decisions d
        set status = 'cancelled', closed_reason = 'terminal'
@@ -252,5 +260,5 @@ $$;
 -- default, so take that back (docs/data-model.md, "Rules for later migrations").
 revoke execute on function public.create_approval(text, text, text, jsonb, interval) from public, anon, authenticated;
 grant execute on function public.create_approval(text, text, text, jsonb, interval) to service_role;
-revoke execute on function public.approval_result(text, text, text) from public, anon, authenticated;
-grant execute on function public.approval_result(text, text, text) to service_role;
+revoke execute on function public.approval_result(text, text, text, integer) from public, anon, authenticated;
+grant execute on function public.approval_result(text, text, text, integer) to service_role;

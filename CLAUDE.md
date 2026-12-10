@@ -11,7 +11,7 @@ Tap In is multiplayer for Claude Code: a team layer that lets the right teammate
 Two core features build on that base:
 
 1. **Decision hand-off (main focus, ~2/3 of effort).** When a decision belongs to someone else (designer, architect, team lead), Claude (via the `ask_teammate` tool) or the host (via a slash command such as `/ask-teammate`) sends it to them as a short **decision brief**. They answer with one tap; Claude picks the answer up and keeps going. The session must not stall while they decide.
-2. **Live session (core, kept lean).** Anyone with the link sees each concrete action live, while it's happening ("Reading `src/signup.tsx`", "Searching the web for …", "Editing `api/users.ts`"), not just status words like "Hullabalooing". They can steer it with a note, approve or deny gated actions, answer Claude's multiple-choice questions, and see who else is watching.
+2. **Live session (core, kept lean).** Anyone with the link sees each concrete action live, while it's happening ("Reading `src/signup.tsx`", "Searching the web for …", "Editing `api/users.ts`"), not just status words like "Hullabalooing". They can steer it with a note, answer the host's permission prompts (#16), answer Claude's multiple-choice questions, and see who else is watching.
 
 Primary use case for the demo: a developer building a feature with Claude Code hits a design or architecture decision; the right teammate gets a brief and answers; Claude continues.
 
@@ -106,7 +106,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - **Tap In's hard-to-undo list** (`gated_commands` in `userConfig`; empty means Tap In's list in `gate.mjs`, `none` none) makes PreToolUse ask (`ask`) for a matching Bash command, even in auto mode. The host's deny rules still win: no prompt shows.
   - **A viewer answers only what the host's settings asked about,** in the host's place: Approve is `allow`, with no permission rules added. The host's instructions to Claude still win (Claude follows them before it calls a tool; #14's steer rule covers a viewer's note asking otherwise). Deny is `deny`, naming the viewer, labelled as not from the host; its step closes as "Denied by …".
   - **The wait is 3 minutes,** inside PermissionRequest's 240 s timeout. Then, or if the server is unreachable or sharing stops, the hook answers nothing and the prompt stays with the host. A killed hook leaves the prompt too: nothing runs because of Tap In.
-  - **The host's Yes** leaves the hook running: PostToolUse closes the card as answered in the terminal. **No or Esc** sends it SIGTERM: it closes the card itself.
+  - **The host's Yes** leaves the hook running: PostToolUse closes the card as answered in the terminal, sending how long the call ran, so a viewer's answer given after the call started gives way to the host's. **No or Esc** sends it SIGTERM: it closes the card itself.
   - PermissionRequest has no `tool_use_id`, so PreToolUse notes each shared call locally (`~/.claude/tap-in/prompts/`). Prompts come one at a time.
   - Tap In's own tools, ExitPlanMode and AskUserQuestion stay terminal-only. In `-p`, a forced `ask` is declined with no PermissionRequest.
   - An approval's answer goes back only through its waiting hook (`approval_result`), never `claim_answers`; past its deadline `answer_decision` refuses it.

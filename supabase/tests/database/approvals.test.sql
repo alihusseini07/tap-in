@@ -16,13 +16,13 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(43);
+select plan(45);
 
 select has_column('public', 'decisions', 'kind', 'decisions has a kind');
 select has_column('public', 'decisions', 'closed_reason', 'decisions has a closed_reason');
 select has_function('public', 'create_approval', array['text', 'text', 'text', 'jsonb', 'interval'],
   'create_approval exists');
-select has_function('public', 'approval_result', array['text', 'text', 'text'], 'approval_result exists');
+select has_function('public', 'approval_result', array['text', 'text', 'text', 'integer'], 'approval_result exists');
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-00000000ff01', true);  -- noor
@@ -210,6 +210,24 @@ select is(
 
 select is((select count(*)::int from public.claim_answers('fake-apr-session')), 0,
   'answered approvals are never claimed as teammates'' answers');
+
+-- The host's Yes came first, then a viewer answered while the call ran: the
+-- call ran, so the host approved it (#16, audit).
+select set_config('test.a8', (select row_to_json(r)::text from public.create_approval(
+  'fake-apr-session', 'toolu_fake_apr_8', 'Run `terraform apply`?', '{}', interval '3 minutes') r), true);
+update public.decisions set status = 'answered', answer = 'reject', note = 'No.', answered_by = 'Noor',
+       answered_at = now() - interval '2 seconds'
+ where id = (current_setting('test.a8')::json->>'decision_id')::uuid;
+select is(
+  (select row(status, answer, answered_by, note, closed_reason)::text
+     from public.approval_result('fake-apr-session', 'toolu_fake_apr_8', 'ran', 60000)),
+  row('answered', 'approve', null::text, null::text, 'terminal')::text,
+  'a viewer''s answer after the call started gives way to the host''s Yes');
+select is(
+  (select row(status, answer, answered_by, closed_reason)::text
+     from public.approval_result('fake-apr-session', 'toolu_fake_apr_1', 'ran', 0)),
+  row('answered', 'approve', 'Noor', null::text)::text,
+  'a viewer''s answer before the call started stands');
 
 -- Sharing stops: reads and closes get nothing.
 select stop_sharing('fake-apr-session');
