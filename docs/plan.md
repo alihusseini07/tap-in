@@ -59,7 +59,18 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **Answers come back on the main agent's PostToolUse, PostToolUseFailure, Stop, and the host's next prompt.** At Stop the turn continues so Claude acts on the answer; #18 keeps only the wait when Claude is blocked. Never on a subagent's event: its context stays in the subagent.
 - **Delivery is a lease, then an acknowledgement.** No answer is lost; if an ack goes missing, the answer comes again after 60 s, labelled.
 - **Answering is tap, then confirm.** Answers are final, so a tap selects and "Send" records it, with an optional note and a name if the browser has none.
-- **Viewer text is labelled.** Claude is told an answer comes from a teammate through Tap In's page, not from the host. The guard against viewer text that targets Tap In itself stays in #14.
+- **Viewer text is labelled.** Claude is told an answer comes from a teammate through Tap In's page, not from the host.
+
+**Decided Dec 9 (Ali, during #14, steers):**
+
+- **A steer is a named viewer's note, not the host's.**
+  - Claude acts on a note that fits the host's task.
+  - When a note contradicts what the host asked, or changes their plan, Claude stops before that part and asks the host whether to follow it.
+  - The host sees a line for every note.
+- **Only the host, in their own terminal, can start or stop sharing.**
+  - A PreToolUse guard, always on, denies any tool call that names Tap In's local files or its server.
+  - Tap In's commands act only in the host's own prompt, its skills can't be run by Claude, and the server needs Claude's session id.
+- **Steers ride the answers' lease,** with one claim and one ack per hook. A note sent while Claude is idle waits for the host's next prompt; telling the host is #18.
 
 **Also decided Dec 9 (Ali, during #50):**
 
