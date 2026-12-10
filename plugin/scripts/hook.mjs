@@ -30,11 +30,13 @@
 //   the duration, and for prompts, Bash output, errors and Claude's reply,
 //   the text. See steps.mjs for what is never sent. /tap-in:collaborate also
 //   sends the project's folder name, redacted.
-// - Teammates' answers come back on the main agent's prompt, PostToolUse,
-//   PostToolUseFailure and Stop events (#10; plan:
-//   docs/plans/2026-12-09-10-one-tap-answer.md): the event asks for them
-//   (`deliver`), the server leases them, the hook prints them for Claude
-//   (answers.mjs) and the host, then acks the claim.
+// - Teammates' answers and viewers' steers come back on the main agent's
+//   prompt, PostToolUse, PostToolUseFailure and Stop events (#10, #14;
+//   plans: docs/plans/2026-12-09-10-one-tap-answer.md,
+//   docs/plans/2026-12-09-14-steer-box.md): the event asks for them
+//   (`deliver`), the server leases them under one claim, the hook prints
+//   them for Claude (answers.mjs, each labelled as not from the host) and
+//   the host, then acks the claim.
 // - Only the host can start or stop sharing (#14; plan:
 //   docs/plans/2026-12-09-14-steer-box.md): every PreToolUse, shared or not,
 //   subagents' included, denies a call that names Tap In's local folder or
@@ -76,7 +78,7 @@ import {
   writeNotice,
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
-import { answerOutput } from "./answers.mjs";
+import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
 
@@ -92,9 +94,9 @@ const SESSION_END_STDIN_MS = 500;
 const EVENT_TIMEOUT_MS = 3000;
 /** Longest the ack after printing answers may take (#10): event + ack stay well inside 10 s. */
 const ACK_TIMEOUT_MS = 3000;
-/** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers. */
+/** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers and steers. */
 const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
-/** The ack to send once the output is written (#10), if answers were printed. */
+/** The ack to send once the output is written (#10, #14), if answers or steers were printed. */
 /** @type {Record<string, unknown> | null} */
 let pendingAck = null;
 
@@ -122,7 +124,7 @@ function readStdin(/** @type {number} */ timeoutMs) {
 }
 
 const SERVER_ENDED =
-  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again; teammates' answers still waiting reach Claude once you share it again.";
+  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again; teammates' answers and notes still waiting reach Claude once you share it again.";
 
 const LINKS_MAY_STILL_OPEN =
   "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
@@ -399,7 +401,7 @@ async function eventOutput(sessionId, name, event) {
   // The /tap-in:collaborate turn's reply only repeats the link: not sent.
   const commandTurn = name === "Stop" && share.command_prompt_id !== undefined && event.prompt_id === share.command_prompt_id;
   const body = stepFor(sessionId, name, commandTurn ? { ...event, last_assistant_message: undefined } : event);
-  // #10: ask for teammates' answers only where the context reaches the main
+  // #10, #14: ask for answers and steers only where the context reaches the main
   // agent: a subagent's context stays in the subagent (Stage 1).
   const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
   const reply = await post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
@@ -409,20 +411,20 @@ async function eventOutput(sessionId, name, event) {
     deleteShare(sessionId);
     return { systemMessage: SERVER_ENDED };
   }
-  const answers = deliver ? answerOutput(reply) : null;
+  const delivered = deliver ? deliveryOutput(reply) : null;
 
   const lines = [];
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
   if (name === "UserPromptSubmit" && body.kind === "prompt") {
     lines.push(`Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing`);
   }
-  if (!answers) return lines.length ? { systemMessage: lines.join("\n") } : null;
+  if (!delivered) return lines.length ? { systemMessage: lines.join("\n") } : null;
 
-  pendingAck = { action: "ack", session_id: sessionId, claim_id: answers.claimId };
-  lines.push(answers.hostMessage);
+  pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
+  lines.push(delivered.hostMessage);
   return {
     systemMessage: lines.join("\n"),
-    hookSpecificOutput: { hookEventName: name, additionalContext: answers.context },
+    hookSpecificOutput: { hookEventName: name, additionalContext: delivered.context },
   };
 }
 
@@ -437,8 +439,9 @@ async function main() {
     if (!output) return;
     // Wait for the write: Node writes to a pipe asynchronously on macOS.
     await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
-    // #10: answers were printed, so ack their claim. If the ack is lost, the
-    // answers come again after the lease, marked as possibly seen already.
+    // #10, #14: answers or steers were printed, so ack their claim. If the
+    // ack is lost, they come again after the lease, marked as possibly seen
+    // already.
     if (pendingAck) await post(pendingAck, ACK_TIMEOUT_MS);
   } catch {
     // Fail open: print nothing.
