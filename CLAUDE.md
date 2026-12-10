@@ -27,7 +27,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
   - **`/collaborate` slash command:** turns sharing on for this session and prints the link. **`/tap-in:stop-sharing`** turns it off and revokes every link (#4). An approved `ask_teammate` call also turns sharing on (#8, below).
     - **The UserPromptSubmit hook does the work.** It sees the host's `/tap-in:collaborate` or `/tap-in:stop-sharing` prompt before the skill runs. The skill only has Claude repeat the hook's result (#4, Stage 1).
-    - **Sharing on is a local file per session:** `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides it in tests). Without it, a hook makes no network call.
+    - **Sharing on is a local file per session:** `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides it in tests). Without it, a hook makes no network call, except for the host's own `/tap-in:connect` (#59).
     - **While sharing,** every prompt shows a one-line reminder with the link.
     - **A session stops sharing when it ends (#43):** the host quits (`/exit`, Ctrl+C, closing the terminal, a signal, the end of a `-p` run), clears it (`/clear`), or switches away with `/resume`. All of these fire SessionEnd with the ending conversation's id.
       - SessionEnd hooks share a 1.5 s budget a plugin can't raise, and Claude Code kills the hook's children if it's still running then. So the hook marks the share stop-pending and starts a fully detached `hook.mjs --finish-stop`, which stops every stop-pending share, then exits at once. It passes no session id on the command line, where `ps` would show it to other users.
@@ -77,7 +77,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 - **Nothing is sent until sharing starts:** the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8, Ali, Dec 9). Before that, the hooks do nothing remote, except `/tap-in:connect` (#59), which the host types to link this Claude Code to their account; it sends only the device key (and a code from the web), never session content.
   - A call that would start sharing makes Claude Code ask the host first, even in auto mode. The prompt says what sharing means.
-  - The one exception: when a shared session ends (quit, `/clear`, `/resume`) or is resumed, its share is stopped on the server (session id only).
+  - The other exception: when a shared session ends (quit, `/clear`, `/resume`) or is resumed, its share is stopped on the server (session id only).
   - A shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5, #6):
     - a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`", "Searching the code for `<pattern>`");
     - a count-only result ("3 lines", "Failed (exit 1)", a Write's or Edit's lines added and removed, "+24 −6" (#57), counted from its diff on the laptop), ids and the duration;
