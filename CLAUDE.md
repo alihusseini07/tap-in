@@ -329,7 +329,8 @@ Every deploy happens on merge to `main`:
   - **#59, sign-in emails:**
     - custom SMTP (Authentication → Emails → SMTP Settings), since the built-in sender reaches only the organization's members, at 2 emails an hour;
     - URL Configuration: Site URL `https://tap-in-live.vercel.app`, Redirect URLs `https://tap-in-live.vercel.app/**` and `http://localhost:5173/**`;
-    - the "Magic Link" and "Confirm signup" templates: subject `Your Tap In sign-in code`, body from `supabase/templates/sign_in.html`.
+    - the "Magic Link" and "Confirm signup" templates: subject `Your Tap In sign-in code`, body from `supabase/templates/sign_in.html`;
+    - Authentication → Providers → Email: "Email OTP Length" 6 and "Email OTP Expiration" 3600 s, as the local stack and the email's "works for one hour" assume (the page takes 6 to 10 digits).
 - **Vercel** (project `tap-in`, Hobby): Root Directory `web`, with files outside it included (the lockfile is at the root); Vite preset; Node.js 24.x; `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview; Vercel Authentication on Standard Protection. Vercel's Supabase integration stays off: it would copy the secret key into Vercel. The production domain is `tap-in-live.vercel.app`; `tap-in-indol.vercel.app` redirects to it.
 
 **CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42). The deploy workflow (`deploy-supabase.yml`, see "Deploying") isn't a check: it runs only after a merge, and `actionlint` lints it.

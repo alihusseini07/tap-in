@@ -17,7 +17,7 @@ const VERIFY_FAILURES: Record<VerifyFailure, string> = {
 }
 
 /**
- * Sign in with an email code (#59): the email, then the 6-digit code from it.
+ * Sign in with an email code (#59): the email, then the code from it.
  * The code signs in this tab, so the sessions this browser joined come along.
  */
 export default function SignIn({
@@ -70,8 +70,8 @@ export default function SignIn({
   const submitCode = async (event: FormEvent) => {
     event.preventDefault()
     if (busy || !sentTo) return
-    if (code.replace(/\s/g, '').length !== 6) {
-      fail('Enter the 6-digit code from the email.', codeInput.current)
+    if (!/^\d{6,10}$/.test(code.replace(/\s/g, ''))) {
+      fail('Enter the code from the email.', codeInput.current)
       return
     }
     setBusy(true)
@@ -125,7 +125,7 @@ export default function SignIn({
   return (
     <form onSubmit={submitCode} className="space-y-3" noValidate>
       <p className="text-pretty">
-        We sent a 6-digit code to <span className="font-medium break-words">{sentTo}</span>. It works for an hour.
+        We sent a code to <span className="font-medium break-words">{sentTo}</span>. It works for an hour.
       </p>
       <label className="block">
         <span className="text-sm font-medium">Code</span>
@@ -135,7 +135,7 @@ export default function SignIn({
           name="code"
           autoComplete="one-time-code"
           inputMode="numeric"
-          maxLength={7}
+          maxLength={12}
           autoFocus
           value={code}
           placeholder="123456"

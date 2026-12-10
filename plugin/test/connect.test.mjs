@@ -147,6 +147,13 @@ test("/tap-in:connect: sends a new key, keeps it (0600), shows the host the link
   assert.ok(!context.includes(String(sent.device_key)));
 });
 
+test("/tap-in:connect when already linked: says the new link replaces the earlier one", async () => {
+  freshHome();
+  seedDeviceKey(fakeDeviceKey("o"));
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
+  assert.match(out(r.stdout).systemMessage, /This replaces this Claude Code's earlier link\./);
+});
+
 test("/tap-in:connect, server down: keeps the earlier key and says nothing changed", async () => {
   freshHome();
   const earlier = fakeDeviceKey("e");

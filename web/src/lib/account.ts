@@ -4,7 +4,8 @@
 // docs/data-model.md, "Accounts".
 //
 // Links work with no account: the live page signs in anonymously (#13). To
-// sign in, the page sends an email holding a 6-digit code and a link:
+// sign in, the page sends an email holding a code (6 digits locally; the
+// hosted project's length is a dashboard setting) and a link:
 //
 //   1. sendCode: while still anonymous, take a one-time ticket for moving
 //      this browser's joins (begin_account_move), keep it in localStorage,
@@ -40,7 +41,8 @@ export type SendFailure = 'invalid-email' | 'rate-limited' | 'failed'
 export type VerifyFailure = 'wrong-code' | 'rate-limited' | 'failed'
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const CODE = /^\d{6}$/
+/** Supabase's email codes are 6 digits by default; the hosted project's length is a setting (6 to 10). */
+const CODE = /^\d{6,10}$/
 
 type AuthError = { code?: string; status?: number } | null | undefined
 

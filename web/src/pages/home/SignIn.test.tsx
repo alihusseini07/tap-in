@@ -61,7 +61,7 @@ test('a short code or a wrong one says what to do, by the field', async () => {
 
   fireEvent.change(code, { target: { value: '1234' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-  expect((await screen.findByRole('alert')).textContent).toBe('Enter the 6-digit code from the email.')
+  expect((await screen.findByRole('alert')).textContent).toBe('Enter the code from the email.')
 
   fireEvent.change(code, { target: { value: '123456' } })
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))

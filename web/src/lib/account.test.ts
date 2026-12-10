@@ -135,7 +135,7 @@ describe('verifyCode', () => {
     expect(localStorage.getItem(MOVE_KEY)).toBeNull()
   })
 
-  test('a code that is not 6 digits is refused before anything is sent', async () => {
+  test('a code that is not 6 to 10 digits is refused before anything is sent', async () => {
     const { client, calls } = fakeClient({ user: ANON })
     expect(await verifyCode(client, 'noor@example.com', '12ab')).toEqual({ ok: false, reason: 'wrong-code' })
     expect(calls).toEqual([])

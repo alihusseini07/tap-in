@@ -33,6 +33,7 @@ import {
   oneLine,
   post,
   postStatus,
+  readDeviceKey,
   saveDeviceKey,
   writeShare,
 } from "./share.mjs";
@@ -84,9 +85,11 @@ export async function connectCommand(sessionId, event, words) {
     return hostOnly(message, message);
   }
   // Kept only once the server took it: a failed try leaves an earlier link working.
+  const replaced = readDeviceKey() !== null;
   saveDeviceKey(key);
+  const earlier = replaced ? " This replaces this Claude Code's earlier link." : "";
   return hostOnly(
-    `Tap In: open this link to connect this Claude Code to your Tap In account: ${url} · Check the page shows the code ${code}, then approve. The link works for 10 minutes. Until you approve, sessions you share aren't tied to your account. Don't share this link.`,
+    `Tap In: open this link to connect this Claude Code to your Tap In account: ${url} · Check the page shows the code ${code}, then approve. The link works for 10 minutes. Until you approve, sessions you share aren't tied to your account.${earlier} Don't share this link.`,
     FOR_CLAUDE_SHOWN,
   );
 }
