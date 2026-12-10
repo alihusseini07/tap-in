@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useState, type FormEvent } from 'react'
+import { useCallback, useState, type FormEvent } from 'react'
 import { NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { NAME_KEY } from '../connection.tsx'
+import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
 import { primaryButton, quietButton, textInput } from './styles.ts'
 
@@ -21,6 +22,9 @@ export default function Account({
   onChange: () => Promise<void>
   onSignOut: () => void
 }) {
+  // Bumped when the page links a Claude Code, so the list loads again.
+  const [linked, setLinked] = useState(0)
+  const reloadDevices = useCallback(() => setLinked((n) => n + 1), [])
   return (
     <div className="space-y-10">
       <div className="space-y-2">
@@ -46,7 +50,8 @@ export default function Account({
         <p className="text-pretty text-muted">
           Sessions you share from a linked Claude Code show your name as the host.
         </p>
-        <Devices client={client} />
+        <Devices key={linked} client={client} />
+        <ConnectCode client={client} onConnected={reloadDevices} />
       </section>
 
       <section className="space-y-2 border-t border-border pt-6">

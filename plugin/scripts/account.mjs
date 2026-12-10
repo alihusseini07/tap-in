@@ -15,11 +15,27 @@
 // session's /tap-in:connect turn sends no reply (command_prompt_id), and its
 // prompt is never sent as a step (hook.mjs handles it first).
 //
+// Or from the web (Stage 5): the signed-in account page gives a one-time
+// code, and the host types /tap-in:connect <code>. The plugin makes its key
+// and sends it with the code (`link_claim`); the server binds the key to the
+// code's account. The host's line names that account (and its email), since
+// a code someone else made would link this laptop to their account.
+//
 // Only the host's own prompt runs this (UserPromptSubmit), and the skill
 // sets disable-model-invocation, so Claude can't link anything. The key is
 // in ~/.claude/tap-in/, which the guard (#14) keeps Claude out of.
 
-import { COMMAND_TIMEOUT_MS, httpUrl, liveShare, newDeviceKey, post, saveDeviceKey, writeShare } from "./share.mjs";
+import {
+  COMMAND_TIMEOUT_MS,
+  httpUrl,
+  liveShare,
+  newDeviceKey,
+  oneLine,
+  post,
+  postStatus,
+  saveDeviceKey,
+  writeShare,
+} from "./share.mjs";
 
 /** The server's code: XXXX-XXXX from 32 unambiguous characters. */
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
@@ -56,11 +72,7 @@ export async function connectCommand(sessionId, event, words) {
   const share = liveShare(sessionId);
   if (share && typeof event.prompt_id === "string") writeShare(sessionId, { ...share, command_prompt_id: event.prompt_id });
 
-  if (words.trim()) {
-    const message =
-      "Tap In: linking with a code from the web page isn't available yet. Run /tap-in:connect with nothing after it.";
-    return hostOnly(message, message);
-  }
+  if (words.trim()) return claimCode(words);
 
   const key = newDeviceKey();
   const reply = await post({ action: "link_start", device_key: key, platform: platformName() }, COMMAND_TIMEOUT_MS);
@@ -76,5 +88,41 @@ export async function connectCommand(sessionId, event, words) {
   return hostOnly(
     `Tap In: open this link to connect this Claude Code to your Tap In account: ${url} · Check the page shows the code ${code}, then approve. The link works for 10 minutes. Until you approve, sessions you share aren't tied to your account. Don't share this link.`,
     FOR_CLAUDE_SHOWN,
+  );
+}
+
+/**
+ * /tap-in:connect <code>: a code from the signed-in Tap In page (Stage 5).
+ * @param {string} words what the host typed after the command
+ */
+async function claimCode(words) {
+  const code = words.replace(/\s+/g, "").toUpperCase();
+  if (!/^[A-Z2-9]{4}-?[A-Z2-9]{4}$/.test(code)) {
+    const message =
+      "Tap In: that doesn't look like a code from your Tap In account page (it looks like ABCD-2345). Nothing changed.";
+    return hostOnly(message, message);
+  }
+  const key = newDeviceKey();
+  const sent = await postStatus(
+    { action: "link_claim", code: code.includes("-") ? code : `${code.slice(0, 4)}-${code.slice(4)}`, device_key: key, platform: platformName() },
+    COMMAND_TIMEOUT_MS,
+  );
+  if (sent?.status === 404) {
+    const message =
+      "Tap In: that code didn't work. It may have expired (codes last 10 minutes) or been used already. Get a new one from your Tap In account page. Nothing changed.";
+    return hostOnly(message, message);
+  }
+  if (!sent || sent.status !== 200 || sent.reply?.linked !== true) {
+    const message =
+      "Tap In couldn't reach its server, so this Claude Code wasn't linked to an account. Nothing changed; try again.";
+    return hostOnly(message, message);
+  }
+  saveDeviceKey(key);
+  const name = oneLine(sent.reply.host_name, 60);
+  const email = oneLine(sent.reply.email, 200);
+  const who = [name, email && `(${email})`].filter(Boolean).join(" ") || "your Tap In account";
+  return hostOnly(
+    `Tap In: this Claude Code is now linked to ${who}. Sessions you share from it show as that account's. If that isn't your account, run /tap-in:connect again to link your own.`,
+    "Tap In linked this Claude Code to the host's Tap In account; the account is named in the host's terminal. Tell the host it worked, without guessing who the account is.",
   );
 }

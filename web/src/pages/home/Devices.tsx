@@ -16,6 +16,11 @@ function day(iso: string, now = new Date()): string {
   })
 }
 
+/** "Dec 10, 1:05 PM": when linked, so several Claude Code on one platform can be told apart. */
+function dayAndTime(iso: string, now = new Date()): string {
+  return `${day(iso, now)}, ${new Date(iso).toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' })}`
+}
+
 /** "today", "yesterday", or a day. */
 function lastUsed(iso: string, now = new Date()): string {
   const start = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
@@ -70,14 +75,7 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
       </p>
     )
   }
-  if (devices.length === 0) {
-    return (
-      <p className="text-pretty text-muted">
-        No Claude Code linked yet. In Claude Code, run <code className={inlineCode}>/tap-in:connect</code> and approve
-        the link it shows.
-      </p>
-    )
-  }
+  if (devices.length === 0) return <p className="text-pretty text-muted">No Claude Code linked yet.</p>
 
   return (
     <ul className="divide-y divide-border border-y border-border">
@@ -90,7 +88,7 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
               <div className="min-w-0">
                 <p className="font-medium">{name}</p>
                 <p className="text-sm text-subtle tabular-nums">
-                  Linked {day(device.createdAt)}
+                  Linked {dayAndTime(device.createdAt)}
                   {device.lastUsedAt ? ` · Last used ${lastUsed(device.lastUsedAt)}` : ' · Not used yet'}
                 </p>
               </div>

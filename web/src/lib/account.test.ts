@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
 import {
   approveDeviceLink,
+  createDeviceCode,
   currentAccount,
   deviceLinkInfo,
   disconnectDevice,
@@ -284,5 +285,23 @@ describe('deviceLinkInfo and approveDeviceLink', () => {
     const { client, calls } = fakeClient({ user: ACCOUNT, rpc: { approve_device_link: { data: [{ device_id: 'd1' }] } } })
     expect(await approveDeviceLink(client, 'fake-token')).toEqual({ ok: true })
     expect(calls).toEqual([{ fn: 'approve_device_link', args: { p_token: 'fake-token' } }])
+  })
+})
+
+describe('createDeviceCode', () => {
+  test('gives the code and when it expires', async () => {
+    const { client, calls } = fakeClient({
+      user: ACCOUNT,
+      rpc: { create_device_code: { data: [{ code: 'ABCD-2345', expires_at: '2026-12-10T12:10:00Z' }] } },
+    })
+    expect(await createDeviceCode(client)).toEqual({ ok: true, code: 'ABCD-2345', expiresAt: '2026-12-10T12:10:00Z' })
+    expect(calls).toEqual([{ fn: 'create_device_code', args: undefined }])
+  })
+
+  test('signed out, or anything else, says so', async () => {
+    const signedOut = fakeClient({ user: ANON, rpc: { create_device_code: { error: { code: '28000', message: 'sign in' } } } })
+    expect(await createDeviceCode(signedOut.client)).toEqual({ ok: false, reason: 'signed-out' })
+    const down = fakeClient({ user: ACCOUNT, rpc: { create_device_code: { error: { code: '08006', message: 'down' } } } })
+    expect(await createDeviceCode(down.client)).toEqual({ ok: false, reason: 'failed' })
   })
 })

@@ -140,6 +140,28 @@ export async function post(body, timeoutMs) {
 }
 
 /**
+ * POST one request, keeping the HTTP status (#59: a 404 means "unknown code",
+ * not "server down"). Null if the server is unreachable or slow.
+ * @param {Record<string, unknown>} body
+ * @param {number} timeoutMs
+ * @returns {Promise<{ status: number, reply: Record<string, unknown> | null } | null>}
+ */
+export async function postStatus(body, timeoutMs) {
+  try {
+    const res = await fetch(serverUrl(), {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+    const reply = await res.json().catch(() => null);
+    return { status: res.status, reply: reply !== null && typeof reply === "object" ? reply : null };
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Who a brief is for: "Maya (designer)", "Maya", "the designer" or "a
  * teammate". Used for the host's prompt and lines (hook.mjs), the tool's
  * reply (mcp.mjs) and the live page's step (steps.mjs). Callers redact and
@@ -186,7 +208,7 @@ export async function startShare(sessionId, cwd, { promptId } = {}) {
 }
 
 /** A server-given name for one terminal line: no control characters, cut to `max`. */
-function oneLine(/** @type {unknown} */ value, /** @type {number} */ max) {
+export function oneLine(/** @type {unknown} */ value, /** @type {number} */ max) {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
 }

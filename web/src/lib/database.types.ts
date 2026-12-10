@@ -59,14 +59,14 @@ isOneToOne: false
                   ]
                 },"device_links": {
                   Row: {
-                    "code": string,"created_at": string,"expires_at": string,"key_hash": string,"platform": string,"token": string,"used_at": string | null
+                    "code": string,"created_at": string,"expires_at": string,"key_hash": string | null,"platform": string,"token": string,"used_at": string | null,"user_id": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"expires_at"?: string,"key_hash": string,"platform"?: string,"token"?: string,"used_at"?: string | null
+                    "code": string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string | null,"platform"?: string,"token"?: string,"used_at"?: string | null,"user_id"?: string | null
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string,"platform"?: string,"token"?: string,"used_at"?: string | null
+                    "code"?: string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string | null,"platform"?: string,"token"?: string,"used_at"?: string | null,"user_id"?: string | null
                   }
                   Relationships: [
                     
@@ -316,6 +316,11 @@ isOneToOne: false
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
             }[]
                            },
+"claim_device_code":
+{ Args: { "p_code": string,"p_key_hash": string,"p_platform"?: string }; Returns: {
+              "display_name": string,"email": string,"user_id": string
+            }[]
+                           },
 "claim_steers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: {
               "author_name": string,"body": string,"created_at": string,"repeat": boolean,"steer_id": number
@@ -329,6 +334,11 @@ isOneToOne: false
 "create_decision":
 { Args: { "p_assignee"?: string,"p_blocking"?: boolean,"p_brief"?: Json,"p_claude_session_id": string,"p_options"?: Json,"p_question": string,"p_recommendation"?: string,"p_recommendation_reason"?: string,"p_role"?: string,"p_source"?: string,"p_tool_use_id"?: string }; Returns: {
               "decision_id": string,"reused": boolean,"token": string
+            }[]
+                           },
+"create_device_code":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "code": string,"expires_at": string
             }[]
                            },
 "create_questions":

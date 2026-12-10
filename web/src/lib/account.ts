@@ -259,3 +259,17 @@ export async function approveDeviceLink(
     return { ok: false, reason: 'failed' }
   }
 }
+
+/** A one-time code for /tap-in:connect <code> (#59, Stage 5), and when it stops working. */
+export async function createDeviceCode(
+  client: Client,
+): Promise<{ ok: true; code: string; expiresAt: string } | { ok: false; reason: 'signed-out' | 'failed' }> {
+  try {
+    const { data, error } = await client.rpc('create_device_code')
+    if (error) return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
+    const row = data?.[0]
+    return row ? { ok: true, code: row.code, expiresAt: row.expires_at } : { ok: false, reason: 'failed' }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}

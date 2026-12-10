@@ -16,6 +16,12 @@
 //     -> {"url": "<web>/connect/<token>", "code": "XXXX-XXXX", "expires_at"}
 //        (#59: /tap-in:connect. Stores only the key's SHA-256 hash, as a link
 //        the host approves on the page within 10 minutes. No session id.)
+//   {"action": "link_claim", "code": "XXXX-XXXX", "device_key": "<43 chars>",
+//    "platform"?: …}
+//     -> {"linked": true, "host_name": "<name>" | null, "email": "<email>"}
+//        (#59: /tap-in:connect <code>, a code from the signed-in web page.
+//        Binds the key's hash to the code's account and spends the code.)
+//        404 {"error": "unknown code"} when it's unknown, used or expired.
 //   {"action": "stop", "session_id": "<uuid>"}
 //     -> {"links_revoked": n}
 //   {"action": "event", "session_id": "<uuid>", "hook_event_name": "...",
@@ -132,6 +138,8 @@ const badRequest = () => Response.json({ error: "bad request" }, { status: 400 }
 /** #59: a device key is 32 random bytes, base64url (43 characters). */
 const DEVICE_KEY = /^[A-Za-z0-9_-]{43}$/;
 const PLATFORMS = new Set(["macos", "linux", "windows", "other"]);
+/** #59: a connect code, XXXX-XXXX from 32 unambiguous characters. */
+const CONNECT_CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 
 /** The SHA-256 of a device key, as hex: all the server ever stores. */
 async function keyHash(key: string): Promise<string> {
@@ -172,6 +180,21 @@ export default {
       if (error || !data) return serverError("link_start", error);
       console.log(JSON.stringify({ action: "link_start" }));
       return Response.json({ url: `${WEB_URL}/connect/${data.token}`, code: data.code, expires_at: data.expires_at });
+    }
+
+    if (body.action === "link_claim") {
+      const key = shortString(body, "device_key");
+      const code = shortString(body, "code", 20);
+      if (!key || !DEVICE_KEY.test(key) || !code || !CONNECT_CODE.test(code.trim().toUpperCase())) return badRequest();
+      const platform = body.platform === undefined ? "other" : shortString(body, "platform");
+      if (!platform || !PLATFORMS.has(platform)) return badRequest();
+      const { data, error } = await db
+        .rpc("claim_device_code", { p_code: code, p_key_hash: await keyHash(key), p_platform: platform })
+        .maybeSingle<{ user_id: string; display_name: string | null; email: string | null }>();
+      if (error) return serverError("link_claim", error);
+      console.log(JSON.stringify({ action: "link_claim", linked: !!data }));
+      if (!data) return Response.json({ error: "unknown code" }, { status: 404 });
+      return Response.json({ linked: true, host_name: data.display_name, email: data.email });
     }
 
     const sessionId = shortString(body, "session_id");

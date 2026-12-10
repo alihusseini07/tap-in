@@ -4,6 +4,9 @@
 export const primaryButton =
   'min-h-11 rounded-control bg-accent px-4 py-2 font-semibold text-accent-foreground transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50'
 
+export const secondaryButton =
+  'min-h-11 rounded-control border border-border-strong px-4 py-2 font-medium text-foreground transition-colors duration-150 hover:bg-fill active:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-50'
+
 export const quietButton =
   'min-h-11 rounded-control px-3 py-2 font-medium text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground active:bg-fill-strong disabled:cursor-not-allowed disabled:opacity-50'
 

@@ -27,6 +27,8 @@ const CWD = "/tmp/tap-in-test/fake-user/demo-app";
 const SHARE_URL = "http://localhost:5173/s/fake-share-token-c001";
 const CONNECT_URL = "http://localhost:5173/connect/fake-connect-token-c001";
 const CODE = "KQ7M-4TXD";
+/** #59, Stage 5: the web code the fake server knows. */
+const GOOD_CODE = "ABCD-2345";
 /** A fake device key, built at runtime (CLAUDE.md, Rules). */
 const fakeDeviceKey = (/** @type {string} */ c) => c.repeat(43);
 
@@ -45,8 +47,13 @@ const server = createServer((req, res) => {
     const body = JSON.parse(raw);
     requests.push({ body });
     if (mode === "down") return res.writeHead(500).end('{"error":"server error"}');
+    if (body.action === "link_claim" && body.code !== GOOD_CODE) {
+      return res.writeHead(404, { "content-type": "application/json" }).end('{"error":"unknown code"}');
+    }
     const reply =
-      body.action === "link_start"
+      body.action === "link_claim"
+        ? { linked: true, host_name: "Ali", email: "fake-ali@example.com" }
+        : body.action === "link_start"
         ? { url: CONNECT_URL, code: CODE, expires_at: "2026-12-10T12:10:00Z" }
         : body.action === "start"
           ? { url: SHARE_URL, reused: false, ...(body.device_key && linkedAs ? linkedAs : {}) }
@@ -150,12 +157,43 @@ test("/tap-in:connect, server down: keeps the earlier key and says nothing chang
   assert.match(out(r.stdout).systemMessage, /couldn't reach its server/);
 });
 
-test("/tap-in:connect with a code: not available yet, nothing sent", async () => {
+test("/tap-in:connect <code>: claims it with a new key, keeps the key, and names the account for the host only", async () => {
   freshHome();
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect  abcd 2345 " }));
+  assert.equal(requests.length, 1);
+  const sent = requests[0]?.body ?? {};
+  assert.equal(sent.action, "link_claim");
+  assert.equal(sent.code, GOOD_CODE, "spaces and case don't matter, and the dash is put back");
+  assert.match(String(sent.device_key), /^[A-Za-z0-9_-]{43}$/);
+  assert.equal(JSON.parse(readFileSync(devicePath(), "utf8")).key, sent.device_key);
+  const o = out(r.stdout);
+  assert.match(o.systemMessage, /now linked to Ali \(fake-ali@example\.com\)/);
+  assert.ok(!o.hookSpecificOutput.additionalContext.includes("fake-ali@example.com"), "Claude isn't told the email");
+});
+
+test("/tap-in:connect <code>, unknown or expired: says so, and keeps the earlier key", async () => {
+  freshHome();
+  const earlier = fakeDeviceKey("u");
+  seedDeviceKey(earlier);
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect ZZZZ-2222" }));
+  assert.equal(requests[0]?.body.action, "link_claim");
+  assert.match(out(r.stdout).systemMessage, /that code didn't work/);
+  assert.equal(JSON.parse(readFileSync(devicePath(), "utf8")).key, earlier);
+});
+
+test("/tap-in:connect <code>, server down: says nothing changed", async () => {
+  freshHome();
+  mode = "down";
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect ABCD-2345" }));
-  assert.equal(requests.length, 0);
+  assert.match(out(r.stdout).systemMessage, /couldn't reach its server/);
   assert.equal(existsSync(devicePath()), false);
-  assert.match(out(r.stdout).systemMessage, /isn't available yet/);
+});
+
+test("/tap-in:connect with something that isn't a code: says so, nothing sent", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect please link me" }));
+  assert.equal(requests.length, 0);
+  assert.match(out(r.stdout).systemMessage, /doesn't look like a code/);
 });
 
 test("plain /connect, or the command mid-prompt, is a normal prompt", async () => {
@@ -183,11 +221,12 @@ test("/tap-in:connect while shared: the prompt isn't sent, nor that turn's reply
   assert.equal(requests.at(-1)?.body.content, "Done.");
 });
 
-test("/tap-in:connect with a code while shared: never sent as a step", async () => {
+test("/tap-in:connect with a code while shared: never sent as a step, and the turn's reply isn't either", async () => {
   freshHome();
   seedShare();
   await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect ABCD-2345" }));
-  assert.equal(requests.length, 0);
+  assert.deepEqual(requests.map((q) => q.body.action), ["link_claim"]);
+  assert.equal(JSON.parse(readFileSync(shareFile(), "utf8")).command_prompt_id, PROMPT_ID);
 });
 
 // ---------------------------------------------------------------------------
