@@ -66,7 +66,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **A linked host's account joins its own session** through the `/s/` link when sharing starts (`start_sharing`'s `p_host_user`).
     - **Every account function refuses anonymous users** and users without a confirmed email (`is_account()`), since anyone with a link holds the `authenticated` role. Email confirmations are on, locally and hosted: otherwise an anonymous user could attach anyone's email without proving it.
   - Browsers write only through `answer_decision` and `send_steer`, and (#59) the account functions: `begin_account_move` (anonymous browsers too), `finish_account_move`, `set_profile_name`, `approve_device_link`, `create_device_code` and `revoke_device`. Details: `docs/data-model.md`.
-- **Web app:** one page, the live session (opened from the `/collaborate` link), with decisions in a panel beside it. A decision's `/d/` link opens that page with the panel on its decision (#50).
+- **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Since #59 also `/sign-in`, `/account` and `/connect/<token>` (approving a linked Claude Code).
   - **Hosted on Vercel at https://tap-in-live.vercel.app** (#32): a static Vite build of `web/`, deployed on every push to `main`, with a preview for every branch. Previews need a Vercel login; production is public.
   - `web/vercel.json` serves `index.html` for every path, so `/s/` and `/d/` links open and reload, and sends `Referrer-Policy: no-referrer`, since links carry their token in the path.
   - Vercel holds only `VITE_SUPABASE_URL` and the publishable key, never the secret key.

@@ -167,6 +167,13 @@ describe('finishPendingMove', () => {
     expect(localStorage.getItem(MOVE_KEY)).toBeNull()
   })
 
+  test('two callers at once: only one takes the ticket and reports the move', async () => {
+    localStorage.setItem(MOVE_KEY, JSON.stringify({ ticket: 'fake-ticket', at: Date.now() }))
+    const { client, calls } = fakeClient({ user: ACCOUNT, rpc: { finish_account_move: { data: [{ moved: 2 }] } } })
+    expect((await Promise.all([finishPendingMove(client), finishPendingMove(client)])).sort()).toEqual([0, 2])
+    expect(calls.filter((c) => c.fn === 'finish_account_move')).toHaveLength(1)
+  })
+
   test('a ticket older than 10 minutes is dropped without a call', async () => {
     localStorage.setItem(MOVE_KEY, JSON.stringify({ ticket: 'fake-ticket', at: Date.now() - 11 * 60_000 }))
     const { client, calls } = fakeClient({ user: ACCOUNT })

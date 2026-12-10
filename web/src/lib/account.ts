@@ -121,15 +121,15 @@ export async function sendCode(
  * anonymous browser keeps its ticket until it signs in.
  */
 export async function finishPendingMove(client: Client): Promise<number> {
-  const pending = readTicket()
-  if (!pending) return 0
-  if (Date.now() - pending.at > MOVE_TTL_MS) {
-    localStorage.removeItem(MOVE_KEY)
-    return 0
-  }
+  // The account first, then the ticket read and removed with no await in
+  // between: two callers at once (the code check and a reload) can't both
+  // take it, so the one that does reports the move (pre-PR audit).
   const { data } = await client.auth.getSession()
   if (!isAccount(data.session?.user)) return 0
+  const pending = readTicket()
+  if (!pending) return 0
   localStorage.removeItem(MOVE_KEY)
+  if (Date.now() - pending.at > MOVE_TTL_MS) return 0
   try {
     const { data: rows, error } = await client.rpc('finish_account_move', { p_ticket: pending.ticket })
     return error ? 0 : (rows?.[0]?.moved ?? 0)
