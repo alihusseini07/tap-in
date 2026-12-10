@@ -96,7 +96,7 @@ function decision(patch: Partial<Decision> = {}): Decision {
 }
 
 function show(state: Partial<LiveState>, path = '/d/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, stoppedAt: null, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -157,7 +157,7 @@ describe('joining', () => {
 
   test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', () => {
     // Through the app's own routes: the redirect must not carry /d/'s blank name over.
-    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null }
+    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null }
     render(
       <MemoryRouter initialEntries={['/d/fake-token']}>
         <App />
@@ -178,7 +178,8 @@ describe('joining', () => {
 
   test('sharing stopped before the decision loaded: says the host stopped', () => {
     show({ status: 'stopped' })
-    expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
+    // #79: as the timeline's last line.
+    expect(screen.getByText(/^The host stopped sharing/)).toBeTruthy()
     expect(screen.queryByText("This decision isn't available.")).toBeNull()
   })
 })

@@ -5,12 +5,14 @@ import type { Step } from '../../lib/timeline.ts'
 import { formatDuration, formatElapsed } from './format.ts'
 import { Icon } from './icons.tsx'
 import { Folded, Summary } from './parts.tsx'
+import SharingLine from './SharingLine.tsx'
 import { useNow } from './useNow.ts'
 
 /**
  * One step (#13, restyled in #50): the host's prompt as a bubble on the
- * right, Claude's reply full width on the left, a notice as a quiet line, or
- * one of Claude's actions as a row. `stopped`: sharing has stopped, so a
+ * right, Claude's reply full width on the left, a notice as a quiet line, a
+ * start or stop of sharing as a line across with its time (#79), or one of
+ * Claude's actions as a row. `stopped`: sharing has stopped, so a
  * running step will get no more updates.
  */
 export default function StepItem({ step, stopped = false, host }: { step: Step; stopped?: boolean; host: string }) {
@@ -21,6 +23,7 @@ export default function StepItem({ step, stopped = false, host }: { step: Step; 
       </p>
     )
   }
+  if (step.kind === 'sharing') return <SharingLine text={step.summary} at={step.started_at} />
   if (step.kind === 'prompt') return <Prompt step={step} host={host} />
   if (step.kind === 'reply') return <Reply step={step} />
   return <ActionRow step={step} stopped={stopped} />

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerLabel, awaitingAnswer, decisionOrder, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
+import { answerLabel, awaitingAnswer, decisionOrder, decisionStatus, formatClock, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
 
 // All data is fake.
 const full = {
@@ -189,21 +189,21 @@ describe('decisionStatus', () => {
   test('open, not blocking, with a deadline: answer by then', () => {
     expect(decisionStatus({ ...base, deadline: later }, now)).toEqual({
       tone: 'continuing',
-      text: `Claude is continuing other work. Answer by ${formatDeadline(later, now)}.`,
+      text: `Claude is continuing other work. Answer by ${formatClock(later, now)}.`,
     })
   })
 
   test('open, past the deadline: says so', () => {
     expect(decisionStatus({ ...base, deadline: earlier }, now)).toEqual({
       tone: 'continuing',
-      text: `Claude is continuing other work. The deadline (${formatDeadline(earlier, now)}) has passed.`,
+      text: `Claude is continuing other work. The deadline (${formatClock(earlier, now)}) has passed.`,
     })
   })
 
   test('open and blocking: Claude is waiting', () => {
     expect(decisionStatus({ ...base, blocking: true }, now)).toEqual({ tone: 'waiting', text: 'Claude is waiting on this.' })
     expect(decisionStatus({ ...base, blocking: true, deadline: later }, now).text).toBe(
-      `Claude is waiting on this. Answer by ${formatDeadline(later, now)}.`,
+      `Claude is waiting on this. Answer by ${formatClock(later, now)}.`,
     )
   })
 
@@ -233,13 +233,13 @@ describe('decisionStatus', () => {
   })
 })
 
-describe('formatDeadline', () => {
+describe('formatClock', () => {
   test('today: the time only; another day: the day too', () => {
     const now = new Date(2026, 11, 9, 14, 0).getTime() // local time
     const today = new Date(2026, 11, 9, 15, 30).toISOString()
     const tomorrow = new Date(2026, 11, 10, 9, 0).toISOString()
-    expect(formatDeadline(today, now)).toBe(new Date(today).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
-    expect(formatDeadline(tomorrow, now)).toBe(
+    expect(formatClock(today, now)).toBe(new Date(today).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+    expect(formatClock(tomorrow, now)).toBe(
       new Date(tomorrow).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }),
     )
   })
@@ -295,7 +295,7 @@ describe('approvals', () => {
   test('waiting: answer by the deadline, or it stays with the host', () => {
     expect(decisionStatus(base, now)).toEqual({
       tone: 'waiting',
-      text: `Claude is waiting. Answer by ${formatDeadline(later, now)}, or it stays with the host.`,
+      text: `Claude is waiting. Answer by ${formatClock(later, now)}, or it stays with the host.`,
     })
   })
 
@@ -367,7 +367,7 @@ describe('questions', () => {
   test('waiting: answer by the deadline, or it stays with the host', () => {
     expect(decisionStatus(base, now)).toEqual({
       tone: 'waiting',
-      text: `Claude is waiting. Answer by ${formatDeadline(later, now)}, or it stays with the host.`,
+      text: `Claude is waiting. Answer by ${formatClock(later, now)}, or it stays with the host.`,
     })
   })
 
