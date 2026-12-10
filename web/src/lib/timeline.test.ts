@@ -72,6 +72,8 @@ function steer(id: number, patch: Partial<Steer> = {}): Steer {
     author_user: null,
     created_at: '2026-12-09T10:00:00.000Z',
     delivered_at: null,
+    claim_id: null,
+    claimed_at: null,
     ...patch,
   }
 }

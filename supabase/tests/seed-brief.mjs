@@ -8,6 +8,7 @@
 //   node supabase/tests/seed-brief.mjs minimal   # a question and two options only
 //   node supabase/tests/seed-brief.mjs plain     # approve or reject; Claude is waiting
 //   node supabase/tests/seed-brief.mjs step      # posts a live step to the newest seeded session
+//   node supabase/tests/seed-brief.mjs steer "…" # a viewer's note to the newest live session, seeded or real (#14)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
@@ -247,16 +248,36 @@ async function liveStep(server) {
   console.log("Done.");
 }
 
+/**
+ * Sends a viewer's note to the newest live session, as the fake viewer Noor
+ * (#14). Any live session, not only seeded ones, so a real Claude Code
+ * session shared with /tap-in:collaborate on the local stack can be steered
+ * before the note bar exists. Written as the server, as send_steer would.
+ */
+async function steer(server, body) {
+  const [latest] = must(
+    await server.from("sessions").select("id, project").eq("status", "live").order("created_at", { ascending: false }).limit(1),
+    "find session",
+  );
+  if (!latest) throw new Error("No live session. Share one with /tap-in:collaborate, or run this script without arguments.");
+  const row = must(
+    await server.from("steers").insert({ session_id: latest.id, body, author_name: "Noor" }).select("id").single(),
+    "insert steer",
+  );
+  console.log(`Sent steer ${row.id} to the live session for "${latest.project ?? "(no project)"}". It reaches Claude at its next step.`);
+}
+
 async function main() {
   const arg = process.argv[2] ?? "full";
-  if (arg !== "clean" && arg !== "step" && !(arg in DECISIONS)) {
-    console.error(`Unknown option "${arg}". Use one of: ${Object.keys(DECISIONS).join(", ")}, step, clean.`);
+  if (arg !== "clean" && arg !== "step" && arg !== "steer" && !(arg in DECISIONS)) {
+    console.error(`Unknown option "${arg}". Use one of: ${Object.keys(DECISIONS).join(", ")}, step, steer, clean.`);
     process.exit(2);
   }
   const keys = localKeys();
   const server = createClient(keys.url, keys.secret, { auth: { persistSession: false, autoRefreshToken: false } });
   if (arg === "clean") await clean(server);
   else if (arg === "step") await liveStep(server);
+  else if (arg === "steer") await steer(server, process.argv.slice(3).join(" ").trim() || "Fake steer: please use the existing button styles.");
   else await seed(server, arg);
 }
 

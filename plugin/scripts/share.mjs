@@ -101,6 +101,11 @@ export function safeReaddir(/** @type {string} */ dir) {
   }
 }
 
+/** The Edge Function the plugin talks to (also what guard.mjs protects, #14). */
+export function serverUrl() {
+  return process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL || DEFAULT_SERVER_URL;
+}
+
 /**
  * POST one request to the Edge Function. Returns its JSON reply, or null if
  * the server is unreachable, slow, or says no.
@@ -110,7 +115,7 @@ export function safeReaddir(/** @type {string} */ dir) {
  */
 export async function post(body, timeoutMs) {
   try {
-    const res = await fetch(process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL || DEFAULT_SERVER_URL, {
+    const res = await fetch(serverUrl(), {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(body),

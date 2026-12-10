@@ -1,14 +1,18 @@
 import type { Steer } from '../../lib/timeline.ts'
 
-/** A viewer's note to Claude, as a bubble on the right like the host's prompts (#13, #50; the box is #14). */
-export default function SteerItem({ steer }: { steer: Steer }) {
+/**
+ * A viewer's note to Claude, as a bubble on the right like the host's prompts
+ * (#13, #50; the box is #14). A note still waiting when sharing stops says
+ * so: it reaches Claude only if the host shares again.
+ */
+export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: boolean }) {
   return (
     <div className="flex flex-col items-end gap-1 pt-2">
       <p className="px-1 text-xs text-subtle">{steer.author_name} · note to Claude</p>
       <div className="max-w-[85%] rounded-card border border-border bg-surface px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
         {steer.body}
       </div>
-      <p className="px-1 text-xs text-subtle">{steer.delivered_at ? 'Sent to Claude' : "Waiting for Claude's next step"}</p>
+      <p className="px-1 text-xs text-subtle">{steer.delivered_at ? 'Sent to Claude' : stopped ? 'Not sent: the host stopped sharing' : "Waiting for Claude's next step"}</p>
     </div>
   )
 }

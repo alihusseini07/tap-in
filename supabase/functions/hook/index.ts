@@ -1,7 +1,8 @@
 // Receives Tap In requests from the plugin's hook script (#4, #5, #6) and its
 // MCP server (#8). Plans: docs/plans/2026-12-08-4-collaborate.md,
 // docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md,
-// docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md.
+// docs/plans/2026-12-09-8-ask-teammate.md, docs/plans/2026-12-09-10-one-tap-answer.md,
+// docs/plans/2026-12-09-14-steer-box.md.
 //
 // One JSON body, POST only:
 //   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
@@ -16,15 +17,18 @@
 //        or ended by the server after 60 idle minutes (#43). The plugin then
 //        drops its share.
 //     With "deliver": true on UserPromptSubmit, PostToolUse,
-//     PostToolUseFailure or Stop, without agent_id (#10): also leases the
-//     session's pending answers (claim_answers) and returns them:
+//     PostToolUseFailure or Stop, without agent_id (#10, #14): also leases
+//     the session's pending answers (claim_answers) and viewers' steers
+//     (claim_steers), under one claim id, and returns them:
 //     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
 //         "answer", "note", "answered_by", "recommendation", "options",
-//         "repeat"}]}   or {} when there are none.
+//         "repeat"}], "steers": [{"steer_id", "body", "author_name",
+//         "created_at", "repeat"}]}   or {} when there are none.
 //   {"action": "ack", "session_id": "<uuid>", "claim_id": "<uuid>"}
-//     -> {"delivered": n}   (#10: the hook printed that claim's answers;
-//        ack_answers marks them delivered. An answer never acked is claimed
-//        again after 60 s, with "repeat": true.)
+//     -> {"delivered": n, "steers_delivered": n}   (#10, #14: the hook
+//        printed that claim's answers and steers; ack_answers and
+//        ack_steers mark them delivered. One never acked is claimed again
+//        after 60 s, with "repeat": true.)
 //   {"action": "ask", "session_id": "<uuid>", "tool_use_id"?, "source"?,
 //    "role"?, "assignee"?, "question", "options"?, "recommendation"?,
 //    "recommendation_reason"?, "brief"?, "blocking"?}
@@ -164,29 +168,39 @@ export default {
           if (!live.data) return Response.json({ live: false });
         }
 
-        // #10: lease pending answers, on events whose context reaches the
-        // main agent (never a subagent's: its context stays in the subagent).
+        // #10, #14: lease pending answers and steers, on events whose
+        // context reaches the main agent (never a subagent's: its context
+        // stays in the subagent).
         if (body.deliver !== true || !DELIVERY_EVENTS.has(event) || (body.agent_id !== undefined && body.agent_id !== null)) return Response.json({});
         const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
         if (claimed.error) return serverError("claim", claimed.error);
         const rows = claimed.data ?? [];
-        if (rows.length === 0) return Response.json({});
-        console.log(JSON.stringify({ action: "claim", claim: rows[0].claim_id, answers: rows.length }));
+        // One claim for both, so the hook sends one ack: the answers' id, or a new one.
+        const claimId: string = rows[0]?.claim_id ?? crypto.randomUUID();
+        const steered = await db.rpc("claim_steers", { p_claude_session_id: sessionId, p_claim_id: claimId });
+        // Answers already leased still go out; the steers come at a later hook.
+        if (steered.error) console.error(JSON.stringify({ where: "claim_steers", code: steered.error.code ?? "unknown" }));
+        const steers = steered.error ? [] : (steered.data ?? []);
+        if (rows.length === 0 && steers.length === 0) return Response.json({});
+        console.log(JSON.stringify({ action: "claim", claim: claimId, answers: rows.length, steers: steers.length }));
         // claim_answers' columns are what goes out; the claim id once, not per answer.
         return Response.json({
-          claim_id: rows[0].claim_id,
+          claim_id: claimId,
           answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
+          steers,
         });
       }
 
       case "ack": {
-        // #10: the hook printed a claim's answers; mark them delivered.
+        // #10, #14: the hook printed a claim's answers and steers; mark them delivered.
         const claimId = shortString(body, "claim_id");
         if (!claimId || !UUID.test(claimId)) return badRequest();
-        const { data, error } = await db.rpc("ack_answers", { p_claude_session_id: sessionId, p_claim_id: claimId });
-        if (error) return serverError("ack", error);
-        console.log(JSON.stringify({ action: "ack", claim: claimId, delivered: data }));
-        return Response.json({ delivered: data });
+        const ids = { p_claude_session_id: sessionId, p_claim_id: claimId };
+        const [answers, steers] = await Promise.all([db.rpc("ack_answers", ids), db.rpc("ack_steers", ids)]);
+        if (answers.error) return serverError("ack", answers.error);
+        if (steers.error) return serverError("ack_steers", steers.error);
+        console.log(JSON.stringify({ action: "ack", claim: claimId, delivered: answers.data, steers_delivered: steers.data }));
+        return Response.json({ delivered: answers.data, steers_delivered: steers.data });
       }
 
       case "ask": {

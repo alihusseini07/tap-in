@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { sendAnswer } from '../lib/answer.ts'
 import { decisionOrder } from '../lib/brief.ts'
+import { sendSteer } from '../lib/steer.ts'
 import type { Database } from '../lib/database.types.ts'
 import type { LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
@@ -137,17 +138,25 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // #10: answer under the joined name, or ask for one at answer time (a /d/
   // link in a browser with no name), then remember it.
   const viewer = answeredAs ?? name
+  /** A name given while answering or sending a note is remembered once the send works (#10, #14). */
+  const rememberName = <R extends { ok: boolean }>(result: R, given: string | null): R => {
+    if (result.ok && given !== null) {
+      localStorage.setItem(NAME_KEY, given.trim())
+      setAnsweredAs(given.trim())
+    }
+    return result
+  }
   const answeringFor = (d: Decision): Answering => ({
     needsName: !viewer.trim(),
-    send: async (answer, note, given) => {
-      const result = await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note })
-      if (result.ok && given !== null) {
-        localStorage.setItem(NAME_KEY, given.trim())
-        setAnsweredAs(given.trim())
-      }
-      return result
-    },
+    send: async (answer, note, given) =>
+      rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given),
   })
+  // #14: a note to Claude, under the joined name, or a name asked for in the
+  // note bar (a /d/ link with none), then remembered as an answer's is.
+  const sendNote = async (body: string, given: string | null) => {
+    if (!state.session) return { ok: false as const, reason: 'failed' as const }
+    return rememberName(await sendSteer(client, { token, sessionId: state.session.id, name: given, body }), given)
+  }
   // Flip through what still needs an answer (Ali, Dec 9). An answered
   // decision opened from its card shows on its own; one answered while open
   // stays in the flip (last), so the next open one is still a flip away.
@@ -222,7 +231,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
             </ol>
           </main>
         </div>
-        <NoteBar />
+        <NoteBar stopped={stopped} needsName={!viewer.trim()} send={sendNote} />
       </div>
       {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
       <AnimatePresence initial={false}>
@@ -284,7 +293,7 @@ function Item({
   if (entry.type === 'decision') {
     return <DecisionItem decision={entry.row} selected={entry.row.id === selectedId} onOpen={() => onOpen(entry.row.id)} />
   }
-  return <SteerItem steer={entry.row} />
+  return <SteerItem steer={entry.row} stopped={stopped} />
 }
 
 function Header({ state }: { state: LiveState }) {

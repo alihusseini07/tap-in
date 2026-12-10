@@ -33,6 +33,17 @@ vi.mock('../lib/answer.ts', () => ({
   },
 }))
 
+// #14: the note bar's sends, and what each returns.
+const steered: unknown[] = []
+let steerResult: { ok: true } | { ok: false; reason: string } = { ok: true }
+vi.mock('../lib/steer.ts', () => ({
+  STEER_MAX: 2000,
+  sendSteer: async (_client: unknown, args: unknown) => {
+    steered.push(args)
+    return steerResult
+  },
+}))
+
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
 const session = {
   id: SESSION_ID,
@@ -105,6 +116,8 @@ function steer(patch: Partial<Steer>): Steer {
     author_user: null,
     created_at: '2026-12-09T10:02:00Z',
     delivered_at: null,
+    claim_id: null,
+    claimed_at: null,
     ...patch,
   }
 }
@@ -117,12 +130,13 @@ function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer
   return t
 }
 
-function show(state: Partial<LiveState>) {
+function show(state: Partial<LiveState>, path = '/s/fake-token') {
   liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, ...state }
   return render(
-    <MemoryRouter initialEntries={['/s/fake-token']}>
+    <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/s/:token" element={<SessionPage />} />
+        <Route path="/d/:token" element={<SessionPage />} />
       </Routes>
     </MemoryRouter>,
   )
@@ -138,6 +152,8 @@ function entry(text: string): HTMLElement {
 beforeEach(() => {
   localStorage.setItem('tap-in:viewer-name', 'Maya')
   joinedAs.length = 0
+  steered.length = 0
+  steerResult = { ok: true }
   presenceCalls.length = 0
   watching = []
 })
@@ -280,9 +296,15 @@ describe('the session page', () => {
     expect(item.textContent).toContain('Waiting for Claude')
     unmount()
 
-    show({ timeline: withRows({ steers: [steer({ delivered_at: '2026-12-09T10:02:05Z' })] }) })
+    const second = show({ timeline: withRows({ steers: [steer({ delivered_at: '2026-12-09T10:02:05Z' })] }) })
     item = entry('Use the existing button styles')
     expect(item.textContent).toContain('Sent to Claude')
+    second.unmount()
+
+    // #14: once sharing stops, an undelivered note won't reach Claude unless the host shares again.
+    show({ status: 'stopped', timeline: withRows({ steers: [steer({})] }) })
+    item = entry('Use the existing button styles')
+    expect(item.textContent).toContain('Not sent: the host stopped sharing')
   })
 
   test('the timeline is in time order across steps, decisions and steers', () => {
@@ -448,5 +470,76 @@ describe('the session page', () => {
     show({ status: 'error', session: null, error: 'connection failure' })
     expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('the note bar (#14)', () => {
+  const box = () => screen.getByLabelText('Note to Claude') as HTMLTextAreaElement
+  const sendButton = () => screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement
+
+  test('sends a note under the joined name, then clears the box', async () => {
+    show({})
+    expect(sendButton().disabled).toBe(true)
+    fireEvent.change(box(), { target: { value: '  Use the existing button styles ' } })
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(box().value).toBe(''))
+    expect(steered).toEqual([{ token: 'fake-token', sessionId: SESSION_ID, name: null, body: '  Use the existing button styles ' }])
+  })
+
+  test('Enter sends; Shift+Enter starts a new line', async () => {
+    show({})
+    fireEvent.change(box(), { target: { value: 'Fake note' } })
+    fireEvent.keyDown(box(), { key: 'Enter', shiftKey: true })
+    expect(steered).toEqual([])
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    await waitFor(() => expect(steered).toHaveLength(1))
+  })
+
+  test('a blank note can\'t be sent', () => {
+    show({})
+    fireEvent.change(box(), { target: { value: '   ' } })
+    expect(sendButton().disabled).toBe(true)
+    fireEvent.keyDown(box(), { key: 'Enter' })
+    expect(steered).toEqual([])
+  })
+
+  test('from a /d/ link with no name: asks for one in the bar, and sends with it', async () => {
+    localStorage.clear()
+    show({ decisionId: decision({}).id, timeline: withRows({ decisions: [decision({})] }) }, '/d/fake-token')
+    const bar = screen.getByRole('form', { name: 'Send Claude a note' })
+    fireEvent.change(box(), { target: { value: 'Fake note' } })
+    expect(sendButton().disabled).toBe(true)
+    fireEvent.change(within(bar).getByLabelText('Your name'), { target: { value: ' Noor ' } })
+    fireEvent.click(sendButton())
+    await waitFor(() => expect(steered).toHaveLength(1))
+    expect(steered[0]).toMatchObject({ name: ' Noor ', body: 'Fake note' })
+    expect(localStorage.getItem('tap-in:viewer-name')).toBe('Noor')
+    // Remembered: the next note needs no name.
+    await waitFor(() => expect(within(bar).queryByLabelText('Your name')).toBeNull())
+  })
+
+  test('a failed send keeps the note and says why', async () => {
+    steerResult = { ok: false, reason: 'failed' }
+    show({})
+    fireEvent.change(box(), { target: { value: 'Fake note' } })
+    fireEvent.click(sendButton())
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toMatch(/couldn't send/i)
+    expect(box().value).toBe('Fake note')
+    // The box is described by whatever shows under it: the error, while there is one.
+    expect(document.getElementById(box().getAttribute('aria-describedby') ?? '')).toBe(alert)
+  })
+
+  test('a note over the limit shows the count and can\'t be sent', () => {
+    show({})
+    fireEvent.change(box(), { target: { value: 'x'.repeat(2001) } })
+    expect(screen.getByText('2,001 / 2,000')).toBeTruthy()
+    expect(sendButton().disabled).toBe(true)
+  })
+
+  test('once the host stops sharing, the box is off and says why', () => {
+    show({ status: 'stopped' })
+    expect(box().disabled).toBe(true)
+    expect(screen.getByText(/can't send notes once the host stops sharing/i)).toBeTruthy()
   })
 })

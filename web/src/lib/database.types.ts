@@ -85,14 +85,14 @@ isOneToOne: false
                   ]
                 },"steers": {
                   Row: {
-                    "author_name": string,"author_user": string | null,"body": string,"created_at": string,"delivered_at": string | null,"id": number,"session_id": string
+                    "author_name": string,"author_user": string | null,"body": string,"claim_id": string | null,"claimed_at": string | null,"created_at": string,"delivered_at": string | null,"id": number,"session_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "author_name": string,"author_user"?: string | null,"body": string,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id": string
+                    "author_name": string,"author_user"?: string | null,"body": string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id": string
                   }
                   Update: {
-                    "author_name"?: string,"author_user"?: string | null,"body"?: string,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id"?: string
+                    "author_name"?: string,"author_user"?: string | null,"body"?: string,"claim_id"?: string | null,"claimed_at"?: string | null,"created_at"?: string,"delivered_at"?: string | null,"id"?: never,"session_id"?: string
                   }
                   Relationships: [
                     {
@@ -158,6 +158,9 @@ isOneToOne: false
             "ack_answers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: number
                            },
+"ack_steers":
+{ Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: number
+                           },
 "answer_decision":
 { Args: { "p_answer": string,"p_decision_id": string,"p_note"?: string }; Returns: {
               "answer": string | null,
@@ -199,6 +202,11 @@ isOneToOne: false
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
             }[]
                            },
+"claim_steers":
+{ Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: {
+              "author_name": string,"body": string,"created_at": string,"repeat": boolean,"steer_id": number
+            }[]
+                           },
 "create_decision":
 { Args: { "p_assignee"?: string,"p_blocking"?: boolean,"p_brief"?: Json,"p_claude_session_id": string,"p_options"?: Json,"p_question": string,"p_recommendation"?: string,"p_recommendation_reason"?: string,"p_role"?: string,"p_source"?: string,"p_tool_use_id"?: string }; Returns: {
               "decision_id": string,"reused": boolean,"token": string
@@ -220,6 +228,8 @@ isOneToOne: false
               "author_name": string,
 "author_user": string | null,
 "body": string,
+"claim_id": string | null,
+"claimed_at": string | null,
 "created_at": string,
 "delivered_at": string | null,
 "id": number,
