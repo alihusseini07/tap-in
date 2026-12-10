@@ -232,7 +232,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Rendered:** checked at desktop width in light and dark with `seed-brief.mjs approvals`. Phone width waits for the review.
 - **Ali's input (Dec 9):**
   - **Closed approvals** are now quiet outlined rows, about an action row's height: a shield icon, the question, then the status. Open ones stay full cards, to draw attention.
-  - **The tray:** picking Approve or Deny grows it smoothly (0.25 s, instant under reduced motion) to the options tray's full height (40% of the panel on phones, 60% on desktop), instead of squeezing the answer form into the short tray.
+  - **The tray:** picking Approve or Deny grows it smoothly (0.25 s, instant under reduced motion) to fit the buttons and the note form, still capped at the tray's limit (40% of the panel on phones, 60% on desktop), instead of squeezing the form into the short tray. The first version grew it to the full cap, which Ali found too tall.
   - **Clicking a closed approval** now folds out a short view in place (`ClosedApproval.tsx`), rather than opening the panel. It shows the viewer's note, the command, and an "Open in panel" button for the whole of it.
   - **The panel shows no approve-or-deny tray** for an approval that's closed: there's nothing left to choose, and its status line says how it went.
   - **The seed's waiting approval** lasts 30 minutes rather than the plugin's 3, so a walkthrough link still has one to answer.

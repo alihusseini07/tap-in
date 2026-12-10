@@ -1,5 +1,5 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { awaitingAnswer, forWhom, parseOptions } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
@@ -174,9 +174,11 @@ function DecisionView({
   // the height it had (its options scroll down to the form) instead of
   // jumping up (Ali, Dec 9).
   // Approve or deny alone is a short tray: picking one grows it smoothly to
-  // the tray's full height, as tall as a decision's options (Ali, Dec 9).
+  // fit the buttons and the note form, no taller, up to the tray's cap
+  // (Ali, Dec 9).
   const tray = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<number | null>(null)
+  const [growing, setGrowing] = useState(false)
   const reduced = useReducedMotion()
   const short = parseOptions(decision.options).length === 0
   // A closed approval has nothing left to choose: its status line says how
@@ -185,11 +187,21 @@ function DecisionView({
   const noChoice = decision.kind === 'approval' && !awaitingAnswer(decision, now)
   const onFormToggle = (opening: boolean) => {
     if (!opening) return setHeld(null)
-    const now = tray.current?.offsetHeight ?? null
-    const body = tray.current?.parentElement?.clientHeight
-    const full = body && window.matchMedia?.('(min-width: 1024px)').matches ? body * 0.6 : body ? body * 0.4 : null
-    setHeld(held ?? (short && full && now !== null ? Math.max(now, full) : now))
+    setHeld(held ?? tray.current?.offsetHeight ?? null)
+    if (short) setGrowing(true)
   }
+  // Once the form is in, measure the height it needs (max-h still caps it),
+  // then animate from the held height to that.
+  useLayoutEffect(() => {
+    const el = tray.current
+    if (!growing || !el) return
+    const before = el.style.height
+    el.style.height = 'auto'
+    const fits = el.offsetHeight
+    el.style.height = before
+    setGrowing(false)
+    setHeld(fits)
+  }, [growing])
 
   return (
     <>
