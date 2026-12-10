@@ -65,7 +65,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 | `tool_use_id` | unique per session. PreToolUse inserts a tool step as `running`; PostToolUse updates the same row. |
 | `tool_name`, `agent_id` | `agent_id` is set inside subagents |
 | `summary` | the plain line, e.g. "Reading `src/signup.tsx`", "Running `npm test`", or a prompt's or reply's first line (1–500 characters). Built and redacted on the laptop. |
-| `detail` | a short result ("3 lines", "Failed (exit 1)", "Didn't finish") |
+| `detail` | a short result ("3 lines", "Failed (exit 1)", "Didn't finish", or a Write's or Edit's lines added and removed, "+24 −6", #57) |
 | `content` | #6. The text, redacted on the laptop: the host's prompt, a Bash command's output, a failed tool's error text, or Claude's reply. Line breaks kept; up to 10,000 characters (the plugin sends at most 4,000, or 8,000 for a reply). Null for other steps. |
 | `status` | `running`, `done` or `failed`, for tool steps. A step that never got its PostToolUse (denied or interrupted) is closed as `failed`, "Didn't finish". |
 | `prompt_id` | Claude Code's id for the turn (#5). A random id, not a secret. |
