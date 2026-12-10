@@ -21,7 +21,6 @@ import NameForm from './session/NameForm.tsx'
 import NoteBar from './session/NoteBar.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
-import Watchers from './session/Watchers.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 import { useAnnouncements } from './session/useAnnouncements.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
@@ -187,6 +186,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
         }`}
       >
         <TopBar
+          compact
           end={
             <>
               {state.timeline.decisions.size > 0 && (
@@ -196,8 +196,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                   onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                 />
               )}
-              <Watchers others={others} />
-              <ViewerMenu name={viewer} onChangeName={() => setEditing(true)} />
+              <ViewerMenu name={viewer} others={others} onChangeName={() => setEditing(true)} />
             </>
           }
         >

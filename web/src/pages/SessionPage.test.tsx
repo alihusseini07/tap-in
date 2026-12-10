@@ -401,16 +401,36 @@ describe('the session page', () => {
   test('the other viewers show beside your avatar, three at most, then +N', () => {
     watching = ['Ana', 'Ben Cole', 'Chloé', 'Dev', 'Eli'].map((name, i) => ({ userId: `fake-user-${i}`, name }))
     show({})
-    const list = screen.getByRole('list', { name: 'Also watching' })
-    const items = within(list).getAllByRole('listitem')
-    expect(items.map((li) => li.textContent)).toEqual(['AAna', 'BCBen Cole', 'CChloé', '+2and Dev, Eli'])
-    expect(items.map((li) => li.title)).toEqual(['Ana', 'Ben Cole', 'Chloé', 'Dev, Eli'])
+    const bar = screen.getByRole('button', { name: 'Also watching: Ana, Ben Cole, Chloé, Dev, Eli' })
+    expect(bar.textContent).toBe('ABCC+2')
+    expect([...bar.querySelectorAll('[title]')].map((el) => el.getAttribute('title'))).toEqual([
+      'Ana',
+      'Ben Cole',
+      'Chloé',
+      'Dev, Eli',
+    ])
   })
 
-  test('nobody else watching: no list, just your avatar', () => {
+  test('the avatars open your menu, which lists everyone else watching', () => {
+    watching = ['Ana', 'Ben Cole', 'Chloé', 'Dev', 'Eli'].map((name, i) => ({ userId: `fake-user-${i}`, name }))
     show({})
-    expect(screen.queryByRole('list', { name: 'Also watching' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'You: Maya' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Also watching/ }))
+    expect(screen.getByText(/Watching as/).textContent).toBe('Watching as Maya')
+    const list = screen.getByRole('list', { name: 'Also watching' })
+    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'AAna',
+      'BCBen Cole',
+      'CChloé',
+      'DDev',
+      'EEli',
+    ])
+  })
+
+  test('nobody else watching: no avatars or list, just your own', () => {
+    show({})
+    expect(screen.queryByRole('button', { name: /^Also watching/ })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
+    expect(screen.queryByText('Also watching')).toBeNull()
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {

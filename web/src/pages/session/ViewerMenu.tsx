@@ -1,21 +1,35 @@
-import { AnimatePresence, motion } from 'motion/react'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import type { Watcher } from '../../lib/presence.ts'
 import { useTheme } from '../../lib/theme.ts'
 import { useMediaQuery } from '../../lib/useMediaQuery.ts'
 import { Initials } from './Avatar.tsx'
+import Watchers from './Watchers.tsx'
 
 /**
  * The viewer, as one round avatar in the top bar (#50, Ali, Dec 9); on
- * phones, three dots (#15). Its menu
- * holds who they're watching as, Change name, and light or dark mode, so the
- * bar itself stays quiet. Escape or a click outside closes it.
+ * phones, three dots (#15). The other viewers' avatars sit just before it and
+ * open the same menu (#15). The menu holds who they're watching as, everyone
+ * else watching (on phones the only place for every name), Change name, and
+ * light or dark mode, so the bar itself stays quiet. Escape or a click outside
+ * closes it.
  */
-export default function ViewerMenu({ name, onChangeName }: { name: string; onChangeName: () => void }) {
+export default function ViewerMenu({
+  name,
+  others,
+  onChangeName,
+}: {
+  name: string
+  others: Watcher[]
+  onChangeName: () => void
+}) {
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
   const shown = name || 'Guest'
   const wide = useMediaQuery('(min-width: 640px)')
+  const listId = useId()
+  const reduced = useReducedMotion()
 
   useEffect(() => {
     if (!open) return
@@ -38,7 +52,8 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
   }, [open])
 
   return (
-    <div ref={root} className="relative">
+    <div ref={root} className="relative flex items-center gap-2">
+      <Watchers others={others} open={open} onToggle={() => setOpen((o) => !o)} />
       <button
         type="button"
         aria-haspopup="true"
@@ -46,7 +61,10 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
         className={`rounded-full transition-[box-shadow,background-color] duration-150 ${
-          wide ? 'hover:ring-2 hover:ring-border-strong' : 'flex size-8 items-center justify-center text-muted hover:bg-fill'
+          wide
+            ? 'hover:ring-2 hover:ring-border-strong'
+            : // The tap area grows to 44 px without changing the look.
+              'relative flex size-8 items-center justify-center text-muted after:absolute after:-inset-1.5 hover:bg-fill'
         }`}
       >
         {/* On phones, three dots instead of your initials (Ali, Dec 9, #15),
@@ -59,12 +77,29 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
             initial={{ opacity: 0, y: -4 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -4 }}
-            transition={{ duration: 0.15, ease: 'easeOut' }}
+            transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
             className="absolute top-full right-0 z-30 mt-2 w-60 rounded-card border border-border bg-surface p-1.5 shadow-lg"
           >
             <p className="px-2.5 pt-1.5 pb-2 text-sm text-muted">
               Watching as <span className="font-medium break-words text-foreground">{shown}</span>
             </p>
+            {others.length > 0 && (
+              <div className="border-t border-border px-2.5 pt-2 pb-2">
+                <p id={listId} className="text-xs text-subtle">
+                  Also watching
+                </p>
+                <ul aria-labelledby={listId} className="mt-1.5 max-h-48 space-y-1.5 overflow-y-auto">
+                  {others.map((watcher) => (
+                    <li key={watcher.userId} className="flex items-center gap-2 text-sm text-foreground">
+                      <Initials name={watcher.name} small />
+                      <span className="min-w-0 truncate" title={watcher.name}>
+                        {watcher.name}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
             <div className="border-t border-border pt-1.5">
               <MenuButton
                 onClick={() => {

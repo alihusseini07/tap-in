@@ -8,77 +8,65 @@ const SHOWN_DESKTOP = 3
 const SHOWN_PHONE = 1
 
 /**
- * The other viewers watching now (#15), as small overlapping avatars beside
- * your own in the top bar: up to 3, then "+N" for the rest; on phones one,
- * with "+N" as a badge on it.
- * Each name shows on hover and is read out ("Also watching: …"). Nothing when
- * nobody else is here, or once sharing stops.
+ * The other viewers watching now (#15), as small avatars beside your own in
+ * the top bar: up to 3, then "+N" for the rest; on phones one, with "+N" as a
+ * badge on it. One button: it opens your menu, which lists everyone, so the
+ * names are a tap away on phones too. Each name also shows on hover. Nothing
+ * when nobody else is here, or once sharing stops.
  */
-export default function Watchers({ others }: { others: Watcher[] }) {
+export default function Watchers({ others, open, onToggle }: { others: Watcher[]; open: boolean; onToggle: () => void }) {
   const wide = useMediaQuery('(min-width: 640px)')
   const reduced = useReducedMotion()
   if (others.length === 0) return null
 
-  const limit = wide ? SHOWN_DESKTOP : SHOWN_PHONE
-  const shown = others.slice(0, limit)
-  const rest = others.slice(limit)
+  const shown = others.slice(0, wide ? SHOWN_DESKTOP : SHOWN_PHONE)
+  const rest = others.slice(shown.length)
   const fade = {
     initial: { opacity: 0, scale: 0.8 },
     animate: { opacity: 1, scale: 1 },
     exit: { opacity: 0, scale: 0.8 },
     transition: { duration: reduced ? 0 : 0.15, ease: 'easeOut' as const },
   }
+  const label = `Also watching: ${others.map((w) => w.name).join(', ')}`
 
-  const restNames = rest.map((w) => w.name).join(', ')
-
-  // Phones: the one avatar carries the rest as a small "+N" badge on its
-  // bottom-right corner (Ali, Dec 9).
-  if (!wide) {
-    const [first] = shown
-    return (
-      <ul aria-label="Also watching" className="flex items-center">
+  return (
+    <button
+      type="button"
+      aria-haspopup="true"
+      aria-expanded={open}
+      aria-label={label}
+      onClick={onToggle}
+      // On phones the tap area grows to 44 px without changing the look.
+      className="relative flex items-center rounded-full max-sm:after:absolute max-sm:after:-inset-2"
+    >
+      <span className={`flex items-center ${wide ? '-space-x-0.5' : ''}`}>
         <AnimatePresence initial={false}>
-          <motion.li key={first.userId} title={rest.length ? `${first.name}, ${restNames}` : first.name} className="relative" {...fade}>
-            <Initials name={first.name} small />
-            <span className="sr-only">{first.name}</span>
-            {rest.length > 0 && (
-              <>
+          {shown.map((watcher, i) => (
+            <motion.span key={watcher.userId} title={watcher.name} className="relative" {...fade}>
+              <Initials name={watcher.name} small className="ring-2 ring-background" />
+              {/* Phones: the rest as a small badge on the one avatar's corner (Ali, Dec 9). */}
+              {!wide && i === 0 && rest.length > 0 && (
                 <span
                   aria-hidden
                   className="absolute -right-2.5 -bottom-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-strong px-0.5 text-[10px]/4 font-semibold text-foreground tabular-nums ring-2 ring-background"
                 >
                   +{rest.length}
                 </span>
-                <span className="sr-only">and {restNames}</span>
-              </>
-            )}
-          </motion.li>
+              )}
+            </motion.span>
+          ))}
+          {wide && rest.length > 0 && (
+            <motion.span key="more" title={rest.map((w) => w.name).join(', ')} {...fade}>
+              <span
+                aria-hidden
+                className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-background"
+              >
+                +{rest.length}
+              </span>
+            </motion.span>
+          )}
         </AnimatePresence>
-      </ul>
-    )
-  }
-
-  return (
-    <ul aria-label="Also watching" className="flex items-center -space-x-0.5">
-      <AnimatePresence initial={false}>
-        {shown.map((watcher) => (
-          <motion.li key={watcher.userId} title={watcher.name} {...fade}>
-            <Initials name={watcher.name} small />
-            <span className="sr-only">{watcher.name}</span>
-          </motion.li>
-        ))}
-        {rest.length > 0 && (
-          <motion.li key="more" title={restNames} {...fade}>
-            <span
-              aria-hidden
-              className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-background"
-            >
-              +{rest.length}
-            </span>
-            <span className="sr-only">and {restNames}</span>
-          </motion.li>
-        )}
-      </AnimatePresence>
-    </ul>
+      </span>
+    </button>
   )
 }

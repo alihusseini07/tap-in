@@ -89,6 +89,21 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   3. The avatar look in one shared component, so the two can't drift.
 - Verify: `/clean-ui review` on the rendered page (light and dark, desktop, and a 390 × 844 same-origin iframe), findings to Ali; tests for the "+N" cut-off; the "see it yourself" walkthrough with two browser profiles (one tab in each is one viewer; two tabs in one profile are the same viewer and count once).
 
+- **Done (Dec 9), built with Ali step by step.** Results:
+  - **Step 1, the avatars** (`session/Watchers.tsx`, `session/Avatar.tsx`): up to 3 other viewers beside your avatar, then "+N"; on phones 1, with "+N" as a badge on its corner. Names on hover. Fade in and out, instant under reduced motion. The avatar look is one component, used by your own avatar too (step 3 of the plan, done here).
+  - **Phone top bar** (Ali's calls while rendering at 390 px): the watchers wouldn't fit beside Decisions, so on phones the logo is just its dot, your avatar is "⋯", Live is just its green dot, and Decisions is just its count (a check when none are open). The project name has room again as a result.
+  - **Step 2, the menu**: "Also watching" lists everyone else, with avatars, under "Watching as". It scrolls when long and truncates long names.
+  - Checked rendered in light and dark, at desktop width and in a 390 × 844 same-origin iframe, with four fake viewers (Node scripts) and a session whose decisions are all closed. No sideways scroll at 390 px.
+  - Tests: 3 page tests (the avatars and their names, the menu's list, nobody else watching). `npm test` (web 153), `npm run typecheck`, `npm run lint` pass.
+- **`/clean-ui review`** (`ux-heuristics`, `web-design-guidelines`, `accessibility`; about 8/10 before fixes). Ali picked these, all fixed:
+  1. The dot-only logo was on every page at phone width (home, name form, messages); now only the live session asks for it (`TopBar`'s `compact`).
+  2. Tapping the watcher avatar did nothing on phones; the avatars are now one button that opens your menu (they live inside `ViewerMenu`, so a tap on them isn't a click outside).
+  3. Phone tap areas grow to 44 px (logo, Decisions, avatars, "⋯") through an invisible `::after`, with no change in look.
+  4. With no open decisions, the phone Decisions button showed a bare "0"; now a check.
+  5. Screen readers heard two lists named "Also watching"; the bar's avatars are now a button named "Also watching: <names>".
+  6. The menu's open animation now honours reduced motion (from #50).
+- **Kept by Ali's design (follow-up if it confuses people):** on phones, Live is only a green pulsing dot; its "Live" tooltip doesn't show on touch (screen readers hear it). The "+N" badge's text is 10 px, under the 12 px type scale.
+
 ### Wrap-up
 
 - `CLAUDE.md` status line and repo layout (new files), `docs/plan.md` if anything changed, this doc's follow-ups. Then a `clean-ui review` across the whole change, and Ali runs `/pre-pr-audit` and `/pr-architecture-review`.
