@@ -58,7 +58,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // Wait for it before joining, so the page doesn't join twice.
   const [account, refreshAccount] = useAccount(client)
   const accountName = account.status === 'signed-in' ? account.account.name : null
-  const name = account.status === 'loading' ? null : (accountName ?? storedName)
+  // A name typed here that the account couldn't save: this page uses it anyway.
+  const [unsaved, setUnsaved] = useState<string | null>(null)
+  const name = account.status === 'loading' ? null : (unsaved ?? accountName ?? storedName)
   const state = useLiveSession(client, token, editing || account.status === 'loading' ? null : name)
   // A name given while answering from a /d/ link (#10). Shown and reused, but
   // not joined with again here: the answer already did, and changing `name`
@@ -138,8 +140,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           localStorage.setItem(NAME_KEY, chosen)
           // Signed in: the account's name changes, everywhere it's joined.
           if (account.status === 'signed-in' && chosen !== 'Guest') {
-            await setAccountName(client, chosen)
-            await refreshAccount()
+            const saved = await setAccountName(client, chosen)
+            setUnsaved(saved.ok ? null : chosen)
+            if (saved.ok) await refreshAccount()
           }
           setName(chosen)
           setEditing(false)

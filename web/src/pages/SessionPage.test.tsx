@@ -51,6 +51,7 @@ type AccountState =
   | { status: 'signed-in'; account: { userId: string; email: string; name: string | null } }
 let accountState: AccountState = { status: 'signed-out' }
 const accountNames: string[] = []
+let accountNameSaves = true
 vi.mock('../lib/useAccount.ts', () => ({
   useAccount: () => [accountState, async () => {}],
   useIdentityGeneration: () => 0,
@@ -58,7 +59,7 @@ vi.mock('../lib/useAccount.ts', () => ({
 vi.mock('../lib/account.ts', () => ({
   setAccountName: async (_client: unknown, name: string) => {
     accountNames.push(name)
-    return { ok: true }
+    return accountNameSaves ? { ok: true } : { ok: false, reason: 'failed' }
   },
 }))
 
@@ -182,6 +183,7 @@ beforeEach(() => {
   watching = []
   accountState = { status: 'signed-out' }
   accountNames.length = 0
+  accountNameSaves = true
 })
 afterEach(() => {
   cleanup()
@@ -227,6 +229,17 @@ describe('the session page', () => {
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(accountNames).toEqual(['Noor K']))
+  })
+
+  test('#59: a name the account could not save is still used on this page', async () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    accountNameSaves = false
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Join' }))
+    await waitFor(() => expect(joinedAs.at(-1)).toBe('Noor K'))
   })
 
   test('#59: a viewer with no account is offered Sign in', () => {

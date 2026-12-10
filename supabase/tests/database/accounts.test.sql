@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(39);
+select plan(40);
 
 select has_table('public', 'profiles', 'profiles exists');
 select has_table('public', 'account_moves', 'account_moves exists');
@@ -213,6 +213,22 @@ select public.join_session(current_setting('test.s3')::json->>'token', null);
 reset role;
 select is((select display_name from public.viewers where user_id = '00000000-0000-4000-8000-000000000f05'),
   'Guest', 'a new anonymous browser with no name is still Guest');
+
+-- A browser name cut at 60 characters can end in a space (join_session trims,
+-- then cuts): the account's name is trimmed again, so the move still works.
+insert into auth.users (id, is_anonymous) values
+  ('00000000-0000-4000-8000-000000000f06', true),
+  ('00000000-0000-4000-8000-000000000f07', false);
+select pg_temp.as_user('00000000-0000-4000-8000-000000000f06', true);
+set local role authenticated;
+select public.join_session(current_setting('test.s3')::json->>'token', repeat('a', 59) || ' b');
+select set_config('test.long_ticket', public.begin_account_move(), true);
+reset role;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000f07', false);
+set local role authenticated;
+select is((select display_name from public.finish_account_move(current_setting('test.long_ticket'))), repeat('a', 59),
+  'a browser name ending in a space after the cut still moves, trimmed');
+reset role;
 
 -- Every join Noor's account holds: both links of session one, two and three.
 select is((select count(*)::int from public.viewers where user_id = '00000000-0000-4000-8000-000000000f02'), 4,

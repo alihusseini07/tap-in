@@ -137,9 +137,10 @@ begin
   end if;
 
   if v_anon <> v_uid and exists (select 1 from auth.users u where u.id = v_anon and u.is_anonymous) then
-    -- A name for a new account: the browser's latest one.
+    -- A name for a new account: the browser's latest one, trimmed again (a
+    -- name join_session cut at 60 characters can end in a space).
     insert into public.profiles (user_id, display_name)
-    select v_uid, v.display_name
+    select v_uid, btrim(v.display_name)
       from public.viewers v
      where v.user_id = v_anon and v.display_name <> 'Guest'
      order by v.joined_at desc
