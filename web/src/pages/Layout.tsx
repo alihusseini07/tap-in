@@ -17,7 +17,7 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
         <Link
           to="/"
           className={`flex shrink-0 items-center gap-2 rounded-control font-semibold text-foreground ${
-            compact ? "relative max-sm:size-6 max-sm:justify-center max-sm:after:absolute max-sm:after:-inset-2.5" : ''
+            compact ? 'relative max-sm:size-6 max-sm:justify-center max-sm:after:absolute max-sm:after:-inset-2.5' : ''
           }`}
         >
           <span aria-hidden className="size-2.5 rounded-full bg-accent" />

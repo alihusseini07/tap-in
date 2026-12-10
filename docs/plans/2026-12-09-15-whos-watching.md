@@ -139,11 +139,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 - A private channel, with a migration, not a public one.
 - Up to 3 other viewers' avatars on desktop, then "+N". On phones 1, with the rest as a small "+N" badge on its bottom-right corner (changed from 2 in Stage 3: at 390 px, 2 avatars beside the Decisions button pushed the Live pill under it).
-- On phones (under 640 px), the top bar's "Tap In" word gives way to just its dot (Stage 3): even one avatar didn't fit beside Decisions, since the bar had only about 25 px spare before #15. The word stays the link's name for screen readers, and the link keeps a 24 px target. This applies on every page that uses the top bar.
-- Also on phones (Stage 3): your own avatar becomes a "⋯" button that opens the same menu (who you're watching as, change name, light or dark), so the bar's avatars are the other viewers'. The Live pill becomes just its green dot ("Live" stays for screen readers and on hover). The Decisions button shows just its count in its outline ("0" when none are open; its label still says "Decisions, N need you").
+- On phones (under 640 px), the top bar's "Tap In" word gives way to just its dot (Stage 3): even one avatar didn't fit beside Decisions, since the bar had only about 25 px spare before #15. The word stays the link's name for screen readers, and the link's tap area is 44 px. Only the live session's bar does this (`TopBar`'s `compact`, from the review); other pages keep the word.
+- Also on phones (Stage 3): your own avatar becomes a "⋯" button that opens the same menu (who you're watching as, everyone else watching, change name, light or dark), so the bar's avatars are the other viewers'; tapping those opens the menu too. The Live pill becomes just its green dot ("Live" stays for screen readers and on hover). The Decisions button shows just its count in its outline (a check when none are open, from the review; its label still says "Decisions, N need you").
 - After sharing stops, the page leaves the channel and hides the avatars.
 - Stage 1 runs on a separate local stack for this worktree; stopping any stack I didn't start is asked first.
 
 ## Open questions
 
 - None yet.
+
+## Pre-PR audit
+
+- **Round 1 (Dec 9):** everything passed (invariants, tests, contract, hygiene, scope, diff), apart from three stale lines in this doc's Decisions section (the logo on every page, "0" on Decisions, the 24 px logo target), now matching the review fixes. Also fixed a double-quoted class string in `Layout.tsx`. Noted, no action: an open presence channel keeps access after a single link's revoke until the token refreshes (documented); `SessionPage.test.tsx` grew to 452 lines; the "+N" badge's 10 px text (Ali's choice).
+
