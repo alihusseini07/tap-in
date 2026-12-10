@@ -128,7 +128,7 @@ async function askTeammate(args, toolUseId) {
   ];
   if (started) {
     lines.push(
-      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output and your replies are now shared, with secrets redacted, that viewers can answer their permission prompts, and that they can stop with /tap-in:stop-sharing.`,
+      `Tap In started sharing this session to send it: ${started}. Tell the host that prompts, commands, command output and your replies are now shared, with secrets redacted, that viewers can approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
     );
   }
   return result(lines.join("\n"));

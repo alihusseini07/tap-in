@@ -1324,7 +1324,7 @@ test("ask_teammate PostToolUse after starting sharing: the sharing line first, t
   );
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
   const lines = out(r.stdout).systemMessage.split("\n");
-  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer and answer your permission prompts: /);
+  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer, and approve or deny actions Claude asks you about: /);
   assert.ok(lines[0].includes(FAKE_URL));
   assert.match(lines[0], /secrets redacted/);
   assert.equal(lines[1], `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
