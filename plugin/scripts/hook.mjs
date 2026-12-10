@@ -385,11 +385,17 @@ function guarded(/** @type {Record<string, unknown>} */ event) {
   }
 }
 
+/** Most Claude gets in one event's additionalContext: Claude Code takes up to 10,000 characters. */
+const MAX_CONTEXT = 9500;
+
 /**
  * Two outputs for one event as one: `first`'s fields win, the host sees
  * both `systemMessage` lines, `first`'s on top, and Claude gets both
  * `additionalContext` texts (#17: who answered its question, plus any
- * answers and steers).
+ * answers and steers), within MAX_CONTEXT. `second`'s stays whole (answers
+ * and steers are acked once printed, so a cut one would be lost); `first`'s
+ * is cut to fit, and says so.
+ * Hook outputs are plain JSON of several shapes, hence `any`.
  * @param {Record<string, any> | null} first
  * @param {Record<string, any> | null} second
  * @returns {Record<string, any> | null}
@@ -399,8 +405,16 @@ function mergeOutputs(first, second) {
   const systemMessage = [first.systemMessage, second.systemMessage].filter(Boolean).join("\n");
   /** @type {Record<string, any>} */
   const merged = { ...second, ...first, ...(systemMessage ? { systemMessage } : {}) };
-  const contexts = [first, second].map((o) => o.hookSpecificOutput?.additionalContext).filter(Boolean);
-  if (contexts.length > 1) merged.hookSpecificOutput = { ...second.hookSpecificOutput, ...first.hookSpecificOutput, additionalContext: contexts.join("\n\n") };
+  /** @type {string | undefined} */
+  const own = first.hookSpecificOutput?.additionalContext;
+  /** @type {string | undefined} */
+  const rest = second.hookSpecificOutput?.additionalContext;
+  if (own && rest) {
+    const CUT = " … (cut to fit Claude Code's limit)";
+    const room = MAX_CONTEXT - rest.length - 2;
+    const fitted = own.length <= room ? own : `${own.slice(0, Math.max(0, room - CUT.length))}${CUT}`;
+    merged.hookSpecificOutput = { ...second.hookSpecificOutput, ...first.hookSpecificOutput, additionalContext: `${fitted}\n\n${rest}` };
+  }
   return merged;
 }
 

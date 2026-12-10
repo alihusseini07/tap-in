@@ -447,3 +447,28 @@ test("the server can't be reached to make the cards: the question stays terminal
   const r = await runHook("PermissionRequest", call.prompt, { env: { CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://127.0.0.1:9/functions/v1/hook" } });
   assert.equal(r.stdout, "");
 });
+
+test("Claude's text stays under Claude Code's 10,000 characters with long notes and a full delivery on the same event", async () => {
+  freshHome();
+  seedShare();
+  const long = (/** @type {string} */ c) => c.repeat(190);
+  const questions = [0, 1, 2, 3].map((n) => ({
+    question: `Question ${n}: ${"x".repeat(300)}?`,
+    options: [{ label: `A${n} ${long("a")}` }, { label: `B${n}` }],
+  }));
+  polls = [questions.map((_q, n) => part(n, { status: "answered", picks: [`A${n} ${long("a")}`], answer: `A${n} ${long("a")}`, answered_by: "Noor", note: "n".repeat(1000) }))];
+  eventReply = {
+    claim_id: "22222222-2222-4222-8222-222222222222",
+    answers: [],
+    steers: [1, 2, 3].map((id) => ({ steer_id: id, body: "s".repeat(2000), author_name: "Sam", created_at: "2026-12-10T00:00:00Z", repeat: false })),
+  };
+  const call = ask(questions);
+  await runHook("PreToolUse", call.pre);
+  const answered = await runHook("PermissionRequest", call.prompt);
+  const r = await runHook("PostToolUse", call.post(answered.out?.hookSpecificOutput.decision.updatedInput.answers));
+  const context = r.out?.hookSpecificOutput.additionalContext ?? "";
+  assert.ok(context.length < 10_000, `context is ${context.length} characters`);
+  assert.match(context, /^Tap In: these answers came from viewers on Tap In's live page, not from the host\./);
+  assert.match(context, /sent you notes/, "the steers are kept whole");
+});
+
