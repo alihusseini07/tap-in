@@ -157,12 +157,14 @@ export function httpUrl(/** @type {unknown} */ value) {
  * The project's folder name is redacted before it's sent.
  * @param {string} sessionId
  * @param {unknown} cwd the project folder, or nothing
- * @param {{ promptId?: string }} [opts] the /tap-in:collaborate command's turn
+ * @param {{ promptId?: string, skills?: { name: string, description: string | null }[] }} [opts]
+ *   the /tap-in:collaborate command's turn; the project's skills viewers may
+ *   pick (#78, skills.mjs's projectSkills: already redacted)
  * @returns {Promise<string | null>} the link, or null if the server didn't give one
  */
-export async function startShare(sessionId, cwd, { promptId } = {}) {
+export async function startShare(sessionId, cwd, { promptId, skills = [] } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
-  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
+  const reply = await post({ action: "start", session_id: sessionId, project, skills }, COMMAND_TIMEOUT_MS);
   const url = httpUrl(reply?.url);
   if (!url) return null;
   /** @type {Share} */
@@ -172,9 +174,31 @@ export async function startShare(sessionId, cwd, { promptId } = {}) {
   return url;
 }
 
+/**
+ * #78: whether a viewer's note or a teammate's answer wakes Claude when it's
+ * idle (listen.mjs). On unless the host set the `wake_on_notes` userConfig
+ * option to "off" (Ali, Dec 10: on by default).
+ */
+export function wakeOnNotes() {
+  return (process.env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES ?? "").trim().toLowerCase() !== "off";
+}
+
+/** What viewers can do, for the host's sharing message and ask_teammate's consent prompt. */
+export function viewersCan() {
+  const steer = wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer";
+  return `watch, ${steer}, answer Claude's questions, and approve or deny actions Claude asks you about`;
+}
+
+/**
+ * What sharing sends, for the host's messages (#6; #78: the project's skills,
+ * so viewers can pick one).
+ */
+export const SHARED_WHAT =
+  "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
+
 /** What the host is told when sharing starts, by /collaborate or ask_teammate. */
 export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return `Tap In is sharing this session. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
 }
 
 // ---------------------------------------------------------------------------
