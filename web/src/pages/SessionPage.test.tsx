@@ -291,6 +291,27 @@ describe('the session page', () => {
     expect(item.textContent).toContain('Matches the mockups')
   })
 
+  test('a permission prompt (#16) reads "Approval needed" while it waits, and stops counting once its time is up', () => {
+    const approval = (patch: Partial<Decision>) =>
+      decision({ kind: 'approval', options: [], recommendation: null, blocking: true, question: 'Run `git push origin main`?', ...patch })
+    const soon = new Date(Date.now() + 120_000).toISOString()
+    const gone = new Date(Date.now() - 1_000).toISOString()
+    const { unmount } = show({ timeline: withRows({ decisions: [approval({ deadline: soon })] }) })
+    let item = entry('Run git push origin main?')
+    expect(item.textContent).toContain('Approval needed')
+    expect(item.textContent).toContain('Claude is waiting.')
+    expect(item.textContent).toContain('or it stays with the host')
+    expect(screen.getByRole('button', { name: 'Decisions, 1 needs you' })).toBeTruthy()
+    unmount()
+
+    show({ timeline: withRows({ decisions: [approval({ deadline: gone })] }) })
+    item = entry('Run git push origin main?')
+    expect(item.textContent).toContain('Approval')
+    expect(item.textContent).not.toContain('Approval needed')
+    expect(item.textContent).toContain("Nobody answered here in time. It's with the host.")
+    expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()
+  })
+
   test("a steer shows who sent it, and whether it has reached Claude", () => {
     const { unmount } = show({ timeline: withRows({ steers: [steer({})] }) })
     let item = entry('Use the existing button styles')

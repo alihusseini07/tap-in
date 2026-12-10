@@ -94,7 +94,18 @@ export function recommendedIndex(options: Option[], recommendation: string | nul
 type StatusFields = Pick<
   Decision,
   'status' | 'blocking' | 'deadline' | 'answer' | 'answered_by' | 'recommendation' | 'delivered_at'
->
+> &
+  Partial<Pick<Decision, 'kind' | 'closed_reason'>>
+
+/**
+ * Still waiting for an answer from the page: open, and for an approval (a
+ * permission prompt, #16) before its deadline. Past it, the hook has given
+ * up and the prompt is the host's, so it no longer counts as open.
+ */
+export function awaitingAnswer(d: Pick<Decision, 'status' | 'deadline'> & Partial<Pick<Decision, 'kind'>>, now: number): boolean {
+  if (d.status !== 'open') return false
+  return d.kind !== 'approval' || !d.deadline || Date.parse(d.deadline) > now
+}
 
 /** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
 export function forWhom({ assignee, role }: Pick<Decision, 'assignee' | 'role'>): string {
@@ -104,10 +115,10 @@ export function forWhom({ assignee, role }: Pick<Decision, 'assignee' | 'role'>)
   return 'a teammate'
 }
 
-/** An answer as words: "approve" and "reject" capitalised, an option label as it is. */
-export function answerLabel(answer: string | null): string {
+/** An answer as words: "approve" and "reject" capitalised ("Deny" for an approval, #16), an option label as it is. */
+export function answerLabel(answer: string | null, kind?: string): string {
   if (answer === 'approve') return 'Approve'
-  if (answer === 'reject') return 'Reject'
+  if (answer === 'reject') return kind === 'approval' ? 'Deny' : 'Reject'
   return answer ?? ''
 }
 
@@ -128,6 +139,7 @@ export interface DecisionStatus {
 
 /** The brief's status line (docs/plan.md, "The decision brief", 7). */
 export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
+  if (d.kind === 'approval') return approvalStatus(d, now)
   switch (d.status) {
     case 'answered': {
       const text = `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}`
@@ -148,14 +160,36 @@ export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
   return { tone: d.blocking ? 'waiting' : 'continuing', text: `${head} ${tail}` }
 }
 
+const WITH_THE_HOST: DecisionStatus = { tone: 'muted', text: "Nobody answered here in time. It's with the host." }
+
 /**
- * Decisions in the panel's order (#50, Ali, Dec 9): open ones first, oldest
+ * A permission prompt's status line (#16): who answered it, here or in the
+ * host's terminal, or how long the page has left.
+ */
+function approvalStatus(d: StatusFields, now: number): DecisionStatus {
+  if (d.status === 'answered') {
+    if (d.closed_reason === 'terminal') return { tone: 'done', text: 'The host approved it in their terminal.' }
+    const by = d.answered_by ?? 'a viewer'
+    return d.answer === 'approve' ? { tone: 'done', text: `Approved by ${by}.` } : { tone: 'muted', text: `Denied by ${by}.` }
+  }
+  if (d.status === 'cancelled' && d.closed_reason === 'terminal') return { tone: 'muted', text: 'The host stopped it in their terminal.' }
+  if (d.status !== 'open' || !awaitingAnswer(d, now)) return WITH_THE_HOST
+  const by = d.deadline ? ` Answer by ${formatDeadline(d.deadline, now)}, or it stays with the host.` : ''
+  return { tone: 'waiting', text: `Claude is waiting.${by}` }
+}
+
+/**
+ * Decisions in the panel's order (#50, Ali, Dec 9): open ones (awaitingAnswer) first, oldest
  * first, then the rest (answered, provisional, escalated…), oldest first.
  * The panel flips through the open ones (plus one answered while it was
  * open); the rest only open on their own, from their card.
  */
-export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'>>(decisions: Iterable<D>): D[] {
+export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'> & Partial<Pick<Decision, 'kind' | 'deadline'>>>(
+  decisions: Iterable<D>,
+  now = Date.now(),
+): D[] {
   const byAge = (a: D, b: D) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
   const all = [...decisions]
-  return [...all.filter((d) => d.status === 'open').sort(byAge), ...all.filter((d) => d.status !== 'open').sort(byAge)]
+  const waiting = (d: D) => awaitingAnswer({ ...d, deadline: d.deadline ?? null }, now)
+  return [...all.filter(waiting).sort(byAge), ...all.filter((d) => !waiting(d)).sort(byAge)]
 }

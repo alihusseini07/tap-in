@@ -20,9 +20,10 @@ export function useAnnouncements(state: LiveState): string {
       const said: string[] = []
       for (const d of decisions.values()) {
         const before = seen.decisions.get(d.id)
-        if (!before) said.push(`New decision for ${forWhom(d)}: ${d.question.replaceAll('`', '')}`)
+        const what = d.question.replaceAll('`', '')
+        if (!before) said.push(d.kind === 'approval' ? `Approval needed: ${what}` : `New decision for ${forWhom(d)}: ${what}`)
         else if (before.status === 'open' && d.status !== 'open' && d.answered_by) {
-          said.push(`${d.answered_by} answered: ${answerLabel(d.answer)}`)
+          said.push(`${d.answered_by} answered: ${answerLabel(d.answer, d.kind)}`)
         }
       }
       if (state.status === 'stopped' && seen.status !== 'stopped') said.push('The host stopped sharing.')

@@ -1,4 +1,4 @@
-import { decisionStatus, forWhom } from '../../lib/brief.ts'
+import { awaitingAnswer, decisionStatus, forWhom } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
@@ -8,7 +8,8 @@ import { useNow } from './useNow.ts'
  * A decision, as one card where it was asked (#13, restyled in #50): who
  * it's for, the question, and its state, worded like the brief's status line
  * (#9). Clicking it opens the decision panel (#50), where it can be answered
- * (#10). Spans, not paragraphs: a button may hold only phrasing content.
+ * (#10). A permission prompt (#16) reads "Approval needed" while it waits.
+ * Spans, not paragraphs: a button may hold only phrasing content.
  */
 export default function DecisionItem({
   decision,
@@ -21,7 +22,9 @@ export default function DecisionItem({
 }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
   const status = decisionStatus(decision, now)
-  const open = decision.status === 'open'
+  const open = awaitingAnswer(decision, now)
+  const approval = decision.kind === 'approval'
+  const label = approval ? (open ? 'Approval needed' : 'Approval') : `Decision for ${forWhom(decision)}`
   return (
     <button
       type="button"
@@ -33,7 +36,7 @@ export default function DecisionItem({
       }`}
     >
       <span className="flex items-baseline justify-between gap-3">
-        <span className="text-xs text-subtle">Decision for {forWhom(decision)}</span>
+        <span className="text-xs text-subtle">{label}</span>
         <span className="shrink-0 text-xs font-medium text-muted">{open ? 'Answer ›' : 'View ›'}</span>
       </span>
       <span className="mt-1 block font-medium break-words">

@@ -79,7 +79,7 @@ export default function DecisionPanel({
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
       <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
         <div className="flex items-center gap-3">
-          <p className="text-sm font-medium text-muted">Decision</p>
+          <p className="text-sm font-medium text-muted">{decision.kind === 'approval' ? 'Approval' : 'Decision'}</p>
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
@@ -179,7 +179,7 @@ function DecisionView({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-        <p className="text-sm text-muted">For {forWhom(decision)}</p>
+        <p className="text-sm text-muted">{decision.kind === 'approval' ? "The host's Claude Code is asking" : `For ${forWhom(decision)}`}</p>
         <h2
           data-question
           tabIndex={-1}

@@ -215,6 +215,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - desktop and phone width (390 × 844 iframe);
   - a "see it yourself" walkthrough with seeded links.
 
+**Stage 4, build (Dec 9):** done; `/clean-ui review` waits for Ali (his call, Dec 9: stop before the review).
+- **`brief.ts`:**
+  - `awaitingAnswer`: open, and for an approval, before its deadline;
+  - approval status lines: "Claude is waiting. Answer by …, or it stays with the host.", "Approved by …", "Denied by …", "The host approved it in their terminal.", "The host stopped it in their terminal.", "Nobody answered here in time. It's with the host.";
+  - `answerLabel` says "Deny" for an approval;
+  - `decisionOrder` treats an approval past its deadline as closed.
+- **Card (`DecisionItem`):** "Approval needed" while it waits, "Approval" once closed.
+- **Panel:** its header says "Approval", the question's eyebrow is "The host's Claude Code is asking", and the command's evidence is open.
+- **Controls:** "Approve or deny", with Approve and Deny buttons, and no buttons once the deadline passes. The line under Send reads "Answers are final: Claude Code acts on it right away."
+- **Elsewhere:**
+  - The "Decisions" count leaves out an expired approval (`useNow` in `SessionPage`).
+  - Screen readers hear "Approval needed: …".
+  - The "why" line renders code spans, so `git push` shows as code.
+- **Tests:** 9 new Vitest tests (7 in `brief.test.ts`, 2 component tests). The component tests failed without the component changes. `npm test` (175 web), typecheck and lint pass.
+- **Rendered:** checked at desktop width in light and dark with `seed-brief.mjs approvals`. Phone width waits for the review.
+
 ## Tests first
 
 - **Stage 2:** pgTAP for each function's rules, seen failing before the migration.

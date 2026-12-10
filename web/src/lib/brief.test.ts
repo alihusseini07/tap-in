@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerLabel, decisionOrder, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
+import { answerLabel, awaitingAnswer, decisionOrder, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
 
 // All data is fake.
 const full = {
@@ -268,5 +268,77 @@ describe('decisionOrder', () => {
   test('ties by time keep a stable order by id; nothing in, nothing out', () => {
     expect(decisionOrder([d('z', 'open', 1), d('y', 'open', 1)]).map((x) => x.id)).toEqual(['y', 'z'])
     expect(decisionOrder([])).toEqual([])
+  })
+})
+
+// #16: a permission prompt the host got, shown on the page as an approval.
+describe('approvals', () => {
+  const now = Date.parse('2026-12-09T14:00:00Z')
+  const later = '2026-12-09T14:03:00Z'
+  const earlier = '2026-12-09T13:59:00Z'
+  const base = {
+    kind: 'approval',
+    closed_reason: null as string | null,
+    status: 'open',
+    blocking: true,
+    deadline: later as string | null,
+    answer: null as string | null,
+    answered_by: null as string | null,
+    recommendation: null as string | null,
+    delivered_at: null as string | null,
+  }
+
+  test('waiting: answer by the deadline, or it stays with the host', () => {
+    expect(decisionStatus(base, now)).toEqual({
+      tone: 'waiting',
+      text: `Claude is waiting. Answer by ${formatDeadline(later, now)}, or it stays with the host.`,
+    })
+  })
+
+  test('past its deadline, or timed out: it is with the host', () => {
+    const gone = { tone: 'muted', text: "Nobody answered here in time. It's with the host." }
+    expect(decisionStatus({ ...base, deadline: earlier }, now)).toEqual(gone)
+    expect(decisionStatus({ ...base, status: 'cancelled', closed_reason: 'timeout' }, now)).toEqual(gone)
+  })
+
+  test('a viewer approved or denied it', () => {
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'approve', answered_by: 'Noor' }, now)).toEqual({
+      tone: 'done',
+      text: 'Approved by Noor.',
+    })
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'reject', answered_by: 'Noor' }, now)).toEqual({
+      tone: 'muted',
+      text: 'Denied by Noor.',
+    })
+  })
+
+  test('the host answered in their terminal', () => {
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'approve', closed_reason: 'terminal' }, now)).toEqual({
+      tone: 'done',
+      text: 'The host approved it in their terminal.',
+    })
+    expect(decisionStatus({ ...base, status: 'cancelled', closed_reason: 'terminal' }, now)).toEqual({
+      tone: 'muted',
+      text: 'The host stopped it in their terminal.',
+    })
+  })
+
+  test('answerLabel says Deny for an approval', () => {
+    expect(answerLabel('reject', 'approval')).toBe('Deny')
+    expect(answerLabel('approve', 'approval')).toBe('Approve')
+    expect(answerLabel('reject', 'choice')).toBe('Reject')
+  })
+
+  test('awaitingAnswer: open, and for an approval, before its deadline', () => {
+    expect(awaitingAnswer(base, now)).toBe(true)
+    expect(awaitingAnswer({ ...base, deadline: earlier }, now)).toBe(false)
+    expect(awaitingAnswer({ ...base, status: 'answered' }, now)).toBe(false)
+    expect(awaitingAnswer({ kind: 'choice', status: 'open', deadline: earlier }, now)).toBe(true)
+  })
+
+  test('decisionOrder puts an approval past its deadline with the closed ones', () => {
+    const d = (id: string, minute: number, extra = {}) => ({ id, status: 'open', created_at: `2026-12-09T10:0${minute}:00Z`, ...extra })
+    const order = decisionOrder([d('a', 1, { kind: 'approval', deadline: earlier }), d('b', 2), d('c', 3, { kind: 'approval', deadline: later })], now)
+    expect(order.map((x) => x.id)).toEqual(['b', 'c', 'a'])
   })
 })
