@@ -119,6 +119,30 @@ One job, `deploy` (`timeout-minutes: 15`):
 - **`docs/data-model.md`:** unchanged, as planned. It points to "Deploying".
 - **Checks:** `npm run lint` and `npm run typecheck` pass, `npm test` passes (269 plugin, 189 web) and `npm run build` passes; nothing in them changed. No "follow-up" wording about automating deploys is left in `CLAUDE.md` or `docs/`.
 
+#### Manual steps done (Ali, Dec 10)
+
+- **The token:** "tap-in GitHub Deploy", 30 days (expires about Jan 9, 2027), resource access the `tap-in` project only.
+  - It ended up with **seven permissions**:
+    - Project settings: read;
+    - Database: read and write;
+    - Migrations: read and write;
+    - Connection pooling: read;
+    - API keys: read;
+    - API key secrets: read;
+    - Edge Functions: read and write.
+  - **Deviation:** the plan expected the CLI to need project, database, migration and function access only. It took three tokens (tokens can't be edited):
+    1. **Without "API keys":** `supabase link` failed with "Missing required permission(s): api_gateway_keys_read".
+    2. **With "API keys: read" alone:** it was refused at `GET /v1/projects/<ref>/api-keys` ("Your account does not have the necessary privileges"), found with `--debug`. That endpoint returns key values, which Supabase files under "API key secrets".
+    3. **With both:** link passed.
+  - "API key secrets" lets the token read the project's secret key. That adds little, since the token already has database read and write, and only `main` can use it.
+  - The old tokens were deleted.
+- **Checked in Ali's own terminal** with the final token, using the workflow's commands:
+  - `supabase link`: "Finished supabase link";
+  - `db push --linked --include-all --dry-run`: up to date;
+  - `functions deploy --use-api`: "Deployed Functions".
+- **GitHub:** the `production` environment exists, limited to the branch `main`, with the `SUPABASE_ACCESS_TOKEN` secret. Checked by name with `gh api …/environments/production/deployment-branch-policies` and `…/secrets`.
+- `CLAUDE.md` "Deploying" now lists the seven permissions, the expiry, and how to replace the token.
+
 #### Pre-PR audit
 
 - **Round 1:** passes, with nothing to fix:

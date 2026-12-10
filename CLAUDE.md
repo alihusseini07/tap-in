@@ -274,7 +274,22 @@ Every deploy happens on merge to `main`:
     2. `supabase db push --linked --include-all --yes`, migrations first;
     3. `supabase functions deploy --use-api`, every function, no Docker;
     4. a smoke test: `start` must return a `https://tap-in-live.vercel.app/s/` link, and `stop` must revoke it. `stop` always runs, so a failed check leaves no live link.
-  - **Its token:** `SUPABASE_ACCESS_TOKEN`, an environment secret in the `production` environment, which only `main` can use. It's a personal access token named "tap-in GitHub deploy"; rotate it there.
+  - **Its token:** `SUPABASE_ACCESS_TOKEN`, an environment secret in the `production` environment, which only `main` can use.
+    - It's a personal access token named "tap-in GitHub Deploy", limited to the `tap-in` project. It was made Dec 10 with a **30-day expiry (about Jan 9, 2027)**. After that, runs fail at `supabase link` until it's replaced.
+    - **Permissions,** everything else No access:
+      - Project settings: read;
+      - Database: read and write;
+      - Migrations: read and write;
+      - Connection pooling: read;
+      - API keys: read;
+      - API key secrets: read;
+      - Edge Functions: read and write.
+    - `supabase link` needs both API-key rows: without the first it fails naming `api_gateway_keys_read`; without the second it's refused at `GET …/api-keys`, which returns key values.
+    - **To replace it,** at https://supabase.com/dashboard/account/tokens (tokens can't be edited):
+      1. make a new token with the same permissions;
+      2. in your own terminal, with `SUPABASE_ACCESS_TOKEN` exported, check it with `link`, `db push --linked --include-all --dry-run` and `functions deploy --use-api`;
+      3. update the environment secret;
+      4. delete the old token.
   - **Limits:**
     - only one deploy runs at a time, and none is cancelled halfway;
     - it never runs on pull requests, never `config push`es, and never pushes `seed.sql`;
