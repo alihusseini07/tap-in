@@ -42,6 +42,17 @@ describe('sendSteer', () => {
     expect(calls).toEqual([])
   })
 
+  test('#78: a skill request needs no note, and carries the skill', async () => {
+    const { client, calls } = fakeClient()
+    expect(await sendSteer(client, { ...base, body: '  ', skill: 'pre-pr-audit' })).toEqual({ ok: true })
+    expect(calls).toEqual([{ fn: 'send_steer', args: { p_session_id: SESSION_ID, p_body: '', p_skill: 'pre-pr-audit' } }])
+  })
+
+  test('#78: a skill the session no longer lists (22023) is "not-a-skill"', async () => {
+    const { client } = fakeClient({ steer: { code: '22023', message: "not one of the project's skills" } })
+    expect(await sendSteer(client, { ...base, skill: 'gone' })).toEqual({ ok: false, reason: 'not-a-skill' })
+  })
+
   test('each error becomes a reason the page can word', async () => {
     const cases: [Parameters<typeof fakeClient>[0], string][] = [
       [{ steer: { code: 'P0002', message: 'no such session' } }, 'stopped'],

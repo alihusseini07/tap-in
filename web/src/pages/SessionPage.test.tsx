@@ -53,6 +53,7 @@ const session = {
   status: 'live',
   created_at: '2026-12-09T10:00:00Z',
   ended_at: null,
+  skills: [],
 }
 
 let nextId = 1
@@ -120,6 +121,7 @@ function steer(patch: Partial<Steer>): Steer {
     body: 'Use the existing button styles',
     author_name: 'Priya',
     author_user: null,
+    skill: null,
     created_at: '2026-12-09T10:02:00Z',
     delivered_at: null,
     claim_id: null,
@@ -601,7 +603,7 @@ describe('the note bar (#14)', () => {
     fireEvent.change(box(), { target: { value: '  Use the existing button styles ' } })
     fireEvent.click(sendButton())
     await waitFor(() => expect(box().value).toBe(''))
-    expect(steered).toEqual([{ token: 'fake-token', sessionId: SESSION_ID, name: null, body: '  Use the existing button styles ' }])
+    expect(steered).toEqual([{ token: 'fake-token', sessionId: SESSION_ID, name: null, body: '  Use the existing button styles ', skill: null }])
   })
 
   test('Enter sends; Shift+Enter starts a new line', async () => {
@@ -659,5 +661,94 @@ describe('the note bar (#14)', () => {
     show({ status: 'stopped' })
     expect(box().disabled).toBe(true)
     expect(screen.getByText(/can't send notes once the host stops sharing/i)).toBeTruthy()
+  })
+})
+
+describe('project skills in the note bar (#78)', () => {
+  const withSkills = {
+    ...session,
+    skills: [
+      { name: 'pre-pr-audit', description: 'Fake: run the audit before a PR' },
+      { name: 'clean-ui', description: null },
+    ],
+  }
+  const box = () => screen.getByRole('textbox', { name: /note/i }) as HTMLTextAreaElement
+  const skillButton = () => screen.queryByRole('button', { name: 'Ask Claude to run a project skill' })
+
+  test('no skills: no skill button', () => {
+    show({})
+    expect(skillButton()).toBeNull()
+  })
+
+  test('the / button lists them; a pick needs no note, and sends as a skill request', async () => {
+    show({ session: withSkills })
+    fireEvent.click(skillButton()!)
+    expect(screen.getByText('Fake: run the audit before a PR')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /pre-pr-audit/ }))
+    const send = screen.getByRole('button', { name: 'Ask Claude to run pre-pr-audit' }) as HTMLButtonElement
+    expect(send.disabled).toBe(false)
+    expect(box().getAttribute('aria-label')).toBe('Note with pre-pr-audit (optional)')
+    fireEvent.click(send)
+    await waitFor(() => expect(steered).toHaveLength(1))
+    expect(steered[0]).toMatchObject({ body: '', skill: 'pre-pr-audit' })
+    // Cleared after the send.
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Send note' })).toBeTruthy())
+  })
+
+  test('a lone "/" in an empty box opens the list; picking takes the "/" away', async () => {
+    show({ session: withSkills })
+    fireEvent.change(box(), { target: { value: '/' } })
+    expect(skillButton()!.getAttribute('aria-expanded')).toBe('true')
+    expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(skillButton()!.hasAttribute('aria-haspopup')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: /pre-pr-audit/ }))
+    expect(box().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Claude to run pre-pr-audit' }))
+    await waitFor(() => expect(steered).toHaveLength(1))
+    expect(steered[0]).toMatchObject({ body: '', skill: 'pre-pr-audit' })
+  })
+
+  test('typing on past the "/" closes the list', () => {
+    show({ session: withSkills })
+    fireEvent.change(box(), { target: { value: '/' } })
+    fireEvent.change(box(), { target: { value: '/cl' } })
+    expect(skillButton()!.getAttribute('aria-expanded')).toBe('false')
+  })
+
+  test('the picked skill comes off with its button', () => {
+    show({ session: withSkills })
+    fireEvent.click(skillButton()!)
+    fireEvent.click(screen.getByRole('button', { name: /clean-ui/ }))
+    fireEvent.click(screen.getByRole('button', { name: "Don't run clean-ui" }))
+    expect(screen.getByRole('button', { name: 'Send note' })).toBeTruthy()
+  })
+
+  test('typing /name of a project skill sends it, with the rest as its note', async () => {
+    show({ session: withSkills })
+    fireEvent.change(box(), { target: { value: '/clean-ui check the form too' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Claude to run clean-ui' }))
+    await waitFor(() => expect(steered).toHaveLength(1))
+    expect(steered[0]).toMatchObject({ body: 'check the form too', skill: 'clean-ui' })
+  })
+
+  test("Claude Code's commands and Tap In's can't be sent, and the page says only the host runs them", () => {
+    show({ session: withSkills })
+    for (const command of ['/clear', '/tap-in:stop-sharing now', '/pr-architecture-review']) {
+      fireEvent.change(box(), { target: { value: command } })
+      expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(true)
+      expect(screen.getByText(/Only the host can run/).textContent).toContain(command.split(' ')[0])
+      fireEvent.keyDown(box(), { key: 'Enter' })
+    }
+    expect(steered).toEqual([])
+    // A path isn't a command.
+    fireEvent.change(box(), { target: { value: '/api/users is slow' } })
+    expect((screen.getByRole('button', { name: 'Send note' }) as HTMLButtonElement).disabled).toBe(false)
+  })
+
+  test('a skill request shows in the timeline with its skill and note', () => {
+    show({ timeline: withRows({ steers: [steer({ skill: 'pre-pr-audit', body: 'Fake: before the PR' })] }) })
+    expect(screen.getByText(/asked Claude to run a skill/)).toBeTruthy()
+    expect(screen.getByText('pre-pr-audit')).toBeTruthy()
+    expect(screen.getByText('Fake: before the PR')).toBeTruthy()
   })
 })

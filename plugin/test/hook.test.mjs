@@ -274,7 +274,7 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(
     requests.map((q) => q.body),
-    [{ action: "start", session_id: SESSION, project: "demo-app" }],
+    [{ action: "start", session_id: SESSION, project: "demo-app", skills: [] }],
   );
   const o = out(r.stdout);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));

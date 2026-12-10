@@ -371,6 +371,18 @@ test("a bad event fails open", async () => {
   assert.equal(requests.length, 0);
 });
 
+test("Stage 5: /tap-in:collaborate sends the project's skills Claude may run, with the start", async () => {
+  freshHome({ shared: false });
+  const project = join(home, "demo-app");
+  for (const [folder, fm] of [["pre-pr-audit", "name: pre-pr-audit\ndescription: Fake audit"], ["flagged", "name: flagged\ndisable-model-invocation: true"]]) {
+    mkdirSync(join(project, ".claude", "skills", folder), { recursive: true });
+    writeFileSync(join(project, ".claude", "skills", folder, "SKILL.md"), `---\n${fm}\n---\nFake.\n`);
+  }
+  await run("UserPromptSubmit", JSON.stringify({ session_id: SESSION, cwd: project, hook_event_name: "UserPromptSubmit", prompt_id: "p9", prompt: "/tap-in:collaborate" }));
+  const startBody = requests.find((b) => b.action === "start");
+  assert.deepEqual(startBody?.skills, [{ name: "pre-pr-audit", description: "Fake audit" }]);
+});
+
 // ---------------------------------------------------------------------------
 // hooks.json
 // ---------------------------------------------------------------------------

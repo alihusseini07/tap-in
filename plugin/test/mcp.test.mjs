@@ -403,7 +403,7 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
     requests.map((r) => r.action),
     ["start", "ask"],
   );
-  assert.deepEqual(requests[0], { action: "start", session_id: SESSION, project: "demo-app" });
+  assert.deepEqual(requests[0], { action: "start", session_id: SESSION, project: "demo-app", skills: [] });
   const share = JSON.parse(readFileSync(shareFile(SESSION), "utf8"));
   assert.equal(share.url, SHARE_URL);
   assert.ok(!Number.isNaN(Date.parse(share.started_at)));

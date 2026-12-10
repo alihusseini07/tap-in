@@ -100,6 +100,7 @@ import { stepFor } from "./steps.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, listen, takeWakeLines } from "./listen.mjs";
+import { projectSkills } from "./skills.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -169,7 +170,7 @@ function tell(name, message) {
  */
 async function startSharing(sessionId, event) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const url = await startShare(sessionId, event.cwd, { promptId });
+  const url = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(event.cwd) });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
@@ -489,7 +490,7 @@ async function eventOutput(sessionId, name, event) {
     deleteShare(sessionId);
     return { systemMessage: SERVER_ENDED };
   }
-  const delivered = deliver ? deliveryOutput(reply) : null;
+  const delivered = deliver ? deliveryOutput(reply, { cwd: event.cwd }) : null;
 
   const lines = [];
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
@@ -500,6 +501,8 @@ async function eventOutput(sessionId, name, event) {
 
   pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
   lines.push(delivered.hostMessage);
+  // #78: only a refused skill request: a line for the host, nothing for Claude.
+  if (delivered.context === null) return { systemMessage: lines.join("\n") };
   return {
     systemMessage: lines.join("\n"),
     hookSpecificOutput: { hookEventName: name, additionalContext: delivered.context },

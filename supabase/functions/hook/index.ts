@@ -7,7 +7,10 @@
 // docs/plans/2026-12-10-78-wake-claude.md.
 //
 // One JSON body, POST only:
-//   {"action": "start", "session_id": "<uuid>", "project": "<folder name>"}
+//   {"action": "start", "session_id": "<uuid>", "project": "<folder name>",
+//    "skills"?: [{"name", "description"}]}   (#78: the project's skills a
+//    viewer may pick, redacted on the laptop; a list the database refuses is
+//    dropped, and sharing starts without it)
 //     -> {"url": "<web>/s/<token>", "reused": bool}
 //   {"action": "stop", "session_id": "<uuid>"}
 //     -> {"links_revoked": n}
@@ -25,7 +28,8 @@
 //     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
 //         "answer", "note", "answered_by", "recommendation", "options",
 //         "repeat"}], "steers": [{"steer_id", "body", "author_name",
-//         "created_at", "repeat"}]}   or {} when there are none.
+//         "created_at", "repeat", "skill"}]}   or {} when there are none
+//        (#78: `skill` is a project skill the viewer asked Claude to run).
 //   {"action": "listen", "session_id": "<uuid>", "wait_s"?}
 //     -> the same as an event's deliver reply (#78): the plugin's idle
 //        listener leases pending answers and steers while Claude is idle,
@@ -119,6 +123,9 @@ function durationMs(body: Body): number | undefined {
 const MAX_LISTEN_WAIT_S = 20;
 const LISTEN_STEP_MS = 1000;
 
+/** #78: longest skill list accepted, as JSON (30 skills of up to 64 + 300 characters fit). */
+const MAX_SKILLS_JSON = 20_000;
+
 /** Longest brief accepted, as JSON (the plugin caps each field well below this). */
 const MAX_BRIEF_JSON = 40_000;
 
@@ -200,9 +207,19 @@ export default {
       case "start": {
         // The folder name only, never a path (it can hold the host's username).
         const project = shortString(body, "project", 1000)?.split(/[\\/]/).pop()?.slice(0, 200) || null;
-        const { data, error } = await db
-          .rpc("start_sharing", { p_claude_session_id: sessionId, p_project: project ?? undefined })
-          .single<{ session_id: string; token: string; reused: boolean }>();
+        // #78: the project's skills viewers may pick, checked by valid_skills.
+        // A list it refuses mustn't stop sharing: start without it.
+        const skills = Array.isArray(body.skills) && JSON.stringify(body.skills).length <= MAX_SKILLS_JSON ? body.skills : undefined;
+        const start = (withSkills: boolean) =>
+          db
+            .rpc("start_sharing", {
+              p_claude_session_id: sessionId,
+              p_project: project ?? undefined,
+              p_skills: withSkills ? skills : undefined,
+            })
+            .single<{ session_id: string; token: string; reused: boolean }>();
+        let { data, error } = await start(skills !== undefined);
+        if (error?.code === "22023" && skills !== undefined) ({ data, error } = await start(false));
         if (error || !data) return serverError("start", error);
         console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused }));
         return Response.json({ url: `${WEB_URL}/s/${data.token}`, reused: data.reused });

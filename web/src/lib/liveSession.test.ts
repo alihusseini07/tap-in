@@ -7,7 +7,7 @@ import { connectLiveSession, type LiveState } from './liveSession.ts'
 // until the test releases them, so it can send events mid-load. All data is
 // fake.
 const SESSION_ID = '00000000-0000-4000-8000-000000000001'
-const session = { id: SESSION_ID, title: null, host_name: null, project: 'demo-app', status: 'live', created_at: '2026-12-09T10:00:00Z', ended_at: null }
+const session = { id: SESSION_ID, title: null, host_name: null, project: 'demo-app', status: 'live', created_at: '2026-12-09T10:00:00Z', ended_at: null, skills: [] }
 const running = { id: 1, session_id: SESSION_ID, kind: 'tool', tool_use_id: 'toolu_fake_1', tool_name: 'Bash', agent_id: null, summary: 'Running `sleep 5`', detail: null, content: null, status: 'running', prompt_id: null, started_at: '2026-12-09T10:00:01Z', finished_at: null, duration_ms: null }
 const done = { ...running, status: 'done', detail: '0 lines', finished_at: '2026-12-09T10:00:06Z', duration_ms: 5000 }
 

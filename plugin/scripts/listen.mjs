@@ -118,7 +118,13 @@ export async function listen(event) {
       continue;
     }
     retryMs = RETRY_MS;
-    const delivered = deliveryOutput(reply);
+    const delivered = deliveryOutput(reply, { cwd: event.cwd });
+    if (delivered && delivered.context === null) {
+      // Only refused skill requests (#78): the host hears at their next prompt; nothing wakes Claude.
+      wakes.write(sessionId, { lines: [...(takeWakeLines(sessionId)?.split("\n") ?? []), ...delivered.hostMessage.split("\n")] });
+      await post({ action: "ack", session_id: sessionId, claim_id: delivered.claimId }, CALL_TIMEOUT_MS);
+      continue;
+    }
     if (delivered) {
       wakes.write(sessionId, { lines: [...(takeWakeLines(sessionId)?.split("\n") ?? []), ...delivered.hostMessage.split("\n")] });
       await new Promise((resolve) => process.stdout.write(`${WAKE_HEAD}\n\n${delivered.context}\n`, () => resolve(undefined)));

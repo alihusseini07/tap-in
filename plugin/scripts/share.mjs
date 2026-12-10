@@ -157,12 +157,14 @@ export function httpUrl(/** @type {unknown} */ value) {
  * The project's folder name is redacted before it's sent.
  * @param {string} sessionId
  * @param {unknown} cwd the project folder, or nothing
- * @param {{ promptId?: string }} [opts] the /tap-in:collaborate command's turn
+ * @param {{ promptId?: string, skills?: { name: string, description: string | null }[] }} [opts]
+ *   the /tap-in:collaborate command's turn; the project's skills viewers may
+ *   pick (#78, skills.mjs's projectSkills: already redacted)
  * @returns {Promise<string | null>} the link, or null if the server didn't give one
  */
-export async function startShare(sessionId, cwd, { promptId } = {}) {
+export async function startShare(sessionId, cwd, { promptId, skills = [] } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
-  const reply = await post({ action: "start", session_id: sessionId, project }, COMMAND_TIMEOUT_MS);
+  const reply = await post({ action: "start", session_id: sessionId, project, skills }, COMMAND_TIMEOUT_MS);
   const url = httpUrl(reply?.url);
   if (!url) return null;
   /** @type {Share} */
