@@ -305,8 +305,8 @@ describe('the session page', () => {
     unmount()
 
     show({ timeline: withRows({ decisions: [approval({ deadline: gone })] }) })
+    // Closed: a quiet row, not a card.
     item = entry('Run git push origin main?')
-    expect(item.textContent).toContain('Approval')
     expect(item.textContent).not.toContain('Approval needed')
     expect(item.textContent).toContain("Nobody answered here in time. It's with the host.")
     expect(screen.getByRole('button', { name: 'Decisions' })).toBeTruthy()

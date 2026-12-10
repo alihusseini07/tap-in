@@ -3,7 +3,7 @@ import type { StepIcon } from '../../lib/steps.ts'
 // Small inline icons for the live page (#50), drawn on a 24px grid with a
 // 1.75 stroke. Decorative: the row's words say what happened.
 
-const PATHS: Record<StepIcon | 'group' | 'chevron', string[]> = {
+const PATHS: Record<StepIcon | 'group' | 'chevron' | 'shield', string[]> = {
   // a page with a folded corner
   read: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
   // a pencil
@@ -27,6 +27,8 @@ const PATHS: Record<StepIcon | 'group' | 'chevron', string[]> = {
   // stacked layers
   group: ['M12 3l9 5-9 5-9-5z', 'M3 13l9 5 9-5'],
   chevron: ['M9 6l6 6-6 6'],
+  // a shield: a permission prompt (#16)
+  shield: ['M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z'],
 }
 
 export function Icon({ name, className = 'size-4' }: { name: keyof typeof PATHS; className?: string }) {

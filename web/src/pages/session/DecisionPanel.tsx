@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState } from 'react'
-import { forWhom } from '../../lib/brief.ts'
+import { forWhom, parseOptions } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
 import DecisionControls from '../brief/DecisionControls.tsx'
@@ -172,9 +172,19 @@ function DecisionView({
   // Picking an option opens the note form below the options. The tray keeps
   // the height it had (its options scroll down to the form) instead of
   // jumping up (Ali, Dec 9).
+  // Approve or deny alone is a short tray: picking one grows it smoothly to
+  // the tray's full height, as tall as a decision's options (Ali, Dec 9).
   const tray = useRef<HTMLDivElement>(null)
   const [held, setHeld] = useState<number | null>(null)
-  const onFormToggle = (opening: boolean) => setHeld(opening ? (held ?? tray.current?.offsetHeight ?? null) : null)
+  const reduced = useReducedMotion()
+  const short = parseOptions(decision.options).length === 0
+  const onFormToggle = (opening: boolean) => {
+    if (!opening) return setHeld(null)
+    const now = tray.current?.offsetHeight ?? null
+    const body = tray.current?.parentElement?.clientHeight
+    const full = body && window.matchMedia?.('(min-width: 1024px)').matches ? body * 0.6 : body ? body * 0.4 : null
+    setHeld(held ?? (short && full && now !== null ? Math.max(now, full) : now))
+  }
 
   return (
     <>
@@ -191,13 +201,15 @@ function DecisionView({
           <DigestInfo decision={decision} stopped={stopped} hostName={hostName} />
         </div>
       </div>
-      <div
+      <motion.div
         ref={tray}
-        style={held === null ? undefined : { height: held }}
+        initial={false}
+        animate={{ height: held ?? 'auto' }}
+        transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
         className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
       >
         <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
-      </div>
+      </motion.div>
     </>
   )
 }

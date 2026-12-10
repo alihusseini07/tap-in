@@ -230,6 +230,9 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - The "why" line renders code spans, so `git push` shows as code.
 - **Tests:** 9 new Vitest tests (7 in `brief.test.ts`, 2 component tests). The component tests failed without the component changes. `npm test` (175 web), typecheck and lint pass.
 - **Rendered:** checked at desktop width in light and dark with `seed-brief.mjs approvals`. Phone width waits for the review.
+- **Ali's input (Dec 9):**
+  - **Closed approvals** are now quiet outlined rows, about an action row's height: a shield icon, the question, then the status. Open ones stay full cards, to draw attention.
+  - **The tray:** picking Approve or Deny grows it smoothly (0.25 s, instant under reduced motion) to the options tray's full height (40% of the panel on phones, 60% on desktop), instead of squeezing the answer form into the short tray.
 
 ## Tests first
 
