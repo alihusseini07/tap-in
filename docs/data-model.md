@@ -37,7 +37,8 @@ Realtime only shows a browser the rows its row-level security (RLS) allows, and 
 
 - **Locally:** `enable_anonymous_sign_ins = true` in `supabase/config.toml`. Restart the stack after changing it (`supabase stop`, then `supabase start`); `supabase db reset` doesn't reload auth settings.
 - **Hosted project:** Authentication → Sign In / Providers → "Allow anonymous sign-ins".
-- **Rate limit:** Supabase limits anonymous sign-ins per IP address (30 an hour locally; `[auth.rate_limit] anonymous_users`). Raise it on the hosted project before the demo, since a room on one Wi-Fi network shares an IP.
+- **Rate limit:** Supabase limits anonymous sign-ins per IP address (30 an hour locally; `[auth.rate_limit] anonymous_users`). It's 300 an hour on the hosted project (#32, Dec 10), since a room on one Wi-Fi network shares an IP.
+- **CAPTCHA stays off** on the hosted project (Authentication → Attack Protection). The page sends no CAPTCHA token, so turning it on would break every link. Adding it is a web change (#32's plan, "Out of scope").
 
 ## Tables
 
@@ -291,9 +292,17 @@ All test data is fake.
 
 ## Hosted project
 
-1. Turn on anonymous sign-ins (see above).
-2. `supabase link --project-ref <ref>`, then `supabase db push`.
+Project `tap-in`, ref `felvhjsudefownltvgub` (#32). Deploy steps, checks and dashboard settings: `CLAUDE.md`, "Deploying".
+
+1. Turn on anonymous sign-ins and raise their rate limit (see above).
+2. `supabase link --project-ref felvhjsudefownltvgub`, then `supabase db push --linked`.
 3. Create migrations with `supabase migration new <name>`, never by hand. Another AXL repo (palladium) had two branches pick the same hand-written version.
+
+On the hosted project, as checked in #32, all four match the local stack:
+- **The presence policies:** their migration skips them with only a notice if `realtime.messages` doesn't exist, so check that they're there.
+- **The `pg_cron` job.**
+- **The Realtime publication.**
+- **The grants.** The project was created with "Grant API access to new tables automatically" on. The first migration's `revoke` undoes that, so `anon` has nothing and `authenticated` only reads.
 
 ## Rules for later migrations
 

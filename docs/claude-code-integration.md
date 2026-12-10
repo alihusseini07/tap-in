@@ -18,7 +18,7 @@ The docs change often, so re-check a detail before building on it. Sources:
 The #1 spike runs were non-interactive (`claude -p`). #4's Stage 1 (Dec 8, Claude Code 2.1.340) added interactive runs, driven through a pseudo-terminal, in both auto and manual permission modes.
 
 - **Answered: how a hook's `systemMessage` looks.** It shows as its own line under the prompt, labelled with the event: `⎿ UserPromptSubmit says: …` and `⎿ SessionStart:startup says: …` (or `SessionStart:clear`, `SessionStart:resume`).
-- **Still open: the settings prompt when the plugin is enabled.** `--plugin-dir` didn't show one for a setting with a default. Check it when the hosted `server_url` arrives (#32).
+- **Still open: the settings prompt when the plugin is enabled.** `--plugin-dir` didn't show one for a setting with a default. Since #32 the default is the hosted function, so a host who's asked can accept it as it is. A marketplace install wasn't checked in #32.
 
 ## How hooks run (decision from #1)
 
@@ -250,6 +250,10 @@ During development, load the plugin straight from its folder with `claude --plug
   - has `CLAUDE_CODE_SESSION_ID` (undocumented), equal to the hooks' `session_id`;
   - doesn't have `CLAUDE_PLUGIN_ROOT`, `CLAUDE_PLUGIN_DATA` or any `CLAUDE_PLUGIN_OPTION_*`.
 - **Hooks do get `CLAUDE_PLUGIN_OPTION_SERVER_URL`** once the setting has a value (here from `--settings` with `pluginConfigs`). With only a `default`, they don't (#1).
+- **Setting a value for a `--plugin-dir` plugin (tested, #32, CLI 2.1.337):**
+  - The shape is `pluginConfigs["<plugin>@<marketplace>"].options.<key>`. A `--plugin-dir` plugin's id is `tap-in@inline`, as the `-p` init event's `plugins[].source` shows. An installed one's is `tap-in@tap-in`.
+  - So `--settings '{"pluginConfigs":{"tap-in@inline":{"options":{"server_url":"…"}}}}'` moved both the hooks (`start`, `event`, `stop`) and the MCP server (`ask`) to a fake server.
+  - Exporting `CLAUDE_PLUGIN_OPTION_SERVER_URL` in the shell moves only the hooks, because `.mcp.json` sets that variable for the MCP server from `${user_config.server_url}`.
 
 **Session ids (tested):**
 
@@ -405,7 +409,7 @@ Tested on the pinned 2.1.337 (Dec 9), with a copy of the plugin, a stub server a
   - Keep the hook script to one file with no npm dependencies, so there's no install step.
   - Note: the MCP server also needs Node.
 - **Company-managed machines:** when a plugin is enabled, its hooks merge with the user's and the project's. But an admin can set `allowManagedHooksOnly` (hooks) so that only hooks the admin approves can run. If any AXL laptops are managed that way, Tap In's hooks would need adding to the approved set.
-- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. Add our Supabase host there in #4, the first issue that points the plugin at a hosted project. It wasn't added in #2 because no hosted project existed yet.
+- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. #32 added the hosted project's host (`felvhjsudefownltvgub.supabase.co`), and `validate` now lists it as declared. The CLI's own description: "Shown only: it is not checked, allows no host and limits nothing". So it doesn't block the local stack.
 
 ## Sending text back to Claude: `additionalContext`
 

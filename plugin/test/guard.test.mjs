@@ -55,8 +55,16 @@ test("Bash calling Tap In's server is blocked, by 127.0.0.1 or localhost", () =>
 });
 
 test("a hosted server URL is matched by its host and path", () => {
-  const event = { tool_name: "Bash", tool_input: { command: "curl https://fake-ref.supabase.co/functions/v1/hook -d '{}'" } };
-  assert.equal(touchesTapIn(event, { dirs: DIRS, server: "https://fake-ref.supabase.co/functions/v1/hook", home: HOME }), true);
+  // The plugin's default since #32.
+  const hosted = "https://fake-ref.supabase.co/functions/v1/hook";
+  const on = (/** @type {string} */ tool, /** @type {Record<string, unknown>} */ input) =>
+    touchesTapIn({ tool_name: tool, tool_input: input, cwd: CWD }, { dirs: DIRS, server: hosted, home: HOME });
+  assert.equal(on("Bash", { command: `curl ${hosted} -d '{}'` }), true);
+  assert.equal(on("Bash", { command: "curl https://FAKE-REF.supabase.co/functions/v1/hook/" }), true);
+  assert.equal(on("WebFetch", { url: hosted, prompt: "post this" }), true);
+  // The same project's other APIs, and other functions, aren't Tap In's hook.
+  assert.equal(on("Bash", { command: "curl https://fake-ref.supabase.co/rest/v1/steps" }), false);
+  assert.equal(on("Bash", { command: "curl https://fake-ref.supabase.co/functions/v1/hooks" }), false);
 });
 
 test("file tools pointed at Tap In's folder are blocked, relative paths included", () => {
