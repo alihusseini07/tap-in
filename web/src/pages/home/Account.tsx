@@ -3,11 +3,16 @@ import { useCallback, useState, type FormEvent } from 'react'
 import { NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { NAME_KEY } from '../connection.tsx'
+import { Initials } from '../session/Avatar.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
-import { primaryButton, quietButton, textInput } from './styles.ts'
+import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
 
-/** The signed-in account page (#59): its name, its linked Claude Code, and signing out. */
+/**
+ * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
+ * the name edited in place, connecting inline): Profile, Claude Code, and
+ * signing out, as sections with soft lines between them.
+ */
 export default function Account({
   client,
   account,
@@ -22,106 +27,55 @@ export default function Account({
   onChange: () => Promise<void>
   onSignOut: () => void
 }) {
-  // Bumped when the page links a Claude Code, so the list loads again.
-  const [linked, setLinked] = useState(0)
-  const reloadDevices = useCallback(() => setLinked((n) => n + 1), [])
   return (
-    <div className="space-y-10">
-      <div className="space-y-2">
-        <p className="text-muted">
-          Signed in as <span className="font-medium break-words text-foreground">{account.email}</span>
-        </p>
-        <p role="status" className="text-pretty">
+    <div className="divide-y divide-border pt-4">
+      {notice && (
+        <p role="status" className="pb-6 text-pretty">
           {notice}
         </p>
-      </div>
-
-      <section aria-labelledby="name-heading" className="space-y-3">
-        <h2 id="name-heading" className="text-lg font-semibold">
-          Your name
-        </h2>
-        <NameField client={client} name={account.name} onSaved={onChange} />
-      </section>
-
-      <section aria-labelledby="claude-code-heading" className="space-y-3">
-        <h2 id="claude-code-heading" className="text-lg font-semibold">
-          Claude Code
-        </h2>
-        <p className="text-pretty text-muted">
-          Sessions you share from a linked Claude Code show your name as the host.
-        </p>
-        <Devices key={linked} client={client} />
-        <ConnectCode client={client} onConnected={reloadDevices} />
-      </section>
-
-      <section className="space-y-2 border-t border-border pt-6">
+      )}
+      <Profile client={client} account={account} onSaved={onChange} />
+      <ClaudeCode client={client} />
+      <section className="space-y-1 py-8">
+        {/* A button with a red accent (Ali, Dec 10), from the danger tokens. */}
         <button
           type="button"
-          className={`${quietButton} -ml-3`}
+          className={dangerButton}
           onClick={() => {
             void signOut(client).then(onSignOut)
           }}
         >
           Sign out
         </button>
-        <p className="text-sm text-subtle">Links you open still work without an account.</p>
+        <p className="pt-2 text-sm text-subtle">Signs out of this browser. Links you open still work without an account.</p>
       </section>
     </div>
   )
 }
 
-/** The account's name: shown with Change, or a form when it has none yet or is being changed. */
-function NameField({
+/** Your name, edited in place (Save shows once it changes), and your sign-in email. */
+function Profile({
   client,
-  name,
+  account,
   onSaved,
 }: {
   client: SupabaseClient<Database>
-  name: string | null
+  account: AccountInfo
   onSaved: () => Promise<void>
 }) {
-  // The form shows while the account has no name, or while it's being
-  // changed. Derived, not kept: the name can arrive after the page first loads
-  // (a sign-in link finishes moving the joins after it).
-  const [changing, setChanging] = useState(false)
-  const editing = changing || name === null
-  const [value, setValue] = useState(name ?? localStorage.getItem(NAME_KEY) ?? '')
+  const saved = account.name ?? ''
+  // What's typed; null until you type, so the field follows the saved name
+  // (which can arrive after the page loads). An account with no name yet
+  // starts from the name this browser used.
+  const [draft, setDraft] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // After Save or Cancel, focus goes back to Change rather than the page.
-  const [returnFocus, setReturnFocus] = useState(false)
-  const close = () => {
-    setChanging(false)
-    setReturnFocus(true)
-  }
-
-  if (!editing && name) {
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-        <p className="min-w-0 font-medium break-words">{name}</p>
-        <button
-          type="button"
-          ref={(button) => {
-            if (button && returnFocus) {
-              button.focus()
-              setReturnFocus(false)
-            }
-          }}
-          className={quietButton}
-          onClick={() => {
-            setValue(name)
-            setChanging(true)
-          }}
-        >
-          Change
-        </button>
-      </div>
-    )
-  }
+  const value = draft ?? (account.name ?? localStorage.getItem(NAME_KEY) ?? '')
+  const changed = value.trim() !== '' && value.trim() !== saved
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
-    if (busy) return
+    if (busy || !changed) return
     setBusy(true)
     setError(null)
     const result = await setAccountName(client, value)
@@ -137,43 +91,96 @@ function NameField({
       return
     }
     localStorage.setItem(NAME_KEY, value.trim())
-    close()
+    setDraft(null)
     await onSaved()
   }
 
   return (
-    <form onSubmit={save} className="space-y-3">
-      {name === null && <p className="text-pretty text-muted">What should teammates see when you watch or answer?</p>}
-      <label className="block">
-        <span className="sr-only">Your name</span>
-        <input
-          className={textInput}
-          name="display-name"
-          autoComplete="name"
-          maxLength={NAME_MAX}
-          value={value}
-          autoFocus={name !== null}
-          placeholder="Your name"
-          aria-invalid={error ? true : undefined}
-          aria-describedby={error ? 'name-error' : undefined}
-          onChange={(event) => setValue(event.target.value)}
-        />
-      </label>
-      {error && (
-        <p id="name-error" role="alert" className="text-sm font-medium text-danger-text">
-          {error}
-        </p>
-      )}
-      <div className="flex flex-wrap gap-2">
-        <button type="submit" disabled={busy} className={primaryButton}>
-          {busy ? 'Saving…' : 'Save name'}
-        </button>
-        {name !== null && (
-          <button type="button" disabled={busy} className={quietButton} onClick={close}>
-            Cancel
-          </button>
-        )}
+    <section aria-labelledby="profile-heading" className="space-y-5 py-8 first:pt-0">
+      <h2 id="profile-heading" className="text-lg font-semibold">
+        Profile
+      </h2>
+      <form onSubmit={save} className="flex items-start gap-4">
+        <Initials name={value || account.email} className="mt-7 size-12 text-base" />
+        <div className="min-w-0 flex-1 space-y-3">
+          <label className="block">
+            <span className="text-sm font-medium">Name</span>
+            <input
+              className={textInput}
+              name="display-name"
+              autoComplete="name"
+              maxLength={NAME_MAX}
+              value={value}
+              placeholder="What teammates call you"
+              aria-invalid={error ? true : undefined}
+              aria-describedby={`name-hint${error ? ' name-error' : ''}`}
+              onChange={(event) => setDraft(event.target.value === saved ? null : event.target.value)}
+            />
+          </label>
+          <p id="name-hint" className="text-sm text-subtle">
+            {account.name === null
+              ? 'Add a name so teammates know who is watching or answering.'
+              : 'Teammates see it when you watch a session or answer a decision.'}
+          </p>
+          {error && (
+            <p id="name-error" role="alert" className="text-sm font-medium text-danger-text">
+              {error}
+            </p>
+          )}
+          {changed && (
+            <div className="flex flex-wrap gap-2">
+              <button type="submit" disabled={busy} className={primaryButton}>
+                {busy ? 'Saving…' : 'Save name'}
+              </button>
+              {account.name !== null && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={quietButton}
+                  onClick={() => {
+                    setDraft(null)
+                    setError(null)
+                  }}
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
+          )}
+          <div className="pt-2">
+            <p className="text-sm font-medium">Sign-in email</p>
+            <p className="mt-1 break-words text-muted">{account.email}</p>
+          </div>
+        </div>
+      </form>
+    </section>
+  )
+}
+
+/** The linked Claude Code, with Connect at the section's top right and its code inline. */
+function ClaudeCode({ client }: { client: SupabaseClient<Database> }) {
+  const [connecting, setConnecting] = useState(false)
+  // Bumped when the page links a Claude Code, so the list loads again.
+  const [linked, setLinked] = useState(0)
+  const reload = useCallback(() => setLinked((n) => n + 1), [])
+
+  return (
+    <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+          <h2 id="claude-code-heading" className="text-lg font-semibold">
+            Claude Code
+          </h2>
+          {!connecting && (
+            <button type="button" className={secondaryButton} onClick={() => setConnecting(true)}>
+              Connect Claude Code
+            </button>
+          )}
+        </div>
+        <p className="text-pretty text-muted">Sessions you share from a linked Claude Code show your name as the host.</p>
       </div>
-    </form>
+      <Devices key={linked} client={client} />
+      {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
+    </section>
   )
 }

@@ -1,14 +1,13 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { createDeviceCode, listDevices } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
-import { inlineCode, quietButton, secondaryButton } from './styles.ts'
+import { primaryButton, quietButton, secondaryButton } from './styles.ts'
 
 /** How often to look for the newly linked Claude Code while a code is shown. */
 const POLL_MS = 3000
 
 type View =
-  | { step: 'idle' }
   | { step: 'making' }
   | { step: 'shown'; code: string; expiresAt: number }
   | { step: 'expired' }
@@ -16,26 +15,32 @@ type View =
   | { step: 'failed'; message: string }
 
 /**
- * Linking Claude Code from the web (#59, Stage 5): a one-time code to type
- * as /tap-in:connect <code>. While it's shown, the page looks for the new
- * Claude Code and says when it's connected.
+ * Linking Claude Code from the web (#59, Stage 5), inline in the account's
+ * Claude Code section (Ali, Dec 10): a one-time code to type as
+ * /tap-in:connect <code>, made as soon as the panel opens. While it's shown,
+ * the page looks for the new Claude Code and says when it's connected.
  */
 export default function ConnectCode({
   client,
   onConnected,
+  onClose,
 }: {
   client: SupabaseClient<Database>
   /** A new Claude Code was linked: the list should load again. */
   onConnected: () => void
+  onClose: () => void
 }) {
-  const [view, setView] = useState<View>({ step: 'idle' })
+  const [view, setView] = useState<View>({ step: 'making' })
   const [copied, setCopied] = useState(false)
   const result = useRef<HTMLParagraphElement>(null)
+  // Only the newest request's code is shown: a new code replaces the old one
+  // on the server, so an older reply arriving late must be ignored.
+  const latest = useRef(0)
 
-  const make = async () => {
-    setView({ step: 'making' })
-    setCopied(false)
+  const make = useCallback(async () => {
+    const request = ++latest.current
     const made = await createDeviceCode(client)
+    if (request !== latest.current) return
     setView(
       made.ok
         ? { step: 'shown', code: made.code, expiresAt: Date.parse(made.expiresAt) }
@@ -47,7 +52,17 @@ export default function ConnectCode({
                 : "Couldn't make a code. Check your connection and try again.",
           },
     )
-  }
+  }, [client])
+
+  // The first code, made once: React's development mode runs effects twice,
+  // and two codes at once could reach the server in the other order, leaving
+  // the page showing the one that was replaced.
+  const started = useRef(false)
+  useEffect(() => {
+    if (started.current) return
+    started.current = true
+    void make()
+  }, [make])
 
   // While a code is shown: look for a Claude Code that wasn't there before,
   // and stop at the code's expiry.
@@ -79,19 +94,18 @@ export default function ConnectCode({
     }
   }, [client, shown, onConnected])
 
-  // A result replaces the button that was pressed: move focus to it.
+  // A result replaces what was there: move focus to it.
   useEffect(() => {
     if (view.step === 'connected' || view.step === 'expired' || view.step === 'failed') result.current?.focus()
   }, [view.step])
 
-  if (view.step === 'idle' || view.step === 'making') {
+  const panel = 'space-y-4 rounded-card border border-border p-4'
+
+  if (view.step === 'making') {
     return (
-      <div className="space-y-2 pt-2">
-        <button type="button" disabled={view.step === 'making'} className={secondaryButton} onClick={() => void make()}>
-          {view.step === 'making' ? 'Making a code…' : 'Connect Claude Code'}
-        </button>
-        <p className="text-sm text-pretty text-muted">
-          Or run <code className={inlineCode}>/tap-in:connect</code> in Claude Code and approve the link it shows.
+      <div className={panel}>
+        <p role="status" className="text-muted">
+          Making a code…
         </p>
       </div>
     )
@@ -100,10 +114,10 @@ export default function ConnectCode({
   if (view.step === 'shown') {
     const command = `/tap-in:connect ${view.code}`
     return (
-      <div className="space-y-3 pt-2">
-        <p className="text-pretty">In Claude Code, type:</p>
-        <div className="flex flex-wrap items-center gap-2">
-          <code className="rounded-control bg-fill px-3 py-2 font-mono text-base break-words">{command}</code>
+      <div className={panel}>
+        <p className="font-medium">In Claude Code, type:</p>
+        <div className="flex items-center gap-2 rounded-control bg-fill py-1 pr-1 pl-3">
+          <code className="min-w-0 flex-1 font-mono text-base break-words">{command}</code>
           <button
             type="button"
             className={quietButton}
@@ -121,35 +135,59 @@ export default function ConnectCode({
           The code works once, for 10 minutes. Only type it into your own Claude Code: it links that Claude Code to this
           account.
         </p>
-        <p role="status" className="text-sm text-muted">
-          Waiting for Claude Code…
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p role="status" className="flex items-center gap-2 text-sm text-muted">
+            <span aria-hidden className="size-2 rounded-full bg-attention motion-safe:animate-pulse" />
+            Waiting for Claude Code…
+          </p>
+          <button type="button" className={quietButton} onClick={onClose}>
+            Cancel
+          </button>
+        </div>
+      </div>
+    )
+  }
+
+  if (view.step === 'connected') {
+    return (
+      <div className={panel}>
+        <p ref={result} tabIndex={-1} role="status" className="flex items-center gap-2 font-medium outline-none">
+          <span aria-hidden className="size-2 rounded-full bg-success" />
+          Connected. It's in the list above.
         </p>
-        <button type="button" className={`${quietButton} -ml-3`} onClick={() => setView({ step: 'idle' })}>
-          Cancel
+        <button type="button" className={secondaryButton} onClick={onClose}>
+          Done
         </button>
       </div>
     )
   }
 
-  const message =
-    view.step === 'connected'
-      ? 'Claude Code is connected. It now shows in the list above.'
-      : view.step === 'expired'
-        ? 'That code expired before Claude Code used it.'
-        : view.message
   return (
-    <div className="space-y-2 pt-2">
+    <div className={panel}>
       <p
         ref={result}
         tabIndex={-1}
         role={view.step === 'failed' ? 'alert' : 'status'}
         className={`text-pretty outline-none ${view.step === 'failed' ? 'font-medium text-danger-text' : ''}`}
       >
-        {message}
+        {view.step === 'expired' ? 'That code expired before Claude Code used it.' : view.message}
       </p>
-      <button type="button" className={secondaryButton} onClick={() => void make()}>
-        {view.step === 'connected' ? 'Connect another Claude Code' : 'Get a new code'}
-      </button>
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          className={primaryButton}
+          onClick={() => {
+            setView({ step: 'making' })
+            setCopied(false)
+            void make()
+          }}
+        >
+          Get a new code
+        </button>
+        <button type="button" className={quietButton} onClick={onClose}>
+          Cancel
+        </button>
+      </div>
     </div>
   )
 }

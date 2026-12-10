@@ -43,7 +43,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
     - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown in the decision panel as a speech bubble with "From <host>" above it (#50). A forced prompt says the note goes with the brief.
   - **`/tap-in:connect` (#59)** links this Claude Code to the host's Tap In account (`scripts/account.mjs`). It's the one command that calls the server before sharing.
-    - **From the terminal:** the hook makes a device key and sends it with `link_start`; the server keeps only its SHA-256 hash. The host's line shows a link and a code; they sign in on the page, check the code and approve.
+    - **From the terminal:** the hook makes a device key and sends it with `link_start`; the server keeps only its SHA-256 hash. The host's line shows the link on a line of its own, copied to the clipboard (Ali, Dec 10; `pbcopy`, `wl-copy`/`xclip`/`xsel` or `clip`, best effort; `TAP_IN_CLIPBOARD` replaces it in tests), and a code; they sign in on the page, check the code and approve.
     - **From the web:** the account page gives a one-time code, and the host types `/tap-in:connect <code>` (`link_claim`). The host's line names the account and its email, since someone else's code would link the laptop to their account.
     - **The key** is kept in `~/.claude/tap-in/device.json` (0600) only once the server took it. `startShare` sends it with `start`, so the session records its host, and the sharing message names the account ("sharing this session as Ali").
     - **The link, code and email reach the host only** (`systemMessage`), never Claude's context. The prompt is never sent as a step, and while shared that turn's reply isn't sent either (`command_prompt_id`): a viewer who got the link could approve it as themselves.
@@ -181,7 +181,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
 - **Keep the house style (#50):**
   - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill; a multi-select tick box keeps `rounded-sm`, or it would look like a radio button, Ali, Dec 10, #17);
-  - a monochrome accent, with colour only for status (and Claude's orange only for its own mark);
+  - a monochrome accent, with colour only for status (and Claude's orange only for its own mark; and the account page's Sign out, a button with a red accent, Ali, Dec 10, #59);
   - no filled boxes for structure: space and soft lines instead;
   - sentence case;
   - motion through `motion/react`, short and eased, and instant under reduced motion.

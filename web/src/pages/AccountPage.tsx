@@ -36,7 +36,7 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'signed-out') return <Navigate to={signInPath('/account')} replace />
 
   return (
-    <Layout title={state.account.name ?? 'Your account'}>
+    <Layout title="Account">
       <Account
         client={client}
         account={state.account}

@@ -75,7 +75,13 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
       </p>
     )
   }
-  if (devices.length === 0) return <p className="text-pretty text-muted">No Claude Code linked yet.</p>
+  if (devices.length === 0) {
+    return (
+      <p className="text-pretty text-muted">
+        None linked yet. Connect one, or run <code className={inlineCode}>/tap-in:connect</code> in Claude Code.
+      </p>
+    )
+  }
 
   return (
     <ul className="divide-y divide-border border-y border-border">
@@ -84,18 +90,26 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
         const asking = confirming === device.id
         return (
           <li key={device.id} className="py-3">
-            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
-              <div className="min-w-0">
-                <p className="font-medium">{name}</p>
-                <p className="text-sm text-subtle tabular-nums">
-                  Linked {dayAndTime(device.createdAt)}
-                  {device.lastUsedAt ? ` · Last used ${lastUsed(device.lastUsedAt)}` : ' · Not used yet'}
-                </p>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex min-w-0 items-center gap-3">
+                <span
+                  aria-hidden
+                  className="flex size-10 shrink-0 items-center justify-center rounded-control bg-fill text-muted"
+                >
+                  <TerminalIcon />
+                </span>
+                <div className="min-w-0">
+                  <p className="font-medium">{name}</p>
+                  <p className="text-sm text-subtle tabular-nums">
+                    Linked {dayAndTime(device.createdAt)}
+                    {device.lastUsedAt ? ` · Last used ${lastUsed(device.lastUsedAt)}` : ' · Not used yet'}
+                  </p>
+                </div>
               </div>
               {/* Stays in place while asking, so focus doesn't jump. */}
               <button
                 type="button"
-                className={quietButton}
+                className={`${quietButton} shrink-0`}
                 aria-expanded={asking}
                 aria-controls={`disconnect-${device.id}`}
                 onClick={() => {
@@ -118,7 +132,12 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
                   </p>
                 )}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" disabled={busy} className={dangerButton} onClick={() => void disconnect(device.id)}>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    className={dangerButton}
+                    onClick={() => void disconnect(device.id)}
+                  >
                     {busy ? 'Disconnecting…' : `Disconnect ${name}`}
                   </button>
                   <button
@@ -139,5 +158,24 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
         )
       })}
     </ul>
+  )
+}
+
+/** A terminal prompt in a window: Claude Code. */
+function TerminalIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.75"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <rect x="3" y="4.5" width="18" height="15" rx="2.5" />
+      <path d="M7.5 10l3 2.5-3 2.5" />
+      <path d="M12.5 15.5h4" />
+    </svg>
   )
 }

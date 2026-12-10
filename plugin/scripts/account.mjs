@@ -25,6 +25,7 @@
 // sets disable-model-invocation, so Claude can't link anything. The key is
 // in ~/.claude/tap-in/, which the guard (#14) keeps Claude out of.
 
+import { spawnSync } from "node:child_process";
 import {
   COMMAND_TIMEOUT_MS,
   httpUrl,
@@ -44,6 +45,35 @@ const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 /** What Claude is told, without the link or the code. */
 const FOR_CLAUDE_SHOWN =
   "Tap In: the host's terminal now shows a link and a code for connecting this Claude Code to their Tap In account. You can't see them: never guess or write a link or code. Tell the host to open the link Tap In showed them and approve it, checking the page shows the same code; it works for 10 minutes.";
+const FOR_CLAUDE_COPIED = " The link is also in the host's clipboard, so they can paste it into their browser.";
+
+/**
+ * The commands that put text on the clipboard, by platform, tried in order.
+ * TAP_IN_CLIPBOARD (one command) replaces them, for tests.
+ * @returns {string[][]}
+ */
+function clipboardCommands(/** @type {string} */ platform = process.platform) {
+  if (process.env.TAP_IN_CLIPBOARD) return [[process.env.TAP_IN_CLIPBOARD]];
+  if (platform === "darwin") return [["pbcopy"]];
+  if (platform === "win32") return [["clip"]];
+  return [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]];
+}
+
+/**
+ * Puts `text` on the host's clipboard (Ali, Dec 10: the link should be ready
+ * to paste). Best effort: false if no command worked, and never throws.
+ */
+export function copyToClipboard(/** @type {string} */ text) {
+  for (const [command, ...args] of clipboardCommands()) {
+    try {
+      const result = spawnSync(command, args, { input: text, timeout: 1000, stdio: ["pipe", "ignore", "ignore"] });
+      if (result.status === 0) return true;
+    } catch {
+      // Try the next one.
+    }
+  }
+  return false;
+}
 
 /** The platform the server accepts, for the host's list of linked laptops. */
 export function platformName(/** @type {string} */ platform = process.platform) {
@@ -87,11 +117,18 @@ export async function connectCommand(sessionId, event, words) {
   // Kept only once the server took it: a failed try leaves an earlier link working.
   const replaced = readDeviceKey() !== null;
   saveDeviceKey(key);
-  const earlier = replaced ? " This replaces this Claude Code's earlier link." : "";
-  return hostOnly(
-    `Tap In: open this link to connect this Claude Code to your Tap In account: ${url} · Check the page shows the code ${code}, then approve. The link works for 10 minutes. Until you approve, sessions you share aren't tied to your account.${earlier} Don't share this link.`,
-    FOR_CLAUDE_SHOWN,
-  );
+  const copied = copyToClipboard(url);
+  // The link on its own line, so it stands out and the terminal can open it (Ali, Dec 10).
+  const lines = [
+    "Tap In: connect this Claude Code to your Tap In account.",
+    "",
+    `  ${url}`,
+    copied ? "  (copied to your clipboard)" : "",
+    "",
+    `Open it, check the page shows the code ${code}, then approve. It works for 10 minutes; don't share it.`,
+    `Until you approve, sessions you share aren't tied to your account.${replaced ? " This replaces this Claude Code's earlier link." : ""}`,
+  ].filter((line, i, all) => line !== "" || all[i - 1] !== "");
+  return hostOnly(lines.join("\n"), FOR_CLAUDE_SHOWN + (copied ? FOR_CLAUDE_COPIED : ""));
 }
 
 /**

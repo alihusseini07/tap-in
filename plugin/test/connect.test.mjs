@@ -12,7 +12,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -83,8 +83,12 @@ afterEach(() => {
 });
 function freshHome() {
   home = mkdtempSync(join(tmpdir(), "tap-in-connect-"));
+  // A fake clipboard, so no test touches the real one: it writes to a file.
+  writeFileSync(join(home, "clipboard.sh"), `#!/bin/sh\ncat > "${join(home, "clipboard.txt")}"\n`);
+  chmodSync(join(home, "clipboard.sh"), 0o755);
   return home;
 }
+const clipboard = () => (existsSync(join(home, "clipboard.txt")) ? readFileSync(join(home, "clipboard.txt"), "utf8") : null);
 const devicePath = () => join(home, "device.json");
 const shareFile = () => join(home, "sharing", `${SESSION}.json`);
 function seedShare(/** @type {Record<string, unknown>} */ extra = {}) {
@@ -108,10 +112,18 @@ function event(name, extra = {}) {
 }
 
 /** @returns {Promise<{ status: number | null, stdout: string }>} */
-function runHook(/** @type {string} */ name, /** @type {string} */ input, url = serverUrl) {
+function runHook(/** @type {string} */ name, /** @type {string} */ input, url = serverUrl, extraEnv = {}) {
   return new Promise((resolve) => {
+    const tapInHome = home || freshHome();
     const child = spawn(process.execPath, [hookMjs, name], {
-      env: { ...process.env, TAP_IN_HOME: home || freshHome(), CLAUDE_PLUGIN_OPTION_SERVER_URL: url, CLAUDE_PID: "4343" },
+      env: {
+        ...process.env,
+        TAP_IN_HOME: tapInHome,
+        TAP_IN_CLIPBOARD: join(tapInHome, "clipboard.sh"),
+        CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
+        CLAUDE_PID: "4343",
+        ...extraEnv,
+      },
     });
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -152,6 +164,28 @@ test("/tap-in:connect when already linked: says the new link replaces the earlie
   seedDeviceKey(fakeDeviceKey("o"));
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
   assert.match(out(r.stdout).systemMessage, /This replaces this Claude Code's earlier link\./);
+});
+
+test("/tap-in:connect: the link stands on its own line and is copied to the clipboard; Claude is told it's there", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
+  const o = out(r.stdout);
+  assert.ok(o.systemMessage.split("\n").includes(`  ${CONNECT_URL}`), "the link is a line of its own");
+  assert.match(o.systemMessage, /\(copied to your clipboard\)/);
+  assert.equal(clipboard(), CONNECT_URL);
+  assert.match(o.hookSpecificOutput.additionalContext, /in the host's clipboard/);
+  assert.ok(!o.hookSpecificOutput.additionalContext.includes(CONNECT_URL));
+});
+
+test("/tap-in:connect with no clipboard: still shows the link, and doesn't claim it was copied", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }), serverUrl, {
+    TAP_IN_CLIPBOARD: join(home, "no-such-command"),
+  });
+  const o = out(r.stdout);
+  assert.ok(o.systemMessage.includes(CONNECT_URL));
+  assert.doesNotMatch(o.systemMessage, /copied/);
+  assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /clipboard/);
 });
 
 test("/tap-in:connect, server down: keeps the earlier key and says nothing changed", async () => {
