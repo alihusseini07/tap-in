@@ -109,6 +109,15 @@ Changed first, and seen failing, before the wording:
 - Sending to a teammate by name (#84); once it's in, "Sent to Noor" becomes true for a named send, and this wording stays for briefs passed on by link.
 - The brief's "why you" line (`why_you`) stays: it speaks to whoever opens the link, and claims no sending.
 
+## Pre-PR audit
+
+- Round 1: the wording table had drifted from the code (the consent prompts, "the brief link"), and so had the Docs line. Fixed. Not acted on: `NOT_SENT_TO` is defined in both test files (harmless).
+- Round 2: `web/src/lib/steps.test.ts` listed "Asking Maya (designer)" among the plugin's verbs. It now lists "Asking the host a question" and "Writing a decision brief". The CLAUDE.md UI rule, below, is noted here.
+
+## Also on this branch
+
+- **CLAUDE.md's UI rule** (Ali, Dec 10, while starting this run): "Ali directs UI work step by step" became "Ali looks before the review". UI work is built as usual, then Ali looks and gives input before `/clean-ui review`, then he picks which findings to fix. It's not #88's own change. It's in the Stage 1 commit.
+
 ## Follow-ups
 
 - The card and panel don't say whether a brief is for the viewer (review finding 1); #84 brings a real recipient back.
