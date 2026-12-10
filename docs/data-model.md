@@ -63,7 +63,7 @@ From the terminal, like `gh auth login`:
 2. **The host opens the link, signs in, checks the code and approves** (`device_link_info`, then `approve_device_link`): the key becomes one of the account's `devices`.
 3. **Each `start` sends the key.** The function finds its account (`device_account`), and `start_sharing` records the session's host: `sessions.host_user`, `host_name` from the account's name, and a `viewers` row for the host's account on the `/s/` link. So the host's account gets in the way everyone does, and a stop cuts it off too. The plugin tells the host "sharing this session as <name>", so a laptop linked to the wrong account shows at once.
 
-- Claude's `session_id` is still the proof of which session it is. The key only says whose it is, and is sent only with `start` and `link_start`.
+- Claude's `session_id` is still the proof of which session it is. The key only says whose it is, and is sent only with `start`, `link_start` and `link_claim`.
 - An unknown, pending or disconnected key shares as before, with no host.
 - Running `/tap-in:connect` again replaces the laptop's key: until the new link is approved, sessions aren't tied to the account.
 
