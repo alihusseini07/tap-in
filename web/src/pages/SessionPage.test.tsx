@@ -18,10 +18,11 @@ vi.mock('../lib/useLiveSession.ts', () => ({
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
 // Who's watching (#15): each call's session id and name.
 const presenceCalls: [string | null, string][] = []
+let watching: { userId: string; name: string }[] = []
 vi.mock('../lib/usePresence.ts', () => ({
   usePresence: (_client: unknown, sessionId: string | null, name: string) => {
     presenceCalls.push([sessionId, name])
-    return []
+    return watching
   },
 }))
 const sent: unknown[] = []
@@ -138,6 +139,7 @@ beforeEach(() => {
   localStorage.setItem('tap-in:viewer-name', 'Maya')
   joinedAs.length = 0
   presenceCalls.length = 0
+  watching = []
 })
 afterEach(() => {
   cleanup()
@@ -394,6 +396,21 @@ describe('the session page', () => {
 
     show({ status: 'stopped' })
     expect(presenceCalls.at(-1)).toEqual([null, 'Maya'])
+  })
+
+  test('the other viewers show beside your avatar, three at most, then +N', () => {
+    watching = ['Ana', 'Ben Cole', 'Chloé', 'Dev', 'Eli'].map((name, i) => ({ userId: `fake-user-${i}`, name }))
+    show({})
+    const list = screen.getByRole('list', { name: 'Also watching' })
+    const items = within(list).getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual(['AAna', 'BCBen Cole', 'CChloé', '+2and Dev, Eli'])
+    expect(items.map((li) => li.title)).toEqual(['Ana', 'Ben Cole', 'Chloé', 'Dev, Eli'])
+  })
+
+  test('nobody else watching: no list, just your avatar', () => {
+    show({})
+    expect(screen.queryByRole('list', { name: 'Also watching' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'You: Maya' })).toBeTruthy()
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {

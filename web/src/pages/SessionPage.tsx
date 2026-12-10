@@ -21,6 +21,7 @@ import NameForm from './session/NameForm.tsx'
 import NoteBar from './session/NoteBar.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
+import Watchers from './session/Watchers.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 import { useAnnouncements } from './session/useAnnouncements.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
@@ -46,8 +47,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [answeredAs, setAnsweredAs] = useState<string | null>(null)
   // Who else is watching (#15): this browser shows up to the others once
   // joined, under its name (blank: "Guest"), and leaves when sharing stops.
-  // The avatars that show the others come in #15's Stage 3.
-  usePresence(client, state.status === 'live' ? (state.session?.id ?? null) : null, answeredAs ?? name ?? '')
+  const others = usePresence(client, state.status === 'live' ? (state.session?.id ?? null) : null, answeredAs ?? name ?? '')
   const items = timelineItems(state.timeline)
   const { scroller, onScroll } = useStickToBottom(items.length)
 
@@ -196,6 +196,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                   onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                 />
               )}
+              <Watchers others={others} />
               <ViewerMenu name={viewer} onChangeName={() => setEditing(true)} />
             </>
           }
@@ -296,9 +297,14 @@ function Header({ state }: { state: LiveState }) {
         {session?.host_name && <p className="truncate text-xs text-subtle">{session.host_name}'s session</p>}
       </div>
       {state.status === 'live' && (
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-success-border bg-success-soft px-2 py-0.5 text-xs font-medium text-success-text">
-          <span aria-hidden className="size-1.5 animate-pulse rounded-full bg-success" />
-          <span>Live</span>
+        // On phones, just the green dot (Ali, Dec 9, #15); "Live" stays for
+        // screen readers and on hover.
+        <span
+          title="Live"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-full text-xs font-medium text-success-text sm:border sm:border-success-border sm:bg-success-soft sm:px-2 sm:py-0.5"
+        >
+          <span aria-hidden className="size-2 animate-pulse rounded-full bg-success sm:size-1.5" />
+          <span className="max-sm:sr-only">Live</span>
         </span>
       )}
       {state.status === 'stopped' && (

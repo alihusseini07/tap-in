@@ -84,7 +84,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 - Goal: what the issue describes, in the house style.
 - Changes, through `/clean-ui build watchers in the top bar`, one change at a time with light and dark screenshots for Ali:
-  1. `session/Watchers.tsx`: the other viewers as small overlapping initial avatars left of your own, up to 3 on desktop and 2 on phones (Ali, Dec 9), then "+N"; each name on hover (and for screen readers, "Also watching: …"). A soft fade in and out through `motion/react`, instant under reduced motion. A join or leave isn't announced aloud (noise).
+  1. `session/Watchers.tsx`: the other viewers as small overlapping initial avatars left of your own, up to 3 on desktop and 1 on phones (Ali, Dec 9), then "+N"; each name on hover (and for screen readers, "Also watching: …"). A soft fade in and out through `motion/react`, instant under reduced motion. A join or leave isn't announced aloud (noise).
   2. `ViewerMenu`: an "Also watching" list under "Watching as", so names are reachable by tap on phones.
   3. The avatar look in one shared component, so the two can't drift.
 - Verify: `/clean-ui review` on the rendered page (light and dark, desktop, and a 390 × 844 same-origin iframe), findings to Ali; tests for the "+N" cut-off; the "see it yourself" walkthrough with two browser profiles (one tab in each is one viewer; two tabs in one profile are the same viewer and count once).
@@ -122,7 +122,9 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 ## Decisions (Ali, Dec 9)
 
 - A private channel, with a migration, not a public one.
-- Up to 3 other viewers' avatars on desktop and 2 on phones, then "+N".
+- Up to 3 other viewers' avatars on desktop, then "+N". On phones 1, with the rest as a small "+N" badge on its bottom-right corner (changed from 2 in Stage 3: at 390 px, 2 avatars beside the Decisions button pushed the Live pill under it).
+- On phones (under 640 px), the top bar's "Tap In" word gives way to just its dot (Stage 3): even one avatar didn't fit beside Decisions, since the bar had only about 25 px spare before #15. The word stays the link's name for screen readers, and the link keeps a 24 px target. This applies on every page that uses the top bar.
+- Also on phones (Stage 3): your own avatar becomes a "⋯" button that opens the same menu (who you're watching as, change name, light or dark), so the bar's avatars are the other viewers'. The Live pill becomes just its green dot ("Live" stays for screen readers and on hover). The Decisions button shows just its count in its outline ("0" when none are open; its label still says "Decisions, N need you").
 - After sharing stops, the page leaves the channel and hides the avatars.
 - Stage 1 runs on a separate local stack for this worktree; stopping any stack I didn't start is asked first.
 

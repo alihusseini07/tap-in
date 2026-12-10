@@ -1,9 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useTheme } from '../../lib/theme.ts'
+import { useMediaQuery } from '../../lib/useMediaQuery.ts'
+import { Initials } from './Avatar.tsx'
 
 /**
- * The viewer, as one round avatar in the top bar (#50, Ali, Dec 9). Its menu
+ * The viewer, as one round avatar in the top bar (#50, Ali, Dec 9); on
+ * phones, three dots (#15). Its menu
  * holds who they're watching as, Change name, and light or dark mode, so the
  * bar itself stays quiet. Escape or a click outside closes it.
  */
@@ -12,6 +15,7 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
   const shown = name || 'Guest'
+  const wide = useMediaQuery('(min-width: 640px)')
 
   useEffect(() => {
     if (!open) return
@@ -41,9 +45,13 @@ export default function ViewerMenu({ name, onChangeName }: { name: string; onCha
         aria-expanded={open}
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
-        className="flex size-8 items-center justify-center rounded-full bg-fill-strong text-xs font-semibold text-foreground transition-shadow duration-150 hover:ring-2 hover:ring-border-strong"
+        className={`rounded-full transition-[box-shadow,background-color] duration-150 ${
+          wide ? 'hover:ring-2 hover:ring-border-strong' : 'flex size-8 items-center justify-center text-muted hover:bg-fill'
+        }`}
       >
-        {initials(shown)}
+        {/* On phones, three dots instead of your initials (Ali, Dec 9, #15),
+            leaving the bar's avatars to the other viewers. */}
+        {wide ? <Initials name={shown} /> : <MoreIcon />}
       </button>
       <AnimatePresence>
         {open && (
@@ -89,14 +97,13 @@ function MenuButton({ onClick, children }: { onClick: () => void; children: Reac
   )
 }
 
-/** "Priya (fake)" → "PF"; one word → its first letter. */
-function initials(name: string): string {
-  const letters = name
-    .replace(/[^\p{L}\p{N}\s]/gu, '')
-    .trim()
-    .split(/\s+/)
-    .map((word) => word.charAt(0))
-    .slice(0, 2)
-    .join('')
-  return letters.toUpperCase() || '?'
+/** Three dots in a row: "more". */
+function MoreIcon() {
+  return (
+    <svg aria-hidden viewBox="0 0 24 24" className="size-5" fill="currentColor">
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </svg>
+  )
 }

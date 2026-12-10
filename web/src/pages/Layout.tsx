@@ -10,9 +10,14 @@ export function TopBar({ children, end }: { children?: ReactNode; end?: ReactNod
   return (
     <header className="sticky top-0 z-10 border-b border-border bg-background">
       <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
-        <Link to="/" className="flex shrink-0 items-center gap-2 rounded-control font-semibold text-foreground">
+        {/* On phones, just the dot (Ali, Dec 9, #15): the word gives way to the
+            other viewers' avatars. It stays the link's name for screen readers. */}
+        <Link
+          to="/"
+          className="flex shrink-0 items-center gap-2 rounded-control font-semibold text-foreground max-sm:size-6 max-sm:justify-center"
+        >
           <span aria-hidden className="size-2.5 rounded-full bg-accent" />
-          Tap In
+          <span className="max-sm:sr-only">Tap In</span>
         </Link>
         <div className="flex min-w-0 flex-1 items-center gap-3">{children}</div>
         <div className="flex items-center gap-2">
