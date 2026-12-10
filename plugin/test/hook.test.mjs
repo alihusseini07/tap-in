@@ -458,6 +458,19 @@ test("a subagent's step carries its agent_id", async () => {
   assert.equal(requests[0]?.body.agent_type, undefined);
 });
 
+/**
+ * A Write's or Edit's response as Claude Code sends it (#57), with the file's
+ * text in every text field. Only its line counts may be sent.
+ * @param {string} tool
+ */
+function fileChange(tool) {
+  const text = { filePath: `${CWD}/api/users.ts`, originalFile: LOCAL_FILE_BODY, userModified: false };
+  const gitDiff = { filename: "api/users.ts", status: "modified", additions: 1, deletions: 2, changes: 3, patch: `-${LOCAL_FILE_BODY}` };
+  if (tool === "Write") return { ...text, type: "create", content: `${LOCAL_FILE_BODY}\n${LOCAL_FILE_BODY}\n`, structuredPatch: [], originalFile: null, gitDiff };
+  const lines = [` ${LOCAL_FILE_BODY}`, `-${LOCAL_FILE_BODY}`, `-${LOCAL_FILE_BODY}`, `+${LOCAL_FILE_BODY}`];
+  return { ...text, oldString: LOCAL_FILE_BODY, newString: LOCAL_FILE_BODY, structuredPatch: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 2, lines }], replaceAll: false, gitDiff };
+}
+
 // One line per tool (plans: docs/plans/2026-12-08-5-log-steps.md, -6-redact-secrets.md).
 const SUMMARIES = [
   ["Read", { file_path: `${CWD}/src/signup.tsx` }, "Reading `src/signup.tsx`"],
@@ -559,7 +572,10 @@ test("results: counts only, and nothing for tools without one", async () => {
   await post("Grep", { mode: "files_with_matches", filenames: ["a", "b"], numFiles: 2 });
   await post("Bash", { stdout: BASH_OUTPUT, stderr: "", interrupted: false });
   await post("WebSearch", { query: "q", results: [{ content: LOCAL_TOOL_OUTPUT }] });
-  assert.deepEqual(requests.map((q) => q.body.result), ["1 line", "1 file", "2 files", undefined, undefined]);
+  // Lines added and removed (#57; more cases in steps.test.mjs).
+  await post("Edit", fileChange("Edit"));
+  await post("Write", fileChange("Write"));
+  assert.deepEqual(requests.map((q) => q.body.result), ["1 line", "1 file", "2 files", undefined, undefined, "+1 \u22122", "+2"]);
 });
 
 test("Bash output: stdout then stderr, as content; other tools' output stays local", async () => {
@@ -745,13 +761,25 @@ test("shared: no request body ever holds file bodies, other tools' input or outp
   seedShare(SESSION);
   for (const name of EVENTS) await runHook(name, sampleEvent(name, { source: "compact" }));
   for (const [tool_name, tool_input] of SUMMARIES) {
-    // Bash's output is sent (#6); every other tool's stays local.
-    const tool_response = tool_name === "Bash" ? { stdout: BASH_OUTPUT } : { stdout: LOCAL_TOOL_OUTPUT, content: LOCAL_TOOL_OUTPUT };
+    // Bash's output is sent (#6); Write's and Edit's line counts (#57); every
+    // other tool's output stays local.
+    const tool_response =
+      tool_name === "Bash"
+        ? { stdout: BASH_OUTPUT }
+        : ["Write", "Edit", "MultiEdit"].includes(String(tool_name))
+          ? fileChange(String(tool_name))
+          : { stdout: LOCAL_TOOL_OUTPUT, content: LOCAL_TOOL_OUTPUT };
     await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name, tool_input }));
     await runHook("PostToolUse", sampleEvent("PostToolUse", { tool_name, tool_input, tool_response }));
   }
   await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: `<task-notification>${LOCAL_NOTICE}` }));
   const all = JSON.stringify(requests.map((q) => q.body));
+  // A file change sends its counts and nothing else from the response (#57).
+  const changes = requests.filter((q) => q.body.hook_event_name === "PostToolUse" && ["Write", "Edit", "MultiEdit"].includes(String(q.body.tool_name)));
+  assert.deepEqual(
+    changes.map((q) => q.body.result),
+    ["+2", "+1 −2", "+1 −2"],
+  );
   for (const secret of [
     LOCAL_FILE_BODY,
     LOCAL_TOOL_INPUT,

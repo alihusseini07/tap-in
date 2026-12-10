@@ -4,8 +4,9 @@
 // Plans: docs/plans/2026-12-08-5-log-steps.md, docs/plans/2026-12-08-6-redact-secrets.md.
 //
 // Sent: a one-line summary ("Reading `src/signup.tsx`", "Running `npm test`"),
-// a count-only result, ids and the duration; and as `content`, the host's
-// prompt, Bash output, a failed tool's error text and Claude's final reply.
+// a count-only result ("3 lines", a file change's "+24 −6" (#57)), ids and
+// the duration; and as `content`, the host's prompt, Bash output, a failed
+// tool's error text and Claude's final reply.
 // Path fields are relative to the project, or the file name only.
 // Every value taken from the event goes through the redactor (redact.mjs)
 // first, so secrets arrive as [REDACTED]. If redaction fails, the step is
@@ -215,6 +216,34 @@ function count(/** @type {number} */ n, /** @type {string} */ noun) {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
+/** A text's lines, not counting a final newline as one (#5, Stage 1). */
+function lineCount(/** @type {string} */ text) {
+  return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+}
+
+/**
+ * A file change's "+N −M" from Edit's or Write's structuredPatch (#57): lines
+ * starting "+" and "-", across every hunk. Built from the two counts only, so
+ * none of the patch's text is sent. Undefined for a missing, empty or
+ * malformed patch.
+ * @param {unknown} patch
+ */
+function patchCounts(patch) {
+  if (!Array.isArray(patch) || patch.length === 0) return undefined;
+  let added = 0;
+  let removed = 0;
+  for (const hunk of patch) {
+    const lines = hunk !== null && typeof hunk === "object" ? /** @type {Record<string, unknown>} */ (hunk).lines : undefined;
+    if (!Array.isArray(lines)) return undefined;
+    for (const line of lines) {
+      if (typeof line !== "string") return undefined;
+      if (line.startsWith("+")) added += 1;
+      else if (line.startsWith("-")) removed += 1;
+    }
+  }
+  return `+${added} −${removed}`;
+}
+
 /**
  * A short, count-only result for a finished tool, or undefined.
  * @param {string} tool
@@ -228,8 +257,19 @@ function toolResult(tool, response) {
     const content = file?.content;
     if (typeof content !== "string") return undefined;
     // numLines counts a final newline as a line (#5, Stage 1), so count here.
-    const lines = content === "" ? 0 : content.split("\n").length - (content.endsWith("\n") ? 1 : 0);
-    return count(lines, "line");
+    return count(lineCount(content), "line");
+  }
+  // Lines added and removed (#57). A change held for the host's review
+  // (`staged`) didn't happen, so it has none.
+  if (tool === "Write" || tool === "Edit" || tool === "MultiEdit") {
+    if (r.staged === true) return undefined;
+    // A new file's patch is empty, so count what was written.
+    if (tool === "Write" && r.type === "create") {
+      return typeof r.content === "string" ? `+${lineCount(r.content)}` : undefined;
+    }
+    // An overwrite with an empty patch has no counts: "+N" would read as a new file.
+    if (tool === "Write" && r.type !== "update") return undefined;
+    return patchCounts(r.structuredPatch);
   }
   if (tool === "Grep" && typeof r.numMatches === "number") return count(r.numMatches, "match");
   if ((tool === "Glob" || tool === "Grep") && typeof r.numFiles === "number") {
