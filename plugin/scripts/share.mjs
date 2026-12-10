@@ -170,7 +170,7 @@ export async function startShare(sessionId, cwd, { promptId } = {}) {
 
 /** What the host is told when sharing starts, by /collaborate or ask_teammate. */
 export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can watch and steer: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return `Tap In is sharing this session. Anyone with this link can watch, steer and answer your permission prompts: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
 }
 
 // ---------------------------------------------------------------------------

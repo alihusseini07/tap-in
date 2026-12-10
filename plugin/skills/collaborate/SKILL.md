@@ -1,5 +1,5 @@
 ---
-description: Share this Claude Code session with teammates (Tap In). Starts sharing and prints a link anyone can open to watch and steer.
+description: Share this Claude Code session with teammates (Tap In). Starts sharing and prints a link anyone can open to watch, steer and answer your permission prompts.
 disable-model-invocation: true
 ---
 

@@ -92,7 +92,7 @@ Reusing `decisions` gets the card, the panel's flip, Approve/Reject, the header 
   - **`create_approval(p_claude_session_id, p_tool_use_id, p_question, p_brief, p_wait)`:**
     - for a live session only, an `approval` decision with no options (only `approve` and `reject` answer it), `blocking = true`, `deadline = now() + p_wait`. No `/d/` link: viewers see it through the session they joined;
     - idempotent on the call id, which is required; the wait must be 10 s to 10 min.
-  - **`approval_result(p_claude_session_id, p_tool_use_id, p_close)`:**
+  - **`approval_result(p_claude_session_id, p_tool_use_id, p_close, p_duration_ms)`** (the last added in audit round 2):
     - returns `status`, `answer`, `note`, `answered_by` and `closed_reason`;
     - `p_close` closes it if no viewer answered: `timeout` (`cancelled`, `timeout`: the card closes, and the prompt is the host's), `ran` (`answered`, `approve`, `terminal`: the host approved in the terminal) or `stopped` (`cancelled`, `terminal`: the host said no or pressed Esc). `ran` and `stopped` also apply after a time-out, since the host may still answer then;
     - one statement each, so a viewer's last-second answer either wins (and is returned) or is refused, never lost.
@@ -116,14 +116,14 @@ Reusing `decisions` gets the card, the panel's flip, Approve/Reject, the header 
 The issue's #50 note applies: a card in the chat and in the panel's flip, the panel's Approve and Reject buttons, and a place in the "Decisions" count. All through `/clean-ui build`, one change at a time, with light and dark screenshots.
 
 - **Card:** "Approval needed" instead of "Decision for …", and the question with the command in code. While open: "Claude is waiting. Answer by 3:05 PM, or it stays with the host."
-- **Closed:**
+- **Closed** (planned wording; what shipped is in the Stage 4 notes):
   - "Approved by Maya" or "Denied by Maya";
   - "The host answered in their terminal";
   - "Nobody answered here in time. It's with the host";
   - "Didn't run".
 - **Panel:** the digest shows the whole command (evidence, open), and "Hard to undo" for list matches. The controls show Approve and Reject, which is what a decision with no options already gets.
 - **Count:** an approval past its deadline doesn't count as open.
-- **Seed:** `node supabase/tests/seed-brief.mjs approval` posts a waiting approval. `approve` and `reject` answer the newest one as the fake viewer Noor, so the plugin can be tested from a terminal before the UI is done.
+- **Seed:** `node supabase/tests/seed-brief.mjs approvals` posts a waiting approval (and one of each closed kind). `approve` and `reject` answer the newest one as the fake viewer Noor, so the plugin can be tested from a terminal before the UI is done.
 
 ## Stages
 
@@ -237,7 +237,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **The panel shows no approve-or-deny tray** for an approval that's closed: there's nothing left to choose, and its status line says how it went.
   - **The seed's waiting approval** lasts 30 minutes rather than the plugin's 3, so a walkthrough link still has one to answer.
 
-**Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines, to explain in the PR (counts after round 3: `gate.mjs` 428, `gate.test.mjs` 479, `seed-brief.mjs` 402, `hook.mjs` 485).
+**Pre-PR audit, round 1 (Dec 9):** no invariant failed. Fixed: merged `origin/main` (#57; CLAUDE.md's Status line kept both clauses; 244 plugin and 176 web tests pass on the merged tree); updated `docs/plan.md` (the gate's lines, and the #16 decisions); CLAUDE.md now names `ClosedApproval` and `awaitingAnswer`, and words the fail-closed rule accurately (an Edit's card goes without event values; a Bash prompt isn't posted). Left for Ali: four files over 400 lines, to explain in the PR (final counts: `gate.mjs` 430, `gate.test.mjs` 506, `seed-brief.mjs` 402, `hook.mjs` 485).
 
 **Pre-PR audit, round 2 (Dec 9):** it found one bug, now fixed. When the host answered Yes in the terminal, the command ran while the card stayed open, and a viewer answering in that window was recorded wrongly. A Deny left "Denied by Noor" on a command that ran (the note was deleted, so no `ran` close followed). An Approve credited Noor.
 - **The fix:** a viewer's answer keeps the note. PostToolUse's `ran` sends `duration_ms`, and `approval_result` lets `ran` override a viewer's answer given after the call started. The migration was edited in place, since it hasn't left the branch.
@@ -251,6 +251,8 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **The plan's title** now names the PermissionRequest design.
 
 **Pre-PR audit, round 4 (Dec 9):** nothing blocked. Fixed its one optional nit: the SIGTERM close is now set before the card is made. Before, the host pressing No or Esc while the `gate` request was out (up to 3 s) left the card open until its deadline. A test with a slow `gate` reply checks it, and failed against the previous hook. Left for Ali: the file sizes, to explain in the PR.
+
+**Pre-PR audit, round 5 (Dec 9), the last allowed:** it found that the host-facing sharing messages still said viewers can only "watch and steer". Since #16, they can also answer the host's permission prompts, and CLAUDE.md requires the message to say what sharing means. All four now say so: `/collaborate`'s result (`share.mjs`), the forced prompt before `ask_teammate` starts sharing (`hook.mjs`), its reply (`mcp.mjs`) and its description (`brief.mjs`). So does the collaborate skill's description, with `hook.test.mjs` updated to match. Also fixed: `docs/data-model.md`'s sentence on `ran` and a viewer's deny, and this plan's stale details. This round's fixes weren't audited again, since the loop stops at 5 rounds; the tests and checks pass.
 
 **Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
 - **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.

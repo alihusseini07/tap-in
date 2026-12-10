@@ -11,7 +11,7 @@
 
 const ASK_DESCRIPTION = `Send a decision that belongs to someone else (a designer, architect, team lead…) to them as a short brief, through Tap In. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
 
-If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session and steer. Give the host the brief link from the result to pass on.
+If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session, steer it and answer the host's permission prompts. Give the host the brief link from the result to pass on.
 
 Write the brief for someone who hasn't seen this session and should decide in under a minute: one-line question, 2–3 options each with a one-line trade-off, your recommendation (one of the option labels) and why, what it affects and how hard it is to undo, and only the context the decision needs. Never include secrets.`;
 
