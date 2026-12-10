@@ -107,6 +107,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 ### Wrap-up
 
 - `CLAUDE.md` status line and repo layout (new files), `docs/plan.md` if anything changed, this doc's follow-ups. Then a `clean-ui review` across the whole change, and Ali runs `/pre-pr-audit` and `/pr-architecture-review`.
+- **Done (Dec 9).** `CLAUDE.md`: the status line, a "Who's watching (#15)" key behaviour (the private channel, the presence listener before `subscribe()`, leaving on stop, untrusted payloads), and the repo layout and commands (`presence.ts`, `usePresence.ts`, `Watchers`, `Avatar`, the pgTAP and Realtime checks). `docs/plan.md` needed no change (presence was already in it; no decision changed). The whole change's UI is Stage 3's, so Stage 3's `clean-ui review` is the review across the whole change. Ali asked for the `/pre-pr-audit` loop as part of `/let-go`.
 
 ## Tests first
 
