@@ -28,6 +28,7 @@ import { createHash } from "node:crypto";
 import { ASK_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
 import { cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
+import { REQUEST_TIMEOUT_MS, STOP_TIMEOUT_MS, waitForPage } from "./wait.mjs";
 
 /**
  * Tap In's hard-to-undo list (a draft Ali can trim): Bash commands that
@@ -64,25 +65,16 @@ export function gateWaitMs() {
   const ms = Number(process.env.TAP_IN_GATE_WAIT_MS);
   return Number.isInteger(ms) && ms > 0 ? ms : 180_000;
 }
-/** How often the waiting hook asks for an answer. TAP_IN_GATE_POLL_MS is for tests. */
-function pollMs() {
-  const ms = Number(process.env.TAP_IN_GATE_POLL_MS);
-  return Number.isInteger(ms) && ms > 0 ? ms : 1500;
-}
-/** Each request's limit; the hook's own timeout (hooks.json) is 240 s. */
-const REQUEST_TIMEOUT_MS = 3000;
-/** The close on SIGTERM must be quick: Claude Code is ending the hook. */
-const STOP_TIMEOUT_MS = 1000;
-/** Give up after this many failed polls in a row (the server is down). */
-const MAX_FAILED_POLLS = 10;
 /** Longest command shown to the approver. */
 const MAX_COMMAND = 2000;
 /**
  * Prompts that stay terminal-only:
  * - Tap In's own tools: the host's choices about briefs and sharing are the
  *   host's alone (#8, #14), so a viewer never answers them;
- * - ExitPlanMode (approving the host's plan) and AskUserQuestion (#17) aren't
- *   permission prompts for an action.
+ * - ExitPlanMode (approving the host's plan) isn't a permission prompt for an
+ *   action;
+ * - AskUserQuestion is Claude's question, not a permission prompt: question.mjs
+ *   syncs it (#17).
  */
 const NOT_SYNCED = new Set([ASK_TOOL, SET_PROMPT_TOOL, "ExitPlanMode", "AskUserQuestion"]);
 /** Prompt notes older than this belong to calls that never finished. */
@@ -184,9 +176,10 @@ export function gatePreToolUse(sessionId, event) {
 /**
  * The call a prompt is for: the newest note from this session and subagent
  * with the same tool and input. Prompts come one at a time, right after
- * their call's PreToolUse (Stage 1). @returns {{ toolUseId: string, note: PromptNote } | null}
+ * their call's PreToolUse (Stage 1). Also used for Claude's questions (#17).
+ * @returns {{ toolUseId: string, note: PromptNote } | null}
  */
-function findCall(/** @type {string} */ sessionId, /** @type {Record<string, unknown>} */ event) {
+export function findCall(/** @type {string} */ sessionId, /** @type {Record<string, unknown>} */ event) {
   const hash = callHash(event);
   const agent = typeof event.agent_id === "string" ? event.agent_id : null;
   /** @type {{ toolUseId: string, note: PromptNote } | null} */
@@ -262,8 +255,6 @@ export function approvalFor(sessionId, event, gated, cleaner = textCleaner) {
 // The wait
 // ---------------------------------------------------------------------------
 
-const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
 /** A viewer's answer from a gate_result reply, or null. */
 function viewerAnswer(/** @type {Record<string, unknown> | null} */ r) {
   if (!r || r.status !== "answered" || r.closed_reason) return null;
@@ -310,24 +301,21 @@ export async function gatePermissionRequest(sessionId, event) {
   if (!created || typeof created.decision_id !== "string") return null;
   notes.write(toolUseId, { ...note, approval: true });
 
-  const until = Date.now() + waitMs;
-  let failed = 0;
-  while (Date.now() < until) {
-    await sleep(Math.min(pollMs(), Math.max(0, until - Date.now())));
-    const r = await post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId }, REQUEST_TIMEOUT_MS);
-    if (!r) {
-      if (++failed >= MAX_FAILED_POLLS) break;
-      continue;
-    }
-    failed = 0;
-    if (r.live === false) return null; // sharing stopped: the prompt is the host's
-    const answer = viewerAnswer(r);
-    if (answer) return decide(sessionId, toolUseId, note, approval, answer);
-    if (r.status !== "open") return null; // the host answered in the terminal
-  }
-  // Time's up (or the server is down): close the card, unless a viewer just answered.
-  const last = await post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId, close: "timeout" }, REQUEST_TIMEOUT_MS);
-  const answer = viewerAnswer(last);
+  /** @param {string} [close] */
+  const result = (close) =>
+    post({ action: "gate_result", session_id: sessionId, tool_use_id: toolUseId, ...(close ? { close } : {}) }, REQUEST_TIMEOUT_MS);
+  const answer = await waitForPage({
+    waitMs,
+    poll: () => result(),
+    close: () => result("timeout"),
+    // A viewer's answer; or, once it's closed (the host answered in the
+    // terminal), nothing: the prompt is the host's.
+    settled: (r) => {
+      const viewer = viewerAnswer(r);
+      if (viewer) return { value: viewer };
+      return r.status !== "open" ? { value: null } : null;
+    },
+  });
   return answer ? decide(sessionId, toolUseId, note, approval, answer) : null;
 }
 

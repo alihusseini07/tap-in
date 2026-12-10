@@ -187,8 +187,9 @@ One round, on the working demo (#22; the mock-brief round, #12, merged into it D
     - SessionEnd (#43): when the host quits, clears or switches away, stop the session's share (in a detached process: SessionEnd gets only 1.5 s).
     - UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`, keeps `/tap-in:ask-teammate`'s turn and the host's note locally (#11), and shows the reminder while sharing.
     - UserPromptSubmit: log host prompts.
-    - PreToolUse: post "started: <action>" so viewers see it live; force a prompt for Tap In's hard-to-undo list (#16); answers Claude's multiple-choice questions (`AskUserQuestion` via `updatedInput` + `answers`).
+    - PreToolUse: post "started: <action>" so viewers see it live; force a prompt for Tap In's hard-to-undo list (#16); notes each call for PermissionRequest.
     - PermissionRequest (#16): while shared, show the host's permission prompt on the page and wait up to 3 minutes for a viewer's answer; the host can answer in the terminal meanwhile.
+    - PermissionRequest (#17): while shared, show Claude's multiple-choice questions (`AskUserQuestion`) on the page, one card per question, and answer them (`allow` with `updatedInput.answers`) once viewers have answered all of them, within 5 minutes (Ali, Dec 10); the host can answer in the terminal meanwhile.
     - PostToolUse: post "finished" with a short result; the reply returns answers and steers as `additionalContext`.
     - Stop: post Claude's reply; if answers or steers are queued, keep Claude working.
 - **Supabase:** sessions, steps, decisions (brief, options, status, deadline, answer, who), steers; Realtime. Teammates sign in anonymously and join with the link's token. Tables, access rules and who uses what: `data-model.md` (#3).

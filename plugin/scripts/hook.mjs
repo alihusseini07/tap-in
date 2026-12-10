@@ -47,6 +47,10 @@
 //   (PermissionRequest, gate.mjs), and a viewer or the host answers it.
 //   A Bash command on Tap In's hard-to-undo list always prompts (PreToolUse
 //   `ask`), even in auto mode.
+// - Claude's questions (#17; plan:
+//   docs/plans/2026-12-10-17-answer-questions.md): while shared, an
+//   AskUserQuestion call also shows on the live page (PermissionRequest,
+//   question.mjs), and viewers or the host answer it.
 // - Fail open: on any error, print nothing (or a short message) and exit 0.
 //   Tap In must never block or break the host's session.
 // - No npm dependencies: installed plugins get no `npm install`.
@@ -88,6 +92,7 @@ import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
+import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -270,7 +275,7 @@ function tapInTool(sessionId, name, event) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch, steer, and approve or deny actions Claude asks you about; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
@@ -308,8 +313,11 @@ async function handle(name, event) {
     return null;
   }
 
-  // #16: a prompt the host got, shown on the page while shared.
-  if (name === "PermissionRequest") return liveShare(sessionId) ? gatePermissionRequest(sessionId, event) : null;
+  // #16: a prompt the host got, shown on the page while shared; #17: Claude's questions too.
+  if (name === "PermissionRequest") {
+    if (!liveShare(sessionId)) return null;
+    return event.tool_name === QUESTION_TOOL ? questionPermissionRequest(sessionId, event) : gatePermissionRequest(sessionId, event);
+  }
 
   if (name === "SessionStart") {
     const output = await sessionStart(sessionId, event);
@@ -337,7 +345,7 @@ async function handle(name, event) {
   // session was shared before this call.
   const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
   // #16: note the call for its prompt, and force one for the hard-to-undo list;
-  // after it ran, close its card on the page.
+  // after it ran, close its card on the page (#17: or a question's cards).
   const gateOutput = await gateStep(sessionId, name, event);
   const output = await eventOutput(sessionId, name, event);
   // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
@@ -346,8 +354,9 @@ async function handle(name, event) {
 
 /**
  * #16, failing open: PreToolUse notes the call (and asks for one on the
- * list), PostToolUse and PostToolUseFailure close its card. Shared only,
- * except that a note left from when it was shared is still deleted.
+ * list), PostToolUse and PostToolUseFailure close its card, or for Claude's
+ * question its cards (#17). Shared only, except that a note left from when
+ * it was shared is still deleted.
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
@@ -357,7 +366,10 @@ async function gateStep(sessionId, name, event) {
   try {
     const shared = Boolean(liveShare(sessionId));
     if (name === "PreToolUse") return shared ? gatePreToolUse(sessionId, event) : null;
-    if (name.startsWith("PostToolUse")) return await gateRan(sessionId, event, shared);
+    if (name.startsWith("PostToolUse")) {
+      const gated = await gateRan(sessionId, event, shared);
+      return event.tool_name === QUESTION_TOOL ? mergeOutputs(gated, await questionRan(sessionId, event, shared)) : gated;
+    }
   } catch {
     // Fail open.
   }
@@ -374,15 +386,22 @@ function guarded(/** @type {Record<string, unknown>} */ event) {
 }
 
 /**
- * Two outputs for one event as one: `first`'s fields win, and the host sees
- * both `systemMessage` lines, `first`'s on top.
- * @param {{ systemMessage?: string } | null} first
- * @param {{ systemMessage?: string } | null} second
+ * Two outputs for one event as one: `first`'s fields win, the host sees
+ * both `systemMessage` lines, `first`'s on top, and Claude gets both
+ * `additionalContext` texts (#17: who answered its question, plus any
+ * answers and steers).
+ * @param {Record<string, any> | null} first
+ * @param {Record<string, any> | null} second
+ * @returns {Record<string, any> | null}
  */
 function mergeOutputs(first, second) {
   if (!first || !second) return first ?? second;
   const systemMessage = [first.systemMessage, second.systemMessage].filter(Boolean).join("\n");
-  return { ...second, ...first, ...(systemMessage ? { systemMessage } : {}) };
+  /** @type {Record<string, any>} */
+  const merged = { ...second, ...first, ...(systemMessage ? { systemMessage } : {}) };
+  const contexts = [first, second].map((o) => o.hookSpecificOutput?.additionalContext).filter(Boolean);
+  if (contexts.length > 1) merged.hookSpecificOutput = { ...second.hookSpecificOutput, ...first.hookSpecificOutput, additionalContext: contexts.join("\n\n") };
+  return merged;
 }
 
 /**

@@ -173,6 +173,31 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `gate.test.mjs` still passes after the loop moves;
   - **end to end:** `claude --plugin-dir plugin` on the local stack, with a prompt that makes Claude ask. Cover a viewer's answer, the host answering first, and a time-out (wait cut short for the test).
 
+**Stage 3 results (Dec 10):** done.
+- **Built:**
+  - `plugin/scripts/question.mjs`: `questionsFor`, `answersFrom`, `hostPicks`, the PermissionRequest branch (`questionPermissionRequest`) and PostToolUse's `questionRan`;
+  - `plugin/scripts/wait.mjs`: #16's wait loop, moved out of `gate.mjs`, which now uses it, and exports `findCall` for questions;
+  - the `hook.mjs` wiring;
+  - PermissionRequest's timeout, 240 → 360 s;
+  - the sharing messages (four places, the collaborate skill, and `hook.test.mjs`);
+  - the seed's `questions` and `answer`;
+  - `plugin/test/question.test.mjs` (17 tests);
+  - docs: CLAUDE.md, `docs/claude-code-integration.md`, `docs/plan.md`.
+- **The tests:**
+  - 7 of the 17 failed against the committed hook (run with `TAP_IN_HOOK_UNDER_TEST`). The other 10 are unit tests of the new functions, or "steps aside" cases where the old hook's silence looks the same.
+  - `gate.test.mjs` passes unchanged after the loop moved, apart from its timeout check (now 360 s).
+  - `npm test` (264 plugin, 176 web), `npm run typecheck`, `npm run lint` and `npm run validate:plugin` pass. Node 20 isn't installed here, so CI's `plugin-node20` job is the check for that.
+- **End to end:** `claude --plugin-dir plugin` on the local stack, auto mode, Haiku, in a shared session:
+  - **a viewer answers:** Claude asked two questions, one of them multi-select, and `seed-brief.mjs answer Two-step Name Company` answered them as Noor. The terminal showed "Allowed by PermissionRequest hook" and "Tap In: Noor answered Claude's question from the live page." Claude said both answers came from a viewer named Noor, not the host. The rows ended `answered` by Noor and delivered;
+  - **time-out, then the host:** with the wait cut to 15 s, the card closed as `timeout` and the question stayed in the terminal. The host then picked "Light", and the card ended `answered`/`terminal` with picks `{Light}`;
+  - **Esc:** the terminal showed "Declined to answer Claude's questions", the card closed as `cancelled`/`terminal`, and the local file was gone.
+- **Deviations:**
+  - **`mergeOutputs` in `hook.mjs` now joins both `additionalContext` texts.** Before, a question's "who answered" line would have replaced answers and steers delivered on the same PostToolUse. A test covers it.
+  - **`hook.mjs` is now 504 lines** (485 before), to explain in the PR.
+  - **Test-only setting:** `TAP_IN_QUESTION_WAIT_MS`, like `TAP_IN_GATE_WAIT_MS`.
+  - **A question's local file** is `~/.claude/tap-in/questions/<tool_use_id>.json`. It holds the session, the labels as sent and, once answered, what the hook answered and who gave it. It's deleted at PostToolUse or on Esc, and swept after an hour.
+  - **The seed's `answer`** takes labels: each waiting question of the newest call gets the given labels that are its options (all of them for multi-select), or its first option.
+
 ### Stage 4: The page
 
 - **Goal:** the issue's "Done when", from the browser.

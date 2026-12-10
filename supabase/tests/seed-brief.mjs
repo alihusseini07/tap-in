@@ -13,6 +13,8 @@
 //   node supabase/tests/seed-brief.mjs approvals # a session with a waiting permission prompt and one of each closed kind (#16)
 //   node supabase/tests/seed-brief.mjs approve   # answers the newest live session's waiting prompt as Noor, seeded or real (#16)
 //   node supabase/tests/seed-brief.mjs reject "…" # the same, denying it, with an optional note
+//   node supabase/tests/seed-brief.mjs questions # a session with Claude's questions: two waiting, and one of each closed kind (#17)
+//   node supabase/tests/seed-brief.mjs answer "…" … # answers the newest live session's waiting questions as Noor, seeded or real (#17): each with the labels given that are its options, or its first option
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
@@ -448,9 +450,135 @@ async function answerApproval(server, answer, note) {
   console.log(`${answer === "approve" ? "Approved" : "Denied"} "${waiting.question}" as Noor.`);
 }
 
+/**
+ * One of Claude's questions on the page (#17), part `part` of the call
+ * `callId`, created at `created` and open for the plugin's 5 minutes unless
+ * `extra` says how it went. Every column set, as in approvalRow.
+ */
+function questionRow(sessionId, callId, part, created, question, header, options, extra = {}) {
+  return {
+    session_id: sessionId,
+    kind: "question",
+    source: "claude",
+    call_id: callId,
+    part,
+    question,
+    options,
+    multi_select: false,
+    brief: { header },
+    blocking: true,
+    created_at: created,
+    deadline: new Date(Date.parse(created) + 300_000).toISOString(),
+    status: "open",
+    answer: null,
+    picks: null,
+    note: null,
+    answered_by: null,
+    answered_at: null,
+    closed_reason: null,
+    ...extra,
+  };
+}
+
+/** Picks as the server stores them: the labels, and `answer` them joined. */
+const picked = (...labels) => ({ picks: labels, answer: labels.join(", ") });
+
+/**
+ * A session where Claude asked questions (#17): a waiting call of two (one
+ * single-choice, one multi-select, for 30 minutes), and calls closed each way:
+ * answered by Noor, by the host in the terminal, timed out, and Esc. Written
+ * as the server, as create_questions and question_result would.
+ */
+async function seedQuestions(server) {
+  const session = await newSession(server);
+  const start = Date.now() - 10 * 60_000;
+  const at = (seconds) => new Date(start + seconds * 1000).toISOString();
+  const call = () => `toolu_fake_seed_${randomUUID()}`;
+  const waiting = call();
+  must(
+    await server.from("steps").insert([
+      { session_id: session.id, kind: "prompt", summary: "Add sign-up to the fake demo app", content: "Add sign-up to the fake demo app", started_at: at(0) },
+      { session_id: session.id, kind: "tool", tool_use_id: `toolu_fake_seed_${randomUUID()}`, tool_name: "Read", summary: "Reading `src/signup/SignupForm.tsx`", detail: "120 lines", status: "done", started_at: at(10), finished_at: at(11) },
+      { session_id: session.id, kind: "tool", tool_use_id: waiting, tool_name: "AskUserQuestion", summary: "Asking the host a question", status: "running", started_at: new Date().toISOString() },
+    ]),
+    "insert steps",
+  );
+  const theme = [{ label: "Light", tradeoff: "Matches the marketing site" }, { label: "Dark", tradeoff: "Matches the app" }];
+  const copy = [{ label: "Friendly" }, { label: "Formal" }];
+  const sameRow = [{ label: "One row", tradeoff: "Compact on desktop" }, { label: "Stacked", tradeoff: "Easier on phones" }];
+  const pages = [{ label: "Pricing" }, { label: "Docs" }];
+  const now = new Date().toISOString();
+  const open30 = { deadline: new Date(Date.now() + 30 * 60_000).toISOString() };
+  must(
+    await server.from("decisions").insert([
+      questionRow(session.id, call(), 0, at(60), "Which theme for the sign-up page?", "Theme", theme, {
+        status: "answered", ...picked("Dark"), note: "The app's dark, so keep it consistent.", answered_by: "Noor", answered_at: at(80), delivered_at: at(81),
+      }),
+      questionRow(session.id, call(), 0, at(120), "What tone for the welcome email?", "Tone", copy, {
+        status: "answered", ...picked("Friendly"), answered_at: at(130), closed_reason: "terminal",
+      }),
+      questionRow(session.id, call(), 0, at(180), "Name and email on one row?", "Layout", sameRow, { status: "cancelled", closed_reason: "timeout" }),
+      questionRow(session.id, call(), 0, at(480), "Link to which page after sign-up?", "Next page", pages, { status: "cancelled", closed_reason: "terminal" }),
+      questionRow(
+        session.id, waiting, 0, now, "One-step or two-step sign-up?", "Sign-up",
+        [{ label: "One-step", tradeoff: "Email and password on one screen" }, { label: "Two-step", tradeoff: "Email first, then the rest" }],
+        open30,
+      ),
+      questionRow(
+        session.id, waiting, 1, now, "Which fields do we ask for?", "Fields",
+        [{ label: "Name" }, { label: "Phone", tradeoff: "Needed for text reminders" }, { label: "Company" }],
+        { ...open30, multi_select: true },
+      ),
+    ]),
+    "insert questions",
+  );
+  const link = must(await server.from("links").insert({ session_id: session.id }).select("token").single(), "insert link");
+  console.log("Seeded a session where Claude asked questions: two waiting (for 30 minutes), and one of each closed kind.");
+  console.log(`Live session: ${webUrl(`/s/${link.token}`)}`);
+}
+
+/**
+ * Answers the newest live session's waiting questions as the fake viewer
+ * Noor (#17), seeded or real, so the plugin can be tested from a terminal:
+ * each with the labels given that are its options (all of them for a
+ * multi-select, the first for single choice), or its first option. Written
+ * as the server, as answer_question would.
+ */
+async function answerQuestions(server, labels) {
+  const latest = await newestLiveSession(server, "`questions`");
+  const waiting = must(
+    await server
+      .from("decisions")
+      .select("id, question, options, multi_select, call_id, part")
+      .eq("session_id", latest.id)
+      .eq("kind", "question")
+      .eq("status", "open")
+      .gt("deadline", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .order("part"),
+    "find questions",
+  );
+  if (!waiting.length) throw new Error(`No waiting question in the live session for "${latest.project ?? "(no project)"}".`);
+  for (const q of waiting.filter((w) => w.call_id === waiting[0].call_id)) {
+    const options = (q.options ?? []).map((o) => o.label);
+    const given = labels.filter((l) => options.includes(l));
+    const picks = given.length ? (q.multi_select ? given : given.slice(0, 1)) : options.slice(0, 1);
+    must(
+      await server
+        .from("decisions")
+        .update({ status: "answered", ...picked(...picks), answered_by: "Noor", answered_at: new Date().toISOString() })
+        .eq("id", q.id)
+        .eq("status", "open")
+        .select("id"),
+      "answer question",
+    );
+    console.log(`Answered "${q.question}" with "${picks.join(", ")}" as Noor.`);
+  }
+}
+
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -462,6 +590,8 @@ async function main() {
   else if (arg === "steer") await steer(server, process.argv.slice(3).join(" ").trim() || "Fake steer: please use the existing button styles.");
   else if (arg === "approvals") await seedApprovals(server);
   else if (arg === "approve" || arg === "reject") await answerApproval(server, arg, process.argv.slice(3).join(" ").trim());
+  else if (arg === "questions") await seedQuestions(server);
+  else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else await seed(server, arg);
 }
 
