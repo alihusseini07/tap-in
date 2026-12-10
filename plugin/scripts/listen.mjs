@@ -18,7 +18,7 @@
 // token, and gives up once the lock holds another token (a newer Stop) or is
 // gone (the host's next prompt, or SessionEnd: /clear leaves a running
 // listener alive, #78, Stage 1). It also gives up when sharing stops, when
-// the host turned waking off (Stage 4), in a headless run (`-p` runs it in
+// the host turned waking off (`wake_on_notes`), in a headless run (`-p` runs it in
 // line, so Stop would wait for it), and a little before its timeout. Then the
 // notes wait for the host's next prompt, as before. It fails open: any error
 // means exit 0.
@@ -26,7 +26,7 @@
 // Only receives: nothing new leaves the laptop.
 
 import { randomUUID } from "node:crypto";
-import { UUID, callFiles, liveShare, post } from "./share.mjs";
+import { UUID, callFiles, liveShare, post, wakeOnNotes } from "./share.mjs";
 import { deliveryOutput } from "./answers.mjs";
 
 /** hook.mjs's argument for this hook (hooks.json). */
@@ -95,7 +95,7 @@ export async function listen(event) {
   const sessionId = event.session_id;
   if (typeof sessionId !== "string" || !UUID.test(sessionId)) return 0;
   // A subagent's stop isn't Claude going idle; neither is a headless run's.
-  if (event.agent_id || headless()) return 0;
+  if (event.agent_id || headless() || !wakeOnNotes()) return 0;
   if (!liveShare(sessionId)) return 0;
 
   const token = randomUUID();

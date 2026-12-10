@@ -1324,10 +1324,23 @@ test("ask_teammate PostToolUse after starting sharing: the sharing line first, t
   );
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
   const lines = out(r.stdout).systemMessage.split("\n");
-  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about: /);
+  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer \(a note wakes Claude when it's idle\), answer Claude's questions, and approve or deny actions Claude asks you about: /);
   assert.ok(lines[0].includes(FAKE_URL));
   assert.match(lines[0], /secrets redacted/);
   assert.equal(lines[1], `Tap In sent a brief to Maya (designer): ${BRIEF_URL}`);
+});
+
+test("#78: with wake_on_notes off, the sharing message and the consent prompt don't say a note wakes Claude", async () => {
+  freshHome();
+  const env = { CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES: " Off " };
+  const started = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env });
+  assert.match(out(started.stdout).systemMessage, /can watch, steer, answer Claude's questions/);
+  const onByDefault = sampleEvent("PreToolUse", { tool_name: "mcp__plugin_tap-in_tapin__ask_teammate", tool_use_id: "toolu_wake_off", tool_input: { question: "Fake?" } });
+  rmSync(join(home, "sharing"), { recursive: true, force: true });
+  const asked = await runHook("PreToolUse", onByDefault, { env });
+  assert.match(out(asked.stdout).hookSpecificOutput.permissionDecisionReason, /can watch, steer, answer Claude's questions/);
+  const askedOn = await runHook("PreToolUse", onByDefault);
+  assert.match(out(askedOn.stdout).hookSpecificOutput.permissionDecisionReason, /steer \(a note wakes Claude when it's idle\)/);
 });
 
 test("ask_teammate PostToolUse when nothing was sent: no message, the call file is deleted", async () => {
@@ -1481,7 +1494,7 @@ test("the forced prompt says the note goes with the brief, only when there is on
   rmSync(join(home, "calls"), { recursive: true, force: true });
   await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:ask-teammate" }));
   const noNote = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
-  assert.doesNotMatch(noNote.permissionDecisionReason, /note/);
+  assert.doesNotMatch(noNote.permissionDecisionReason, /Your note/);
 
   seedShare(SESSION);
   writeSettings({ ask_prompt: "always" });

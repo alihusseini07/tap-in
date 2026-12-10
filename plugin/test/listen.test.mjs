@@ -173,6 +173,13 @@ test("a subagent's stop: exits 0 and asks nothing", async () => {
   assert.equal(requests.length, 0);
 });
 
+test("the host turned waking off (wake_on_notes \"off\"): exits 0 and asks nothing", async () => {
+  freshHome();
+  const r = await run("Listen", stopEvent(), { env: { CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES: "off" } });
+  assert.equal(r.status, 0);
+  assert.equal(requests.length, 0);
+});
+
 test("a stop-pending share counts as not shared", async () => {
   freshHome();
   writeFileSync(join(home, "sharing", `${SESSION}.json`), JSON.stringify({ url: FAKE_URL, started_at: "x", stop_pending: true }));

@@ -172,9 +172,24 @@ export async function startShare(sessionId, cwd, { promptId } = {}) {
   return url;
 }
 
+/**
+ * #78: whether a viewer's note or a teammate's answer wakes Claude when it's
+ * idle (listen.mjs). On unless the host set the `wake_on_notes` userConfig
+ * option to "off" (Ali, Dec 10: on by default).
+ */
+export function wakeOnNotes() {
+  return (process.env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES ?? "").trim().toLowerCase() !== "off";
+}
+
+/** What viewers can do, for the host's sharing message and ask_teammate's consent prompt. */
+export function viewersCan() {
+  const steer = wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer";
+  return `watch, ${steer}, answer Claude's questions, and approve or deny actions Claude asks you about`;
+}
+
 /** What the host is told when sharing starts, by /collaborate or ask_teammate. */
 export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return `Tap In is sharing this session. Anyone with this link can ${viewersCan()}: ${url} · Prompts, commands, command output and Claude's replies are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
 }
 
 // ---------------------------------------------------------------------------

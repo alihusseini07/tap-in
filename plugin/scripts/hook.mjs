@@ -78,6 +78,7 @@ import {
   readShare,
   sharingMessage,
   startShare,
+  viewersCan,
   storedShareIds,
   sweepCalls,
   writeCall,
@@ -281,7 +282,7 @@ function tapInTool(sessionId, name, event) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
+        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; prompts, commands, command output and Claude's replies are shared, with secrets redacted.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
