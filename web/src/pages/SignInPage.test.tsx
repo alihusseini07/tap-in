@@ -1,0 +1,132 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import SignInPage from './SignInPage.tsx'
+
+// The sign-in page (#59): the email, the six code boxes, a new account's
+// name, then back to ?next=. The client is fake; all data is fake.
+const fake = vi.hoisted(() => ({
+  user: null as Record<string, unknown> | null,
+  profile: null as { display_name: string } | null,
+  wrongCode: false,
+  calls: [] as { fn: string; args?: unknown }[],
+  listeners: [] as ((event: string, session: unknown) => void)[],
+}))
+
+vi.mock('../lib/supabase.ts', () => {
+  const account = { id: '00000000-0000-4000-8000-0000000000e1', email: 'noor@example.com', is_anonymous: false }
+  const client = {
+    auth: {
+      getSession: async () => ({ data: { session: fake.user ? { user: fake.user } : null }, error: null }),
+      onAuthStateChange: (listener: (event: string, session: unknown) => void) => {
+        fake.listeners.push(listener)
+        return { data: { subscription: { unsubscribe: () => {} } } }
+      },
+      signInWithOtp: async (args: unknown) => {
+        fake.calls.push({ fn: 'signInWithOtp', args })
+        return { data: {}, error: null }
+      },
+      verifyOtp: async (args: unknown) => {
+        fake.calls.push({ fn: 'verifyOtp', args })
+        if (fake.wrongCode) return { data: { user: null, session: null }, error: { code: 'otp_expired', status: 403 } }
+        fake.user = account
+        return { data: { user: account, session: { user: account } }, error: null }
+      },
+    },
+    rpc: async (fn: string, args: unknown) => {
+      fake.calls.push({ fn, args })
+      if (fn === 'set_profile_name') fake.profile = { display_name: (args as { p_name: string }).p_name }
+      return { data: null, error: null }
+    },
+    from: () => ({ select: () => ({ maybeSingle: async () => ({ data: fake.profile, error: null }) }) }),
+  }
+  return { getSupabase: () => client }
+})
+
+beforeEach(() => {
+  fake.user = null
+  fake.profile = null
+  fake.wrongCode = false
+  fake.calls.length = 0
+  fake.listeners.length = 0
+})
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
+
+function show(path = '/sign-in?next=%2Fconnect%2Ffake-token') {
+  render(
+    <MemoryRouter initialEntries={[path]}>
+      <Routes>
+        <Route path="/sign-in" element={<SignInPage />} />
+        <Route path="/connect/:token" element={<p>Approve page</p>} />
+        <Route path="/account" element={<p>Account page</p>} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+async function toCodeStep() {
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'Noor@Example.com' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with email' }))
+  await screen.findByRole('heading', { name: 'Check your email' })
+}
+
+test('an empty email says so by the field', async () => {
+  show()
+  fireEvent.click(await screen.findByRole('button', { name: 'Continue with email' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Enter your email address.')
+  expect(fake.calls).toEqual([])
+})
+
+test('the email, then a pasted code signs in by itself; a new account names itself, then goes back where it was going', async () => {
+  localStorage.setItem('tap-in:viewer-name', 'Noor')
+  show()
+  await toCodeStep()
+  expect(screen.getByText('noor@example.com')).toBeTruthy()
+  expect(fake.calls[0]?.fn).toBe('signInWithOtp')
+
+  fireEvent.paste(screen.getByLabelText('Digit 1 of 6'), { clipboardData: { getData: () => '123 456' } })
+  await waitFor(() =>
+    expect(fake.calls).toContainEqual({ fn: 'verifyOtp', args: { email: 'noor@example.com', token: '123456', type: 'email' } }),
+  )
+  fake.listeners.forEach((listener) => listener('SIGNED_IN', { user: fake.user }))
+
+  const name = await screen.findByLabelText('Your name')
+  expect((name as HTMLInputElement).value).toBe('Noor')
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect(await screen.findByText('Approve page')).toBeTruthy()
+})
+
+test('typing moves box to box; a wrong code says so and empties the boxes', async () => {
+  fake.wrongCode = true
+  show()
+  await toCodeStep()
+  for (const [i, digit] of ['1', '2', '3', '4', '5', '6'].entries()) {
+    fireEvent.change(screen.getByLabelText(`Digit ${i + 1} of 6`), { target: { value: digit } })
+  }
+  expect((await screen.findByRole('alert')).textContent).toMatch(/doesn't match, or it has expired/)
+  expect((screen.getByLabelText('Digit 1 of 6') as HTMLInputElement).value).toBe('')
+})
+
+test('"Send a new code" waits 30 seconds first', async () => {
+  show()
+  await toCodeStep()
+  const resend = screen.getByRole('button', { name: /Send a new code in \d+ s/ }) as HTMLButtonElement
+  expect(resend.disabled).toBe(true)
+})
+
+test('the pencil goes back to the email step', async () => {
+  show()
+  await toCodeStep()
+  fireEvent.click(screen.getByRole('button', { name: 'Use a different email' }))
+  expect(await screen.findByLabelText('Email')).toBeTruthy()
+})
+
+test('already signed in with a name: straight on to where it was going', async () => {
+  fake.user = { id: 'u1', email: 'noor@example.com', is_anonymous: false }
+  fake.profile = { display_name: 'Noor' }
+  show()
+  expect(await screen.findByText('Approve page')).toBeTruthy()
+})

@@ -1,6 +1,7 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
+import { signInPath } from '../auth/next.ts'
 import type { Watcher } from '../../lib/presence.ts'
 import { useTheme } from '../../lib/theme.ts'
 import { Initials } from './Avatar.tsx'
@@ -32,6 +33,7 @@ export default function ViewerMenu({
   const shown = name || 'Guest'
   const listId = useId()
   const reduced = useReducedMotion()
+  const location = useLocation()
 
   useEffect(() => {
     if (!open) return
@@ -113,7 +115,7 @@ export default function ViewerMenu({
               </MenuButton>
               {/* #59: opens in a new tab, so leaving doesn't close the session. */}
               <Link
-                to="/"
+                to={signedIn ? '/account' : signInPath(location.pathname)}
                 target="_blank"
                 className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
               >

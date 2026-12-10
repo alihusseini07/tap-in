@@ -204,7 +204,7 @@ describe('the session page', () => {
     expect(screen.queryByLabelText('Your name')).toBeNull()
     expect(joinedAs.at(-1)).toBe('Noor')
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    expect(screen.getByRole('link', { name: /^Your account\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/')
+    expect(screen.getByRole('link', { name: /^Your account\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/account')
   })
 
   test('#59: an account wins over a name this browser remembered', () => {
@@ -245,7 +245,7 @@ describe('the session page', () => {
   test('#59: a viewer with no account is offered Sign in', () => {
     show({})
     fireEvent.click(screen.getByRole('button', { name: 'You: Maya' }))
-    expect(screen.getByRole('link', { name: /^Sign in\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/')
+    expect(screen.getByRole('link', { name: /^Sign in\s*\(opens in a new tab\)$/ }).getAttribute('href')).toMatch(/^\/sign-in\?next=%2Fs%2F/)
   })
 
   test('a blank name joins as Guest, so the header and the server agree', () => {

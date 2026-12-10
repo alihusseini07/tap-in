@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState, type RefCallback } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, Navigate, useParams } from 'react-router'
 import { approveDeviceLink, deviceLinkInfo, type DeviceLink, type LinkFailure } from '../lib/account.ts'
 import type { Database } from '../lib/database.types.ts'
 import { useAccount } from '../lib/useAccount.ts'
+import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import SignIn from './home/SignIn.tsx'
 import { inlineCode, primaryButton, quietButton } from './home/styles.ts'
 import Layout from './Layout.tsx'
 
@@ -33,7 +33,7 @@ export default function ConnectPage() {
 }
 
 function Connect({ client, token }: { client: SupabaseClient<Database>; token: string }) {
-  const [account, refresh] = useAccount(client)
+  const [account] = useAccount(client)
 
   if (account.status === 'loading') {
     return (
@@ -43,19 +43,8 @@ function Connect({ client, token }: { client: SupabaseClient<Database>; token: s
     )
   }
 
-  if (account.status === 'signed-out') {
-    return (
-      <Layout title={TITLE}>
-        <p className="text-pretty">
-          Sign in to link the Claude Code that showed you this link to your Tap In account. New here? The same code makes
-          your account.
-        </p>
-        <div className="pt-3">
-          <SignIn client={client} onSignedIn={() => void refresh()} />
-        </div>
-      </Layout>
-    )
-  }
+  // Signed out: sign in (or sign up), then come back here.
+  if (account.status === 'signed-out') return <Navigate to={signInPath(`/connect/${token}`)} replace />
 
   return (
     <Layout title={TITLE}>
