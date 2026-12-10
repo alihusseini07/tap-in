@@ -163,7 +163,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - **Ali directs UI work step by step.** Do one change at a time, show it (screenshots in light and dark), and wait. Don't batch several design changes.
 - **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
 - **Keep the house style (#50):**
-  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill);
+  - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill; a multi-select tick box keeps `rounded-sm`, or it would look like a radio button, Ali, Dec 10, #17);
   - a monochrome accent, with colour only for status (and Claude's orange only for its own mark);
   - no filled boxes for structure: space and soft lines instead;
   - sentence case;

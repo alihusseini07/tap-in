@@ -237,8 +237,8 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Claude Code's 10,000-character limit:** a question's "who answered" text, joined in `mergeOutputs` with answers and steers delivered on the same PostToolUse, could reach about 12,800 characters (four long questions with 1,000-character notes, plus three long steers). `mergeOutputs` now caps the total at 9,500, keeping the answers and steers whole (they're acked once printed) and cutting the question's text, marked as cut. A new test measured 12,809 characters before the fix.
 - **CLAUDE.md:** the `share.mjs` line names `question.mjs` and the `questions/` store; the delivery line says what's cut first.
 - **`Record<string, any>` in `mergeOutputs`:** a comment says why (hook outputs are plain JSON of several shapes).
-- **Ali's call:** the tick box's `rounded-sm`, a radius the house style doesn't list.
-- **Not acted on:** a second whole-change `/clean-ui review`. The review already covered every UI file in this change, and the fixes were re-checked rendered in both modes and at phone width.
+- **The tick box's `rounded-sm`,** a radius the house style didn't list: Ali kept it (Dec 10), since `rounded-control` makes the 16 px box look like a radio button. CLAUDE.md's house style now lists it as an exception.
+- **Skipped (Ali, Dec 10):** a second whole-change `/clean-ui review`. The review already covered every UI file in this change, and the fixes were re-checked rendered in both modes and at phone width.
 
 ## Tests first
 
