@@ -449,6 +449,13 @@ describe('the session page', () => {
     expect(live()).toBe('New decision for Maya (designer): One-step or two-step sign-up?')
     rerender({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(live()).toBe('Maya answered: Two-step')
+
+    // #16: an approval that closes with no viewer's answer is announced too.
+    const approval = decision({ id: '00000000-0000-4000-8000-0000000000d2', kind: 'approval', options: [], question: 'Run `npm publish`?' })
+    rerender({ timeline: withRows({ decisions: [approval] }) })
+    expect(live()).toBe('Approval needed: Run npm publish?')
+    rerender({ timeline: withRows({ decisions: [{ ...approval, status: 'cancelled', closed_reason: 'terminal' }] }) })
+    expect(live()).toBe('Run npm publish? The host stopped it in their terminal.')
   })
 
   test('answering from the panel sends under the joined name', async () => {

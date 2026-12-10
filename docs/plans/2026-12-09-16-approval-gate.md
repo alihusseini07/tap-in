@@ -237,6 +237,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **The panel shows no approve-or-deny tray** for an approval that's closed: there's nothing left to choose, and its status line says how it went.
   - **The seed's waiting approval** lasts 30 minutes rather than the plugin's 3, so a walkthrough link still has one to answer.
 
+**Stage 4, `/clean-ui review` (Dec 9):** I ran it at Ali's signal and chose the fixes (his call).
+- **How it was checked:** rendered at desktop width in light and dark, and at phone width in a 390 × 844 same-origin iframe. The chat and the panel had no sideways scroll (`scrollWidth` 388 = `clientWidth`), and long statuses wrapped.
+- **Passes:** global `:focus-visible` rings on the new buttons; names and `aria-expanded` on the fold-out; words beside every status dot; reduced motion on both new animations; curly quotes.
+- **Fixed:**
+  1. **Announcements:** screen readers now hear when an approval closes with no viewer's answer: the host's terminal, or time running out (accessibility, severity 2; `useAnnouncements`, test added and seen failing).
+  2. **Tap target:** a closed approval's row is 44 px tall on phones (baseline and accessibility, severity 1).
+- **Follow-ups, not fixed:**
+  - **Countdown (ux-heuristics, severity 2):** "Answer by 9:56 PM" is coarse for a 3-minute window; "2 min left" would be clearer. Ali saw and accepted the current wording, so it's his call.
+  - **Phone tray (ux-heuristics, severity 1):** on a phone, tapping Approve scrolls Approve and Deny out of the short tray. "Send: Approve" still names the choice. A decision's options tray does the same today.
+  - **Time-out while typing (ux-heuristics, severity 1):** if an approval times out while a viewer is writing a note, the tray disappears. The status line says why.
+
 ## Tests first
 
 - **Stage 2:** pgTAP for each function's rules, seen failing before the migration.

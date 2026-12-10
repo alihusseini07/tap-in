@@ -39,7 +39,8 @@ export default function ClosedApproval({
         aria-expanded={shown}
         aria-controls={details}
         onClick={() => setShown((s) => !s)}
-        className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left"
+        // 44 px tall on phones, the minimum for a tap target.
+        className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left max-sm:py-2.5"
       >
         <span className="mt-px flex size-6 shrink-0 items-center justify-center text-subtle">
           <Icon name="shield" />

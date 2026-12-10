@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { answerLabel, forWhom } from '../../lib/brief.ts'
+import { answerLabel, decisionStatus, forWhom } from '../../lib/brief.ts'
 import type { LiveState } from '../../lib/liveSession.ts'
 import type { Timeline } from '../../lib/timeline.ts'
 
@@ -24,6 +24,10 @@ export function useAnnouncements(state: LiveState): string {
         if (!before) said.push(d.kind === 'approval' ? `Approval needed: ${what}` : `New decision for ${forWhom(d)}: ${what}`)
         else if (before.status === 'open' && d.status !== 'open' && d.answered_by) {
           said.push(`${d.answered_by} answered: ${answerLabel(d.answer, d.kind)}`)
+        } else if (before.status === 'open' && d.status !== 'open' && d.kind === 'approval') {
+          // #16: closed with no viewer's answer (the host's terminal, or time).
+          // A closed approval's status doesn't depend on the time.
+          said.push(`${what} ${decisionStatus(d, 0).text}`)
         }
       }
       if (state.status === 'stopped' && seen.status !== 'stopped') said.push('The host stopped sharing.')
