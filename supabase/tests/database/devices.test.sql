@@ -31,6 +31,9 @@ insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-000000000e01', false),  -- Ali
   ('00000000-0000-4000-8000-000000000e02', false),  -- Noor
   ('00000000-0000-4000-8000-000000000e03', true);   -- an anonymous browser
+-- Accounts have confirmed emails (#59: is_account() checks it).
+update auth.users set email = coalesce(email, 'fake-' || right(id::text, 4) || '@example.com'), email_confirmed_at = now()
+ where not is_anonymous and email_confirmed_at is null;
 insert into public.profiles (user_id, display_name) values ('00000000-0000-4000-8000-000000000e01', 'Ali');
 
 create function pg_temp.as_user(p_id text, p_anonymous boolean) returns void

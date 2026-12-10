@@ -46,8 +46,8 @@ function fakeClient(fake: Fake = {}) {
         user = ACCOUNT
         return { data: { session: { user }, user }, error: null }
       },
-      signOut: async () => {
-        calls.push({ fn: 'signOut' })
+      signOut: async (args?: unknown) => {
+        calls.push({ fn: 'signOut', args })
         user = null
         return { error: null }
       },
@@ -214,7 +214,7 @@ describe('setAccountName and signOut', () => {
     localStorage.setItem(MOVE_KEY, JSON.stringify({ ticket: 'fake-ticket', at: Date.now() }))
     const { client, calls } = fakeClient({ user: ACCOUNT })
     await signOut(client)
-    expect(calls.map((c) => c.fn)).toEqual(['signOut'])
+    expect(calls).toEqual([{ fn: 'signOut', args: { scope: 'local' } }])
     expect(localStorage.getItem(MOVE_KEY)).toBeNull()
   })
 })

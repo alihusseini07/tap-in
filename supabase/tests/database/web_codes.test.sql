@@ -18,6 +18,9 @@ select has_function('public', 'claim_device_code', array['text', 'text', 'text']
 insert into auth.users (id, is_anonymous, email) values
   ('00000000-0000-4000-8000-000000000d01', false, 'fake-ali@example.com'),
   ('00000000-0000-4000-8000-000000000d02', true, null);
+-- Accounts have confirmed emails (#59: is_account() checks it).
+update auth.users set email = coalesce(email, 'fake-' || right(id::text, 4) || '@example.com'), email_confirmed_at = now()
+ where not is_anonymous and email_confirmed_at is null;
 insert into public.profiles (user_id, display_name) values ('00000000-0000-4000-8000-000000000d01', 'Ali');
 
 create function pg_temp.as_user(p_id text, p_anonymous boolean) returns void

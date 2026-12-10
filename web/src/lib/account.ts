@@ -180,12 +180,13 @@ export async function setAccountName(
 }
 
 /**
- * Signs out. The browser then has no user: the next link it opens signs in
- * anonymously again, without the account's sessions.
+ * Signs out of this browser only (supabase-js's default is every browser). It
+ * then has no user: the next link it opens signs in anonymously again,
+ * without the account's sessions.
  */
 export async function signOut(client: Client): Promise<void> {
   localStorage.removeItem(MOVE_KEY)
-  await client.auth.signOut()
+  await client.auth.signOut({ scope: 'local' })
 }
 
 /** A Claude Code linked to the account (#59, Stage 2), as the account page lists it. */

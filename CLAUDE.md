@@ -64,7 +64,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **Links work without logging in; an account is optional** (Ali, Dec 10, #59; before, teammates never logged in). The page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
     - **An account signs in with an email code** (Supabase Auth; hosted emails go through custom SMTP). The page moves the anonymous browser's joins to it with a one-time ticket (`begin_account_move`, then `finish_account_move`). Access still goes through `viewers` rows and live links, so stopping sharing cuts an account off too.
     - **A linked host's account joins its own session** through the `/s/` link when sharing starts (`start_sharing`'s `p_host_user`).
-    - **Every account function refuses anonymous users,** since anyone with a link holds the `authenticated` role.
+    - **Every account function refuses anonymous users** and users without a confirmed email (`is_account()`), since anyone with a link holds the `authenticated` role. Email confirmations are on, locally and hosted: otherwise an anonymous user could attach anyone's email without proving it.
   - Browsers write only through `answer_decision` and `send_steer`, and (#59) the account functions: `begin_account_move` (anonymous browsers too), `finish_account_move`, `set_profile_name`, `approve_device_link`, `create_device_code` and `revoke_device`. Details: `docs/data-model.md`.
 - **Web app:** one page, the live session (opened from the `/collaborate` link), with decisions in a panel beside it. A decision's `/d/` link opens that page with the panel on its decision (#50).
   - **Hosted on Vercel at https://tap-in-live.vercel.app** (#32): a static Vite build of `web/`, deployed on every push to `main`, with a preview for every branch. Previews need a Vercel login; production is public.
@@ -327,6 +327,7 @@ Every deploy happens on merge to `main`:
 **Settings made in the dashboards, not in code:**
 - **Supabase:** anonymous sign-ins on; their rate limit 300 an hour per IP (the local stack's is 30); CAPTCHA off (the page sends no token); Realtime "Allow public access" on, for the `session:<id>` stop broadcast.
   - **#59, sign-in emails:**
+    - "Confirm email" on (Authentication → Sign In / Providers → Email; Supabase's default). Off, an anonymous user could attach anyone's email without proving it. `is_account()` also wants a confirmed email;
     - custom SMTP (Authentication → Emails → SMTP Settings), since the built-in sender reaches only the organization's members, at 2 emails an hour;
     - URL Configuration: Site URL `https://tap-in-live.vercel.app`, Redirect URLs `https://tap-in-live.vercel.app/**` and `http://localhost:5173/**`;
     - the "Magic Link" and "Confirm signup" templates: subject `Your Tap In sign-in code`, body from `supabase/templates/sign_in.html`;

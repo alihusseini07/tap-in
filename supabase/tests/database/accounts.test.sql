@@ -15,7 +15,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(40);
+select plan(42);
 
 select has_table('public', 'profiles', 'profiles exists');
 select has_table('public', 'account_moves', 'account_moves exists');
@@ -28,6 +28,9 @@ insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-000000000f02', false),  -- Noor's account
   ('00000000-0000-4000-8000-000000000f03', true),   -- Sam's browser
   ('00000000-0000-4000-8000-000000000f04', false);  -- Kai's account
+-- Accounts have confirmed emails (#59: is_account() checks it).
+update auth.users set email = coalesce(email, 'fake-' || right(id::text, 4) || '@example.com'), email_confirmed_at = now()
+ where not is_anonymous and email_confirmed_at is null;
 
 -- Two shared sessions; Noor's browser joins both (session one through both
 -- its links), Sam joins session one.
@@ -219,6 +222,9 @@ select is((select display_name from public.viewers where user_id = '00000000-000
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-000000000f06', true),
   ('00000000-0000-4000-8000-000000000f07', false);
+-- Accounts have confirmed emails (#59: is_account() checks it).
+update auth.users set email = coalesce(email, 'fake-' || right(id::text, 4) || '@example.com'), email_confirmed_at = now()
+ where not is_anonymous and email_confirmed_at is null;
 select pg_temp.as_user('00000000-0000-4000-8000-000000000f06', true);
 set local role authenticated;
 select public.join_session(current_setting('test.s3')::json->>'token', repeat('a', 59) || ' b');
@@ -228,6 +234,18 @@ select pg_temp.as_user('00000000-0000-4000-8000-000000000f07', false);
 set local role authenticated;
 select is((select display_name from public.finish_account_move(current_setting('test.long_ticket'))), repeat('a', 59),
   'a browser name ending in a space after the cut still moves, trimmed');
+reset role;
+
+-- A user that isn't anonymous but never confirmed an email (an anonymous user
+-- that attached someone's email without proving it) is not an account.
+insert into auth.users (id, is_anonymous, email) values
+  ('00000000-0000-4000-8000-000000000f08', false, 'fake-unproven@example.com');
+select pg_temp.as_user('00000000-0000-4000-8000-000000000f08', false);
+set local role authenticated;
+select throws_ok($$select public.set_profile_name('Not me')$$, '28000', null,
+  'an unconfirmed email is not an account');
+select throws_ok($$select * from public.finish_account_move('x')$$, '28000', null,
+  'nor can it take a browser''s joins');
 reset role;
 
 -- Every join Noor's account holds: both links of session one, two and three.

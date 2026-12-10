@@ -13,7 +13,7 @@
 // verifyOtp, finish_account_move), checks who sees what, then deletes
 // everything it created. Exit code 0 means every check passed.
 //
-// Each run uses 2 anonymous sign-ins and sends 2 emails (local limits:
+// Each run uses 3 anonymous sign-ins and sends 3 emails (local limits:
 // `[auth.rate_limit]` in supabase/config.toml).
 
 import { randomUUID } from "node:crypto";
@@ -102,6 +102,20 @@ async function main() {
     check("the account now sees both sessions, on the second browser too", seenBoth.length === 2);
     const names = must(await server.from("viewers").select("display_name").eq("user_id", first.userId), "names");
     check("the account's name is its name in both sessions", names.every((v) => v.display_name === "Noor (fake)"));
+
+    // --- An unproven email isn't an account (#59, pre-PR audit) ---------
+    // An anonymous browser attaching someone's email with updateUser must not
+    // become an account: with email confirmations on, it stays anonymous
+    // until the address confirms, and is_account() wants a confirmed email.
+    const intruder = createClient(keys.url, keys.publishable, NO_SESSION);
+    const intruderId = must(await intruder.auth.signInAnonymously(), "intruder anonymous").user.id;
+    userIds.push(intruderId);
+    await intruder.auth.updateUser({ email: `fake-not-mine-${run}@example.com` });
+    await intruder.auth.refreshSession();
+    const named = await intruder.rpc("set_profile_name", { p_name: "Not me" });
+    check("an anonymous browser that attaches an email it hasn't proved is not an account", named.error?.code === "28000");
+    const made = await intruder.rpc("create_device_code");
+    check("so it can't make a connect code either", made.error?.code === "28000");
 
     // --- Stopping sharing still cuts the account off ---------------------
     must(await server.rpc("stop_sharing", { p_claude_session_id: claudeIds[0] }), "stop A");
