@@ -14,7 +14,7 @@
 - **What an approval means.** A viewer answers the prompt in the host's place. The host's permission settings still apply: a call they deny never reaches a prompt. Their instructions to Claude still win too. Tap In can't read those instructions, so it relies on Claude following them.
 - **Time-out.** After 3 minutes, the prompt is the host's alone.
 - **The list.** Tap In's hard-to-undo commands force a prompt even in auto mode.
-- **Follow-up to draft (Ali):** a permissions feature where the host decides what viewers may do from the live session: answer prompts, prompt Claude in the chat, make decisions, and so on.
+- **Follow-up (Ali), drafted as #71:** a permissions feature where the host decides what viewers may do from the live session: answer prompts, prompt Claude in the chat, make decisions, and so on.
 
 ## Success criteria
 
@@ -191,7 +191,7 @@ None to build it; the local stack is enough. Stage 4 ends with a walkthrough Ali
 
 ## Out of scope
 
-- **The permissions feature** (Ali's follow-up): the host choosing what viewers may do. To be drafted as its own issue.
+- **The permissions feature** (Ali's follow-up, #71): the host choosing what viewers may do.
 - #17 (Claude's questions from the page): it reuses this wait, but is its own issue.
 - #18 (Stop waiting when blocked) and #19 (decision deadlines with a provisional fallback). An approval's deadline only closes the page's card.
 - Forcing prompts for tools other than Bash. Their prompts from the host's own settings are still synced.
