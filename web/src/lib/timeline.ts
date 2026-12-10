@@ -79,6 +79,8 @@ export function timelineItems(timeline: Timeline): TimelineItem[] {
     (a, b) =>
       timeOf(a) - timeOf(b) ||
       ORDER[a.type] - ORDER[b.type] ||
+      // #17: a call's questions, made at the same moment, in the order Claude asked them.
+      (a.type === 'decision' && b.type === 'decision' ? (a.row.part ?? 0) - (b.row.part ?? 0) : 0) ||
       (typeof a.row.id === 'number' && typeof b.row.id === 'number'
         ? a.row.id - b.row.id
         : String(a.row.id).localeCompare(String(b.row.id))),

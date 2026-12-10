@@ -29,12 +29,14 @@ const failure = (error: { code?: string }): AnswerResult => ({ ok: false, reason
 
 /**
  * Records `answer` (an option's label, `approve` or `reject`) with an optional
- * note. `name` is given only when the page asked for one: then it joins again
- * with it first, so the answer carries it.
+ * note. For one of Claude's questions (#17), `answer` is the picked labels:
+ * one, or for a multi-select question one or more (answer_question). `name`
+ * is given only when the page asked for one: then it joins again with it
+ * first, so the answer carries it.
  */
 export async function sendAnswer(
   client: SupabaseClient<Database>,
-  { token, decisionId, name, answer, note }: { token: string; decisionId: string; name: string | null; answer: string; note: string },
+  { token, decisionId, name, answer, note }: { token: string; decisionId: string; name: string | null; answer: string | string[]; note: string },
 ): Promise<AnswerResult> {
   try {
     if (name !== null) {
@@ -42,11 +44,10 @@ export async function sendAnswer(
       if (joined.error) return failure(joined.error)
     }
     const trimmed = note.trim()
-    const { error } = await client.rpc('answer_decision', {
-      p_decision_id: decisionId,
-      p_answer: answer,
-      ...(trimmed ? { p_note: trimmed } : {}),
-    })
+    const withNote = trimmed ? { p_note: trimmed } : {}
+    const { error } = Array.isArray(answer)
+      ? await client.rpc('answer_question', { p_decision_id: decisionId, p_picks: answer, ...withNote })
+      : await client.rpc('answer_decision', { p_decision_id: decisionId, p_answer: answer, ...withNote })
     return error ? failure(error) : { ok: true }
   } catch {
     return { ok: false, reason: 'failed' }

@@ -524,9 +524,15 @@ describe('the live view around it (#50)', () => {
         </Routes>
       </MemoryRouter>,
     )
-    // Answered, it sorts after the open one, and the open one is a flip away.
+    // Answered, it stays where it was, and the open one is still a flip away
+    // (Ali, Dec 10: answering doesn't reorder the flip).
+    expect(within(panel()).getByText('1 of 2')).toBeTruthy()
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Next decision' }))
     expect(within(panel()).getByText('2 of 2')).toBeTruthy()
-    expect(within(panel()).getByRole('button', { name: 'Previous decision' })).toBeTruthy()
+    // Flipping away doesn't drop it either.
+    fireEvent.click(within(panel()).getByRole('button', { name: 'Previous decision' }))
+    expect(within(panel()).getByText('1 of 2')).toBeTruthy()
+    expect(within(panel()).getByText(/Maya answered/)).toBeTruthy()
   })
 
   test('Approve and Reject carry a subtle green and red outline', () => {

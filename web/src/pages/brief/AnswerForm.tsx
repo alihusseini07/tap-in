@@ -5,7 +5,8 @@ import type { AnswerFailure, AnswerResult } from '../../lib/answer.ts'
 export interface Answering {
   /** The browser has no remembered name: ask for one before sending. */
   needsName: boolean
-  send: (answer: string, note: string, name: string | null) => Promise<AnswerResult>
+  /** An option's label, `approve` or `reject`; for Claude's question (#17), the picked labels. */
+  send: (answer: string | string[], note: string, name: string | null) => Promise<AnswerResult>
 }
 
 const FAILURES: Record<AnswerFailure, string> = {
@@ -28,8 +29,8 @@ export default function AnswerForm({
   finePrint = 'Answers are final: Claude gets it at its next step.',
   onSent,
 }: {
-  /** What's sent: an option's label, `approve` or `reject`. */
-  answer: string
+  /** What's sent: an option's label, `approve` or `reject`; for Claude's question (#17), the picked labels. */
+  answer: string | string[]
   /** What the button says: "Send: <label>". */
   label: string
   answering: Answering

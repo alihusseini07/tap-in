@@ -28,6 +28,8 @@ export interface Brief {
   evidence: { title: string; body: string }[]
   /** The host's own words from /ask-teammate (#11), not Claude's: shown apart, marked as theirs. */
   hostNote: string | null
+  /** A question's short header from Claude's AskUserQuestion call (#17), e.g. "Sign-up". */
+  header: string | null
 }
 
 type JsonObject = { [key: string]: Json | undefined }
@@ -74,6 +76,7 @@ export function parseBrief(brief: unknown): Brief {
       return body && isObject(item) ? [{ title: text(item.title) ?? 'Evidence', body }] : []
     }),
     hostNote: text(b.host_note),
+    header: text(b.header),
   }
 }
 
@@ -98,13 +101,22 @@ type StatusFields = Pick<
   Partial<Pick<Decision, 'kind' | 'closed_reason'>>
 
 /**
- * Still waiting for an answer from the page: open, and for an approval (a
- * permission prompt, #16) before its deadline. Past it, the hook has given
- * up and the prompt is the host's, so it no longer counts as open.
+ * Asked by the host's Claude Code and waited on by its hook: a permission
+ * prompt (#16) or one of Claude's questions (#17). Past its deadline the hook
+ * has given up, and it's the host's.
+ */
+export function fromClaudeCode(kind: string | undefined): boolean {
+  return kind === 'approval' || kind === 'question'
+}
+
+/**
+ * Still waiting for an answer from the page: open, and for an approval (#16)
+ * or a question (#17) before its deadline. Past it, the hook has given up
+ * and it's the host's, so it no longer counts as open.
  */
 export function awaitingAnswer(d: Pick<Decision, 'status' | 'deadline'> & Partial<Pick<Decision, 'kind'>>, now: number): boolean {
   if (d.status !== 'open') return false
-  return d.kind !== 'approval' || !d.deadline || Date.parse(d.deadline) > now
+  return !fromClaudeCode(d.kind) || !d.deadline || Date.parse(d.deadline) > now
 }
 
 /** Who a decision is for: "Maya (designer)", "Maya", "the designer", "a teammate". */
@@ -137,9 +149,14 @@ export interface DecisionStatus {
   text: string
 }
 
-/** The brief's status line (docs/plan.md, "The decision brief", 7). */
-export function decisionStatus(d: StatusFields, now: number): DecisionStatus {
+/**
+ * The brief's status line (docs/plan.md, "The decision brief", 7). For one of
+ * Claude's questions (#17), `others` are the other questions of the same
+ * call: Claude gets the call's answers all at once, or none.
+ */
+export function decisionStatus(d: StatusFields, now: number, others: StatusFields[] = []): DecisionStatus {
   if (d.kind === 'approval') return approvalStatus(d, now)
+  if (d.kind === 'question') return questionStatus(d, now, others)
   switch (d.status) {
     case 'answered': {
       const text = `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}`
@@ -174,8 +191,39 @@ function approvalStatus(d: StatusFields, now: number): DecisionStatus {
   }
   if (d.status === 'cancelled' && d.closed_reason === 'terminal') return { tone: 'muted', text: 'The host stopped it in their terminal.' }
   if (d.status !== 'open' || !awaitingAnswer(d, now)) return WITH_THE_HOST
+  return waitingOnPage(d, now)
+}
+
+/** "Claude is waiting. Answer by 3:05 PM, or it stays with the host." */
+function waitingOnPage(d: StatusFields, now: number): DecisionStatus {
   const by = d.deadline ? ` Answer by ${formatDeadline(d.deadline, now)}, or it stays with the host.` : ''
   return { tone: 'waiting', text: `Claude is waiting.${by}` }
+}
+
+/**
+ * One of Claude's questions (#17): who answered it, here or in the host's
+ * terminal, or how long the page has left. A viewer's answer reaches Claude
+ * only with the rest of its call's (`others`): until then it says so, and if
+ * time ran out on another one, that Claude never got it.
+ */
+function questionStatus(d: StatusFields, now: number, others: StatusFields[]): DecisionStatus {
+  if (d.status === 'answered') {
+    if (d.closed_reason === 'terminal') {
+      return { tone: 'done', text: d.answer ? `The host answered in their terminal: ${d.answer}.` : 'The host answered in their terminal.' }
+    }
+    const text = `${d.answered_by ?? 'A viewer'} answered: ${d.answer ?? ''}.`
+    if (d.delivered_at) return { tone: 'done', text: `${text} Claude has the answer.` }
+    if (others.some((o) => o.status !== 'open' && o.status !== 'answered')) {
+      return { tone: 'muted', text: `${text} Time ran out on another question, so it went to the host and Claude didn't get this.` }
+    }
+    const waiting = others.filter((o) => awaitingAnswer(o, now)).length
+    if (waiting === 1) return { tone: 'done', text: `${text} Claude gets it once the other question is answered.` }
+    if (waiting > 1) return { tone: 'done', text: `${text} Claude gets it once the other questions are answered.` }
+    return { tone: 'done', text }
+  }
+  if (d.status === 'cancelled' && d.closed_reason === 'terminal') return { tone: 'muted', text: 'The host declined it in their terminal.' }
+  if (d.status !== 'open' || !awaitingAnswer(d, now)) return WITH_THE_HOST
+  return waitingOnPage(d, now)
 }
 
 /**
@@ -184,12 +232,18 @@ function approvalStatus(d: StatusFields, now: number): DecisionStatus {
  * The panel flips through the open ones (plus one answered while it was
  * open); the rest only open on their own, from their card.
  */
-export function decisionOrder<D extends Pick<Decision, 'id' | 'status' | 'created_at'> & Partial<Pick<Decision, 'kind' | 'deadline'>>>(
-  decisions: Iterable<D>,
-  now = Date.now(),
-): D[] {
-  const byAge = (a: D, b: D) => Date.parse(a.created_at) - Date.parse(b.created_at) || a.id.localeCompare(b.id)
+export function decisionOrder<
+  D extends Pick<Decision, 'id' | 'status' | 'created_at'> & Partial<Pick<Decision, 'kind' | 'deadline' | 'part'>>,
+>(decisions: Iterable<D>, now = Date.now()): D[] {
   const all = [...decisions]
   const waiting = (d: D) => awaitingAnswer({ ...d, deadline: d.deadline ?? null }, now)
-  return [...all.filter(waiting).sort(byAge), ...all.filter((d) => !waiting(d)).sort(byAge)]
+  return [...all.filter(waiting).sort(byAsked), ...all.filter((d) => !waiting(d)).sort(byAsked)]
+}
+
+/**
+ * Oldest first; a call's questions (#17), made at the same moment, in the
+ * order Claude asked them; then by id.
+ */
+export function byAsked(a: Pick<Decision, 'id' | 'created_at'> & Partial<Pick<Decision, 'part'>>, b: typeof a): number {
+  return Date.parse(a.created_at) - Date.parse(b.created_at) || (a.part ?? 0) - (b.part ?? 0) || a.id.localeCompare(b.id)
 }

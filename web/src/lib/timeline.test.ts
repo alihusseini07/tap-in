@@ -149,6 +149,15 @@ describe('timelineItems', () => {
       'steer 1',
     ])
   })
+
+  test("#17: a call's questions, made at the same moment, come out in the order Claude asked them", () => {
+    const at = { created_at: '2026-12-10T10:00:00.000Z', kind: 'question', call_id: 'toolu_fake_q' }
+    let t = emptyTimeline
+    // The second question has the smaller id, so ids alone would put it first.
+    t = merge(t, 'decisions', decision('00000000-0000-4000-8000-0000000000a2', { ...at, part: 0 }))
+    t = merge(t, 'decisions', decision('00000000-0000-4000-8000-0000000000a1', { ...at, part: 1 }))
+    expect(timelineItems(t).map((item) => item.row.id)).toEqual(['00000000-0000-4000-8000-0000000000a2', '00000000-0000-4000-8000-0000000000a1'])
+  })
 })
 
 describe('codeSpans', () => {

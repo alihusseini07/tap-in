@@ -3,6 +3,7 @@ import { decisionStatus, parseBrief, type Brief as BriefFields, type DecisionSta
 import type { Decision } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
+import { useOtherQuestions } from '../session/questionCall.ts'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
@@ -26,6 +27,7 @@ export function DigestInfo({
   hostName: string | null
 }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
+  const others = useOtherQuestions(decision) // #17: the rest of a question's call
   const brief = parseBrief(decision.brief)
   return (
     <div className="space-y-8">
@@ -38,7 +40,7 @@ export function DigestInfo({
               <Summary text={brief.whyYou} />
             </p>
           )}
-          <StatusLine status={decisionStatus(decision, now)} note={decision.note} />
+          <StatusLine status={decisionStatus(decision, now, others)} note={decision.note} />
           {stopped && (
             <p className="flex items-center gap-2 text-sm text-muted">
               <Dot tone="muted" />

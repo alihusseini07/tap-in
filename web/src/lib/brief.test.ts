@@ -28,11 +28,14 @@ describe('parseBrief', () => {
       },
       evidence: [{ title: 'Proposed table', body: 'create table users (\n  id uuid\n)' }],
       hostNote: null,
+      header: null,
     })
   })
 
   test("the host's note (#11): kept as text, trimmed; blank or not text is no note", () => {
     expect(parseBrief({ ...full, host_note: '  Kerry, mobile  drop-off was bad  ' }).hostNote).toBe('Kerry, mobile  drop-off was bad')
+    // #17: a question's short header from AskUserQuestion.
+    expect(parseBrief({ header: ' Sign-up ' }).header).toBe('Sign-up')
     for (const value of ['   ', 42, ['a note'], { text: 'a note' }, null]) {
       expect(parseBrief({ ...full, host_note: value }).hostNote).toBeNull()
     }
@@ -46,6 +49,7 @@ describe('parseBrief', () => {
       context: { text: null, goal: null, decisionsSoFar: [], constraints: [] },
       evidence: [],
       hostNote: null,
+      header: null,
     })
   })
 
@@ -340,5 +344,100 @@ describe('approvals', () => {
     const d = (id: string, minute: number, extra = {}) => ({ id, status: 'open', created_at: `2026-12-09T10:0${minute}:00Z`, ...extra })
     const order = decisionOrder([d('a', 1, { kind: 'approval', deadline: earlier }), d('b', 2), d('c', 3, { kind: 'approval', deadline: later })], now)
     expect(order.map((x) => x.id)).toEqual(['b', 'c', 'a'])
+  })
+})
+
+// #17: one of Claude's questions (AskUserQuestion), shown on the page.
+describe('questions', () => {
+  const now = Date.parse('2026-12-10T14:00:00Z')
+  const later = '2026-12-10T14:05:00Z'
+  const earlier = '2026-12-10T13:59:00Z'
+  const base = {
+    kind: 'question',
+    closed_reason: null as string | null,
+    status: 'open',
+    blocking: true,
+    deadline: later as string | null,
+    answer: null as string | null,
+    answered_by: null as string | null,
+    recommendation: null as string | null,
+    delivered_at: null as string | null,
+  }
+
+  test('waiting: answer by the deadline, or it stays with the host', () => {
+    expect(decisionStatus(base, now)).toEqual({
+      tone: 'waiting',
+      text: `Claude is waiting. Answer by ${formatDeadline(later, now)}, or it stays with the host.`,
+    })
+  })
+
+  test('past its deadline, or timed out: it is with the host', () => {
+    const gone = { tone: 'muted', text: "Nobody answered here in time. It's with the host." }
+    expect(decisionStatus({ ...base, deadline: earlier }, now)).toEqual(gone)
+    expect(decisionStatus({ ...base, status: 'cancelled', closed_reason: 'timeout' }, now)).toEqual(gone)
+  })
+
+  test('a viewer answered it; once delivered, Claude has it', () => {
+    const answered = { ...base, status: 'answered', answer: 'Name, Company', answered_by: 'Noor' }
+    expect(decisionStatus(answered, now)).toEqual({ tone: 'done', text: 'Noor answered: Name, Company.' })
+    expect(decisionStatus({ ...answered, delivered_at: earlier }, now)).toEqual({
+      tone: 'done',
+      text: 'Noor answered: Name, Company. Claude has the answer.',
+    })
+  })
+
+  test('the host answered or declined it in their terminal', () => {
+    expect(decisionStatus({ ...base, status: 'answered', answer: 'Light', closed_reason: 'terminal' }, now)).toEqual({
+      tone: 'done',
+      text: 'The host answered in their terminal: Light.',
+    })
+    expect(decisionStatus({ ...base, status: 'answered', closed_reason: 'terminal' }, now)).toEqual({
+      tone: 'done',
+      text: 'The host answered in their terminal.',
+    })
+    expect(decisionStatus({ ...base, status: 'cancelled', closed_reason: 'terminal' }, now)).toEqual({
+      tone: 'muted',
+      text: 'The host declined it in their terminal.',
+    })
+  })
+
+  test('awaitingAnswer: open, and before its deadline', () => {
+    expect(awaitingAnswer(base, now)).toBe(true)
+    expect(awaitingAnswer({ ...base, deadline: earlier }, now)).toBe(false)
+  })
+
+  test('decisionOrder puts a question past its deadline with the closed ones', () => {
+    const d = (id: string, minute: number, extra = {}) => ({ id, status: 'open', created_at: `2026-12-10T10:0${minute}:00Z`, ...extra })
+    const order = decisionOrder([d('a', 1, { kind: 'question', deadline: earlier }), d('b', 2), d('c', 3, { kind: 'question', deadline: later })], now)
+    expect(order.map((x) => x.id)).toEqual(['b', 'c', 'a'])
+  })
+
+  test("an answered question whose call is still open says Claude gets it once the rest are answered", () => {
+    const answered = { ...base, status: 'answered', answer: 'Two-step', answered_by: 'Noor' }
+    expect(decisionStatus(answered, now, [base])).toEqual({
+      tone: 'done',
+      text: 'Noor answered: Two-step. Claude gets it once the other question is answered.',
+    })
+    expect(decisionStatus(answered, now, [base, base]).text).toBe(
+      'Noor answered: Two-step. Claude gets it once the other questions are answered.',
+    )
+  })
+
+  test("an answered question whose call timed out says Claude didn't get it", () => {
+    const answered = { ...base, status: 'answered', answer: 'Two-step', answered_by: 'Noor' }
+    expect(decisionStatus(answered, now, [{ ...base, status: 'cancelled', closed_reason: 'timeout' }])).toEqual({
+      tone: 'muted',
+      text: "Noor answered: Two-step. Time ran out on another question, so it went to the host and Claude didn't get this.",
+    })
+    // Delivered: Claude has every answer, whatever the others say.
+    expect(decisionStatus({ ...answered, delivered_at: earlier }, now, [{ ...base, status: 'answered' }]).text).toBe(
+      'Noor answered: Two-step. Claude has the answer.',
+    )
+  })
+
+  test("decisionOrder keeps a call's questions in the order Claude asked them", () => {
+    const at = { status: 'open', created_at: '2026-12-10T10:00:00Z', kind: 'question', deadline: later }
+    const order = decisionOrder([{ id: 'a', part: 1, ...at }, { id: 'b', part: 0, ...at }], now)
+    expect(order.map((x) => x.id)).toEqual(['b', 'a'])
   })
 })

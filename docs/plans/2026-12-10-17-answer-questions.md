@@ -208,6 +208,31 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - desktop width and phone width (390 × 844 iframe), in light and dark;
   - a "see it yourself" walkthrough with seeded links.
 
+**Stage 4 results (Dec 10):** done.
+- **Built** with `/clean-ui build`, using the existing tokens:
+  - **logic:** `brief.ts` (a question's status lines, its deadline in `awaitingAnswer`, and `byAsked`); `answer.ts` (picks through `answer_question`); `timeline.ts` (a call's questions in Claude's order);
+  - **the card:** "Claude's question · <header>" while it waits, then a quiet closed row (`ClosedApproval`, with a speech-bubble icon);
+  - **the panel:** titled "Claude's question", with "The host's Claude Code is asking" above the question;
+  - **the controls:** "Pick one" or "Pick one or more". Multi-select rows have tick boxes, Send names the ticks in Claude's order, and there's no "None of these";
+  - **elsewhere:** screen-reader announcements; `questionCall.ts` (`DecisionsContext`, `useOtherQuestions`), so a question can see the rest of its call.
+- **Ali's input (Dec 10):**
+  - **The tray jumped:** picking an option showed the note form at full height for one frame, then the tray slid back down. A frame-by-frame measure showed 252 → 483 → 252 px. Motion applied the held height a frame late.
+  - **The fix:** every tray (options, approve or deny, questions) is now pinned at its height before the form renders, then grows smoothly to fit, up to the existing cap (60% of the panel on desktop, 40% on phones). The growth uses explicit from/to keyframes. Measured painted: 252 → 449 px, with no flash. Reduced motion stays instant.
+  - **The flip:** answering a decision or question in the panel no longer moves it to the end or drops it. The flip keeps everything that needed an answer while the panel was open, in the order asked (`DecisionLink.test.tsx` updated, and seen failing against the old page).
+- **`/clean-ui review` (Dec 10):** rendered at desktop and phone width (a 390 × 844 iframe), light and dark, with a long question and four options; scored 8/10. Ali chose to fix all seven findings:
+  1. **The empty tick box was too faint:** 1.54:1 in light, 1.84:1 in dark (WCAG 1.4.11 asks for 3:1). It's now drawn in the subtle text colour: 5.04:1 and 5.91:1.
+  2. **Order:** a call's questions showed in random order (same `created_at`, then id). Ties now break by `part`, in the panel and the chat.
+  3. **Phone, multi-select:** the first tick scrolled the tray to the form and hid the other options. Multi-select no longer scrolls; all options stay in view.
+  4. **Partial answers:** an answered question whose call is still open says "… Claude gets it once the other question is answered". If time ran out on another one, it says "… Time ran out on another question, so it went to the host and Claude didn't get this."
+  5. **Alignment:** option descriptions now line up with their labels, past the tick box.
+  6. **Fine print:** "Claude gets it right away" for one question; "once both of its questions are answered" (or all N) for more.
+  7. **Screen readers:** the options are a group named by the tray's title.
+- **Tests:** 15 new or changed Vitest tests across `brief.test.ts`, `answer.test.ts`, `timeline.test.ts`, `SessionPage.test.tsx` and `DecisionLink.test.tsx`, each seen failing first. `npm test` (264 plugin, 189 web), typecheck, lint and build pass.
+- **Follow-ups, not fixed:**
+  - "Answer by 11:45 AM" is coarse for a 5-minute window (as for #16);
+  - a time-out while a viewer is writing a note removes the tray (as for #16);
+  - the tray animates `height`, which `baseline-ui` advises against, over 0.25 s. It's the pattern Ali chose in #16, and it's instant under reduced motion.
+
 ## Tests first
 
 - **Stage 2:** pgTAP for each rule, seen failing before the migration.

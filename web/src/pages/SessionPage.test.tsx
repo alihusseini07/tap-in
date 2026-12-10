@@ -473,6 +473,56 @@ describe('the session page', () => {
     expect(sent).toEqual([{ token: 'fake-token', decisionId: decision({}).id, name: null, answer: 'Two-step', note: '' }])
   })
 
+  test("#17: Claude's question reads as such, with its header, and counts while it waits", () => {
+    const soon = new Date(Date.now() + 240_000).toISOString()
+    show({
+      timeline: withRows({
+        decisions: [
+          decision({
+            kind: 'question',
+            call_id: 'toolu_fake_q',
+            part: 0,
+            recommendation: null,
+            blocking: true,
+            deadline: soon,
+            brief: { header: 'Sign-up' },
+          }),
+        ],
+      }),
+    })
+    const item = entry('One-step or two-step sign-up?')
+    expect(item.textContent).toContain("Claude's question · Sign-up")
+    expect(item.textContent).toContain('or it stays with the host')
+    expect(screen.getByRole('button', { name: 'Decisions, 1 needs you' })).toBeTruthy()
+  })
+
+  test("#17: a multi-select question is answered by ticking options, sent in Claude's order", async () => {
+    sent.length = 0
+    const question = decision({
+      kind: 'question',
+      call_id: 'toolu_fake_q',
+      part: 1,
+      question: 'Which fields do we ask for?',
+      options: [{ label: 'Name' }, { label: 'Phone' }, { label: 'Company' }],
+      multi_select: true,
+      recommendation: null,
+      blocking: true,
+      deadline: new Date(Date.now() + 240_000).toISOString(),
+    })
+    show({ timeline: withRows({ decisions: [question] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText('Pick one or more')).toBeTruthy()
+    expect(within(panel).queryByRole('button', { name: 'None of these' })).toBeNull()
+    fireEvent.click(within(panel).getByRole('button', { name: /^Company/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: /^Name/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: /^Phone/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: /^Phone/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send: Name, Company' }))
+    expect(await within(panel).findByText('Answer sent.')).toBeTruthy()
+    expect(sent).toEqual([{ token: 'fake-token', decisionId: question.id, name: null, answer: ['Name', 'Company'], note: '' }])
+  })
+
   test('the Decisions button drops its count once nothing is open', () => {
     show({ timeline: withRows({ decisions: [decision({ status: 'answered', answer: 'Two-step', answered_by: 'Maya' })] }) })
     expect(screen.queryByRole('button', { name: /needs? you/ })).toBeNull()
