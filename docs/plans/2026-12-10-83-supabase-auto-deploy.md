@@ -119,6 +119,15 @@ One job, `deploy` (`timeout-minutes: 15`):
 - **`docs/data-model.md`:** unchanged, as planned. It points to "Deploying".
 - **Checks:** `npm run lint` and `npm run typecheck` pass, `npm test` passes (269 plugin, 189 web) and `npm run build` passes; nothing in them changed. No "follow-up" wording about automating deploys is left in `CLAUDE.md` or `docs/`.
 
+#### Pre-PR audit
+
+- **Round 1:** passes, with nothing to fix:
+  - gitleaks over the 3 commits;
+  - `actionlint` with shellcheck, `-verbose` showing both workflows linted;
+  - `lint`, `typecheck`, `test` (269 plugin, 189 web), `build` and `validate:plugin`.
+  - The deploy commands weren't re-run against the hosted project; Stage 1 did that.
+  - One blocker before the merge, which is Ali's manual step: the repo has no `production` environment yet (`gh api …/environments` returns 0). Without it, the merge's first run would have GitHub create `production` itself, with no `main` rule and no secret, so it would fail at `link`.
+
 ### Stage 3: First real run (after the merge)
 
 - **Goal:** the issue's "done when", on GitHub.
