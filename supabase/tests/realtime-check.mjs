@@ -1,5 +1,6 @@
 // Realtime access check (#3): live updates reach only browsers that joined
-// with a link, and stopping sharing pushes `ended` to them (#13). pgTAP
+// with a link, stopping sharing pushes `ended` to them (#13), and only they
+// can join the session's private presence channel (#15). pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -40,6 +41,42 @@ function subscribe(channel, name) {
     });
   });
 }
+
+/** Subscribes a channel and resolves with how it went (SUBSCRIBED, CHANNEL_ERROR, …), never rejecting. */
+function trySubscribe(channel) {
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => resolve("TIMED_OUT"), 10000);
+    channel.subscribe((status) => {
+      if (status === "SUBSCRIBED" || status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        clearTimeout(timer);
+        resolve(status);
+      }
+    });
+  });
+}
+
+/**
+ * Joins the session's private presence channel `presence:<id>` as the live
+ * page does (#15): keyed by the browser's user id, tracking `{ name }` once
+ * subscribed. Resolves with the join's status and the channel; a refused join
+ * is removed at once, so supabase-js doesn't keep retrying it.
+ */
+async function joinPresence(browser, sessionId, topic = `presence:${sessionId}`) {
+  const channel = browser.client.channel(topic, { config: { private: true, presence: { key: browser.userId } } });
+  // Without a presence listener, supabase-js joins with presence off, and
+  // Realtime then checks only Broadcast policies, so the join is refused.
+  channel.on("presence", { event: "sync" }, () => {});
+  const status = await trySubscribe(channel);
+  if (status !== "SUBSCRIBED") {
+    await browser.client.removeChannel(channel);
+    return { status, channel: null };
+  }
+  await channel.track({ name: browser.name });
+  return { status, channel };
+}
+
+/** The presence keys (user ids) a joined channel currently sees. */
+const presentKeys = (presence) => (presence.channel ? Object.keys(presence.channel.presenceState()) : []);
 
 /**
  * A fake teammate's browser: signs in anonymously, optionally joins with a
@@ -173,6 +210,8 @@ async function main() {
     // --- Who received what --------------------------------------------------
     const results = [];
     const check = (label, ok) => results.push({ label, ok });
+    /** Behaviour worth seeing that isn't ours to check. */
+    const notes = [];
     const got = (browser, table, type, sessionId) =>
       browser.events.some((e) => e.table === table && e.type === type && (e.row.session_id ?? e.row.id) === sessionId);
     const anyFrom = (browser, sessionId) =>
@@ -192,6 +231,38 @@ async function main() {
     check(`${eve.name}: gets nothing at all`, eve.events.length === 0);
     check(`${omar.name}: gets session B's step`, got(omar, "steps", "INSERT", b.id));
     check(`${omar.name}: gets nothing from session A`, !anyFrom(omar, a.id));
+
+    // --- Presence (#15): who's watching -----------------------------------
+    // A private channel, `presence:<id>`: policies on realtime.messages let
+    // only browsers that can view the session join it. Eve (no link yet) and
+    // Omar (another session's link) are refused, as is a topic that isn't a
+    // session id.
+    const mayaHere = await joinPresence(maya, a.id);
+    const priyaHere = await joinPresence(priya, a.id);
+    const eveHere = await joinPresence(eve, a.id);
+    const omarHere = await joinPresence(omar, a.id);
+    const omarJunk = await joinPresence(omar, a.id, "presence:not-a-session");
+    const omarPrivate = await joinPresence(omar, a.id, `session:${a.id}`); // a private join of another topic
+    await sleep(2000); // let the presence diffs arrive
+    check(`${maya.name}: joins the presence channel`, mayaHere.status === "SUBSCRIBED");
+    check(`${priya.name}: joins the presence channel (decision link)`, priyaHere.status === "SUBSCRIBED");
+    check(`${maya.name}: sees Priya watching`, presentKeys(mayaHere).includes(priya.userId));
+    check(`${priya.name}: sees Maya watching`, presentKeys(priyaHere).includes(maya.userId));
+    check(
+      `${priya.name}: sees Maya's name`,
+      priyaHere.channel?.presenceState()[maya.userId]?.[0]?.name === maya.name,
+    );
+    check(`${eve.name}: can't join session A's presence (no link)`, eveHere.status !== "SUBSCRIBED");
+    check(`${omar.name}: can't join session A's presence (other session)`, omarHere.status !== "SUBSCRIBED");
+    check(`${omar.name}: can't join a presence topic that isn't a session id`, omarJunk.status !== "SUBSCRIBED");
+    check(`${omar.name}: can't join session A's other topic as a private channel`, omarPrivate.status !== "SUBSCRIBED");
+    check(`${maya.name}: never sees Eve or Omar`, !presentKeys(mayaHere).some((k) => k === eve.userId || k === omar.userId));
+
+    // Priya leaves (closing the tab untracks the same way): Maya sees her go.
+    await priyaHere.channel?.untrack();
+    await sleep(2000);
+    check(`${maya.name}: sees Priya leave`, !presentKeys(mayaHere).includes(priya.userId));
+    await priyaHere.channel?.track({ name: priya.name });
 
     // --- Phase 2: join and revoke on live subscriptions --------------------
     // Eve joins now, on the subscription she already has. If she then gets
@@ -214,6 +285,19 @@ async function main() {
     check(`${maya.name}: gets nothing once her link is revoked`, !gotLate(maya));
     check(`${priya.name}: still gets steps (her link is live)`, gotLate(priya));
 
+    // Presence after a revoke: a new join is checked again and refused. A
+    // channel already open keeps its cached access until the browser's token
+    // changes (Supabase's docs), which is why the page leaves the channel on
+    // `stopped`. Recorded, not checked: it's Realtime's behaviour, not ours.
+    await priyaHere.channel?.track({ name: `${priya.name} (renamed)` });
+    await sleep(2000);
+    const stale = mayaHere.channel?.presenceState()[priya.userId]?.[0]?.name === `${priya.name} (renamed)`;
+    notes.push(`after her link's revoke, Maya's open presence channel ${stale ? "still sees" : "no longer sees"} Priya's updates`);
+    // A new join: close the open channel first (client.channel() would hand it back).
+    if (mayaHere.channel) await maya.client.removeChannel(mayaHere.channel);
+    const mayaAgain = await joinPresence(maya, a.id);
+    check(`${maya.name}: can't join presence again once her link is revoked`, mayaAgain.status !== "SUBSCRIBED");
+
     // --- Phase 3: the host stops sharing session A (#13) ------------------
     // stop_sharing revokes the links as it ends the session, so Priya gets no
     // update to `ended`. The trigger pushes `ended` on session:<id> instead.
@@ -227,7 +311,13 @@ async function main() {
     );
     check(`${omar.name}: gets no ended broadcast (session B is still live)`, !got(omar, "broadcast", "ended", b.id));
 
+    // Presence after a stop: nobody can join session A's channel any more.
+    if (priyaHere.channel) await priya.client.removeChannel(priyaHere.channel);
+    const priyaAgain = await joinPresence(priya, a.id);
+    check(`${priya.name}: can't join presence once sharing stops`, priyaAgain.status !== "SUBSCRIBED");
+
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
+    for (const note of notes) console.log(`note    ${note}`);
     const failed = results.filter((r) => !r.ok).length;
     console.log(failed ? `\n${failed} of ${results.length} checks failed` : `\nAll ${results.length} checks passed`);
     if (failed) {

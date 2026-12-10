@@ -221,7 +221,13 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
   - So the trigger `broadcast_session_ended` on `sessions` calls `realtime.send('{}', 'ended', 'session:<id>', false)` whenever a session's status turns `ended`, by any path.
   - The topic is public: no Realtime policies. Anyone who knows a session's id can hear that it ended (the payload is empty), and can also send `ended` on it. So the page only treats it as a hint: it reloads the session row, and only a missing row (links revoked) or `ended` means sharing stopped.
   - `realtime.send()` and `realtime.messages` are created by the Realtime service, not the database image. CI starts the database only, so there the trigger skips the send (it catches `undefined_function`; stopping still works) and pgTAP's message checks skip. `realtime-check.mjs` checks the push end to end.
-- **Presence (#15)** uses Realtime Presence, not a table.
+- **Presence (#15)** uses Realtime Presence on a private channel, not a table.
+  - **The topic is `presence:<session id>`,** separate from #13's channels. Each page tracks `{ name }` under its anonymous user id as the presence key, so one browser with several tabs counts once.
+  - **Private, so only viewers get in.** Two policies on `realtime.messages` (migration `presence_access`) let a signed-in browser receive (`select`) and track (`insert`) presence on `presence:<uuid>` only when `can_view_session(<uuid>)` is true: the same rule as every table. Anyone else is refused at join, including a browser that knows the session id but has no live link. pgTAP (`presence.test.sql`) and `realtime-check.mjs` check it.
+  - **Presence must be on when the channel joins.** Realtime checks presence policies only if the join asks for presence, which supabase-js does when a `presence` listener is set before `subscribe()`. Without one, it checks Broadcast policies only, and the join is refused.
+  - **A join is checked once.** Realtime caches the result until the browser sends a new token. A browser already in the channel keeps it after its link is revoked (seen in `realtime-check.mjs`), until its next token refresh, when Realtime re-checks and closes it. So the page leaves the channel when sharing stops.
+  - **The payload is the browser's own:** the page keys and dedupes by user id, leaves itself out, cuts names to 60 characters and renders them as text. Names are self-chosen, as everywhere else.
+  - `realtime.messages` comes from Realtime's own migrations. With the pinned CLI, a database-only start (`supabase db start`, as in CI) has it too, so pgTAP checks the policies there. The migration still creates them only if the table exists.
 
 ## Who uses what
 
@@ -235,6 +241,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #11 `/ask-teammate` | The same `ask` action as #8, with `source: "host"` and `brief.host_note`; no new table, column or function |
 | #13 live page | `join_session` with the session token and the viewer's name; Realtime on `sessions`, `steps`, `decisions` and `steers`, and the `session:<id>` Broadcast topic for stops |
 | #14 steer box | `send_steer`; delivered like #10 (a lease, then an ack) |
+| #15 presence | Realtime Presence on the private channel `presence:<session id>`, guarded by two policies on `realtime.messages` (`can_view_session`); no table |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 
 Storage for approvals (#16) and question cards (#17) is decided when those issues are built (Ali, Dec 8).
