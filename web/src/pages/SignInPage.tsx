@@ -14,8 +14,12 @@ import { primaryButton, quietButton, textInput } from './home/styles.ts'
 // the six-digit code from it, then, for a new account, its name. Afterwards
 // it goes back to `?next=` (a path on this site), or the account page.
 
-/** How long before "Send a new code" works again. */
-const RESEND_WAIT_S = 30
+/**
+ * How long before "Send a new code" works again: the hosted project's
+ * "Minimum interval per user" (Supabase, Rate Limits), so a new code is
+ * never refused as too soon.
+ */
+const RESEND_WAIT_S = 60
 
 const SEND_FAILURES: Record<SendFailure, string> = {
   'invalid-email': "That doesn't look like an email address. Check it and try again.",

@@ -115,7 +115,7 @@ test('typing moves box to box; a wrong code says so and empties the boxes', asyn
   await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText('Digit 1 of 6')))
 })
 
-test('"Send a new code" waits 30 seconds first', async () => {
+test('"Send a new code" waits 60 seconds first, as the hosted project allows', async () => {
   show()
   await toCodeStep()
   const resend = screen.getByRole('button', { name: /Send a new code in \d+ s/ }) as HTMLButtonElement
