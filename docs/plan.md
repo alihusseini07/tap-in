@@ -205,7 +205,7 @@ One round, on the working demo (#22; the mock-brief round, #12, merged into it D
 - **Stack (#2, Dec 8):**
   - **Plugin:** plain JavaScript with no npm dependencies and no build step, because installed plugins run as cloned. Hosts need Node 20+. The MCP server follows the same rule: a small hand-written stdio server, no SDK.
   - **Web:** Vite + React + TypeScript with Tailwind v4, a static app hosted on Vercel at https://tap-in-live.vercel.app (#32), deployed on every push to `main`.
-  - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno). A hosted project (`tap-in`, #32) for real use, where migrations and the function are deployed by hand (`CLAUDE.md`, "Deploying"; automating it is a follow-up).
+  - **Supabase:** the CLI's local stack for development; Edge Functions in TypeScript (Deno). A hosted project (`tap-in`, #32) for real use. A merge to `main` deploys its migrations and functions by itself (`deploy-supabase.yml`, #83; `CLAUDE.md`, "Deploying").
 
 Details: `claude-code-integration.md` (Claude Code) and `data-model.md` (Supabase).
 

@@ -1,6 +1,6 @@
 # Tap In
 
-Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); a decision's brief shows live with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the web app has one clean, rounded look in light and dark, with the live session as a full-width chat and decisions in a panel beside it that `/d/` links open (#50); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43); a viewer's note from the live page reaches Claude at its next hook, labelled as theirs, and only the host can start or stop sharing (#14); the live page shows who else is watching, through Realtime Presence on a private channel only viewers can join (#15); Write and Edit steps send their lines added and removed, counts only, so the page shows "+24 −6" (#57); while shared, every permission prompt the host gets also shows on the live page, where a viewer or the host answers it, and Tap In's hard-to-undo commands always prompt (#16); while shared, Claude's multiple-choice questions (`AskUserQuestion`) also show on the live page, a card per question, where viewers answer them, single or multi-select, or the host answers in the terminal (#17); the web app is live at https://tap-in-live.vercel.app on a hosted Supabase project, and the plugin uses it by default, so links open on any device (#32); optional accounts sign in with an email code and keep the sessions a browser joined, and `/tap-in:connect` links the host's Claude Code to their account (from the terminal, or with a code from the web), so the sessions they share are theirs (#59).
+Tap In is multiplayer for Claude Code: a team layer that lets the right teammate tap into a live Claude Code session. Built for the AXL hackathon (week of Dec 7, 2026; showcase Mon Dec 14). Status: repo scaffolded (#2); Supabase schema and access rules in place (#3); `/collaborate` starts and stops sharing (#4); prompts and tool steps are logged live (#5); secrets are redacted on the laptop, and prompts, commands, Bash output, errors and Claude's replies are sent redacted (#6); the live session page shows each step as it happens, with decisions and steers inline, and hears when sharing stops (#13); Claude's `ask_teammate` tool sends a decision brief and returns at once, starting sharing first if the host approves (#8); a decision's brief shows live with no name form (#9); a teammate answers it from the brief (tap, then confirm), and Claude gets the answer at its next hook (#10); the web app has one clean, rounded look in light and dark, with the live session as a full-width chat and decisions in a panel beside it that `/d/` links open (#50); the host's `/ask-teammate` has Claude send a brief for the current decision, with the host's own words on it as a note (#11); a shared session ends when the host quits Claude Code, and the server ends one idle for 60 minutes (#43); a viewer's note from the live page reaches Claude at its next hook, labelled as theirs, and only the host can start or stop sharing (#14); the live page shows who else is watching, through Realtime Presence on a private channel only viewers can join (#15); Write and Edit steps send their lines added and removed, counts only, so the page shows "+24 −6" (#57); while shared, every permission prompt the host gets also shows on the live page, where a viewer or the host answers it, and Tap In's hard-to-undo commands always prompt (#16); while shared, Claude's multiple-choice questions (`AskUserQuestion`) also show on the live page, a card per question, where viewers answer them, single or multi-select, or the host answers in the terminal (#17); the web app is live at https://tap-in-live.vercel.app on a hosted Supabase project, and the plugin uses it by default, so links open on any device (#32); a merge to `main` that touches `supabase/` deploys it to the hosted project by itself (#83); optional accounts sign in with an email code and keep the sessions a browser joined, and `/tap-in:connect` links the host's Claude Code to their account (from the terminal, or with a code from the web), so the sessions they share are theirs (#59).
 
 **Pitch:** pull the right person into your AI session for one decision, without making them read the whole thing or making the agent wait. And when they want the whole picture, they can join live.
 
@@ -193,6 +193,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
   - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged (`SKILL.md` and `README.md`) from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
 - `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
+- `.github/workflows/deploy-supabase.yml` — deploys migrations and Edge Functions to the hosted project on merge to `main`, then smoke-tests the function (#83); see "Deploying".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest: `userConfig` (`server_url`, defaulting to the hosted function since #32; `gated_commands`) and `network.hosts`.
@@ -279,13 +280,45 @@ claude --plugin-dir plugin --settings '{"pluginConfigs":{"tap-in@inline":{"optio
 
 For `-p` test runs, use the full `/tap-in:collaborate`. A `-p` run's share ends when the run does (SessionEnd, #43). Install it the way a host would: `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`. A `--plugin-dir` plugin's id is `tap-in@inline`; an installed one's is `tap-in@tap-in`, so use that in `pluginConfigs` for an installed copy.
 
-## Deploying (#32)
+## Deploying (#32, #83)
 
-Vercel redeploys the web app on every push to `main`. The database and the Edge Function are deployed by hand, so deploy them when a merged change touches `supabase/migrations/` or `supabase/functions/`, or the hosted page and plugin will break. Automating this is a follow-up.
+Every deploy happens on merge to `main`:
+- **The web app:** Vercel redeploys it on every push to `main`.
+- **The database and the Edge Functions:** `.github/workflows/deploy-supabase.yml` deploys them (#83).
+  - **When:** on pushes to `main` that touch `supabase/migrations/`, `supabase/functions/`, `supabase/config.toml` or the workflow itself; or by hand from the Actions tab ("Deploy Supabase" → Run workflow).
+  - **Steps:**
+    1. `supabase link`;
+    2. `supabase db push --linked --include-all --yes`, migrations first;
+    3. `supabase functions deploy --use-api`, every function, no Docker;
+    4. a smoke test: `start` must return a `https://tap-in-live.vercel.app/s/` link, and `stop` must revoke it. `stop` always runs, so a failed check leaves no live link.
+  - **Its token:** `SUPABASE_ACCESS_TOKEN`, an environment secret in the `production` environment, which only `main` can use.
+    - It's a personal access token named "tap-in GitHub Deploy", limited to the `tap-in` project. It was made Dec 10 with a **30-day expiry (about Jan 9, 2027)**. After that, runs fail at `supabase link` until it's replaced.
+    - **Permissions,** everything else No access:
+      - Project settings: read;
+      - Database: read and write;
+      - Migrations: read and write;
+      - Connection pooling: read;
+      - API keys: read;
+      - API key secrets: read;
+      - Edge Functions: read and write.
+    - `supabase link` needs both API-key rows: without the first it fails naming `api_gateway_keys_read`; without the second it's refused at `GET …/api-keys`, which returns key values.
+    - **To replace it,** at https://supabase.com/dashboard/account/tokens (tokens can't be edited):
+      1. make a new token with the same permissions;
+      2. in your own terminal, with `SUPABASE_ACCESS_TOKEN` exported, check it with `link`, `db push --linked --include-all --dry-run` and `functions deploy --use-api`;
+      3. update the environment secret;
+      4. delete the old token.
+  - **Limits:**
+    - only one deploy runs at a time, and none is cancelled halfway;
+    - it never runs on pull requests, never `config push`es, and never pushes `seed.sql`;
+    - every run adds a function version, even with no code change, because Supabase bundles it;
+    - each smoke test leaves one ended, fake `deploy-check` session.
+  - **If a run fails,** GitHub emails whoever merged. Fix forward in a new PR, or deploy by hand with the steps below.
+
+**By hand,** for a first deploy, a failed run, or a check (the same commands the workflow runs):
 
 1. **Log the CLI in once:** `supabase login`, in a terminal of its own. It needs a TTY, so `! supabase login` inside Claude Code fails. Then `supabase link --project-ref felvhjsudefownltvgub` (no database password needed).
-2. **Migrations:** `supabase db push --linked --dry-run`, then `supabase db push --linked`. Always pass `--linked`: the CLI warns that a bare `db push` will target the local database in its next major version. It never pushes `seed.sql`.
-3. **The function:** `supabase functions deploy hook --project-ref felvhjsudefownltvgub`. It reads `verify_jwt = false` from `config.toml`; `supabase functions list --project-ref felvhjsudefownltvgub` shows it.
+2. **Migrations:** `supabase db push --linked --include-all --dry-run`, then the same without `--dry-run`. Always pass `--linked`: the CLI warns that a bare `db push` will target the local database in its next major version. It never pushes `seed.sql`.
+3. **The functions:** `supabase functions deploy --project-ref felvhjsudefownltvgub --use-api`. It reads `verify_jwt = false` from `config.toml`; `supabase functions list --project-ref felvhjsudefownltvgub` shows it.
 4. **Its link base, once:** `supabase secrets set TAP_IN_WEB_URL=https://tap-in-live.vercel.app --project-ref felvhjsudefownltvgub`. It takes effect without a redeploy. The function gets `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` from the platform.
 5. **Check it:**
    - `supabase db query --linked "…"`: two presence policies on `realtime.messages`; `end-idle-sessions` in `cron.job`; `sessions`, `steps`, `decisions` and `steers` in the `supabase_realtime` publication;
@@ -299,7 +332,7 @@ Vercel redeploys the web app on every push to `main`. The database and the Edge 
     - the "Magic Link" and "Confirm signup" templates: subject `Your Tap In sign-in code`, body from `supabase/templates/sign_in.html`.
 - **Vercel** (project `tap-in`, Hobby): Root Directory `web`, with files outside it included (the lockfile is at the root); Vite preset; Node.js 24.x; `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview; Vercel Authentication on Standard Protection. Vercel's Supabase integration stays off: it would copy the secret key into Vercel. The production domain is `tap-in-live.vercel.app`; `tap-in-indol.vercel.app` redirects to it.
 
-**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42).
+**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42). The deploy workflow (`deploy-supabase.yml`, see "Deploying") isn't a check: it runs only after a merge, and `actionlint` lints it.
 
 - **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed).
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.

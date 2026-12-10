@@ -73,7 +73,7 @@ The function needs the Vercel URL (`TAP_IN_WEB_URL`), and Vercel needs the Supab
 - `CLAUDE.md`: the status line; the deployed URL; a "Deploying" section with the order (`db push`, then `functions deploy hook`, then merge to `main` for Vercel) and the checks above; the local-development override.
 - `docs/plan.md`, `docs/claude-code-integration.md` (settings prompt answered, `network.hosts`), `docs/data-model.md` (hosted rate limit, settings), `.env.example` (hosted values as placeholders).
 
-**Deploy drift is out of scope, but flagged:** Vercel redeploys on every merge to `main`, but migrations and the function don't. Until that's automated, a merged migration or function change must be deployed by hand, or the deployed page and plugin break. `axl-lab/verusiq-backend` has the pattern for automating it: `.github/workflows/deploy-migrations.yml` runs `supabase db push --db-url` on pushes to `main`, using a connection-string secret instead of an account token. A follow-up issue would copy it, plus `functions deploy`.
+**Deploy drift is out of scope, but flagged:** Vercel redeploys on every merge to `main`, but migrations and the function don't. Until that's automated, a merged migration or function change must be deployed by hand, or the deployed page and plugin break. `axl-lab/verusiq-backend` has the pattern for automating it: `.github/workflows/deploy-migrations.yml` runs `supabase db push --db-url` on pushes to `main`, using a connection-string secret instead of an account token. A follow-up issue would copy it, plus `functions deploy`. *(Done in #83: `.github/workflows/deploy-supabase.yml`.)*
 
 ## Stages
 
@@ -284,7 +284,7 @@ Steps 1–4 can be done in one go before Stage 1. Step 5 is before Stage 2.
 
 ## Out of scope
 
-- **Automating migration and function deploys on merge** (the deploy-drift note above): a follow-up issue.
+- **Automating migration and function deploys on merge** (the deploy-drift note above): done in #83.
 - A custom domain.
 - **CAPTCHA on anonymous sign-ins** (Supabase's suggestion against bots creating users). It needs a widget on the page and a `captchaToken` on `signInAnonymously`, so it's a web change, not a toggle. A possible follow-up after the showcase (Cloudflare Turnstile can run invisibly). Until then, the 300-an-hour per-IP limit caps it, and an anonymous user sees nothing without a live link.
 - A staging Supabase project; previews share the one hosted database.

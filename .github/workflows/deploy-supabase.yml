@@ -1,0 +1,84 @@
+name: Deploy Supabase
+
+# Deploys the hosted Supabase project (tap-in, felvhjsudefownltvgub) when a
+# merge to main touches it (#83). Vercel deploys the web app by itself; before
+# this, migrations and Edge Functions only went out by hand, and #17 merged
+# without them. In order:
+#   1. link the project (the CLI logs in with a temporary role: no DB password);
+#   2. push new migrations, first, since a new function can depend on them;
+#   3. deploy every Edge Function (today just hook);
+#   4. smoke-test the hook function: start returns a tap-in-live link, stop revokes it.
+#
+# Never `supabase config push`: config.toml holds the local stack's settings (#32).
+# seed.sql is local only and never pushed.
+# The manual fallback is CLAUDE.md "Deploying". Plan: docs/plans/2026-12-10-83-supabase-auto-deploy.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - supabase/migrations/**
+      - supabase/functions/**
+      - supabase/config.toml # [functions.hook] verify_jwt is read on deploy
+      - .github/workflows/deploy-supabase.yml
+  workflow_dispatch: # redeploy by hand from the Actions tab
+
+# One deploy at a time, and never cancel one halfway through.
+concurrency:
+  group: deploy-supabase
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  PROJECT_REF: felvhjsudefownltvgub
+  WEB_URL: https://tap-in-live.vercel.app
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # SUPABASE_ACCESS_TOKEN is an environment secret that only main can use.
+    environment: production
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v7
+      # The CLI ci.yml tests the migrations with, so the same one deploys them.
+      - uses: supabase/setup-cli@v3
+        with:
+          version: 2.122.0
+      - name: Link the hosted project
+        run: supabase link --project-ref "$PROJECT_REF"
+      # --include-all: a branch whose migration is dated before one already
+      # deployed (merged out of date order) would otherwise be refused.
+      - name: Push new migrations
+        run: supabase db push --linked --include-all --yes
+      # No name: every function in supabase/functions/. --use-api bundles on
+      # Supabase's side, so the runner needs no Docker.
+      - name: Deploy the Edge Functions
+        run: supabase functions deploy --project-ref "$PROJECT_REF" --use-api
+      # A fake, random session: start must return a link on the web app and
+      # stop must revoke it. Stop always runs, so a failed check never leaves
+      # a live link behind. Leaves one ended "deploy-check" session. The link
+      # itself is never printed.
+      - name: Smoke-test the hook function
+        run: |
+          hook="https://$PROJECT_REF.supabase.co/functions/v1/hook"
+          session=$(cat /proc/sys/kernel/random/uuid)
+          post() { curl -sS --max-time 30 -X POST "$hook" -H 'content-type: application/json' --data "$1" || true; }
+          start=$(post "{\"action\":\"start\",\"session_id\":\"$session\",\"project\":\"deploy-check\"}")
+          stop=$(post "{\"action\":\"stop\",\"session_id\":\"$session\"}")
+          url=$(jq -r '.url // empty' <<<"$start" 2>/dev/null || true)
+          if [[ "$url" != "$WEB_URL/s/"* ]]; then
+            reply="no reply"
+            [[ -n "$start" ]] && reply=$(jq -c 'del(.url)' <<<"$start" 2>/dev/null || echo "not JSON")
+            echo "::error::start didn't return a $WEB_URL/s/ link: $reply"
+            exit 1
+          fi
+          if [[ "$(jq -r '.links_revoked // empty' <<<"$stop" 2>/dev/null || true)" != "1" ]]; then
+            echo "::error::stop didn't revoke the link: $stop"
+            exit 1
+          fi
+          echo "start returned a $WEB_URL/s/ link, and stop revoked it."
