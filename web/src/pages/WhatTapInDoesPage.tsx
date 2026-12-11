@@ -18,7 +18,7 @@ export default function WhatTapInDoesPage() {
         while Claude keeps working. This is everything it does on your laptop, and everything it sends.
       </p>
       <p className="text-sm text-muted">
-        <Summary text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Claude Code still asks you at the moments that matter: when you type `/tap-in:collaborate`, and before Claude’s `ask_teammate` starts sharing." />
+        <Summary wrap="words" text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Claude Code still asks you at the moments that matter: when you type `/tap-in:collaborate`, and before Claude’s `ask_teammate` starts sharing." />
       </p>
       <div className="pt-4">
         <Sections />
@@ -27,7 +27,7 @@ export default function WhatTapInDoesPage() {
         <Link to="/welcome" className={`${primaryButton} inline-flex items-center`}>
           Set up Tap In
         </Link>
-        <p className="text-sm text-subtle tabular-nums">Version {TERMS_VERSION}</p>
+        <p className="text-sm text-subtle tabular-nums">Page version {TERMS_VERSION}</p>
       </div>
     </Layout>
   )

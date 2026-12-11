@@ -1,14 +1,23 @@
 import { codeSpans } from '../../lib/timeline.ts'
 import { Icon } from './icons.tsx'
 
-/** A summary, with backtick pairs as code. React text only, never HTML. */
-export function Summary({ text }: { text: string }) {
+/**
+ * A summary, with backtick pairs as code. React text only, never HTML.
+ * `wrap`: code breaks anywhere by default (long paths on the live page);
+ * `words` breaks it only when it can't fit on a line (commands, #98).
+ */
+export function Summary({ text, wrap = 'anywhere' }: { text: string; wrap?: 'anywhere' | 'words' }) {
   return (
     <>
       {codeSpans(text).map((span, i) =>
         span.code ? (
           // Inline code keeps a small radius: rounded-control would make it a pill.
-          <code key={i} className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">
+          // Never translated: auto-translate would garble commands and paths.
+          <code
+            key={i}
+            translate="no"
+            className={`rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] ${wrap === 'words' ? 'break-words' : 'wrap-anywhere'}`}
+          >
             {span.text}
           </code>
         ) : (
