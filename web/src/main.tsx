@@ -17,3 +17,4 @@ createRoot(document.getElementById('root')!).render(
     </MotionConfig>
   </StrictMode>,
 )
+// Throwaway (#94 Stage 3 check, not for merge).
