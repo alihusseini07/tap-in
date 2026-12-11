@@ -107,7 +107,7 @@ import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
-import { askRecipient, collaborateRecipient } from "./teammates.mjs";
+import { askRecipient, collaborateRecipient, pickShown, takePick, teammateLabel } from "./teammates.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -179,16 +179,29 @@ function tell(name, message) {
  * @param {Record<string, unknown>} event
  */
 async function startSharing(sessionId, event, words = "") {
-  const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  // #84: a name after the command sends the session to that teammate. The
-  // name is matched on the laptop; if it can't be, sharing doesn't start.
-  /** @type {import("./share.mjs").Recipient | undefined} */
-  let to;
+  // #84: a name or role after the command sends the session to that
+  // teammate. It's matched on the laptop; if it can't be, sharing doesn't
+  // start, and when several match, Claude asks the host which one first.
   if (words.trim()) {
-    const named = await collaborateRecipient(words);
-    if (!("to" in named)) return withHostLine(named.host, named.claude);
-    to = named.to;
+    if (typeof event.prompt_id !== "string") return null;
+    const named = await collaborateRecipient(sessionId, event.prompt_id, words);
+    if (!("to" in named)) return withHostLine("UserPromptSubmit", named.host, named.claude);
+    return shareAndSend(sessionId, event, "UserPromptSubmit", named.to);
   }
+  return shareAndSend(sessionId, event, "UserPromptSubmit");
+}
+
+/**
+ * Start sharing (or show the link if already sharing), and send the link to
+ * `to` if a teammate was named (#84): from /tap-in:collaborate's prompt, or
+ * from the host's pick in Claude's question (PostToolUse).
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ * @param {"UserPromptSubmit" | "PostToolUse"} hookEventName
+ * @param {import("./share.mjs").Recipient} [to]
+ */
+async function shareAndSend(sessionId, event, hookEventName, to) {
+  const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
   const { url, sent } = await startShareTo(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
@@ -197,37 +210,38 @@ async function startSharing(sessionId, event, words = "") {
       const already = `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now`;
       // Teammates' names are untrusted (#84): the host's line only.
       return to
-        ? withHostLine(`${already}, so it wasn't sent to ${to.name}.)`, `${already}, so it wasn't sent to the teammate the host named.)`)
-        : tell("UserPromptSubmit", `${already}.)`);
+        ? withHostLine(hookEventName, `${already}, so it wasn't sent to ${to.name}.)`, `${already}, so it wasn't sent to the teammate the host named.)`)
+        : tell(hookEventName, `${already}.)`);
     }
-    return tell(
-      "UserPromptSubmit",
-      "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
-    );
+    const down = "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.";
+    return to ? withHostLine(hookEventName, down, down) : tell(hookEventName, down);
   }
   const message = sharingMessage(url, liveShare(sessionId));
-  if (!to) return tell("UserPromptSubmit", message);
+  if (!to) return tell(hookEventName, message);
   // Teammates' names are untrusted (#84): the host's line only, never Claude's.
   const origin = new URL(url).origin;
   return sent
     ? withHostLine(
-        `${message}\nTap In sent it to ${to.name} (${to.team}). It's in their list at ${origin}.`,
+        hookEventName,
+        `${message}\nTap In sent it to ${teammateLabel(to)}. It's in their list at ${origin}.`,
         `${message}\nTap In also sent the link to the teammate the host named; it's in their Tap In list.`,
       )
     : withHostLine(
+        hookEventName,
         `${message}\nTap In couldn't send it to ${to.name}: they may have left ${to.team}, or this Claude Code was disconnected. Send them the link yourself.`,
         `${message}\nTap In couldn't send the link to the teammate the host named; the host can pass it on.`,
       );
 }
 
 /**
- * UserPromptSubmit output where the host and Claude see different words
- * (#84): the host's line can name teammates, Claude's never does.
+ * Output where the host and Claude see different words (#84): the host's
+ * line can name teammates, Claude's doesn't (but for the pick question).
+ * @param {"UserPromptSubmit" | "PostToolUse"} hookEventName
  * @param {string} host
  * @param {string} claude
  */
-function withHostLine(host, claude) {
-  return { systemMessage: host, hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: claude } };
+function withHostLine(hookEventName, host, claude) {
+  return { systemMessage: host, hookSpecificOutput: { hookEventName, additionalContext: claude } };
 }
 
 /**
@@ -387,6 +401,8 @@ async function handle(name, event) {
 
   // #16: a prompt the host got, shown on the page while shared; #17: Claude's questions too.
   if (name === "PermissionRequest") {
+    // #84: the pick question stays in the terminal: the host's answer alone picks.
+    if (event.tool_name === QUESTION_TOOL && pickShown(sessionId, event)) return null;
     if (!liveShare(sessionId)) return null;
     return event.tool_name === QUESTION_TOOL ? questionPermissionRequest(sessionId, event) : gatePermissionRequest(sessionId, event);
   }
@@ -422,9 +438,12 @@ async function handle(name, event) {
   // #16: note the call for its prompt, and force one for the hard-to-undo list;
   // after it ran, close its card on the page (#17: or a question's cards).
   const gateOutput = await gateStep(sessionId, name, event);
+  // #84: the host picked a teammate in Claude's question (before the step,
+  // so a /tap-in:collaborate pick that starts sharing sends it too).
+  const pickOutput = name === "PostToolUse" && event.tool_name === QUESTION_TOOL ? await picked(sessionId, event) : null;
   const output = await eventOutput(sessionId, name, event);
   // ask_teammate's own PostToolUse can bring an answer too (#10): keep both lines.
-  return mergeOutputs(mergeOutputs(toolOutput, gateOutput), output);
+  return mergeOutputs(mergeOutputs(mergeOutputs(pickOutput, toolOutput), gateOutput), output);
 }
 
 /**
@@ -526,15 +545,47 @@ async function promptOutput(sessionId, event) {
  */
 async function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
-  // #84: a teammate's name first sends the brief to them; the rest is the note.
+  // #84: a teammate's name or role first sends the brief to them; the rest is
+  // the note. Several matches: Claude asks the host which one first.
   const named = await askRecipient(words);
   // Kept whole: textCleaner caps raw text safely (head) before redacting it.
-  const note = keepAskCommand(sessionId, event.prompt_id, named.note, named.to);
+  const note = keepAskCommand(sessionId, event.prompt_id, named.note, named.to, { candidates: named.candidates });
   const lines = named.host ? [named.host] : [];
   if (note.length > HOST_NOTE_MAX) {
     lines.push(`Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`);
   }
+  if (named.claude) return withHostLine("UserPromptSubmit", lines.join("\n"), named.claude);
   return lines.length ? { systemMessage: lines.join("\n") } : null;
+}
+
+/**
+ * #84: PostToolUse of Claude's question, in a turn waiting for the host to
+ * pick a teammate: a /tap-in:collaborate pick starts sharing and sends; a
+ * /tap-in:ask-teammate pick is who the brief goes to. Fails open.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ * @returns {Promise<object | null>}
+ */
+async function picked(sessionId, event) {
+  try {
+    const pick = takePick(sessionId, event);
+    if (!pick) return null;
+    if ("failed" in pick) {
+      const next =
+        pick.kind === "collaborate"
+          ? "Sharing did not start. Tell the host to type /tap-in:collaborate with the teammate's full name."
+          : "Write the brief anyway if the host still wants it: it goes to no one by name, and the host passes its link on.";
+      return withHostLine("PostToolUse", pick.failed, `Tap In: no teammate was picked from that question. ${next}`);
+    }
+    if (pick.kind === "collaborate") return await shareAndSend(sessionId, event, "PostToolUse", pick.to);
+    return withHostLine(
+      "PostToolUse",
+      `Tap In will send this brief to ${teammateLabel(pick.to)}.`,
+      "Tap In: the host picked the teammate. Now write the brief and call ask_teammate once: Tap In sends it to them.",
+    );
+  } catch {
+    return null;
+  }
 }
 
 /**

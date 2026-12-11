@@ -283,11 +283,11 @@ export default {
       if (!host.data) return Response.json({ linked: false, teammates: [] });
       const { data, error } = await db.rpc("account_teammates", { p_user: host.data.user_id });
       if (error) return serverError("teammates", error);
-      const rows = (data ?? []) as { user_id: string; display_name: string; team_id: string; team_name: string }[];
+      const rows = (data ?? []) as { user_id: string; display_name: string; role: string | null; team_id: string; team_name: string }[];
       console.log(JSON.stringify({ action: "teammates", count: rows.length }));
       return Response.json({
         linked: true,
-        teammates: rows.map((r) => ({ user_id: r.user_id, name: r.display_name, team_id: r.team_id, team: r.team_name })),
+        teammates: rows.map((r) => ({ user_id: r.user_id, name: r.display_name, role: r.role, team_id: r.team_id, team: r.team_name })),
       });
     }
 

@@ -399,10 +399,14 @@ export function sweepCalls() {
  * cuts them when sent). Local only: commands/<session_id>.json, replaced by
  * the next command and deleted at that turn's Stop. Callers only say which
  * turn they're in; matching it to the command's turn happens here.
- * @typedef {{ prompt_id: string, note?: string, to?: Recipient }} AskCommand
+ * @typedef {{ prompt_id: string, note?: string, to?: Recipient, kind?: "collaborate", candidates?: Recipient[], asked?: boolean }} AskCommand
  * #84: the teammate the host named, as the server listed them (names
  * cleaned), for the consent prompt, the host's lines and the server.
- * @typedef {{ user_id: string, team_id: string, name: string, team: string }} Recipient
+ * `candidates` (#84, Ali, Dec 11): more than one teammate matched, and Claude
+ * asks the host which (a terminal-only question); `asked` once the hook saw
+ * that question shown to the host. `kind` "collaborate": the turn is
+ * /tap-in:collaborate's, waiting for the pick to start sharing.
+ * @typedef {{ user_id: string, team_id: string, name: string, team: string, role?: string }} Recipient
  */
 
 function commandsDir() {
@@ -434,16 +438,50 @@ function commandIn(/** @type {string} */ sessionId, /** @type {unknown} */ promp
  * @param {string} words the note: what the host typed after the command (and
  *   after the teammate's name, #84)
  * @param {Recipient} [to] the teammate the host named (#84)
+ * @param {{ kind?: "collaborate", candidates?: Recipient[] }} [extra] the
+ *   matches when more than one teammate matched, and whose turn it is (#84)
  */
-export function keepAskCommand(sessionId, promptId, words, to) {
+export function keepAskCommand(sessionId, promptId, words, to, { kind, candidates } = {}) {
   const path = commandPath(sessionId);
   const note = words.trim();
   /** @type {AskCommand} */
   const record = { prompt_id: promptId };
   if (note) record.note = note;
   if (to) record.to = to;
+  if (kind) record.kind = kind;
+  if (candidates?.length) record.candidates = candidates;
   if (path) writePrivate(path, record);
   return note;
+}
+
+/**
+ * #84: this turn's command, if it's waiting for the host to pick a teammate.
+ * @param {string} sessionId
+ * @param {unknown} promptId
+ * @returns {AskCommand & { candidates: Recipient[] } | null}
+ */
+export function pickCommand(sessionId, promptId) {
+  const command = commandIn(sessionId, promptId);
+  if (!command || !Array.isArray(command.candidates)) return null;
+  const candidates = command.candidates.map(recipientFrom).filter((r) => r !== null);
+  return candidates.length > 1 ? { ...command, candidates } : null;
+}
+
+/**
+ * #84: update this turn's command (the pick question was shown, or the host
+ * picked): `changes` are merged in; a key set to undefined is dropped.
+ * @param {string} sessionId
+ * @param {unknown} promptId
+ * @param {Partial<AskCommand>} changes
+ */
+export function updateCommand(sessionId, promptId, changes) {
+  const path = commandPath(sessionId);
+  const command = commandIn(sessionId, promptId);
+  if (!path || !command) return;
+  /** @type {Record<string, unknown>} */
+  const next = { ...command, ...changes };
+  for (const key of Object.keys(next)) if (next[key] === undefined) delete next[key];
+  writePrivate(path, next);
 }
 
 /**
@@ -456,7 +494,8 @@ export function keepAskCommand(sessionId, promptId, words, to) {
  */
 export function hostMarkFor(sessionId, promptId) {
   const command = commandIn(sessionId, promptId);
-  if (!command) return null;
+  // #84: a /tap-in:collaborate turn waiting for a pick isn't a brief's turn.
+  if (!command || command.kind === "collaborate") return null;
   /** @type {{ source: "host", host_note?: string, to?: Recipient }} */
   const mark = { source: "host" };
   if (typeof command.note === "string" && command.note) mark.host_note = command.note;
@@ -475,7 +514,10 @@ export function recipientFrom(value) {
   const { user_id, team_id, name, team } = value;
   if (typeof user_id !== "string" || !UUID.test(user_id) || typeof team_id !== "string" || !UUID.test(team_id)) return null;
   if (typeof name !== "string" || !name || typeof team !== "string" || !team) return null;
-  return { user_id, team_id, name: name.slice(0, 60), team: team.slice(0, 60) };
+  const role = typeof value.role === "string" && value.role ? value.role.slice(0, 40) : undefined;
+  return role
+    ? { user_id, team_id, name: name.slice(0, 60), team: team.slice(0, 60), role }
+    : { user_id, team_id, name: name.slice(0, 60), team: team.slice(0, 60) };
 }
 
 /** Stop: the command's turn is over, so its raw note goes. Another turn's Stop leaves it. */
