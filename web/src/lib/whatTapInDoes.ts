@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 2
+export const TERMS_VERSION = 3
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -24,7 +24,10 @@ export const isCurrent = (version: number | null | undefined): boolean =>
 /** What changed in each version, for an account that agreed to an older one. */
 export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],
-  2: [
+  // #80: a gated Bash command's approval also sends Claude's description of it.
+  2: ['A permission prompt for a Bash command now also sends Claude’s own description of what the command does, and while you share, Tap In asks Claude to make that description say what it changes and whether it can be undone.'],
+  // #84: sending to a teammate or a team, roles, email invites.
+  3: [
     'Sending to a teammate or a whole team: `/tap-in:collaborate <who>` and `/tap-in:ask-teammate <who>`, by name, role or team, look up your teammates and teams first, sending your device key, before anything is shared.',
     'When several match, Claude asks you which one, in the terminal only; their names and roles are in that question.',
     'A session or brief you send this way shows on that teammate’s (or the team’s) Tap In page, and the brief says it was sent.',
@@ -111,7 +114,7 @@ export const SECTIONS: Section[] = [
       },
       'The full text of your prompts, Bash output, a failed tool’s error, and Claude’s final reply each turn.',
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
-      'Permission prompts: the question, why you’re asked, and for Bash the whole command (only the path for file edits).',
+      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
       'Decision briefs, and your note from `/tap-in:ask-teammate`.',
       'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',

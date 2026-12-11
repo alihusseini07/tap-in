@@ -4,6 +4,7 @@ import { didNotFinish, groupLabel, stepIcon, stepWords } from '../../lib/steps.t
 import type { Step } from '../../lib/timeline.ts'
 import { formatDuration, formatElapsed } from './format.ts'
 import { Icon } from './icons.tsx'
+import Markdown from './Markdown.tsx'
 import { Folded, Summary } from './parts.tsx'
 import SharingLine from './SharingLine.tsx'
 import { useNow } from './useNow.ts'
@@ -51,7 +52,11 @@ function Reply({ step }: { step: Step }) {
         <span aria-hidden className="size-2 rounded-full bg-claude" />
         Claude
       </p>
-      <p className="max-w-[72ch] break-words whitespace-pre-wrap text-pretty">{fullText(step)}</p>
+      {/* #80: Markdown, a safe subset (Markdown.tsx); host prompts and notes stay plain text. */}
+      {/* Wider than a reading column (Ali, Dec 11: lines went on too short). */}
+      <div className="max-w-[110ch]">
+        <Markdown text={fullText(step)} />
+      </div>
     </div>
   )
 }

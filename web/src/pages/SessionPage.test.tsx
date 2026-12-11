@@ -541,6 +541,80 @@ describe('the session page', () => {
     expect(live()).toBe('Run npm publish? The host stopped it in their terminal.')
   })
 
+  /** Show the page, and a way to change its live state in place, as Realtime does. */
+  function showLive(state: Partial<LiveState>) {
+    const view = show(state)
+    return (next: Partial<LiveState>) => {
+      liveState = { ...liveState, ...next }
+      view.rerender(
+        <MemoryRouter initialEntries={['/s/fake-token']}>
+          <Routes>
+            <Route path="/s/:token" element={<SessionPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+  }
+  const second = () => decision({ id: '00000000-0000-4000-8000-0000000000d3', kind: 'approval', options: [], question: 'Run `git push`?' })
+
+  const banner = () => screen.queryByRole('region', { name: 'New ask' })
+
+  test('#80: a new ask shows in a banner, and opens nothing by itself; the first load shows none; answered, it goes', async () => {
+    const update = showLive({ timeline: withRows({ decisions: [decision({})] }) })
+    expect(banner()).toBeNull()
+    const box = screen.getByRole('textbox', { name: /note/i })
+    box.focus()
+    update({ timeline: withRows({ decisions: [decision({}), second()] }) })
+    expect(within(banner()!).getByText('Approval needed')).toBeTruthy()
+    expect(banner()!.textContent).toContain('git push')
+    // #80 review: how many more wait (the first decision is still open), and the ask's status.
+    expect(banner()!.textContent).toContain('1 more waiting')
+    expect(banner()!.textContent).toContain('Claude is waiting.')
+    expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
+    expect(document.activeElement).toBe(box)
+    update({ timeline: withRows({ decisions: [decision({}), { ...second(), status: 'answered', answer: 'approve', answered_by: 'Noor' }] }) })
+    await waitFor(() => expect(banner()).toBeNull())
+  })
+
+  test('#80: Answer opens the panel on the ask; dismissed, the banner stays gone until the next ask', async () => {
+    const update = showLive({ timeline: withRows({ decisions: [] }) })
+    update({ timeline: withRows({ decisions: [decision({})] }) })
+    const dismiss = within(banner()!).getByRole('button', { name: 'Dismiss new ask' })
+    dismiss.focus()
+    fireEvent.click(dismiss)
+    await waitFor(() => expect(banner()).toBeNull())
+    // #80 review: focus goes to the note box, not the top of the page.
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: /note/i }))
+    update({ timeline: withRows({ decisions: [decision({ note: 'an update to the same ask' })] }) })
+    expect(banner()).toBeNull()
+    update({ timeline: withRows({ decisions: [decision({}), second()] }) })
+    fireEvent.click(within(banner()!).getByRole('button', { name: 'Answer' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByRole('heading', { level: 2 }).textContent).toContain('git push')
+  })
+
+  test('#80: with the panel open there is no banner, and the panel stays on what the viewer is reading', () => {
+    const update = showLive({ timeline: withRows({ decisions: [decision({})] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))
+    update({ timeline: withRows({ decisions: [decision({}), second()] }) })
+    expect(banner()).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Decision' })).getByRole('heading', { level: 2 }).textContent).toContain('One-step')
+  })
+
+  test('#80, phones: the same banner; Answer opens the full-screen panel', () => {
+    const matchMedia = window.matchMedia
+    window.matchMedia = ((query: string) => ({ matches: false, media: query, addEventListener: () => {}, removeEventListener: () => {} })) as never
+    try {
+      const update = showLive({ timeline: withRows({ decisions: [] }) })
+      update({ timeline: withRows({ decisions: [second()] }) })
+      expect(screen.queryByRole('dialog', { name: 'Decision' })).toBeNull()
+      fireEvent.click(within(banner()!).getByRole('button', { name: 'Answer' }))
+      expect(screen.getByRole('dialog', { name: 'Decision' })).toBeTruthy()
+    } finally {
+      window.matchMedia = matchMedia
+    }
+  })
+
   test('answering from the panel sends under the joined name', async () => {
     sent.length = 0
     show({ timeline: withRows({ decisions: [decision({})] }) })

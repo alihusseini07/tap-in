@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { platformName } from "../scripts/account.mjs";
+import { unwrap } from "./blocks.mjs";
 
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 
@@ -134,6 +135,8 @@ function runHook(/** @type {string} */ name, /** @type {string} */ input, url = 
   });
 }
 const out = (/** @type {string} */ s) => JSON.parse(s);
+/** #80: the heading of the host's block (NO_COLOR), its bar taken off. */
+const heading = (/** @type {string} */ stdout) => String(out(stdout).systemMessage.split("\n")[1]).replace(/^▌ /, "");
 
 // ---------------------------------------------------------------------------
 // /tap-in:connect
@@ -165,14 +168,17 @@ test("/tap-in:connect when already linked: says the new link replaces the earlie
   freshHome();
   seedDeviceKey(fakeDeviceKey("o"));
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
-  assert.match(out(r.stdout).systemMessage, /This replaces this Claude Code's earlier link\./);
+  assert.match(unwrap(out(r.stdout).systemMessage), /This replaces this Claude Code's earlier link\./);
 });
 
 test("/tap-in:connect: the link stands on its own line and is copied to the clipboard; Claude is told it's there", async () => {
   freshHome();
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }));
   const o = out(r.stdout);
-  assert.ok(o.systemMessage.split("\n").includes(`▌ ${CONNECT_URL}  copied to your clipboard`), "the link is a line of its own");
+  const lines = o.systemMessage.split("\n");
+  const at = lines.indexOf(`▌ ${CONNECT_URL}`);
+  assert.ok(at > 0, "the link is a line of its own");
+  assert.equal(lines[at + 1], "▌ Copied to your clipboard.", "then that it's copied (#80: its own line)");
   assert.equal(clipboard(), CONNECT_URL);
   assert.match(o.hookSpecificOutput.additionalContext, /in the host's clipboard/);
   assert.ok(!o.hookSpecificOutput.additionalContext.includes(CONNECT_URL));
@@ -291,7 +297,8 @@ test("/tap-in:collaborate with no key: start sends none, and the message names n
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
   assert.equal(requests[0]?.body.action, "start");
   assert.equal(requests[0]?.body.device_key, undefined);
-  assert.match(out(r.stdout).systemMessage, /^Tap In is sharing this session\. /);
+  assert.equal(heading(r.stdout), "Tap In is sharing this session");
+  assert.match(out(r.stdout).hookSpecificOutput.additionalContext, /^Tap In is sharing this session\. /);
 });
 
 test("/tap-in:collaborate with a linked key: start sends it, and the host is told whose account", async () => {
@@ -302,7 +309,8 @@ test("/tap-in:collaborate with a linked key: start sends it, and the host is tol
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
   assert.equal(requests[0]?.body.device_key, key);
   const o = out(r.stdout);
-  assert.match(o.systemMessage, /^Tap In is sharing this session as Ali Fake\. /, "control characters become spaces");
+  assert.equal(heading(r.stdout), "Tap In is sharing this session as Ali Fake", "control characters become spaces");
+  assert.match(o.hookSpecificOutput.additionalContext, /^Tap In is sharing this session as Ali Fake\. /);
   const share = JSON.parse(readFileSync(shareFile(), "utf8"));
   assert.equal(share.linked, true);
   assert.equal(share.host_name, "Ali Fake");
@@ -313,14 +321,14 @@ test("a linked account with no name: 'as your Tap In account'", async () => {
   seedDeviceKey(fakeDeviceKey("n"));
   linkedAs = { linked: true, host_name: null };
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
-  assert.match(out(r.stdout).systemMessage, /^Tap In is sharing this session as your Tap In account\. /);
+  assert.equal(heading(r.stdout), "Tap In is sharing this session as your Tap In account");
 });
 
 test("a key the server doesn't know (not approved yet): shares as before", async () => {
   freshHome();
   seedDeviceKey(fakeDeviceKey("p"));
   const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
-  assert.match(out(r.stdout).systemMessage, /^Tap In is sharing this session\. /);
+  assert.equal(heading(r.stdout), "Tap In is sharing this session");
   assert.equal(JSON.parse(readFileSync(shareFile(), "utf8")).linked, undefined);
 });
 

@@ -217,7 +217,8 @@ const prompt = (/** @type {string} */ text) => event("UserPromptSubmit", { promp
 function runHook(/** @type {string} */ name, /** @type {string} */ input) {
   return new Promise((resolve) => {
     const child = spawn(process.execPath, [hookMjs, name], {
-      env: { ...process.env, TAP_IN_HOME: home || freshHome(), NO_COLOR: "1", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484" },
+      // #80's blocks wrap at the terminal's width: wide, so a line stays whole here.
+      env: { ...process.env, TAP_IN_HOME: home || freshHome(), NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484" },
     });
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -250,7 +251,8 @@ test("/tap-in:collaborate Noor Khan: looks up with the device key only, then sha
   assert.equal(existsSync(shareFile()), true);
   const host = out(r.stdout).systemMessage;
   assert.match(host, /Tap In is sharing this session as Ali \(fake\)/);
-  assert.match(host, /Tap In sent it to Noor Khan, Designer \(Design\)\. It's in their list at http:\/\/localhost:5173\./);
+  assert.match(host, /Sent to Noor Khan, Designer \(Design\)/);
+  assert.match(host, /It's on their Tap In home page at http:\/\/localhost:5173\./);
   assert.match(forClaude(r.stdout), /sent the link to the teammate the host named/);
   assert.match(forClaude(r.stdout), new RegExp(SHARE_URL.replace(/[/.]/g, "\\$&")));
   noNames(forClaude(r.stdout));
@@ -303,7 +305,8 @@ test("/tap-in:collaborate Kai, the server couldn't send it: shares, and says so"
   sendWorks = false;
   const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"));
   assert.equal(existsSync(shareFile()), true);
-  assert.match(out(r.stdout).systemMessage, /Tap In couldn't send it to Kai \(Design\): they may have left Design/);
+  assert.match(out(r.stdout).systemMessage, /Couldn't send it to Kai \(Design\)/);
+  assert.match(out(r.stdout).systemMessage, /They may have left Design/);
   assert.match(forClaude(r.stdout), /couldn't send the link to the teammate the host named/);
   noNames(forClaude(r.stdout));
 });
@@ -314,7 +317,7 @@ test("/tap-in:collaborate Kai, already shared, start fails after the lookup: the
   mode = "start-down";
   const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"));
   assert.deepEqual(requests.map((b) => b.action), ["teammates", "start"]);
-  assert.match(out(r.stdout).systemMessage, /already sharing this session.*so it wasn't sent to Kai/);
+  assert.match(out(r.stdout).systemMessage, /so it wasn't sent to Kai \(Design\)/);
   assert.match(forClaude(r.stdout), /already sharing this session/);
   noNames(forClaude(r.stdout));
 });
@@ -346,7 +349,7 @@ test("/tap-in:ask-teammate Kai <note>: keeps the teammate and the rest as the no
     note: "one page or a wizard?",
     to: { user_id: KAI, team_id: DESIGN, name: "Kai", team: "Design" },
   });
-  assert.equal(out(r.stdout).systemMessage, "Tap In will send this brief to Kai (Design).");
+  assert.match(out(r.stdout).systemMessage, /Tap In will send this brief to Kai \(Design\)\./);
   assert.equal(out(r.stdout).hookSpecificOutput, undefined, "nothing for Claude");
 });
 
@@ -400,7 +403,7 @@ test("a named brief with ask_prompt always: the prompt names the teammate and te
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const hso = out(r.stdout).hookSpecificOutput;
   assert.equal(hso.permissionDecision, "ask");
-  assert.equal(hso.permissionDecisionReason, "Tap In: send a brief to Kai (Design)? It shows in their Tap In list. Your note goes with it.");
+  assert.equal(hso.permissionDecisionReason, "Tap In: send a brief to Kai (Design)?\n• It shows on their Tap In pages.\n• Your note goes with it.");
 });
 
 test("a named brief that starts sharing: the prompt names the teammate and says it starts sharing", async () => {
@@ -429,7 +432,8 @@ test("PostToolUse of a delivered named brief: says it was sent, with the link", 
   mkdirSync(join(home, "calls"), { recursive: true });
   writeFileSync(callFile(), JSON.stringify({ session_id: SESSION, sent: { who: "a teammate", brief_url: BRIEF_URL, to_name: "Kai", delivered: true } }));
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
-  assert.equal(out(r.stdout).systemMessage, `Tap In: sent the brief to Kai. It's in their Tap In list; you can also pass on this link: ${BRIEF_URL}`);
+  assert.match(out(r.stdout).systemMessage, /Brief sent to Kai/);
+  assert.ok(out(r.stdout).systemMessage.includes(`You can also pass on this link: ${BRIEF_URL}`));
 });
 
 test("PostToolUse of a named brief the server couldn't send: says so, with the link to pass on", async () => {
@@ -438,8 +442,8 @@ test("PostToolUse of a named brief the server couldn't send: says so, with the l
   mkdirSync(join(home, "calls"), { recursive: true });
   writeFileSync(callFile(), JSON.stringify({ session_id: SESSION, sent: { who: "a teammate", brief_url: BRIEF_URL, to_name: "Kai", delivered: false } }));
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
-  assert.match(out(r.stdout).systemMessage, /^Tap In: brief ready, but it couldn't be sent to Kai/);
-  assert.match(out(r.stdout).systemMessage, new RegExp(`Send them this link: ${BRIEF_URL.replace(/[/.]/g, "\\$&")}$`));
+  assert.match(out(r.stdout).systemMessage, /Brief ready, but it couldn't be sent to Kai/);
+  assert.ok(out(r.stdout).systemMessage.includes(`Send them this link: ${BRIEF_URL}`));
 });
 
 // ---------------------------------------------------------------------------
@@ -492,7 +496,7 @@ test("the pick question is kept off the live page, and the host's terminal answe
   assert.equal(start.to, NOOR_A);
   assert.equal(start.team_id, ENG);
   assert.equal(existsSync(shareFile()), true);
-  assert.match(out(r.stdout).systemMessage, /Tap In sent it to Noor Ali, Designer \(Eng\)/);
+  assert.match(out(r.stdout).systemMessage, /Sent to Noor Ali, Designer \(Eng\)/);
   noNames(forClaude(r.stdout));
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).candidates, undefined, "the turn no longer waits");
 });
@@ -541,7 +545,7 @@ test("/tap-in:ask-teammate designer <note>: the pick becomes who the brief goes 
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).note, "one page or a wizard?");
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
   const r2 = await runHook("PostToolUse", picked("Noor Khan, Designer (Design)"));
-  assert.match(out(r2.stdout).systemMessage, /Tap In will send this brief to Noor Khan, Designer \(Design\)\./);
+  assert.match(out(r2.stdout).systemMessage, /Tap In will send this brief to Noor Khan, Designer \(Design\)/);
   noNames(forClaude(r2.stdout));
   await runHook("PreToolUse", askEvent("PreToolUse"));
   assert.equal(JSON.parse(readFileSync(callFile(), "utf8")).to.user_id, NOOR_K);
@@ -567,7 +571,7 @@ test("/tap-in:collaborate design: sends the session to the whole team (team_id, 
   const start = requests.find((b) => b.action === "start") ?? {};
   assert.equal(start.team_id, DESIGN);
   assert.equal("to" in start, false);
-  assert.match(out(r.stdout).systemMessage, /Tap In sent it to Everyone on Design\./);
+  assert.match(out(r.stdout).systemMessage, /Sent to Everyone on Design/);
   noNames(forClaude(r.stdout));
 });
 
@@ -582,7 +586,7 @@ test("/tap-in:ask-teammate eng <note>: the brief goes to the whole team; the cal
   freshHome();
   seedShare();
   const r = await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate eng tabs or spaces?"));
-  assert.match(out(r.stdout).systemMessage, /^Tap In will send this brief to Everyone on Eng\./);
+  assert.match(out(r.stdout).systemMessage, /Tap In will send this brief to Everyone on Eng\./);
   assert.deepEqual(JSON.parse(readFileSync(commandFile(), "utf8")).to, { team_id: ENG, name: "Eng", team: "Eng", whole: true });
   await runHook("PreToolUse", askEvent("PreToolUse"));
   assert.deepEqual(JSON.parse(readFileSync(callFile(), "utf8")).to, { team_id: ENG, name: "Eng", team: "Eng", whole: true });

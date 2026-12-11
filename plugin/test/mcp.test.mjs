@@ -18,6 +18,7 @@ import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOST_NOTE_MAX, prepareAsk, prepareHostNote } from "../scripts/brief.mjs";
+import { DESCRIBE_COMMANDS } from "../scripts/share.mjs";
 
 const mcpMjs = fileURLToPath(new URL("../scripts/mcp.mjs", import.meta.url));
 
@@ -319,6 +320,7 @@ test("shared: one ask request holding every brief field; the reply says Brief re
   assert.ok(reply.includes(BRIEF_URL), "the reply carries the brief link");
   assert.match(reply, /Don't make this decision yourself; continue with work that doesn't depend on it\./);
   assert.doesNotMatch(reply, /started sharing/);
+  assert.ok(!reply.includes(DESCRIBE_COMMANDS), "already shared: the host's prompts carry it (#80)");
 
   // For the PostToolUse hook's line.
   const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
@@ -444,6 +446,7 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
   assert.match(reply, /started sharing this session/);
   assert.match(reply, /\/tap-in:stop-sharing/);
+  assert.ok(reply.endsWith(DESCRIBE_COMMANDS), "describe Bash calls from now on (#80)");
   const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: SHARE_URL });
 });

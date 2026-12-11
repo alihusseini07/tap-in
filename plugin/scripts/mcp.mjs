@@ -31,6 +31,7 @@ import { createInterface } from "node:readline";
 import { TOOLS, isObject, prepareAsk, prepareHostNote } from "./brief.mjs";
 import {
   COMMAND_TIMEOUT_MS,
+  DESCRIBE_COMMANDS,
   UUID,
   forWhom,
   httpUrl,
@@ -158,6 +159,8 @@ async function askTeammate(args, toolUseId) {
   if (started) {
     lines.push(
       `Tap In started sharing this session for the brief: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
+      // #80: the host's next prompt says it too; this covers the rest of this turn.
+      DESCRIBE_COMMANDS,
     );
   }
   return result(lines.join("\n"));

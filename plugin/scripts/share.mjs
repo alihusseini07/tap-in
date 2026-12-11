@@ -23,7 +23,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { redact } from "./redact.mjs";
-import { viewerName } from "./text.mjs";
+import { TONE, block, bold, dim, viewerName } from "./text.mjs";
 
 /** Longest starting or stopping may take (the first call can be a cold start). */
 export const COMMAND_TIMEOUT_MS = 6000;
@@ -234,19 +234,38 @@ export function viewersCan() {
  * What sharing sends, for the host's messages (#6; #78: the project's skills,
  * so viewers can pick one).
  */
+/**
+ * #80: for Claude only, on every host prompt while shared (and when
+ * ask_teammate starts sharing). Claude writes a Bash call's description
+ * before any hook sees the call, so it has to be asked ahead of time. The
+ * description is what an approval card shows as "What it does".
+ */
+export const DESCRIBE_COMMANDS =
+  "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they're asked to approve the command.";
+
 export const SHARED_WHAT =
   "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
 
 /**
  * What the host is told when sharing starts, by /collaborate or ask_teammate.
  * A linked Claude Code (#59) names the account it shares as, so a laptop
- * linked to the wrong account shows at once.
+ * linked to the wrong account shows at once. `host` is a green block for the
+ * terminal (#80); `claude` the same news in plain words, for Claude's context.
  * @param {string} url
  * @param {Share | null} [share] the stored share, for the account
+ * @returns {{ host: string, claude: string }}
  */
 export function sharingMessage(url, share) {
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
-  return `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+  return {
+    host: block(TONE.on, `Tap In is sharing this session${as}`, [
+      ["Link: ", bold(url)],
+      `Anyone with it can ${viewersCan()}.`,
+      [dim(`Shared, with secrets redacted: ${SHARED_WHAT}.`)],
+      [dim("Stop with /tap-in:stop-sharing")],
+    ]),
+    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+  };
 }
 
 // ---------------------------------------------------------------------------
