@@ -296,6 +296,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - Not acted on: two files over 400 lines grew (`hook.mjs` 550 → 602, `SessionPage.tsx` 393 → 418), to say in the PR; a Node 20 container flake that main shows too; the validator's missing LICENSE and icon notes, from main.
 - **Round 3 (the last, Ali's limit):** nothing blocking. Fixed: this doc's stale lines (success criterion 5, Approach §4, the Markdown paths, the open questions' answers, and Stage 2's "not checked yet", which Ali's session settled), and `TAP_IN_COLUMNS` in CLAUDE.md. For the PR description: `SessionPage.tsx` 393 → 418 and `hook.mjs` 550 → 602 lines; the bundle (265 kB gzipped, Vite's 500 kB warning), with loading `Markdown` lazily as the follow-up. The Node 20 job can flake under load, as on main.
 
+**`/pr-architecture-review` (Dec 11):** three Strong findings and two Worth exploring. Ali: do the Strong ones, and the others if they're worth it.
+- **Done (Strong):**
+  - `stoppedMessage` builds every stop message, the resume's confirmed one included, with the same output;
+  - `LINKS_MAY_STILL_OPEN` is one sentence, not two;
+  - `useNewAsk` returns the ask's id, not a copy of the row that falls behind.
+- **Done (Worth exploring):** "Question answered" (`question.mjs`) and "Decision answered" (`answers.mjs`) share `answeredBlock`, with the question's longest length passed in (200 and 150, as before). #78's exact colour tests pass unchanged.
+- **Not done (Worth exploring):** one tracker of the decisions already seen, shared by `useNewAsk` and `useAnnouncements`. They differ once sharing stops, so it likely wouldn't be smaller.
+
+**Small tweak (Ali, Dec 11):** the top bar's "Sharing stopped" pill is red (the `danger` tokens), like the Live pill's green. Checked in light and dark.
+
 ## Tests first
 
 - `plugin/test/gate.test.mjs`: `does` in the approval's brief, redacted, cut, Bash only, fail closed.

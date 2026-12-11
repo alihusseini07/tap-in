@@ -232,7 +232,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   )
   const split = Boolean(panel && wide)
   // #80: the new ask, while it still needs an answer and isn't dismissed, and the panel is closed.
-  const askNow = asked ? state.timeline.decisions.get(asked.decision.id) : undefined
+  const askNow = asked ? state.timeline.decisions.get(asked.id) : undefined
   const banner = !selected && !stopped && asked && asked.count !== dismissedAsk && askNow && awaitingAnswer(askNow, now) ? askNow : null
   return (
     // An app shell: the chat scrolls inside its own pane, so with the panel
@@ -411,7 +411,8 @@ function Header({ state }: { state: LiveState }) {
         </span>
       )}
       {state.status === 'stopped' && (
-        <span className="shrink-0 rounded-full border border-border bg-fill px-2 py-0.5 text-xs font-medium text-muted">Sharing stopped</span>
+        // Red, like the Live pill's green (#80, Ali, Dec 11).
+        <span className="shrink-0 rounded-full border border-danger-border bg-danger-soft px-2 py-0.5 text-xs font-medium text-danger-text">Sharing stopped</span>
       )}
     </div>
   )

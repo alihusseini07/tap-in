@@ -159,10 +159,9 @@ const SERVER_ENDED = () => block(TONE.warn, "Sharing ended: no activity from Cla
   [dim("Run /tap-in:collaborate to share this session again; teammates' answers and notes still waiting reach Claude then.")],
 ]);
 
+/** After "It " for the host's block, or ", but " in Claude's sentence (stoppedMessage). */
 const LINKS_MAY_STILL_OPEN =
-  "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
-const LINKS_MAY_STILL_OPEN_HOST =
-  "It couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
+  "couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
 
 /**
  * A message for the host, plus the same news for Claude, so the skill can
@@ -180,15 +179,22 @@ function tell(name, host, claude) {
   };
 }
 
-/** #80: the host's block and Claude's words for a stop that the server confirmed or couldn't. */
+/**
+ * #80: the host's block and Claude's words for a stop that the server
+ * confirmed or couldn't: by /tap-in:stop-sharing, or `when` it was resumed.
+ * After a resume, the host's next step is sharing again, so a confirmed
+ * stop says that instead of what stopping means.
+ */
 function stoppedMessage(/** @type {boolean} */ confirmed, /** @type {string} */ when = "") {
+  const after = when ? ` ${when}` : "";
   if (confirmed) {
-    const claude = `Tap In stopped sharing${when ? ` this session ${when}` : ""}. Its links no longer open, and nothing more is sent.`;
-    return { host: block(TONE.off, `Tap In stopped sharing${when ? ` ${when}` : ""}`, ["Its links no longer open, and nothing more is sent."]), claude };
+    const what = `Tap In stopped sharing${when ? ` this session${after}` : ""}`;
+    const line = when ? [dim("Run /tap-in:collaborate to share it again.")] : "Its links no longer open, and nothing more is sent.";
+    return { host: block(TONE.off, what, [line]), claude: `${what}. Its links no longer open, and nothing more is sent.` };
   }
   return {
-    host: block(TONE.warn, `Tap In stopped sending from this session${when ? ` ${when}` : ""}`, [LINKS_MAY_STILL_OPEN_HOST]),
-    claude: `Tap In stopped sending from this session${when ? ` ${when}` : ""}, ${LINKS_MAY_STILL_OPEN}`,
+    host: block(TONE.warn, `Tap In stopped sending from this session${after}`, [`It ${LINKS_MAY_STILL_OPEN}`]),
+    claude: `Tap In stopped sending from this session${after}, but ${LINKS_MAY_STILL_OPEN}`,
   };
 }
 
@@ -260,9 +266,7 @@ async function sessionStart(sessionId, event) {
   let output = null;
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
-    const message = confirmed
-      ? block(TONE.off, "Tap In stopped sharing this session when it was resumed", [[dim("Run /tap-in:collaborate to share it again.")]])
-      : stoppedMessage(false, "when it was resumed").host;
+    const message = stoppedMessage(confirmed, "when it was resumed").host;
     // Claude Code doesn't show SessionStart's systemMessage on resume (#4,
     // Stage 4), so the next prompt shows it too.
     writeNotice(sessionId, message);

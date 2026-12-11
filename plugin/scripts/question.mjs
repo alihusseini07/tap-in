@@ -27,8 +27,7 @@
 
 import { callFiles, post } from "./share.mjs";
 import { cut, str, textCleaner } from "./steps.mjs";
-import { TONE, block, bold } from "./text.mjs";
-import { viewerName, viewerText } from "./answers.mjs";
+import { answeredBlock, viewerName, viewerText } from "./answers.mjs";
 import { findCall } from "./gate.mjs";
 import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
@@ -260,29 +259,22 @@ export async function questionPermissionRequest(sessionId, event) {
 }
 
 /**
- * #80 (Ali, Dec 11): the host sees what the viewers picked, in the magenta
- * of a teammate's answer to a decision: per question, Q: and A:, who picked
- * it when several people answered, and their note. The question and labels
- * are Claude's own; names and notes were cleaned when the answers came in.
+ * #80 (Ali, Dec 11): the host sees what the viewers picked, in a decision
+ * answer's block (answers.mjs): per question, its pick, who picked it when
+ * several people answered, and their note. The question and labels are
+ * Claude's own; names and notes were cleaned when the answers came in.
  * @param {Record<string, unknown>[]} questions
  * @param {{ name: string, note: string | null }[]} by
  * @param {Record<string, string>} delivered
  */
-function answeredBlock(questions, by, delivered) {
-  const label = (/** @type {string} */ text) => ({ text, code: `1;95` });
+function questionsAnswered(questions, by, delivered) {
   const several = new Set(by.map((b) => b.name)).size > 1;
-  const heading = questions.length > 1 ? "Questions answered" : "Question answered";
-  return block(TONE.answer, [{ text: heading, code: `1;${TONE.answer}` }, ` · ${names(by.map((b) => b.name))}, on Tap In's live page`], questions.flatMap((q, i) => {
-    const text = str(q.question) ?? "";
+  const rows = questions.map((q, i) => {
+    const question = str(q.question) ?? "";
     const who = by[i] ?? { name: "A viewer", note: null };
-    /** @type {import("./text.mjs").BlockLine[]} */
-    const lines = [
-      [label("Q:"), ` ${cut(text, 200)}`],
-      [label("A:"), " ", bold(cut(delivered[text] ?? "", 200)), ...(several ? [` · ${who.name}`] : [])],
-    ];
-    if (who.note) lines.push([label("Note:"), ` "${cut(who.note, 150)}"`]);
-    return lines;
-  }));
+    return { question, answer: cut(delivered[question] ?? "", 200), who: several ? who.name : undefined, note: who.note };
+  });
+  return answeredBlock(questions.length > 1 ? "Questions answered" : "Question answered", names(by.map((b) => b.name)), rows, 200);
 }
 
 /** "Noor", "Noor and Sam", "Noor, Sam and Kai". */
@@ -325,7 +317,7 @@ export async function questionRan(sessionId, event, shared) {
       return `- "${cut(text, 200)}": ${who.name} answered "${delivered[text] ?? ""}".${said}`;
     });
     return {
-      systemMessage: answeredBlock(originals(input), by, delivered),
+      systemMessage: questionsAnswered(originals(input), by, delivered),
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
         additionalContext: [
