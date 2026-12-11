@@ -5,6 +5,7 @@ import HomePage from './pages/HomePage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import SessionPage from './pages/SessionPage.tsx'
 import SignInPage from './pages/SignInPage.tsx'
+import WelcomePage from './pages/WelcomePage.tsx'
 import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 
 // Page URLs (#2):
@@ -16,6 +17,8 @@ import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 //   /account    the account: its name, linked Claude Code, sign out (#59)
 //   /connect/<token>  /tap-in:connect's link: approve linking Claude Code to
 //               your account (#59)
+//   /welcome    setting up Claude Code: agree, install, connect, try it;
+//               a new account lands here after signing up (#98)
 //   /what-tap-in-does  everything the plugin does and sends, readable signed
 //               out; what an account agrees to (#98)
 export default function App() {
@@ -29,6 +32,7 @@ export default function App() {
       <Route path="/sign-in" element={<SignInPage />} />
       <Route path="/account" element={<AccountPage />} />
       <Route path="/connect/:token" element={<ConnectPage />} />
+      <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/what-tap-in-does" element={<WhatTapInDoesPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

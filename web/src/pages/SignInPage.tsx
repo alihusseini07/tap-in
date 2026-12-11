@@ -1,9 +1,20 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Navigate, useLocation, useSearchParams } from 'react-router'
-import { NAME_MAX, sendCode, setAccountName, verifyCode, type SendFailure, type VerifyFailure } from '../lib/account.ts'
+import {
+  agreedVersion,
+  listDevices,
+  NAME_MAX,
+  sendCode,
+  setAccountName,
+  verifyCode,
+  type SendFailure,
+  type VerifyFailure,
+} from '../lib/account.ts'
 import type { Database } from '../lib/database.types.ts'
 import { useAccount } from '../lib/useAccount.ts'
+import { goesToWelcome, isFirstSignIn } from '../lib/welcome.ts'
+import { TERMS_VERSION } from '../lib/whatTapInDoes.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
 import { NEXT_KEY, safeNext } from './auth/next.ts'
@@ -12,7 +23,8 @@ import { primaryButton, quietButton, textInput } from './home/styles.ts'
 
 // Signing in and signing up, one page (#59, Ali, Dec 10): the email, then
 // the six-digit code from it, then, for a new account, its name. Afterwards
-// it goes back to `?next=` (a path on this site), or the account page.
+// it goes back to `?next=` (a path on this site), or the account page; a new
+// account with nothing set up goes to /welcome instead (#98).
 
 /**
  * How long before "Send a new code" works again: the hosted project's
@@ -69,8 +81,7 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
     if (account.account.name === null && !skipName) {
       return <NameStep client={client} onDone={() => void refresh()} onSkip={() => setSkipName(true)} />
     }
-    localStorage.removeItem(NEXT_KEY)
-    return <Navigate to={next} replace state={{ moved }} />
+    return <AfterSignIn client={client} next={next} moved={moved} />
   }
 
   return (
@@ -84,6 +95,50 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
       }}
     />
   )
+}
+
+/**
+ * Signed in and named: off to `next`, or for a new account's first sign-in
+ * with nothing set up and nowhere in particular to go, to /welcome (#98;
+ * Ali, Dec 11).
+ */
+function AfterSignIn({ client, next, moved }: { client: SupabaseClient<Database>; next: string; moved: number }) {
+  const [to, setTo] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    const decide = async () => {
+      if (next !== '/account') return next
+      const { data } = await client.auth.getSession()
+      if (!isFirstSignIn(data.session?.user)) return next
+      const [agreed, devices] = await Promise.all([agreedVersion(client), listDevices(client)])
+      const welcome = goesToWelcome({
+        next,
+        firstSignIn: true,
+        linked: devices === null ? null : devices.length > 0,
+        agreed: agreed.ok ? agreed.version !== null && agreed.version >= TERMS_VERSION : null,
+      })
+      return welcome ? '/welcome' : next
+    }
+    void decide()
+      .catch(() => next)
+      .then((path) => {
+        if (live) setTo(path)
+      })
+    return () => {
+      live = false
+    }
+  }, [client, next])
+
+  if (!to) {
+    return (
+      <AuthFrame title="Signing you in">
+        <p className="text-muted">Getting your account ready…</p>
+      </AuthFrame>
+    )
+  }
+  localStorage.removeItem(NEXT_KEY)
+  return <Navigate to={to} replace state={{ moved }} />
 }
 
 function EmailAndCode({

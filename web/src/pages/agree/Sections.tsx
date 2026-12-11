@@ -11,7 +11,15 @@ import { Summary } from '../session/parts.tsx'
  * read carefully. Shared by the public page, the Agree step on /welcome and
  * the account page.
  */
-export default function Sections({ sections = SECTIONS }: { sections?: Section[] }) {
+export default function Sections({
+  sections = SECTIONS,
+  headingLevel = 2,
+}: {
+  sections?: Section[]
+  /** 3 where the sections sit under a step's own heading (#98's setup steps). */
+  headingLevel?: 2 | 3
+}) {
+  const Heading = headingLevel === 3 ? 'h3' : 'h2'
   const [opened, setOpened] = useState(() => new Set(sections.filter((s) => s.important).map((s) => s.id)))
   const allOpen = sections.every((s) => opened.has(s.id))
 
@@ -48,7 +56,7 @@ export default function Sections({ sections = SECTIONS }: { sections?: Section[]
               <span className="min-w-0 flex-1">
                 <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {/* A heading, so screen readers can move section by section. */}
-                  <h2 className="text-base font-medium text-balance">{section.title}</h2>
+                  <Heading className="text-base font-medium text-balance">{section.title}</Heading>
                   {section.important && (
                     <span className="rounded-full border border-attention-border bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention-text">
                       Read carefully
