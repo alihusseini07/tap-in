@@ -18,16 +18,23 @@
  *   muted / subtle            second and third text levels
  *   border / border-strong    soft separation; strong for edges that must show
  *   border-input              form fields (3:1 against the page, WCAG 1.4.11)
- *   accent                    monochrome: the one primary button
- *   brand                     Pool, Tap In's one brand colour (#89), kept for
- *                             "people in the session": the mark, the Live pill,
- *                             other viewers' avatars, the selected answer
- *                             option, real links (not text buttons) and the
- *                             focus ring. Never the primary button or status.
+ *   accent                    filled primary buttons, in Pool (#89, Ali): a
+ *                             deeper Pool with white text in light mode (the
+ *                             solid brand under near-black text is only
+ *                             4.25:1), the solid brand with near-black text
+ *                             in dark
+ *   brand                     Pool, Tap In's one brand colour (#89), scattered
+ *                             across the app, quiet but visible (Ali, Dec 10):
+ *                             the mark, the top bar's tint, the note box, the
+ *                             side panel, other viewers' avatars and notes,
+ *                             the selected answer option, real links (not
+ *                             text buttons), selection and the focus ring.
+ *                             Never status: the Live pill stays green.
  *                             A solid (mark, dots, rings, borders), -hover,
- *                             -soft (fills), -border, and -text for any text:
- *                             the solid is only 4:1 on the light page, so it
- *                             is never used for text.
+ *                             -soft (fills), -border, -text for any text (the
+ *                             solid is only 4:1 on the light page, so it is
+ *                             never used for text), -wash (the top bar's and
+ *                             the panel header's tint) and -selection.
  *   claude                    Claude's own orange (#d97757), for its mark only
  *   success / danger / attention / neutral
  *                             status: done / real failures / running, waiting
@@ -61,23 +68,26 @@
   /* Focus is Pool (#89): 3.1:1 on canvas, the lowest it sits on. */
   --ring: var(--brand);
 
-  /* Monochrome accent (Ali, Dec 9): the primary button is near-black in
-     light mode and near-white in dark. Colour is kept for status, and for
-     the brand where people are (#89). */
   --claude: oklch(67.2% 0.131 38.8);
-  --accent: oklch(21% 0.012 265);
-  --accent-hover: oklch(32% 0.012 265);
-  --accent-foreground: oklch(99% 0 0);
-  --accent-soft: oklch(96.4% 0.004 265);
-  --accent-border: oklch(84.5% 0.008 265);
-  --accent-text: oklch(21% 0.012 265);
 
-  /* Pool (#89). -text is 6.7:1 on surface and 6.0:1 on -soft. */
+  /* Pool buttons (#89, Ali, Dec 10; were monochrome since Dec 9): white
+     text is 5.6:1 on the fill and 6.9:1 on hover. */
+  --accent: oklch(50% 0.13 228);
+  --accent-hover: oklch(45% 0.12 228);
+  --accent-foreground: oklch(100% 0 0);
+  --accent-soft: var(--brand-soft);
+  --accent-border: var(--brand-border);
+  --accent-text: var(--brand-text);
+
+  /* Pool (#89). -text is 6.7:1 on surface and 6.0:1 on -soft. Text on
+     -wash: foreground 16.3:1, subtle 4.9:1. */
   --brand: oklch(58% 0.14 228);
   --brand-hover: oklch(52% 0.14 228);
   --brand-soft: oklch(96.5% 0.03 228);
   --brand-border: oklch(86% 0.08 228);
   --brand-text: oklch(46% 0.12 228);
+  --brand-wash: oklch(97% 0.014 228);
+  --brand-selection: oklch(90% 0.06 228);
 
   --success: oklch(60% 0.15 155);
   --success-soft: oklch(96.2% 0.03 155);
@@ -119,19 +129,23 @@
   --border-input: oklch(52% 0.012 265);
   --ring: var(--brand);
 
-  --accent: oklch(95% 0.004 265);
-  --accent-hover: oklch(86% 0.006 265);
+  /* Near-black text is 8.6:1 on the fill and 10.2:1 on hover. */
+  --accent: var(--brand);
+  --accent-hover: var(--brand-hover);
   --accent-foreground: oklch(17% 0.006 265);
-  --accent-soft: oklch(25.5% 0.008 265);
-  --accent-border: oklch(37% 0.01 265);
-  --accent-text: oklch(95% 0.004 265);
+  --accent-soft: var(--brand-soft);
+  --accent-border: var(--brand-border);
+  --accent-text: var(--brand-text);
 
-  /* -text is 11.1:1 on surface and 9.6:1 on -soft. */
+  /* -text is 11.1:1 on surface and 9.6:1 on -soft. Text on -wash:
+     foreground 15.8:1, subtle 5.6:1. */
   --brand: oklch(74% 0.13 225);
   --brand-hover: oklch(79% 0.13 225);
   --brand-soft: oklch(26% 0.045 228);
   --brand-border: oklch(40% 0.08 228);
   --brand-text: oklch(84% 0.11 228);
+  --brand-wash: oklch(19.5% 0.02 228);
+  --brand-selection: oklch(36% 0.07 228);
 
   --success: oklch(68% 0.15 155);
   --success-soft: oklch(26% 0.045 155);
@@ -184,6 +198,8 @@
   --color-brand-soft: var(--brand-soft);
   --color-brand-border: var(--brand-border);
   --color-brand-text: var(--brand-text);
+  --color-brand-wash: var(--brand-wash);
+  --color-brand-selection: var(--brand-selection);
 
   --color-success: var(--success);
   --color-success-soft: var(--success-soft);
@@ -235,6 +251,11 @@
   :focus-visible {
     outline: 2px solid var(--color-ring);
     outline-offset: 2px;
+  }
+
+  /* Selected text in Pool (#89); the text keeps its own colour. */
+  ::selection {
+    background-color: var(--color-brand-selection);
   }
 
   @media (prefers-reduced-motion: reduce) {

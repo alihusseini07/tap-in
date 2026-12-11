@@ -7,8 +7,8 @@
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f9fafb" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0e0f12" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ecf7fd" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b171c" />
     <title>Tap In</title>
     <script>
       // Pick the theme before first paint, so the wrong one never flashes
@@ -24,8 +24,9 @@
         }
         document.documentElement.dataset.theme = theme
         document.documentElement.style.colorScheme = theme
-        // The browser bar follows a saved choice too (theme.ts THEME_COLORS).
-        var color = theme === 'dark' ? '#0e0f12' : '#f9fafb'
+        // The browser bar follows a saved choice too, in the top bar's Pool tint
+        // (theme.ts THEME_COLORS, #89).
+        var color = theme === 'dark' ? '#0b171c' : '#ecf7fd'
         document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
           meta.setAttribute('content', color)
         })
