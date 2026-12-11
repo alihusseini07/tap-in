@@ -108,6 +108,20 @@ Slack DM delivery (#23) covers part of the notifications point. The dashboard an
 - **Link Claude Code to the account,** like usage-pilot links a laptop to a profile, either way round. `/tap-in:connect` shows a link and a code to approve on the page. Or the page gives a code to type as `/tap-in:connect <code>`. Then the host's shared sessions are theirs: their name as the host, and their account can open them while their links are live.
 - **Setting up Claude Code (Ali, Dec 10–11, #98):** a new account is walked through it at `/welcome`: read what the plugin does and agree, install it with the plain `claude plugin` commands, connect it with a one-time code, then try `/tap-in:collaborate`. Skip is always there, and `/account` finishes a skipped setup. The Agree page is public (`/what-tap-in-does`), its version is stored per account and asked again when it rises, and tests pin it to the plugin. Agreeing is informed consent, not a lock: the plugin is public on GitHub. No "Open in Claude Code" install button: Claude Code refuses plugin installs from links.
 - **Team invites (#84) are links only,** with no invite emails.
+- **Teams and sending by name (Ali, Dec 11, #84):**
+  - **Matching:** a linked host's `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name> <note>` look up the host's teammates (the device key only) and match the name on the laptop, so nothing typed is sent for it.
+  - **What's sent:** the existing `/s/` or `/d/` link, into the teammate's "Sent to you" list at `/`. A stop takes it away.
+  - **Who names the recipient:** only the host's typed command, never Claude or a viewer. A named brief asks the host when any brief would (it starts sharing, or the host chose to be asked every time), and the prompt names the teammate.
+  - **Invite links:** any member can reset a team's link, and the owner can remove members.
+  - **Where teams live:** their own page, `/teams`.
+- **After trying it (Ali, Dec 11, #84):**
+  - **Roles:** a team is a group of people (a project's designer, lead dev, developers), each with a role, set by the member or the owner.
+  - **Sending:** by name, by role ("designer") or to a whole team ("Everyone on Design", shown on the team's page and every member's home page).
+  - **Several matches:** Claude asks the host which one, with a multiple-choice question that stays in the terminal. Only the host's answer picks.
+  - **Invites by email,** reversing Dec 10's links-only: an address with no account gets Supabase's invite email, and an account sees the invite at `/`. Invites last 7 days.
+  - **The owner** can delete a team.
+  - **No extra prompt:** a named brief asks the host only when any brief would.
+  - **The redesign:** `/teams` has team tabs and a members list after Mobbin's examples; Home is a grid of cards.
 
 ## The idea
 

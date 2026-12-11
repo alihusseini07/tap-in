@@ -16,8 +16,10 @@
 //   node supabase/tests/seed-brief.mjs questions # a session with Claude's questions: two waiting, and one of each closed kind (#17)
 //   node supabase/tests/seed-brief.mjs answer "…" … # answers the newest live session's waiting questions as Noor, seeded or real (#17): each with the labels given that are its options, or its first option
 //   node supabase/tests/seed-brief.mjs approve-device # approves the newest pending /tap-in:connect link as the fake account "Ali (fake)" (#59)
+//   node supabase/tests/seed-brief.mjs team      # puts "Ali (fake)" and "Noor (fake)" (fake-noor@example.com) on the fake team "Design (fake)" and prints its invite link (#84)
+//   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
-//   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, and the fake account
+//   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
 // to flip through in `full`) and its /d/ link, written with the local secret
@@ -109,24 +111,88 @@ async function clean(server) {
     "delete sessions",
   );
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
-  const host = await fakeHost(server, false);
-  if (host) {
-    must(await server.auth.admin.deleteUser(host), "delete the fake account");
-    console.log(`Deleted the fake account ${FAKE_HOST_EMAIL}, with its linked Claude Code.`);
+  for (const [email, make] of [[FAKE_HOST_EMAIL, fakeHost], [FAKE_NOOR_EMAIL, fakeNoor]]) {
+    const user = await make(server, false);
+    if (!user) continue;
+    // #84: a team's owner can't be deleted while it owns one; the fake teams go first.
+    must(await server.from("teams").delete().eq("owner_id", user), "delete the fake teams");
+    must(await server.auth.admin.deleteUser(user), "delete a fake account");
+    console.log(`Deleted the fake account ${email}, with its teams and linked Claude Code.`);
   }
 }
 
 /** #59: the fake account approve-device links Claude Code to. */
 const FAKE_HOST_EMAIL = "fake-host@example.com";
 
-/** The fake account's user id, made (named "Ali (fake)") when `create` and it's missing; else null. */
-async function fakeHost(server, create) {
+/** #84: the fake teammate `team` puts on the fake team. */
+const FAKE_NOOR_EMAIL = "fake-noor@example.com";
+
+/** A fake account's user id, made (with `name`) when `create` and it's missing; else null. */
+async function fakeAccount(server, email, name, create) {
   const { users } = must(await server.auth.admin.listUsers({ perPage: 1000 }), "list users");
-  const found = users.find((u) => u.email === FAKE_HOST_EMAIL);
+  const found = users.find((u) => u.email === email);
   if (found || !create) return found?.id ?? null;
-  const made = must(await server.auth.admin.createUser({ email: FAKE_HOST_EMAIL, email_confirm: true }), "make the fake account");
-  must(await server.from("profiles").insert({ user_id: made.user.id, display_name: "Ali (fake)" }), "name the fake account");
+  const made = must(await server.auth.admin.createUser({ email, email_confirm: true }), "make a fake account");
+  must(await server.from("profiles").insert({ user_id: made.user.id, display_name: name }), "name the fake account");
   return made.user.id;
+}
+
+/** The fake account's user id, made (named "Ali (fake)") when `create` and it's missing; else null. */
+const fakeHost = (server, create) => fakeAccount(server, FAKE_HOST_EMAIL, "Ali (fake)", create);
+/** #84: the fake teammate's user id, made (named "Noor (fake)") when `create` and it's missing; else null. */
+const fakeNoor = (server, create) => fakeAccount(server, FAKE_NOOR_EMAIL, "Noor (fake)", create);
+
+/**
+ * #84: "Ali (fake)" and "Noor (fake)" on the fake team "Design (fake)",
+ * made once, so `/tap-in:collaborate Noor` works from a Claude Code linked
+ * with approve-device. Prints the team's invite link; sign in as either
+ * account on the page with its email (the code is in the local inbox).
+ */
+async function seedTeam(server) {
+  const host = await fakeHost(server, true);
+  const noor = await fakeNoor(server, true);
+  let [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Design (fake)").limit(1), "find the fake team");
+  if (!team) team = must(await server.from("teams").insert({ name: "Design (fake)", owner_id: host }).select("id").single(), "make the fake team");
+  must(
+    await server.from("team_members").upsert([{ team_id: team.id, user_id: host }, { team_id: team.id, user_id: noor }], { ignoreDuplicates: true }),
+    "add the fake members",
+  );
+  let [invite] = must(await server.from("team_invites").select("token").eq("team_id", team.id).is("revoked_at", null).limit(1), "find the invite");
+  if (!invite) invite = must(await server.from("team_invites").insert({ team_id: team.id, created_by: host }).select("token").single(), "make the invite");
+  const token = invite.token;
+  console.log(`"Design (fake)": Ali (fake) (${FAKE_HOST_EMAIL}) and Noor (fake) (${FAKE_NOOR_EMAIL}).`);
+  console.log(`Invite link: ${webUrl(`/join/${token}`)}`);
+  console.log(`From a Claude Code linked with approve-device: /tap-in:collaborate Noor`);
+}
+
+/**
+ * #84: sends the newest live session's /s/ link and each of its decisions'
+ * /d/ links to "Noor (fake)" from "Ali (fake)", through send_to_teammate, as
+ * the Edge Function would. Sign in as fake-noor@example.com to see them at /.
+ */
+async function sendToNoor(server) {
+  await seedTeam(server);
+  const host = await fakeHost(server, false);
+  const noor = await fakeNoor(server, false);
+  const [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Design (fake)").limit(1), "find the fake team");
+  const latest = await newestLiveSession(server, "this script without arguments");
+  const live = () =>
+    server.from("links").select("token, decision_id").eq("session_id", latest.id).is("revoked_at", null).order("created_at");
+  let links = must(await live(), "find the session's links");
+  // Seeded sessions have only /d/ links; a real share always has an /s/ one.
+  if (!links.some((l) => l.decision_id === null)) {
+    must(await server.from("links").insert({ session_id: latest.id }), "make the session's /s/ link");
+    links = must(await live(), "find the session's links");
+  }
+  let sent = 0;
+  for (const link of links) {
+    const id = must(
+      await server.rpc("send_to_teammate", { p_sender: host, p_recipient: noor, p_team_id: team.id, p_link_token: link.token }),
+      "send a link",
+    );
+    if (id) sent += 1;
+  }
+  console.log(`Sent ${sent} link(s) from "${latest.project ?? "(no project)"}" to Noor (fake). Sign in at ${webUrl("/sign-in")} as ${FAKE_NOOR_EMAIL} (the code is in the local inbox) and open ${webUrl("/")}.`);
 }
 
 /**
@@ -654,7 +720,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -670,6 +736,8 @@ async function main() {
   else if (arg === "stop") await stop(server);
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else if (arg === "approve-device") await approveDevice(server);
+  else if (arg === "team") await seedTeam(server);
+  else if (arg === "sent") await sendToNoor(server);
   else await seed(server, arg);
 }
 

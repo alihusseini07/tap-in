@@ -68,6 +68,8 @@ function fullArgs(/** @type {Record<string, unknown>} */ extra = {}) {
 let requests = [];
 /** "ok"; "error" (500 on everything); "not-live" (409 on ask); "hang". */
 let mode = "ok";
+/** #84: whether the server says a named brief reached its teammate. */
+let sendWorks = true;
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -81,7 +83,7 @@ const server = createServer((req, res) => {
       body.action === "start"
         ? { url: SHARE_URL, reused: false }
         : body.action === "ask"
-          ? { url: BRIEF_URL, decision_id: "00000000-0000-4000-8000-0000000000d1", reused: false }
+          ? { url: BRIEF_URL, decision_id: "00000000-0000-4000-8000-0000000000d1", reused: false, ...(body.to ? { sent: sendWorks } : {}) }
           : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
   });
@@ -104,6 +106,7 @@ let project = "";
 afterEach(() => {
   requests = [];
   mode = "ok";
+  sendWorks = true;
   for (const dir of [home, project]) if (dir) rmSync(dir, { recursive: true, force: true });
   home = "";
   project = "";
@@ -601,6 +604,90 @@ test("the host's turn without a note: source host, no host_note", async () => {
   await mcp.close();
   assert.equal(requests[0]?.source, "host");
   assert.equal("host_note" in /** @type {any} */ (requests[0]?.brief), false);
+});
+
+// #84: a teammate the host named in their /tap-in:ask-teammate prompt.
+const KAI = { user_id: "00000000-0000-4000-8000-0000000084b4", team_id: "00000000-0000-4000-8000-0000000084d1", name: "Kai", team: "Design" };
+/** A fake device key, built at runtime (CLAUDE.md, Rules). */
+const fakeDeviceKey = (/** @type {string} */ c) => c.repeat(43);
+const seedDeviceKey = () => writeFileSync(join(home, "device.json"), JSON.stringify({ key: fakeDeviceKey("k"), created_at: "2026-12-11T00:00:00.000Z" }));
+
+test("#84: the host named a teammate: sends to, team_id and the device key; says it was sent, without the name", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedHostCall({ to: KAI });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal(requests[0]?.to, KAI.user_id);
+  assert.equal(requests[0]?.team_id, KAI.team_id);
+  assert.equal(requests[0]?.device_key, fakeDeviceKey("k"));
+  assert.match(text(res), /Tap In sent it to the teammate the host named/);
+  assert.doesNotMatch(text(res), /\bKai\b|Design/, "the teammate's name stays out of Claude's context");
+  const sent = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent;
+  assert.equal(sent.to_name, "Kai (Design)");
+  assert.equal(sent.delivered, true);
+});
+
+test("#84: the server couldn't send the named brief: ready, with the link to pass on", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedHostCall({ to: KAI });
+  sendWorks = false;
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.match(text(res), /couldn't send it to the teammate the host named/);
+  assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.delivered, false);
+});
+
+test("#84: Claude's arguments can't name a recipient, nor can a call outside the host's turn", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  // Claude's own call, with recipient-shaped arguments.
+  seedCall(SESSION, { mayStart: false });
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs({ to: KAI.user_id, team_id: KAI.team_id, device_key: fakeDeviceKey("x") }));
+  await mcp.close();
+  assert.equal(requests[0]?.to, undefined);
+  assert.equal(requests[0]?.team_id, undefined);
+  assert.equal(requests[0]?.device_key, undefined);
+  // A call file with `to` but not marked as the host's turn.
+  requests = [];
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(TOOL_USE_ID), JSON.stringify({ session_id: SESSION, to: KAI }));
+  const again = startMcp();
+  await again.call("ask_teammate", fullArgs());
+  await again.close();
+  assert.equal(requests[0]?.to, undefined);
+});
+
+test("#84 (Stage 9b): a brief to a whole team sends team_id with no person", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedHostCall({ to: { team_id: KAI.team_id, name: "Design", team: "Design", whole: true } });
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(requests[0]?.team_id, KAI.team_id);
+  assert.equal("to" in (requests[0] ?? {}), false);
+  assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.to_name, "Everyone on Design");
+});
+
+test("#84: a named brief with no device key on the laptop names no one", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedHostCall({ to: KAI });
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(requests[0]?.to, undefined);
+  assert.match(text(res), /couldn't send it to the teammate the host named/);
 });
 
 test("the host's note is redacted (keys, .env values, the home folder) before it's sent", async () => {

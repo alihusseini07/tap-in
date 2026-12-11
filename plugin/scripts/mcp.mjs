@@ -18,11 +18,13 @@
 //   (`may_start`). The hook can fail open, so the server checks;
 // - sends the brief to the Edge Function, and says "Brief ready" only when
 //   the server confirms the decision. Fields outside the schema are never
-//   sent. It never says the brief went to anyone: Tap In notifies nobody,
-//   and the host passes the link on (#88);
+//   sent. It never says the brief went to anyone, Tap In notifies nobody,
+//   and the host passes the link on (#88), except a brief the host sent to
+//   a teammate by name, once the server put it in their list (#84);
 // - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
 //   sends `source: "host"` and the host's note as `brief.host_note`,
-//   redacted and cut to 280 characters (prepareHostNote).
+//   redacted and cut to 280 characters (prepareHostNote); and (#84) the
+//   teammate the host named (`to`, `team_id`) with the device key.
 // set_ask_prompt: changes when the hook asks the host (settings.json).
 
 import { createInterface } from "node:readline";
@@ -36,12 +38,15 @@ import {
   liveShare,
   post,
   readCall,
+  readDeviceKey,
+  recipientFrom,
   setAskPrompt,
   startShare,
   writeCall,
 } from "./share.mjs";
 import { textCleaner } from "./steps.mjs";
 import { projectSkills } from "./skills.mjs";
+import { teammateLabel } from "./teammates.mjs";
 
 /** Protocol versions we speak, newest first. Claude Code 2.1.337 asks for 2025-11-25. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -96,7 +101,7 @@ async function askTeammate(args, toolUseId) {
         true,
       );
     }
-    started = await startShare(sessionId, projectDir, { skills: projectSkills(projectDir) });
+    started = (await startShare(sessionId, projectDir, { skills: projectSkills(projectDir) })).url;
     if (!started) {
       return result(
         `Not sent: Tap In couldn't reach its server to start sharing this session, so the brief wasn't sent. Nothing from this session was shared. ${NOT_YOURS}`,
@@ -105,6 +110,11 @@ async function askTeammate(args, toolUseId) {
     }
   }
 
+  // #84: the teammate the host named in their /tap-in:ask-teammate prompt,
+  // from the call file the hook wrote (never Claude's arguments). The device
+  // key lets the server check they're on a team with the host.
+  const to = fromHost ? recipientFrom(call?.to) : null;
+  const deviceKey = to ? readDeviceKey() : null;
   const reply = await post(
     {
       action: "ask",
@@ -112,6 +122,7 @@ async function askTeammate(args, toolUseId) {
       tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
       source: fromHost ? "host" : "claude",
       ...fields,
+      ...(to && deviceKey ? { ...(to.whole ? {} : { to: to.user_id }), team_id: to.team_id, device_key: deviceKey } : {}),
     },
     COMMAND_TIMEOUT_MS,
   );
@@ -122,14 +133,29 @@ async function askTeammate(args, toolUseId) {
   }
 
   const who = forWhom(fields.role, fields.assignee);
+  const delivered = to ? reply?.sent === true : undefined;
   writeCall(toolUseId, {
     session_id: sessionId,
-    sent: started ? { who, brief_url: briefUrl, session_url: started } : { who, brief_url: briefUrl },
+    sent: {
+      who,
+      brief_url: briefUrl,
+      ...(started ? { session_url: started } : {}),
+      ...(to ? { to_name: teammateLabel(to), delivered } : {}),
+    },
   });
-  const lines = [
-    `Brief ready for ${who}. Tap In notifies nobody: the host passes the brief link on. Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.`,
-    `Give the host this brief link to pass on: ${briefUrl}`,
-  ];
+  const after = "Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.";
+  // The teammate's name stays out of Claude's context (#84): it's untrusted.
+  const lines = delivered
+    ? [
+        `Brief ready, and Tap In sent it to the teammate the host named: it's in their Tap In list. ${after}`,
+        `Tell the host it was sent, and that they can also pass on this brief link: ${briefUrl}`,
+      ]
+    : [
+        to
+          ? `Brief ready, but Tap In couldn't send it to the teammate the host named; the host passes the brief link on. ${after}`
+          : `Brief ready for ${who}. Tap In notifies nobody: the host passes the brief link on. ${after}`,
+        `Give the host this brief link to pass on: ${briefUrl}`,
+      ];
   if (started) {
     lines.push(
       `Tap In started sharing this session for the brief: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,

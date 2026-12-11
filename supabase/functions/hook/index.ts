@@ -189,6 +189,21 @@ function serverError(where: string, error: { code?: string } | null) {
   return Response.json({ error: "server error" }, { status: 500 });
 }
 
+/**
+ * #84: a send from `start` or `ask`: `team_id` (the team the plugin matched)
+ * and `to` (a teammate's user id), or `team_id` alone for the whole team
+ * (Stage 9b). UUIDs. Null when the body names nobody; undefined when it's
+ * malformed (a 400).
+ */
+function recipient(body: Body): { to: string | null; team: string } | null | undefined {
+  if (body.to === undefined && body.team_id === undefined) return null;
+  const team = shortString(body, "team_id");
+  if (!team || !UUID.test(team)) return undefined;
+  if (body.to === undefined) return { to: null, team };
+  const to = shortString(body, "to");
+  return to && UUID.test(to) ? { to, team } : undefined;
+}
+
 export default {
   fetch: withSupabase({ auth: "none" }, async (req, ctx) => {
     if (req.method !== "POST") return Response.json({ error: "method not allowed" }, { status: 405 });
@@ -227,6 +242,60 @@ export default {
       console.log(JSON.stringify({ action: "link_claim", linked: !!data }));
       if (!data) return Response.json({ error: "unknown code" }, { status: 404 });
       return Response.json({ linked: true, host_name: data.display_name, email: data.email });
+    }
+
+    /**
+     * #59: the account behind a device key, when it's linked and not
+     * disconnected; null for no key, a malformed one or an unknown one.
+     */
+    const deviceAccount = async (): Promise<{ data: { user_id: string; display_name: string | null } | null; error: { code?: string } | null }> => {
+      const key = shortString(body, "device_key");
+      if (!key || !DEVICE_KEY.test(key)) return { data: null, error: null };
+      return await db.rpc("device_account", { p_key_hash: await keyHash(key) }).maybeSingle<{
+        user_id: string;
+        display_name: string | null;
+      }>();
+    };
+
+    /**
+     * #84: send a live link to a teammate (send_to_teammate checks they share
+     * the team now). True only when the server made the send.
+     */
+    const sendTo = async (where: string, from: string | undefined, to: { to: string | null; team: string }, token: string) => {
+      if (!from) return { sent: false };
+      const { data, error } = to.to
+        ? await db.rpc("send_to_teammate", { p_sender: from, p_recipient: to.to, p_team_id: to.team, p_link_token: token })
+        : await db.rpc("send_to_team", { p_sender: from, p_team_id: to.team, p_link_token: token });
+      if (error) {
+        console.error(JSON.stringify({ where: `${where}:send`, code: error.code ?? "unknown" }));
+        return { sent: false };
+      }
+      return { sent: data !== null };
+    };
+
+    // #84: the linked account's teammates, for the plugin to match a typed
+    // name on the laptop. Needs no session; sends nothing typed.
+    if (body.action === "teammates") {
+      const key = shortString(body, "device_key");
+      if (!key || !DEVICE_KEY.test(key)) return badRequest();
+      const host = await deviceAccount();
+      if (host.error) return serverError("teammates", host.error);
+      if (!host.data) return Response.json({ linked: false, teammates: [] });
+      const [{ data, error }, teamList] = await Promise.all([
+        db.rpc("account_teammates", { p_user: host.data.user_id }),
+        db.rpc("account_teams", { p_user: host.data.user_id }),
+      ]);
+      if (error) return serverError("teammates", error);
+      if (teamList.error) return serverError("teammates:teams", teamList.error);
+      const teams = (teamList.data ?? []) as { team_id: string; team_name: string; member_count: number }[];
+      const rows = (data ?? []) as { user_id: string; display_name: string; role: string | null; team_id: string; team_name: string }[];
+      console.log(JSON.stringify({ action: "teammates", count: rows.length }));
+      return Response.json({
+        linked: true,
+        teammates: rows.map((r) => ({ user_id: r.user_id, name: r.display_name, role: r.role, team_id: r.team_id, team: r.team_name })),
+        // Stage 9b: the account's teams, to send to one whole.
+        teams: teams.map((t) => ({ team_id: t.team_id, name: t.team_name, members: t.member_count })),
+      });
     }
 
     const sessionId = shortString(body, "session_id");
@@ -275,16 +344,12 @@ export default {
         // #59: a linked Claude Code sends its device key, so the session
         // records its host. An unknown, pending or disconnected key, or a
         // malformed one, shares as before, with no host.
-        const key = shortString(body, "device_key");
-        let host: { user_id: string; display_name: string | null } | null = null;
-        if (key && DEVICE_KEY.test(key)) {
-          const found = await db.rpc("device_account", { p_key_hash: await keyHash(key) }).maybeSingle<{
-            user_id: string;
-            display_name: string | null;
-          }>();
-          if (found.error) return serverError("start", found.error);
-          host = found.data;
-        }
+        const found = await deviceAccount();
+        if (found.error) return serverError("start", found.error);
+        const host = found.data;
+        // #84: `/tap-in:collaborate <name>` also sends the link to a teammate.
+        const to = recipient(body);
+        if (to === undefined) return badRequest();
         // #78: the project's skills viewers may pick, checked by valid_skills.
         // A list it refuses mustn't stop sharing: start without it.
         const skills = Array.isArray(body.skills) && JSON.stringify(body.skills).length <= MAX_SKILLS_JSON ? body.skills : undefined;
@@ -300,11 +365,12 @@ export default {
         let { data, error } = await start(skills !== undefined);
         if (error?.code === "22023" && skills !== undefined) ({ data, error } = await start(false));
         if (error || !data) return serverError("start", error);
-        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host }));
+        const sent = to ? await sendTo("start", host?.user_id, to, data.token) : {};
+        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host, ...sent }));
         return Response.json(
           host
-            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name }
-            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused },
+            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent }
+            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent },
         );
       }
 
@@ -400,6 +466,10 @@ export default {
         if (body.blocking !== undefined && typeof body.blocking !== "boolean") return badRequest();
         const source = body.source ?? "claude";
         if (source !== "claude" && source !== "host") return badRequest();
+        // #84: the host's `/tap-in:ask-teammate <name>` sends the brief to a
+        // teammate; the plugin takes the name only from what the host typed.
+        const to = recipient(body);
+        if (to === undefined || (to && source !== "host")) return badRequest();
         // create_decision checks labels, lengths and the recommendation
         // (22023 / 23514 -> 400 below).
         const { data, error } = await db
@@ -421,8 +491,14 @@ export default {
         if (error?.code === "22023" || error?.code === "23514") return badRequest();
         if (error) return serverError("ask", error);
         if (!data) return Response.json({ error: "not live" }, { status: 409 });
-        console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused }));
-        return Response.json({ url: `${WEB_URL}/d/${data.token}`, decision_id: data.decision_id, reused: data.reused });
+        let sent = {};
+        if (to) {
+          const host = await deviceAccount();
+          if (host.error) console.error(JSON.stringify({ where: "ask:device", code: host.error.code ?? "unknown" }));
+          sent = await sendTo("ask", host.data?.user_id, to, data.token);
+        }
+        console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused, ...sent }));
+        return Response.json({ url: `${WEB_URL}/d/${data.token}`, decision_id: data.decision_id, reused: data.reused, ...sent });
       }
 
       case "gate": {

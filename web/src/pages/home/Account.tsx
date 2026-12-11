@@ -6,6 +6,7 @@ import { isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import SetupSteps, { AgreeStep } from '../agree/SetupSteps.tsx'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
+import AccountTeams from './AccountTeams.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
@@ -39,6 +40,7 @@ export default function Account({
       )}
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} userId={account.userId} />
+      <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
   )

@@ -297,11 +297,13 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   assert.equal(statSync(shareFile(SESSION)).mode & 0o777, 0o600);
 });
 
-test("/tap-in:collaborate with arguments still starts sharing", async () => {
+test("/tap-in:collaborate with words, not linked: a name needs /tap-in:connect, so sharing doesn't start (#84)", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate now" }));
-  assert.equal(requests[0]?.body.action, "start");
-  assert.equal(existsSync(shareFile(SESSION)), true);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate now" }));
+  assert.equal(requests.length, 0, "nothing is sent: no device key, no lookup");
+  assert.equal(existsSync(shareFile(SESSION)), false);
+  assert.match(out(r.stdout).systemMessage, /\/tap-in:connect/);
+  assert.match(out(r.stdout).systemMessage, /Sharing did not start/);
 });
 
 test("/tap-in:collaborate, server down: says sharing did not start, stores nothing", async () => {

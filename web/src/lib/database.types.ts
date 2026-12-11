@@ -139,6 +139,32 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"sends": {
+                  Row: {
+                    "created_at": string,"id": string,"link_token": string,"recipient": string,"sender": string,"team_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"link_token": string,"recipient": string,"sender": string,"team_id"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"link_token"?: string,"recipient"?: string,"sender"?: string,"team_id"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sends_link_token_fkey"
+      columns: ["link_token"]
+isOneToOne: false
+      referencedRelation: "links"
+      referencedColumns: ["token"]
+    },{
+      foreignKeyName: "sends_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"sessions": {
                   Row: {
                     "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null
@@ -193,6 +219,106 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"team_invitations": {
+                  Row: {
+                    "accepted_at": string | null,"created_at": string,"declined_at": string | null,"email": string,"expires_at": string,"id": string,"invited_by": string | null,"revoked_at": string | null,"role": string | null,"team_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"created_at"?: string,"declined_at"?: string | null,"email": string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"revoked_at"?: string | null,"role"?: string | null,"team_id": string
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"created_at"?: string,"declined_at"?: string | null,"email"?: string,"expires_at"?: string,"id"?: string,"invited_by"?: string | null,"revoked_at"?: string | null,"role"?: string | null,"team_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_invitations_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"team_invites": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"revoked_at": string | null,"team_id": string,"token": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"revoked_at"?: string | null,"team_id": string,"token"?: string
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"revoked_at"?: string | null,"team_id"?: string,"token"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_invites_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"team_members": {
+                  Row: {
+                    "joined_at": string,"role": string | null,"team_id": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "joined_at"?: string,"role"?: string | null,"team_id": string,"user_id": string
+                  }
+                  Update: {
+                    "joined_at"?: string,"role"?: string | null,"team_id"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_members_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"team_sends": {
+                  Row: {
+                    "created_at": string,"id": string,"link_token": string,"sender": string,"team_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"link_token": string,"sender": string,"team_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"link_token"?: string,"sender"?: string,"team_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_sends_link_token_fkey"
+      columns: ["link_token"]
+isOneToOne: false
+      referencedRelation: "links"
+      referencedColumns: ["token"]
+    },{
+      foreignKeyName: "team_sends_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"teams": {
+                  Row: {
+                    "created_at": string,"id": string,"name": string,"owner_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"name": string,"owner_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"viewers": {
                   Row: {
                     "display_name": string,"joined_at": string,"link_token": string,"session_id": string,"user_id": string
@@ -225,7 +351,23 @@ isOneToOne: false
             [_ in never]: never
           }
           Functions: {
-            "ack_answers":
+            "accept_invitation":
+{ Args: { "p_invitation_id": string }; Returns: string
+                           },
+"account_email":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"account_teammates":
+{ Args: { "p_user": string }; Returns: {
+              "display_name": string,"role": string,"team_id": string,"team_name": string,"user_id": string
+            }[]
+                           },
+"account_teams":
+{ Args: { "p_user": string }; Returns: {
+              "member_count": number,"team_id": string,"team_name": string
+            }[]
+                           },
+"ack_answers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: number
                            },
 "ack_steers":
@@ -337,6 +479,9 @@ isOneToOne: false
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
+"cancel_invitation":
+{ Args: { "p_invitation_id": string }; Returns: undefined
+                           },
 "claim_answers":
 { Args: { "p_claude_session_id": string }; Returns: {
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
@@ -372,6 +517,17 @@ isOneToOne: false
               "decision_id": string,"part": number,"reused": boolean
             }[]
                            },
+"create_team":
+{ Args: { "p_name": string }; Returns: {
+              "team_id": string,"token": string
+            }[]
+                           },
+"decline_invitation":
+{ Args: { "p_invitation_id": string }; Returns: undefined
+                           },
+"delete_team":
+{ Args: { "p_team_id": string }; Returns: undefined
+                           },
 "device_account":
 { Args: { "p_key_hash": string }; Returns: {
               "display_name": string,"user_id": string
@@ -390,12 +546,37 @@ isOneToOne: false
               "display_name": string,"moved": number
             }[]
                            },
+"invite_to_team":
+{ Args: { "p_email": string,"p_role"?: string,"p_team_id": string }; Returns: string
+                           },
 "is_account":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"is_team_member":
+{ Args: { "p_team_id": string,"p_user_id": string }; Returns: boolean
                            },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string
+            }[]
+                           },
+"join_team":
+{ Args: { "p_token": string }; Returns: string
+                           },
+"leave_team":
+{ Args: { "p_team_id": string }; Returns: undefined
+                           },
+"live_team_invite":
+{ Args: { "p_by": string,"p_team_id": string }; Returns: string
+                           },
+"my_invitations":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"expires_at": string,"invitation_id": string,"invited_by_name": string,"member_count": number,"role": string,"team_id": string,"team_name": string
+            }[]
+                           },
+"my_teams":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "display_name": string,"is_me": boolean,"is_owner": boolean,"joined_at": string,"role": string,"team_created_at": string,"team_id": string,"team_name": string,"user_id": string
             }[]
                            },
 "new_device_code":
@@ -411,6 +592,12 @@ isOneToOne: false
                            },
 "record_step":
 { Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: number
+                           },
+"remove_member":
+{ Args: { "p_team_id": string,"p_user_id": string }; Returns: undefined
+                           },
+"reset_team_invite":
+{ Args: { "p_team_id": string }; Returns: string
                            },
 "revoke_device":
 { Args: { "p_device_id": string }; Returns: undefined
@@ -434,8 +621,22 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"send_to_team":
+{ Args: { "p_link_token": string,"p_sender": string,"p_team_id": string }; Returns: string
+                           },
+"send_to_teammate":
+{ Args: { "p_link_token": string,"p_recipient": string,"p_sender": string,"p_team_id": string }; Returns: string
+                           },
+"sent_to_me":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "created_at": string,"decision_id": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"session_id": string,"team_name": string,"token": string
+            }[]
+                           },
 "session_last_seen":
 { Args: { "p_session_id": string }; Returns: string
+                           },
+"set_member_role":
+{ Args: { "p_role": string,"p_team_id": string,"p_user_id": string }; Returns: undefined
                            },
 "set_profile_name":
 { Args: { "p_name": string }; Returns: {
@@ -462,6 +663,24 @@ isOneToOne: false
                            },
 "stop_sharing":
 { Args: { "p_claude_session_id": string,"p_idle"?: boolean }; Returns: number
+                           },
+"team_invitations_for":
+{ Args: { "p_team_id": string }; Returns: {
+              "created_at": string,"email": string,"expires_at": string,"invitation_id": string,"invited_by_name": string,"role": string
+            }[]
+                           },
+"team_invite":
+{ Args: { "p_team_id": string }; Returns: string
+                           },
+"team_invite_info":
+{ Args: { "p_token": string }; Returns: {
+              "already_member": boolean,"member_count": number,"owner_name": string,"team_id": string,"team_name": string
+            }[]
+                           },
+"team_sends_for":
+{ Args: { "p_team_id": string }; Returns: {
+              "created_at": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"token": string
+            }[]
                            },
 "valid_options":
 { Args: { "p_options": Json }; Returns: boolean

@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 2
+export const TERMS_VERSION = 3
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -26,6 +26,14 @@ export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],
   // #80: a gated Bash command's approval also sends Claude's description of it.
   2: ['A permission prompt for a Bash command now also sends Claude’s own description of what the command does, and while you share, Tap In asks Claude to make that description say what it changes and whether it can be undone.'],
+  // #84: sending to a teammate or a team, roles, email invites.
+  3: [
+    'Sending to a teammate or a whole team: `/tap-in:collaborate <who>` and `/tap-in:ask-teammate <who>`, by name, role or team, look up your teammates and teams first, sending your device key, before anything is shared.',
+    'When several match, Claude asks you which one, in the terminal only; their names and roles are in that question.',
+    'A session or brief you send this way shows on that teammate’s (or the team’s) Tap In page, and the brief says it was sent.',
+    'Teams: members have roles, and can be invited by email.',
+    'Teams: your teammates see your account’s name.',
+  ],
 }
 
 /** A line, or a line with its own list under it. */
@@ -49,9 +57,10 @@ export const SECTIONS: Section[] = [
     items: [
       'Hooks: a small local Node script runs on Claude Code’s events: when a session starts or ends, each prompt you type, before and after each tool call, a tool call that fails, permission prompts, and when Claude finishes a turn.',
       {
-        text: 'Nothing leaves your laptop until you share, with two exceptions:',
+        text: 'Nothing leaves your laptop until you share, with three exceptions:',
         items: [
           '`/tap-in:connect` sends a device key, your platform (`macos`, `linux` or `windows`) and, if you typed one, a code from the web;',
+          'once your Claude Code is linked, typing `/tap-in:collaborate` or `/tap-in:ask-teammate` with words after it sends the device key to look up your teammates’ names, so the first words can be matched to one of them on your laptop. Nothing you typed is sent for it;',
           'when a shared session ends, or is resumed, its id is sent to stop the share.',
         ],
       },
@@ -61,7 +70,7 @@ export const SECTIONS: Section[] = [
         items: [
           '`sharing/`: which sessions are shared;',
           '`calls/`, `prompts/` and `questions/`: short-lived notes for each brief Claude writes, each permission prompt and each question;',
-          '`commands/`: your `/tap-in:ask-teammate` words, until that turn ends;',
+          '`commands/`: your `/tap-in:ask-teammate` words, and the teammate you named, until that turn ends;',
           '`notices/`: one-time messages for you;',
           '`listeners/`: the background listener’s lock;',
           '`wakes/`: after the live page wakes Claude, who sent what (their notes included), until your next prompt;',
@@ -71,6 +80,14 @@ export const SECTIONS: Section[] = [
       },
       '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
+      {
+        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a name, a role (“designer”) or a team:',
+        items: [
+          'only what you type there counts, never Claude’s or a viewer’s words;',
+          'when a brief sent this way asks you first (it starts sharing, or you chose to be asked before every brief), the prompt names the teammate or team;',
+          'when more than one matches, Claude asks you which one with a multiple-choice question that stays in your terminal: viewers never see it, and only your answer there picks. The matches’ names and roles are in Claude’s question.',
+        ],
+      },
       {
         text: 'Tools Claude gets:',
         items: [
@@ -100,6 +117,7 @@ export const SECTIONS: Section[] = [
       'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
       'Decision briefs, and your note from `/tap-in:ask-teammate`.',
+      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
     ],
   },
   {
@@ -129,7 +147,7 @@ export const SECTIONS: Section[] = [
     summary: 'Anyone with the link, with no sign-in.',
     items: [
       'Anyone with the link, with no sign-in.',
-      'Tap In notifies nobody: you pass links on yourself.',
+      'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page); no email or other notification goes out.',
     ],
   },
   {
@@ -164,6 +182,16 @@ export const SECTIONS: Section[] = [
     items: [
       'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
       'Sessions you share show your name as host.',
+      {
+        text: 'Teams:',
+        items: [
+          'any member can invite someone by email: an address with no account gets an invite email from Tap In, and an account sees the invite on its home page;',
+          'anyone with an account and a team’s invite link can join it;',
+          'members see each other’s account names and roles, never emails; pending invites show the address the inviter typed;',
+          'teammates send each other sessions and decisions by name, role or team;',
+          'the team’s owner can remove members or delete the team.',
+        ],
+      },
       'Disconnect from your account page.',
     ],
   },

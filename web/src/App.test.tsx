@@ -17,6 +17,10 @@ function renderAt(path: string) {
 }
 
 test('home page renders', () => {
+  // Signed out with no Supabase settings (as in CI): the placeholder (#91).
+  // A local .env would make it check for an account first (#84).
+  vi.stubEnv('VITE_SUPABASE_URL', '')
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '')
   renderAt('/')
   expect(screen.getByRole('heading', { name: 'Multiplayer for Claude Code' })).toBeTruthy()
 })

@@ -1,0 +1,8 @@
+<!-- Tap In's team invite email (#84), sent by the invite Edge Function to an
+     address with no account yet. Paste the same text into the hosted
+     project's "Invite user" template (CLAUDE.md, "Deploying"). Names come
+     from the invite (user metadata) and are escaped by the template. -->
+<h2>{{ .Data.tap_in_invited_by }} invited you to {{ .Data.tap_in_team }} on Tap In</h2>
+<p>Tap In lets a team step into each other's Claude Code sessions: watch one live, answer a decision, or steer it with a note.</p>
+<p><a href="{{ .ConfirmationURL }}">Accept the invite</a>. It signs you in to Tap In with this email address, and the invite waits on your home page, where you can join the team or decline.</p>
+<p>The link works for an hour. After that, sign in at <a href="{{ .SiteURL }}">{{ .SiteURL }}</a> with this address: the invite waits for 7 days. If you weren't expecting this, you can ignore it.</p>
