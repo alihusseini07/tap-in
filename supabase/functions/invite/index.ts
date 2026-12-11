@@ -61,6 +61,7 @@ export default {
     // For the email's words: the team's name and who invited (names only).
     const [team, inviter] = await Promise.all([
       ctx.supabaseAdmin.from("teams").select("name").eq("id", teamId).maybeSingle(),
+      // `auth: "user"` runs this only with a valid user JWT, so userClaims is set.
       ctx.supabaseAdmin.from("profiles").select("display_name").eq("user_id", ctx.userClaims!.id).maybeSingle(),
     ]);
     // An address with an account already gets no email (Supabase refuses it,

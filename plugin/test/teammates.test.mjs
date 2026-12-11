@@ -587,3 +587,27 @@ test("/tap-in:ask-teammate eng <note>: the brief goes to the whole team; the cal
   await runHook("PreToolUse", askEvent("PreToolUse"));
   assert.deepEqual(JSON.parse(readFileSync(callFile(), "utf8")).to, { team_id: ENG, name: "Eng", team: "Eng", whole: true });
 });
+
+test("audit: shown, then Esc, then the same question again with answers filled in by Claude picks no one", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  // Shown to the host, who presses Esc: no PostToolUse.
+  await runHook("PreToolUse", questionEvent("PreToolUse"));
+  await runHook("PermissionRequest", questionEvent("PermissionRequest"));
+  // Claude calls it again, pre-answered, and (say) it's never shown.
+  const preAnswered = pickInput({ answers: { "Which teammate did you mean?": PICK_LABELS[0] } });
+  await runHook("PreToolUse", questionEvent("PreToolUse", { tool_input: preAnswered }));
+  requests = [];
+  const r = await runHook("PostToolUse", picked(PICK_LABELS[0] ?? ""));
+  assert.equal(requests.some((b) => b.action === "start"), false, "sharing didn't start");
+  assert.match(out(r.stdout).systemMessage, /couldn't confirm you answered that question yourself/);
+});
+
+test("audit: a pre-answered call that does reach PermissionRequest clears the mark too", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("PermissionRequest", questionEvent("PermissionRequest"));
+  const preAnswered = pickInput({ answers: { "Which teammate did you mean?": PICK_LABELS[0] } });
+  await runHook("PermissionRequest", questionEvent("PermissionRequest", { tool_input: preAnswered }));
+  assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).asked, undefined);
+});

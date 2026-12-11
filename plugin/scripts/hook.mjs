@@ -107,7 +107,7 @@ import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
-import { askRecipient, collaborateRecipient, pickShown, takePick, teammateLabel } from "./teammates.mjs";
+import { askRecipient, collaborateRecipient, pickCalled, pickShown, takePick, teammateLabel } from "./teammates.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -428,6 +428,9 @@ async function handle(name, event) {
       hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: BLOCKED_CLAUDE },
     };
   }
+
+  // #84: each new question call starts unconfirmed as the host's pick.
+  if (name === "PreToolUse" && event.tool_name === QUESTION_TOOL) pickCalled(sessionId, event);
 
   // #11: the host's /tap-in:ask-teammate turn is over, so its raw note goes.
   if (name === "Stop" && !event.agent_id) endAskCommand(sessionId, event.prompt_id);

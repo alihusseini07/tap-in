@@ -294,17 +294,39 @@ export function isPickQuestion(input, candidates) {
   return labels.length === wanted.length && wanted.every((w) => labels.includes(w));
 }
 
+/** The call's tool_input, or {}. */
+const inputOf = (/** @type {Record<string, unknown>} */ event) =>
+  event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
+
+/**
+ * PreToolUse for AskUserQuestion in a turn waiting for a pick: every new
+ * call starts unconfirmed, so a mark from an earlier one (shown, then Esc)
+ * can't vouch for this one (pre-PR audit, round 2).
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+export function pickCalled(sessionId, event) {
+  const command = pickCommand(sessionId, event.prompt_id);
+  if (command?.asked) updateCommand(sessionId, event.prompt_id, { asked: undefined });
+}
+
 /**
  * PermissionRequest for AskUserQuestion: if it's this turn's pick question,
- * note that the host was shown it, and keep it off the live page (true).
+ * shown with no answers filled in, note that the host was shown it, and
+ * keep it off the live page (true). Filled in by Claude: not the host's, so
+ * the mark is cleared, and the call is left to the usual handling.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
 export function pickShown(sessionId, event) {
   const command = pickCommand(sessionId, event.prompt_id);
   if (!command) return false;
-  const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
-  if (!isPickQuestion(input, command.candidates)) return false;
+  const input = inputOf(event);
+  if (!isPickQuestion({ questions: input.questions }, command.candidates)) return false;
+  if (input.answers !== undefined) {
+    updateCommand(sessionId, event.prompt_id, { asked: undefined });
+    return false;
+  }
   updateCommand(sessionId, event.prompt_id, { asked: true });
   return true;
 }
@@ -321,7 +343,7 @@ export function pickShown(sessionId, event) {
 export function takePick(sessionId, event) {
   const command = pickCommand(sessionId, event.prompt_id);
   if (!command) return null;
-  const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
+  const input = inputOf(event);
   const response = event.tool_response !== null && typeof event.tool_response === "object" ? /** @type {Record<string, unknown>} */ (event.tool_response) : {};
   const questions = Array.isArray(input.questions) ? input.questions : [];
   const isOurs = questions.length === 1 && isPickQuestion({ questions }, command.candidates);
