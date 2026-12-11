@@ -170,6 +170,19 @@ async function keyHash(key: string): Promise<string> {
   return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/**
+ * The device key's hash and the platform from a link request (`link_start`,
+ * `link_claim`), or null when either is missing or malformed (a 400). The
+ * platform defaults to "other".
+ */
+async function deviceKeyAndPlatform(body: Body): Promise<{ hash: string; platform: string } | null> {
+  const key = shortString(body, "device_key");
+  if (!key || !DEVICE_KEY.test(key)) return null;
+  const platform = body.platform === undefined ? "other" : shortString(body, "platform");
+  if (!platform || !PLATFORMS.has(platform)) return null;
+  return { hash: await keyHash(key), platform };
+}
+
 function serverError(where: string, error: { code?: string } | null) {
   // The error code only: messages can echo input values.
   console.error(JSON.stringify({ where, code: error?.code ?? "unknown" }));
@@ -193,12 +206,10 @@ export default {
 
     // #59: linking Claude Code to an account needs no session.
     if (body.action === "link_start") {
-      const key = shortString(body, "device_key");
-      if (!key || !DEVICE_KEY.test(key)) return badRequest();
-      const platform = body.platform === undefined ? "other" : shortString(body, "platform");
-      if (!platform || !PLATFORMS.has(platform)) return badRequest();
+      const device = await deviceKeyAndPlatform(body);
+      if (!device) return badRequest();
       const { data, error } = await db
-        .rpc("start_device_link", { p_key_hash: await keyHash(key), p_platform: platform })
+        .rpc("start_device_link", { p_key_hash: device.hash, p_platform: device.platform })
         .single<{ token: string; code: string; expires_at: string }>();
       if (error || !data) return serverError("link_start", error);
       console.log(JSON.stringify({ action: "link_start" }));
@@ -206,13 +217,11 @@ export default {
     }
 
     if (body.action === "link_claim") {
-      const key = shortString(body, "device_key");
+      const device = await deviceKeyAndPlatform(body);
       const code = shortString(body, "code", 20);
-      if (!key || !DEVICE_KEY.test(key) || !code || !CONNECT_CODE.test(code.trim().toUpperCase())) return badRequest();
-      const platform = body.platform === undefined ? "other" : shortString(body, "platform");
-      if (!platform || !PLATFORMS.has(platform)) return badRequest();
+      if (!device || !code || !CONNECT_CODE.test(code.trim().toUpperCase())) return badRequest();
       const { data, error } = await db
-        .rpc("claim_device_code", { p_code: code, p_key_hash: await keyHash(key), p_platform: platform })
+        .rpc("claim_device_code", { p_code: code, p_key_hash: device.hash, p_platform: device.platform })
         .maybeSingle<{ user_id: string; display_name: string | null; email: string | null }>();
       if (error) return serverError("link_claim", error);
       console.log(JSON.stringify({ action: "link_claim", linked: !!data }));

@@ -23,6 +23,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { redact } from "./redact.mjs";
+import { viewerName } from "./text.mjs";
 
 /** Longest starting or stopping may take (the first call can be a cold start). */
 export const COMMAND_TIMEOUT_MS = 6000;
@@ -117,29 +118,6 @@ export function serverUrl() {
 }
 
 /**
- * POST one request to the Edge Function. Returns its JSON reply, or null if
- * the server is unreachable, slow, or says no.
- * @param {Record<string, unknown>} body
- * @param {number} timeoutMs
- * @returns {Promise<Record<string, unknown> | null>}
- */
-export async function post(body, timeoutMs) {
-  try {
-    const res = await fetch(serverUrl(), {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(body),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    if (!res.ok) return null;
-    const reply = await res.json();
-    return reply !== null && typeof reply === "object" ? reply : null;
-  } catch {
-    return null;
-  }
-}
-
-/**
  * POST one request, keeping the HTTP status (#59: a 404 means "unknown code",
  * not "server down"). Null if the server is unreachable or slow.
  * @param {Record<string, unknown>} body
@@ -159,6 +137,18 @@ export async function postStatus(body, timeoutMs) {
   } catch {
     return null;
   }
+}
+
+/**
+ * POST one request to the Edge Function. Returns its JSON reply, or null if
+ * the server is unreachable, slow, or says no (anything but a 2xx).
+ * @param {Record<string, unknown>} body
+ * @param {number} timeoutMs
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+export async function post(body, timeoutMs) {
+  const sent = await postStatus(body, timeoutMs);
+  return sent && sent.status >= 200 && sent.status < 300 ? sent.reply : null;
 }
 
 /**
@@ -205,7 +195,7 @@ export async function startShare(sessionId, cwd, { promptId, skills = [] } = {})
   if (promptId !== undefined) share.command_prompt_id = promptId;
   if (deviceKey && reply?.linked === true) {
     share.linked = true;
-    const name = oneLine(reply.host_name, 60);
+    const name = viewerName(reply.host_name, 60);
     if (name) share.host_name = name;
   }
   writeShare(sessionId, share);
@@ -233,12 +223,6 @@ export function viewersCan() {
  */
 export const SHARED_WHAT =
   "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
-
-/** A server-given name for one terminal line: no control characters, cut to `max`. */
-export function oneLine(/** @type {unknown} */ value, /** @type {number} */ max) {
-  if (typeof value !== "string") return "";
-  return value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, " ").replace(/\s+/g, " ").trim().slice(0, max);
-}
 
 /**
  * What the host is told when sharing starts, by /collaborate or ask_teammate.

@@ -31,13 +31,14 @@ import {
   httpUrl,
   liveShare,
   newDeviceKey,
-  oneLine,
   post,
   postStatus,
   readDeviceKey,
   saveDeviceKey,
   writeShare,
 } from "./share.mjs";
+// Colour as #78 colours notes and answers (Ali, Dec 10); untrusted names made terminal-safe.
+import { styled, viewerName } from "./text.mjs";
 
 /** The server's code: XXXX-XXXX from 32 unambiguous characters. */
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
@@ -73,17 +74,6 @@ export function copyToClipboard(/** @type {string} */ text) {
     }
   }
   return false;
-}
-
-/**
- * Colour for the host's terminal line (Ali, Dec 10), as #78 does for
- * viewers' notes and answers: Claude Code renders these codes in a hook's
- * systemMessage. NO_COLOR (no-color.org) leaves them out.
- * @param {string} code an SGR code, e.g. "1;94"
- * @param {string} text
- */
-function styled(code, text) {
-  return process.env.NO_COLOR ? text : `\u001b[${code}m${text}\u001b[0m`;
 }
 
 /** A block of lines behind a coloured bar, with a bold coloured heading first. */
@@ -177,8 +167,8 @@ async function claimCode(words) {
     return hostOnly(message, message);
   }
   saveDeviceKey(key);
-  const name = oneLine(sent.reply.host_name, 60);
-  const email = oneLine(sent.reply.email, 200);
+  const name = viewerName(sent.reply.host_name, 60);
+  const email = viewerName(sent.reply.email, 200);
   const who = [name, email && `(${email})`].filter(Boolean).join(" ") || "your Tap In account";
   return hostOnly(
     barred(DONE, "Tap In · Claude Code is connected", [
