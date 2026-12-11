@@ -51,6 +51,7 @@ export default function SetupSteps({
   onLinked,
   onSkip,
   finish,
+  headingLevel = 2,
 }: {
   client: SupabaseClient<Database>
   /** The account's id: "I've installed it" is remembered for it in this browser. */
@@ -65,7 +66,11 @@ export default function SetupSteps({
   onSkip?: () => void
   /** The last step, Try it, ends with this (/welcome); without it there's no Try it step. */
   finish?: ReactNode
+  /** The steps' heading level: 2 on /welcome, 3 under the account page's "Claude Code" (clean-ui review). */
+  headingLevel?: 2 | 3
 }) {
+  const StepHeading = headingLevel === 3 ? 'h3' : 'h2'
+  const sectionsLevel = headingLevel === 3 ? 4 : 3
   const [agreed, setAgreed] = useState(agreedAtStart)
   // Remembered in this browser, so a reload doesn't ask to install again (clean-ui review).
   const [installed, setInstalled] = useState(() => localStorage.getItem(installedKey(userId)) === 'yes')
@@ -123,7 +128,7 @@ export default function SetupSteps({
           >
             <div className="flex items-center gap-3">
               <StepMark number={i + 1} state={state} />
-              <h2
+              <StepHeading
                 ref={(element) => {
                   headings.current[step] = element
                 }}
@@ -132,17 +137,18 @@ export default function SetupSteps({
               >
                 {TITLES[step]}
                 {state === 'done' && <span className="sr-only"> (done)</span>}
-              </h2>
+              </StepHeading>
             </div>
             {/* The same space on both sides: the left lines up under the step's title (Ali, Dec 11). */}
             <div className="sm:px-11">
               {state === 'locked' && <p className="mt-1 text-sm text-subtle">{LOCKED[step]}</p>}
-              {state === 'done' && <DoneLine step={step} />}
+              {state === 'done' && <DoneLine step={step} sectionsLevel={sectionsLevel} />}
               {state === 'current' && (
                 <div className="mt-3 space-y-4">
                   {step === 'agree' && (
                     <AgreeStep
                       client={client}
+                      sectionsLevel={sectionsLevel}
                       agreed={agreed}
                       onAgreed={(version) => {
                         setAgreed(version)
@@ -181,15 +187,15 @@ function StepMark({ number, state }: { number: number; state: 'done' | 'current'
   )
 }
 
-function DoneLine({ step }: { step: StepId }) {
-  if (step === 'agree') return <AgreedLine />
+function DoneLine({ step, sectionsLevel }: { step: StepId; sectionsLevel: 3 | 4 }) {
+  if (step === 'agree') return <AgreedLine sectionsLevel={sectionsLevel} />
 
   if (step === 'install') return <p className="mt-1 text-sm text-muted">Installed.</p>
   return <p className="mt-1 text-sm text-muted">Connected: sessions you share show your name as host.</p>
 }
 
 /** The Agree step once done: "Read it again" opens the sections right here (Ali, Dec 11), not on another page. */
-function AgreedLine() {
+function AgreedLine({ sectionsLevel }: { sectionsLevel: 3 | 4 }) {
   const [reading, setReading] = useState(false)
   return (
     <>
@@ -206,7 +212,7 @@ function AgreedLine() {
       </p>
       {reading && (
         <div className="mt-3">
-          <Sections headingLevel={3} />
+          <Sections headingLevel={sectionsLevel} />
         </div>
       )}
     </>
@@ -245,6 +251,7 @@ export function AgreeStep({
   onAgreed,
   skip,
   skipLabel = 'Skip for now',
+  sectionsLevel = 3,
   intro = 'Read what the plugin does on your laptop and what it sends while you share. Install and connect open once you agree.',
 }: {
   client: SupabaseClient<Database>
@@ -252,6 +259,8 @@ export function AgreeStep({
   onAgreed: (version: number) => void
   skip?: () => void
   skipLabel?: string
+  /** The sections' heading level, one below the heading this sits under. */
+  sectionsLevel?: 3 | 4
   intro?: string
 }) {
   const [busy, setBusy] = useState(false)
@@ -287,7 +296,7 @@ export function AgreeStep({
       ) : (
         <p className="text-pretty text-muted">{intro}</p>
       )}
-      <Sections headingLevel={3} />
+      <Sections headingLevel={sectionsLevel} />
       <p className="text-sm text-pretty text-muted">
         <Summary
           wrap="words"

@@ -16,10 +16,10 @@ export default function Sections({
   headingLevel = 2,
 }: {
   sections?: Section[]
-  /** 3 where the sections sit under a step's own heading (#98's setup steps). */
-  headingLevel?: 2 | 3
+  /** Deeper where the sections sit under other headings (#98's setup steps and the account page's notice). */
+  headingLevel?: 2 | 3 | 4
 }) {
-  const Heading = headingLevel === 3 ? 'h3' : 'h2'
+  const Heading = `h${headingLevel}` as 'h2' | 'h3' | 'h4'
   const [opened, setOpened] = useState(() => new Set(sections.filter((s) => s.important).map((s) => s.id)))
   const allOpen = sections.every((s) => opened.has(s.id))
 

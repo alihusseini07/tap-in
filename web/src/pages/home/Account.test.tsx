@@ -111,7 +111,9 @@ describe('the Claude Code section (#98)', () => {
     expect(open.getAttribute('aria-expanded')).toBe('false')
     expect(screen.queryByRole('heading', { name: 'Agree to what Tap In does' })).toBeNull()
     fireEvent.click(open)
-    expect(screen.getByRole('heading', { name: 'Agree to what Tap In does' })).toBeTruthy()
+    // Under the section's own h2: steps are h3, their sections h4.
+    expect(screen.getByRole('heading', { level: 3, name: 'Agree to what Tap In does' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Never sent' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Install the plugin' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Try it' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
@@ -130,12 +132,21 @@ describe('the Claude Code section (#98)', () => {
     showWith(fake)
     expect(await screen.findByRole('region', { name: 'Agree to what Tap In does' })).toBeTruthy()
     expect(screen.getByText('Claude Code on macOS')).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 4, name: 'Never sent' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+    // Focus stays on the section, not lost with the button.
+    expect(document.activeElement).toBe(screen.getByRole('heading', { level: 2, name: 'Claude Code' }))
+    // One quiet line brings it back.
+    expect(screen.getByText(/You haven’t agreed to what Tap In does yet/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Read and agree' }))
+    expect(screen.getByRole('region', { name: 'Agree to what Tap In does' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
     cleanup()
     showWith(fake)
     await screen.findByText('Claude Code on macOS')
     expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Read and agree' })).toBeTruthy()
   })
 
   test('linked and never agreed: I agree records it and says thanks', async () => {
@@ -143,7 +154,9 @@ describe('the Claude Code section (#98)', () => {
     showWith(fake)
     await screen.findByRole('region', { name: 'Agree to what Tap In does' })
     fireEvent.click(screen.getByRole('button', { name: 'I agree' }))
-    expect((await screen.findByText(/Thanks: you agreed/)).textContent).toContain(`page version ${TERMS_VERSION}`)
+    const thanks = await screen.findByText(/Thanks: you agreed/)
+    expect(thanks.textContent).toContain(`page version ${TERMS_VERSION}`)
+    expect(document.activeElement).toBe(thanks)
     expect(agreed).toHaveBeenCalledTimes(1)
     expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
   })

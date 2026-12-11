@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { agreedVersion, NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
@@ -202,6 +202,12 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
   const [justAgreed, setJustAgreed] = useState(false)
+  // Where focus goes when the notice's button disappears with it (clean-ui review).
+  const heading = useRef<HTMLHeadingElement>(null)
+  const thanks = useRef<HTMLParagraphElement>(null)
+  useEffect(() => {
+    if (justAgreed) thanks.current?.focus()
+  }, [justAgreed])
   // None linked: the steps stay folded until asked for (Ali, Dec 11: open, they crowd the page).
   const [settingUp, setSettingUp] = useState(false)
 
@@ -223,7 +229,8 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
   }
   const upToDate = agreed !== undefined && agreed !== null && agreed >= TERMS_VERSION
   // A failed read never nags a host who's set up: the notice waits for a real answer.
-  const asking = count !== undefined && count > 0 && agreed !== undefined && !agreedFailed && !upToDate && !later
+  const notAgreed = count !== undefined && count > 0 && agreed !== undefined && !agreedFailed && !upToDate
+  const asking = notAgreed && !later
 
   // None linked: the setup steps, in place of the list and Connect.
   if (count === 0 && agreed === undefined) {
@@ -261,6 +268,7 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
           <div id="claude-code-setup">
             <SetupSteps
               client={client}
+              headingLevel={3}
               userId={userId}
               agreed={agreed ?? null}
               linked={false}
@@ -280,7 +288,7 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
     <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
+          <h2 ref={heading} tabIndex={-1} id="claude-code-heading" className="text-lg font-semibold text-brand-text outline-none">
             Claude Code
           </h2>
           {!connecting && count !== undefined && (
@@ -298,6 +306,7 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
           </h3>
           <AgreeStep
             client={client}
+            sectionsLevel={4}
             agreed={agreed ?? null}
             onAgreed={onAgreed}
             intro="Tap In now asks every host to read what the plugin does on their laptop and what it sends, and agree. Your Claude Code keeps working meanwhile."
@@ -305,12 +314,32 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
             skip={() => {
               localStorage.setItem(laterKey(userId), 'yes')
               setLater(true)
+              heading.current?.focus()
             }}
           />
         </div>
       )}
+      {/* After Not now, one quiet line, so it can be found again (clean-ui review). */}
+      {notAgreed && later && (
+        <p className="text-sm text-pretty text-muted">
+          {agreed === null
+            ? 'You haven’t agreed to what Tap In does yet.'
+            : 'What Tap In does has changed since you agreed.'}{' '}
+          <button
+            type="button"
+            className="font-medium text-brand-text underline-offset-4 hover:underline"
+            onClick={() => {
+              localStorage.removeItem(laterKey(userId))
+              setLater(false)
+            }}
+          >
+            Read and agree
+          </button>
+        </p>
+      )}
+      {/* Focused once agreeing worked, so it's read out (clean-ui review). */}
       {justAgreed && (
-        <p role="status" className="text-sm text-muted">
+        <p ref={thanks} tabIndex={-1} role="status" className="text-sm text-muted outline-none">
           Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
         </p>
       )}
