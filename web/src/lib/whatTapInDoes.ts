@@ -92,7 +92,7 @@ export const SECTIONS: Section[] = [
       'The full text of your prompts, Bash output, a failed tool’s error, and Claude’s final reply each turn.',
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
       'Permission prompts: the question, why you’re asked, and for Bash the whole command (only the path for file edits).',
-      'Claude’s multiple-choice questions and their options.',
+      'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
       'Decision briefs, and your note from `/tap-in:ask-teammate`.',
     ],
   },
@@ -156,7 +156,7 @@ export const SECTIONS: Section[] = [
     title: 'With an account',
     summary: 'Linking keeps a device key on your laptop; sessions you share show your name.',
     items: [
-      'Linking keeps a device key on your laptop. The server keeps only a one-way hash of it.',
+      'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
       'Sessions you share show your name as host.',
       'Disconnect from your account page.',
     ],

@@ -345,8 +345,8 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #15 presence | Realtime Presence on the private channel `presence:<session id>`, guarded by two policies on `realtime.messages` (`can_view_session`); no table |
 | #16 synced prompts | `create_approval` and `approval_result` through the Edge Function's `gate` and `gate_result`: an `approval` decision per prompt, answered from the decision panel with `answer_decision` |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
-| #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
 | #78 wake an idle Claude | the same claims through the Edge Function's `listen` (the plugin's idle listener) and `ack`; no step recorded |
+| #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
 
