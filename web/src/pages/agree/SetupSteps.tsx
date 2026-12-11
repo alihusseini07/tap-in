@@ -285,8 +285,8 @@ function InstallStep({ onInstalled, skip }: { onInstalled: () => void; skip?: ()
           text="The command does two things: it adds Tap In’s public GitHub repository to Claude Code as a plugin source (a “marketplace”), then installs the Tap In plugin from it, for all your projects. Nothing runs until you next start Claude Code, and `/plugin uninstall tap-in@tap-in` removes it."
         />
       </p>
-      <p className="font-medium">Copy the command, then paste it into a terminal and press Enter:</p>
-      <CommandBox command={INSTALL_COMMAND} label="Copy command" />
+      <p className="font-medium">In a terminal, run:</p>
+      <CommandBox command={INSTALL_COMMAND} />
       <p className="text-sm text-pretty text-muted">
         Tap In needs Node 20 or later. If Claude Code is already open, start a new session afterwards so it loads Tap In.
       </p>
