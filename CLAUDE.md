@@ -203,7 +203,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `pre-pr-audit/` — `/pre-pr-audit`: checks the branch against this file's rules and commands, and reports pass or fail per section.
   - `pr-architecture-review/` — `/pr-architecture-review`: up to 10 findings on complexity the change doesn't need.
   - `clean-ui/` — `/clean-ui theme | build <what> | review <files or page>`: the UI pass (see "UI work" above). Copied unchanged (`SKILL.md` and `README.md`) from Ali's `alihusseini07/clean-ui` (d663e69); change it there first, then copy it here (#50).
-- `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); see "Commands".
+- `.github/workflows/ci.yml` — CI on every PR to `main` and push to `main` (#31); a PR runs only the jobs its changes can affect (#94); see "Commands".
 - `.github/workflows/deploy-supabase.yml` — deploys migrations and Edge Functions to the hosted project on merge to `main`, then smoke-tests the function (#83); see "Deploying".
 - `.claude-plugin/marketplace.json` — makes this repo a plugin marketplace (`tap-in`), pointing at `./plugin`.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
@@ -350,23 +350,31 @@ Every deploy happens on merge to `main`:
     - Authentication → Providers → Email: "Email OTP Length" 6 and "Email OTP Expiration" 3600 s, as the local stack and the email's "works for one hour" assume (the page takes 6 to 10 digits).
 - **Vercel** (project `tap-in`, Hobby): Root Directory `web`, with files outside it included (the lockfile is at the root); Vite preset; Node.js 24.x; `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview; Vercel Authentication on Standard Protection. Vercel's Supabase integration stays off: it would copy the secret key into Vercel. The production domain is `tap-in-live.vercel.app`; `tap-in-indol.vercel.app` redirects to it.
 
-**CI** (`.github/workflows/ci.yml`) runs these jobs in parallel on every PR to `main` and every push to `main`. All except `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42). The deploy workflow (`deploy-supabase.yml`, see "Deploying") isn't a check: it runs only after a merge, and `actionlint` lints it.
+**CI** (`.github/workflows/ci.yml`) runs on every PR to `main` and every push to `main`. All jobs except `changes` and `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42). The deploy workflow (`deploy-supabase.yml`, see "Deploying") isn't a check: it runs only after a merge, and `actionlint` lints it.
 
-- **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed).
+**A PR runs only the jobs its changes can affect (#94).** A first job, `changes`, lists the PR's files (`dorny/paths-filter`, pinned to a commit), and each job below has an `if:` on its answer.
+- **Why `if:`, not a `paths:` filter:** a job skipped by `if:` still reports, and GitHub counts it as passing a required check. A workflow skipped by `paths:` never reports, so the required checks would wait forever.
+- **Every job runs** (`actionlint` on PRs only, as before) on a push to `main`, on a PR that changes `ci.yml`, and if `changes` fails (fail open: the jobs use `!cancelled()`, not the implicit `success()`). `secret-scan` always runs.
+- **Why a job skipped:** a skipped job shows "Skipped" (grey, not a green tick) and runs no steps, so `changes`'s run summary has a table: each job, whether it runs, and why (the file that matched, "`ci.yml` changed", a push, or "no matching changes").
+- **Adding a job or a path it reads:** add a filter for it in `changes`, an output, and the `if:`. A path missing from a filter means a PR that breaks the job can skip it; the push to `main` still catches it after merge.
+- A docs-only PR runs `changes` and `secret-scan` alone. Each job's paths are listed with it below.
+
+- **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed). Runs for `plugin/`, `.claude-plugin/`, `package.json`, `package-lock.json`.
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
   - The Claude Code CLI is a root devDependency pinned to an exact version, so `npm run validate:plugin` uses the same `claude` locally and in CI, whatever version you have installed globally.
 - **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
   - It skips merge commits, so a key added only while resolving a conflict isn't scanned. The full-history command below catches it.
   - GitHub's push protection let an all-`x` fake key through (#31), so don't count on it for keys like that.
-- **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24.
-- **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts.
+- **`test`:** `npm ci`, then `npm run lint`, `npm run typecheck`, `npm test` and `npm run build`, on Node 24. Runs for `plugin/`, `web/`, `package.json`, `package-lock.json`.
+- **`plugin-node20`:** `npm test -w plugin` on Node 20, the minimum for hosts. Runs for `plugin/` and `package.json`.
 - **`supabase`:** `supabase db start` (database only; applies `migrations/`; no Realtime service, so `session_ended.test.sql`'s message checks skip), then `supabase test db`, then `npm run db:types` must leave `web/src/lib/database.types.ts` unchanged. The Supabase CLI is pinned in `ci.yml` to the version the types were generated with (2.122.0).
-- **`edge-functions`:** Deno 2.1.4, then `npm run typecheck:functions`, with no `npm ci` (#42).
+  - Runs for `supabase/migrations/`, `supabase/tests/database/`, `supabase/config.toml`, `supabase/templates/` (named in `config.toml`), `supabase/seed.sql`, `web/src/lib/database.types.ts` and `package.json` (`db:types`).
+- **`edge-functions`:** Deno 2.1.4, then `npm run typecheck:functions`, with no `npm ci` (#42). Runs for `supabase/functions/`, `supabase/tests/check-functions.sh` and `package.json`.
   - The edge runtime strips types without checking them, and `npm run typecheck` doesn't cover `supabase/functions/`, so this is the only type check the functions get.
   - It checks every `supabase/functions/*/index.ts` with that function's `deno.json`, so a new function is covered without changing CI.
   - Deno is pinned to the version inside the edge runtime the pinned Supabase CLI runs (`edge-runtime --version` in `edge-runtime:v1.77.8` prints `deno 2.1.4`). Move it with the CLI pin.
   - `--no-lock`: no `deno.lock` is written or committed, so the imports' ranges in `deno.json` resolve fresh, as on deploy (`supabase functions deploy`, see "Deploying"). A new upstream release can fail it with no code change; pin that import in `deno.json` if so.
-- **`actionlint`:** lints the workflow files. PRs only.
+- **`actionlint`:** lints the workflow files. PRs only, and only when `.github/workflows/` changed.
 
 To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh`.
 

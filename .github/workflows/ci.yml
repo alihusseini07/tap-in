@@ -1,10 +1,15 @@
 name: CI
 
-# Checks on every PR to main and every push to main (#31). The jobs run in parallel:
+# Checks on every PR to main and every push to main (#31). After `changes`, the
+# jobs run in parallel:
+#   changes         -> which jobs a PR's changes can affect (#94); a PR skips
+#                      the rest. A push to main, a PR that changes this file,
+#                      or a failed `changes` runs them all. See the job below.
 #   plugin-validate -> claude plugin validate --strict on the plugin and the
 #                      marketplace. --strict because plain validate passes a
 #                      misspelled hook event or type, which then never runs.
 #   secret-scan     -> gitleaks over the new commits (the PR's, or the push's).
+#                      Never skipped: a key can land in any file.
 #   test            -> npm: lint, typecheck, test (plugin + web), web build.
 #   plugin-node20   -> the plugin tests on Node 20, the minimum hosts need.
 #   supabase        -> migrations on a fresh local database, the pgTAP access
@@ -15,8 +20,10 @@ name: CI
 #   actionlint      -> the workflow files themselves (PRs only).
 #
 # The same commands run locally from the repo root: see CLAUDE.md "Commands".
-# Job names are what branch protection requires, so keep them stable.
-# Modelled on axl-lab/subkonshis's ci.yml. Plan: docs/plans/2026-12-08-31-ci-checks.md.
+# Job names are what branch protection requires, so keep them stable. A new
+# job, or a new path a job reads, needs its filter in `changes` too.
+# Modelled on axl-lab/subkonshis's ci.yml, `changes` too. Plans:
+# docs/plans/2026-12-08-31-ci-checks.md, docs/plans/2026-12-10-94-ci-skip-unaffected-jobs.md.
 
 on:
   pull_request:

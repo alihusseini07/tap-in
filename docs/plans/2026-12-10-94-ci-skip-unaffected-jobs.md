@@ -67,6 +67,7 @@ Nothing reads outside its own folder otherwise: the plugin's tests read only `pl
 - Goal: the docs say what CI now does.
 - Changes: `ci.yml`'s header comment; `CLAUDE.md`'s "CI" section (which jobs run when, fail open, push to `main` runs all, and that `secret-scan` always runs); this plan's results.
 - Verify: re-read against the finished `ci.yml`.
+- **Done (Dec 10).** `ci.yml`'s header lists `changes` and says `secret-scan` is never skipped; `CLAUDE.md`'s "CI" section has a paragraph on what a PR runs (why `if:` and not `paths:`, fail open, the summary table, adding a job or path) and each job's paths, and the repo layout line mentions it. Re-read against `ci.yml`: every path list matches its filter. `actionlint` still exits 0.
 
 Then Ali runs `/pre-pr-audit` and `/pr-architecture-review`, pushes and opens the PR. This PR changes `ci.yml`, so it runs every job (criterion 4), and its `changes` summary shows the "without the `ci.yml` rule" answer for a PR that touches only `ci.yml`, `CLAUDE.md` and `docs/`, i.e. a docs-only one.
 
