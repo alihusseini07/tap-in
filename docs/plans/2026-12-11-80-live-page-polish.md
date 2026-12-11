@@ -196,6 +196,37 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `markdown.test.tsx`, tests first: `<script>` and `<img onerror>` show as text and render no element. A `javascript:` or `data:` link renders as text, with no `<a>`. `![x](https://…)` renders no `<img>`. An `http(s)` link has `rel="noopener noreferrer"`. An unclosed fence renders as code. `[REDACTED]` stays literal. Headings, lists, tables and code render.
   - A seeded reply with every construct (`seed-brief.mjs` gets a Markdown-heavy reply). Screenshots for Ali, then `/clean-ui review`.
 
+**Stage 3 results (Dec 11):** done; Ali looked, then `/clean-ui review`'s three findings were fixed (below).
+- **Renderer:**
+  - `react-markdown` 10 and `remark-gfm` 4, as planned, in `web/src/pages/session/Markdown.tsx` with `Markdown.test.tsx`.
+  - Not `web/src/lib/` as the plan said: it's a styled component, and `lib/` holds logic.
+  - `Reply` in `StepItem.tsx` uses it. Host prompts and notes stay plain text.
+- **Locked down:**
+  - **raw HTML:** `htmlAsText`, a remark step, turns it into its own text (a block of HTML becomes a paragraph);
+  - **links:** `urlTransform` keeps only `http(s)`; any other link shows as text;
+  - **images:** become a link named by their alt text, or the alt text alone;
+  - **headings:** bold lines;
+  - **tables:** scroll sideways inside their own box;
+  - **code:** code blocks reuse the page's `<pre>` style (taller, `max-h-96`); inline code is the house chip;
+  - **width (Ali, Dec 11: lines too short):** a reply's column goes from 72 to 110 characters (about 640 to 1,170 px on a wide screen). Tables are as wide as their content, not the column, so a short one stays compact. Phones are unchanged: narrower than either.
+  - **line breaks (Ali, Dec 11):** Markdown joins a single line break into a space. `lineBreaks`, a remark step, shows each one as a break instead, as Claude's replies read in the terminal. Code is untouched. 2 more tests (14).
+- **Cost, more than the plan said:**
+  - npm added about 95 packages, not "a dozen": unified, micromark and their small modules.
+  - The production bundle went from 205.7 to 256.7 kB gzipped (+51 kB), close to the plan's 45 kB estimate.
+  - It could load on its own when the first reply shows (`React.lazy`), if that matters before the demo.
+- **Tests:**
+  - 12 in `Markdown.test.tsx`, hostile input first: `<script>`, `<img onerror>` and `<div onclick>` show as text with no element or handler; `javascript:`, `data:`, relative and `mailto:` links render no `<a>`; images render no `<img>`.
+  - Also: `http(s)` links and bare URLs open with `noopener noreferrer`; `[REDACTED]` stays literal; a reply cut inside a code fence still renders as code; bold, italic, code, lists, headings and tables render.
+  - 342 plugin and 278 web tests pass; typecheck and lint pass.
+- **Seed:** `seed-brief.mjs`'s first reply (`full` and `demo`) is now Markdown-heavy: bold, italic, code, a heading, a nested list, a table, a code block and a link.
+- **Checked rendered:** light and dark, desktop, and a 390 × 844 frame (no sideways scroll; the table fits).
+
+- **`/clean-ui review` (Dec 11):** Ali picked all three findings; all fixed and checked rendered.
+  1. **Accessibility, WCAG 2.1.1:** a code block or table that scrolls couldn't be scrolled from the keyboard in Safari. Both are now focusable regions ("Code", "Table") with the page's focus ring. The table's box hugs the table, so the ring does too.
+  2. **ux-heuristics and web-design-guidelines:** links open in a new tab without saying so. Each now says "(opens in a new tab)" to screen readers, with nothing shown.
+  3. **ux-heuristics:** an image showed as a plain link. It's now labelled "Image: <alt text>".
+  - No other findings: link colour and underline, tokens, the outline, and 390 px with no sideways scroll.
+
 ### Stage 4: new asks bring the panel up
 
 - **Goal:** viewers can answer a new ask straight away.
