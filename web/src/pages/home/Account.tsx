@@ -202,6 +202,8 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
   const [justAgreed, setJustAgreed] = useState(false)
+  // None linked: the steps stay folded until asked for (Ali, Dec 11: open, they crowd the page).
+  const [settingUp, setSettingUp] = useState(false)
 
   useEffect(() => {
     let live = true
@@ -242,21 +244,34 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
             Claude Code
           </h2>
           <p className="text-pretty text-muted">
-            Set up Tap In to share your Claude Code sessions. Sessions you share from a linked Claude Code show your name
-            as the host.
+            None linked yet. Set up Tap In to share your Claude Code sessions; sessions you share from a linked Claude
+            Code show your name as the host.
           </p>
         </div>
-        <SetupSteps
-          client={client}
-          userId={userId}
-          agreed={agreed ?? null}
-          linked={false}
-          onAgreed={onAgreed}
-          onLinked={() => {
-            setCount(undefined)
-            reload()
-          }}
-        />
+        <button
+          type="button"
+          aria-expanded={settingUp}
+          aria-controls="claude-code-setup"
+          className={settingUp ? quietButton : secondaryButton}
+          onClick={() => setSettingUp((open) => !open)}
+        >
+          {settingUp ? 'Hide setup' : upToDate ? 'Finish setting up' : 'Set up Claude Code'}
+        </button>
+        {settingUp && (
+          <div id="claude-code-setup">
+            <SetupSteps
+              client={client}
+              userId={userId}
+              agreed={agreed ?? null}
+              linked={false}
+              onAgreed={onAgreed}
+              onLinked={() => {
+                setCount(undefined)
+                reload()
+              }}
+            />
+          </div>
+        )}
       </section>
     )
   }

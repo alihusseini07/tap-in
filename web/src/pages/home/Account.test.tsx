@@ -105,13 +105,24 @@ describe('the Claude Code section (#98)', () => {
 
   afterEach(() => localStorage.clear())
 
-  test('none linked: the setup steps, instead of the list and Connect', async () => {
+  test('none linked: the setup steps, folded until asked for, instead of the list and Connect', async () => {
     showWith(claudeCodeClient().fake)
-    expect(await screen.findByRole('heading', { name: 'Agree to what Tap In does' })).toBeTruthy()
+    const open = await screen.findByRole('button', { name: 'Set up Claude Code' })
+    expect(open.getAttribute('aria-expanded')).toBe('false')
+    expect(screen.queryByRole('heading', { name: 'Agree to what Tap In does' })).toBeNull()
+    fireEvent.click(open)
+    expect(screen.getByRole('heading', { name: 'Agree to what Tap In does' })).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Install the plugin' })).toBeTruthy()
     expect(screen.queryByRole('heading', { name: 'Try it' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Hide setup' }))
+    expect(screen.queryByRole('heading', { name: 'Agree to what Tap In does' })).toBeNull()
+  })
+
+  test('none linked but agreed already: the button says to finish setting up', async () => {
+    showWith(claudeCodeClient({ agreement: { terms_version: TERMS_VERSION } }).fake)
+    expect(await screen.findByRole('button', { name: 'Finish setting up' })).toBeTruthy()
   })
 
   test('linked and never agreed: a notice to agree; "Not now" hides it, and it stays hidden', async () => {
