@@ -17,6 +17,10 @@
 /** The version of this page an account agrees to. */
 export const TERMS_VERSION = 1
 
+/** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
+export const isCurrent = (version: number | null | undefined): boolean =>
+  version !== null && version !== undefined && version >= TERMS_VERSION
+
 /** What changed in each version, for an account that agreed to an older one. */
 export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],

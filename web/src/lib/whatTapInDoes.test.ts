@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CHANGES, changesSince, PINNED, pageText, SECTIONS, TERMS_VERSION } from './whatTapInDoes.ts'
+import { CHANGES, changesSince, isCurrent, PINNED, pageText, SECTIONS, TERMS_VERSION } from './whatTapInDoes.ts'
 
 // The Agree page is pinned to the plugin (#98): these read the plugin's own
 // files, so a new hook event, setting, tool, command or local file the page
@@ -84,6 +84,14 @@ describe('the Agree page names everything the plugin has (#98)', () => {
 describe('versions', () => {
   test('every version says what changed', () => {
     for (let v = 1; v <= TERMS_VERSION; v++) expect(CHANGES[v]?.length, `CHANGES[${v}]`).toBeGreaterThan(0)
+  })
+
+  test('isCurrent: agreed to this version or a later one', () => {
+    expect(isCurrent(TERMS_VERSION)).toBe(true)
+    expect(isCurrent(TERMS_VERSION + 1)).toBe(true)
+    expect(isCurrent(TERMS_VERSION - 1)).toBe(false)
+    expect(isCurrent(null)).toBe(false)
+    expect(isCurrent(undefined)).toBe(false)
   })
 
   test('changesSince lists only the newer versions’ changes', () => {

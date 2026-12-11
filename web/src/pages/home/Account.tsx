@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { agreedVersion, NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
-import { TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
+import { isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import SetupSteps, { AgreeStep } from '../agree/SetupSteps.tsx'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
@@ -228,62 +228,13 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
     setAgreed(version)
     setJustAgreed(true)
   }
-  const upToDate = agreed !== undefined && agreed !== null && agreed >= TERMS_VERSION
+  const upToDate = isCurrent(agreed)
   // A failed read never nags a host who's set up: the notice waits for a real answer.
   const notAgreed = typeof count === 'number' && count > 0 && agreed !== undefined && !agreedFailed && !upToDate
   const asking = notAgreed && !later
 
-  // None linked: the setup steps, in place of the list and Connect.
-  if (count === 0 && agreed === undefined) {
-    return (
-      <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
-        <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
-          Claude Code
-        </h2>
-        <p className="text-muted">Checking what's set up…</p>
-      </section>
-    )
-  }
-  if (count === 0) {
-    return (
-      <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
-        <div className="space-y-1">
-          <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
-            Claude Code
-          </h2>
-          <p className="text-pretty text-muted">
-            None linked yet. Set up Tap In to share your Claude Code sessions; sessions you share from a linked Claude
-            Code show your name as the host.
-          </p>
-        </div>
-        <button
-          type="button"
-          aria-expanded={settingUp}
-          aria-controls="claude-code-setup"
-          className={settingUp ? quietButton : secondaryButton}
-          onClick={() => setSettingUp((open) => !open)}
-        >
-          {settingUp ? 'Hide setup' : upToDate ? 'Finish setting up' : 'Set up Claude Code'}
-        </button>
-        {settingUp && (
-          <div id="claude-code-setup">
-            <SetupSteps
-              client={client}
-              headingLevel={3}
-              userId={userId}
-              agreed={agreed ?? null}
-              linked={false}
-              onAgreed={onAgreed}
-              onLinked={() => {
-                setCount(undefined)
-                reload()
-              }}
-            />
-          </div>
-        )}
-      </section>
-    )
-  }
+  // None linked: the setup steps (folded) replace the list and Connect.
+  const none = count === 0
 
   return (
     <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
@@ -292,60 +243,102 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
           <h2 ref={heading} tabIndex={-1} id="claude-code-heading" className="text-lg font-semibold text-brand-text outline-none">
             Claude Code
           </h2>
-          {!connecting && count !== undefined && (
+          {!none && !connecting && count !== undefined && (
             <button type="button" className={secondaryButton} onClick={() => setConnecting(true)}>
               Connect Claude Code
             </button>
           )}
         </div>
-        <p className="text-pretty text-muted">Sessions you share from a linked Claude Code show your name as the host.</p>
+        {!(none && agreed === undefined) && (
+          <p className="text-pretty text-muted">
+            {none
+              ? 'None linked yet. Set up Tap In to share your Claude Code sessions; sessions you share from a linked Claude Code show your name as the host.'
+              : 'Sessions you share from a linked Claude Code show your name as the host.'}
+          </p>
+        )}
       </div>
-      {asking && (
-        <div role="region" aria-labelledby="agree-notice-heading" className="space-y-4 rounded-card border border-brand-border p-4 sm:p-5">
-          <h3 id="agree-notice-heading" className="font-semibold">
-            {agreed === null ? 'Agree to what Tap In does' : 'What Tap In does has changed'}
-          </h3>
-          <AgreeStep
-            client={client}
-            sectionsLevel={4}
-            agreed={agreed ?? null}
-            onAgreed={onAgreed}
-            intro="Tap In now asks every host to read what the plugin does on their laptop and what it sends, and agree. Your Claude Code keeps working meanwhile."
-            skipLabel="Not now"
-            skip={() => {
-              localStorage.setItem(laterKey(userId), 'yes')
-              setLater(true)
-              heading.current?.focus()
-            }}
-          />
-        </div>
+      {none ? (
+        agreed === undefined ? (
+          <p className="text-muted">Checking what's set up…</p>
+        ) : (
+          <>
+            <button
+              type="button"
+              aria-expanded={settingUp}
+              aria-controls="claude-code-setup"
+              className={settingUp ? quietButton : secondaryButton}
+              onClick={() => setSettingUp((open) => !open)}
+            >
+              {settingUp ? 'Hide setup' : upToDate ? 'Finish setting up' : 'Set up Claude Code'}
+            </button>
+            {settingUp && (
+              <div id="claude-code-setup">
+                <SetupSteps
+                  client={client}
+                  headingLevel={3}
+                  userId={userId}
+                  agreed={agreed}
+                  linked={false}
+                  onAgreed={onAgreed}
+                  onLinked={() => {
+                    setCount(undefined)
+                    reload()
+                  }}
+                />
+              </div>
+            )}
+          </>
+        )
+      ) : (
+        <>
+          {asking && (
+            <div role="region" aria-labelledby="agree-notice-heading" className="space-y-4 rounded-card border border-brand-border p-4 sm:p-5">
+              <h3 id="agree-notice-heading" className="font-semibold">
+                {agreed === null ? 'Agree to what Tap In does' : 'What Tap In does has changed'}
+              </h3>
+              <AgreeStep
+                client={client}
+                sectionsLevel={4}
+                agreed={agreed ?? null}
+                onAgreed={onAgreed}
+                intro="Tap In now asks every host to read what the plugin does on their laptop and what it sends, and agree. Your Claude Code keeps working meanwhile."
+                skipLabel="Not now"
+                skip={() => {
+                  localStorage.setItem(laterKey(userId), 'yes')
+                  setLater(true)
+                  heading.current?.focus()
+                }}
+              />
+            </div>
+          )}
+          {/* After Not now, one quiet line, so it can be found again (clean-ui review). */}
+          {notAgreed && later && (
+            <p className="text-sm text-pretty text-muted">
+              {agreed === null
+                ? 'You haven’t agreed to what Tap In does yet.'
+                : 'What Tap In does has changed since you agreed.'}{' '}
+              <button
+                type="button"
+                className="font-medium text-brand-text underline-offset-4 hover:underline"
+                onClick={() => {
+                  localStorage.removeItem(laterKey(userId))
+                  setLater(false)
+                }}
+              >
+                Read and agree
+              </button>
+            </p>
+          )}
+          {/* Focused once agreeing worked, so it's read out (clean-ui review). */}
+          {justAgreed && (
+            <p ref={thanks} tabIndex={-1} role="status" className="text-sm text-muted outline-none">
+              Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
+            </p>
+          )}
+          <Devices key={linked} client={client} onLoaded={setCount} />
+          {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
+        </>
       )}
-      {/* After Not now, one quiet line, so it can be found again (clean-ui review). */}
-      {notAgreed && later && (
-        <p className="text-sm text-pretty text-muted">
-          {agreed === null
-            ? 'You haven’t agreed to what Tap In does yet.'
-            : 'What Tap In does has changed since you agreed.'}{' '}
-          <button
-            type="button"
-            className="font-medium text-brand-text underline-offset-4 hover:underline"
-            onClick={() => {
-              localStorage.removeItem(laterKey(userId))
-              setLater(false)
-            }}
-          >
-            Read and agree
-          </button>
-        </p>
-      )}
-      {/* Focused once agreeing worked, so it's read out (clean-ui review). */}
-      {justAgreed && (
-        <p ref={thanks} tabIndex={-1} role="status" className="text-sm text-muted outline-none">
-          Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
-        </p>
-      )}
-      <Devices key={linked} client={client} onLoaded={setCount} />
-      {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
     </section>
   )
 }

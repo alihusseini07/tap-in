@@ -14,7 +14,7 @@ import {
 import type { Database } from '../lib/database.types.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import { goesToWelcome, isFirstSignIn } from '../lib/welcome.ts'
-import { TERMS_VERSION } from '../lib/whatTapInDoes.ts'
+import { isCurrent } from '../lib/whatTapInDoes.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
 import { NEXT_KEY, safeNext } from './auth/next.ts'
@@ -116,7 +116,7 @@ function AfterSignIn({ client, next, moved }: { client: SupabaseClient<Database>
         next,
         firstSignIn: true,
         linked: devices === null ? null : devices.length > 0,
-        agreed: agreed.ok ? agreed.version !== null && agreed.version >= TERMS_VERSION : null,
+        agreed: agreed.ok ? isCurrent(agreed.version) : null,
       })
       return welcome ? '/welcome' : next
     }

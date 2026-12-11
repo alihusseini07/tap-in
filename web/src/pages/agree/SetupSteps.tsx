@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { agreeToTerms } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
-import { changesSince, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
+import { changesSince, isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import CommandBox from '../home/CommandBox.tsx'
 import ConnectCode from '../home/ConnectCode.tsx'
 import { primaryButton, quietButton } from '../home/styles.ts'
@@ -95,7 +95,7 @@ export default function SetupSteps({
   const steps: StepId[] = finish ? ['agree', 'install', 'connect', 'try'] : ['agree', 'install', 'connect']
 
   const done: Record<StepId, boolean> = {
-    agree: agreed !== null && agreed >= TERMS_VERSION,
+    agree: isCurrent(agreed),
     install: installed || linked,
     connect: linked,
     try: false,
