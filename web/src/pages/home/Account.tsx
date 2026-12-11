@@ -117,7 +117,7 @@ function Profile({
 
   return (
     <section aria-labelledby="profile-heading" className="space-y-5 py-8 first:pt-0">
-      <h2 id="profile-heading" className="text-lg font-semibold">
+      <h2 id="profile-heading" className="text-lg font-semibold text-brand-text">
         Profile
       </h2>
       <form onSubmit={save} className="flex items-start gap-4">
@@ -188,7 +188,7 @@ function ClaudeCode({ client }: { client: SupabaseClient<Database> }) {
     <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
       <div className="space-y-1">
         <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-          <h2 id="claude-code-heading" className="text-lg font-semibold">
+          <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
             Claude Code
           </h2>
           {!connecting && (

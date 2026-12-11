@@ -89,7 +89,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 **Also decided Dec 9 (Ali, during #50):**
 
 - **One page, not two.** The live session is a full-width chat, and decision briefs open in a panel beside it. A `/d/` link opens that page with the panel on its decision. Details are under "The decision brief" and "The live session" below.
-- **One quiet look, in light and dark:** rounded everywhere, a monochrome accent, colour only for status, Geist, and smooth motion. It's all from design tokens, so a later pass can restyle it.
+- **One quiet look, in light and dark:** rounded everywhere, Pool as the one brand colour, scattered quietly (the mark, a tinted top bar, primary buttons, people's bubbles, hover; #89), status colours only for status, Geist, and smooth motion. It's all from design tokens, so a later pass can restyle it.
 - **Mobile is designed later.** For now the panel goes full screen on phones.
 
 ## Tovi's check-in notes (Dec 8)
@@ -131,7 +131,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 **How it's shown (Ali, Dec 9, #50).** There's no separate brief page. A brief opens in a **decision panel** beside the live session, a third of the width on desktop and full screen on phones. A decision's `/d/` link opens the live session with the panel on that decision.
 - The panel reads top to bottom: who it's for, the ask, why you, the status line, the context, what it affects, the evidence, and then the choice. The choice is pinned at the bottom and can be folded, so it comes after what it depends on.
 - The panel flips ("‹ 1 of 2 ›") through the decisions still open. An answered one opens on its own from its card in the chat.
-- The look is quiet: no filled boxes, colour only for status, and a monochrome primary button.
+- The look is quiet: no filled boxes, status colours only for status, and Pool, the brand colour, in small touches, the primary button included (#89).
 
 ## The live session (core, lean)
 

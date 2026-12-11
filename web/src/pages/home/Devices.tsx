@@ -99,7 +99,7 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
                 <div className="flex min-w-0 items-center gap-3">
                   <span
                     aria-hidden
-                    className="flex size-10 shrink-0 items-center justify-center rounded-control bg-fill text-muted"
+                    className="flex size-10 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand-text"
                   >
                     <TerminalIcon />
                   </span>

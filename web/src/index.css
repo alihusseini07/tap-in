@@ -17,7 +17,8 @@
  *   inset                     wells for long text (output, errors)
  *   muted / subtle            second and third text levels
  *   border / border-strong    soft separation; strong for edges that must show
- *   border-input              form fields (3:1 against the page, WCAG 1.4.11)
+ *   border-input              form fields, Pool-tinted (#89), 3:1 against the
+ *                             page (WCAG 1.4.11)
  *   accent                    filled primary buttons, in Pool (#89, Ali): a
  *                             deeper Pool with white text in light mode (the
  *                             solid brand under near-black text is only
@@ -64,7 +65,7 @@
   --subtle: oklch(53% 0.014 265);
   --border: oklch(91.6% 0.006 265);
   --border-strong: oklch(84.5% 0.008 265);
-  --border-input: oklch(62% 0.012 265);
+  --border-input: oklch(62% 0.1 228); /* 3.4:1 on the page */
   /* Focus is Pool (#89): 3.1:1 on canvas, the lowest it sits on. */
   --ring: var(--brand);
 
@@ -129,7 +130,7 @@
   --subtle: oklch(65% 0.012 265);
   --border: oklch(28.5% 0.008 265);
   --border-strong: oklch(37% 0.01 265);
-  --border-input: oklch(52% 0.012 265);
+  --border-input: oklch(55% 0.09 228); /* 3.7:1 on surface */
   --ring: var(--brand);
 
   /* Near-black text is 8.6:1 on the fill and 10.2:1 on hover. */

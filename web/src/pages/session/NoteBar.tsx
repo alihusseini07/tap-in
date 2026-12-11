@@ -131,8 +131,8 @@ export default function NoteBar({
           </p>
         )}
         {/* The box shows focus as a whole: the textarea itself has no outline.
-            A Pool edge (3:1 against the page, WCAG 1.4.11) and caret (#89). */}
-        <div className="rounded-card border border-brand/85 bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring">
+            A Pool edge, the fields' 3:1 one (WCAG 1.4.11), and caret (#89). */}
+        <div className="rounded-card border border-border-input bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring">
           {skill && (
             <div className="flex items-center gap-2 px-2 pt-1 pb-0.5">
               <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-fill py-1 pr-1 pl-3 text-sm">
