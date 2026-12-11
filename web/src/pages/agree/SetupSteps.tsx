@@ -1,6 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
 import { agreeToTerms } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { changesSince, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
@@ -117,7 +116,7 @@ export default function SetupSteps({
                 {state === 'done' && <span className="sr-only"> (done)</span>}
               </h2>
             </div>
-            <div className="pl-11">
+            <div className="sm:pl-11">
               {state === 'locked' && <p className="mt-1 text-sm text-subtle">{LOCKED[step]}</p>}
               {state === 'done' && <DoneLine step={step} />}
               {state === 'current' && (
@@ -164,18 +163,35 @@ function StepMark({ number, state }: { number: number; state: 'done' | 'current'
 }
 
 function DoneLine({ step }: { step: StepId }) {
-  if (step === 'agree') {
-    return (
-      <p className="mt-1 text-sm text-muted">
-        You agreed to page version {TERMS_VERSION}.{' '}
-        <Link to="/what-tap-in-does" className="font-medium text-brand-text underline-offset-4 hover:underline">
-          Read it again
-        </Link>
-      </p>
-    )
-  }
+  if (step === 'agree') return <AgreedLine />
+
   if (step === 'install') return <p className="mt-1 text-sm text-muted">Installed.</p>
   return <p className="mt-1 text-sm text-muted">Connected: sessions you share show your name as host.</p>
+}
+
+/** The Agree step once done: "Read it again" opens the sections right here (Ali, Dec 11), not on another page. */
+function AgreedLine() {
+  const [reading, setReading] = useState(false)
+  return (
+    <>
+      <p className="mt-1 text-sm text-muted">
+        You agreed to page version {TERMS_VERSION}.{' '}
+        <button
+          type="button"
+          aria-expanded={reading}
+          className="font-medium text-brand-text underline-offset-4 hover:underline"
+          onClick={() => setReading((open) => !open)}
+        >
+          {reading ? 'Hide it' : 'Read it again'}
+        </button>
+      </p>
+      {reading && (
+        <div className="mt-3">
+          <Sections headingLevel={3} />
+        </div>
+      )}
+    </>
+  )
 }
 
 function Actions({ children, skip }: { children?: ReactNode; skip?: () => void }) {

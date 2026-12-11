@@ -90,3 +90,12 @@ test('without a finish there is no Try it step (the account page)', () => {
   show({ agreed: TERMS_VERSION, linked: true })
   expect(screen.queryByRole('heading', { name: 'Try it' })).toBeNull()
 })
+
+test('Read it again opens what Tap In does right there, and Hide it folds it away', () => {
+  show({ agreed: TERMS_VERSION })
+  expect(screen.queryByRole('heading', { name: 'Never sent' })).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Read it again' }))
+  expect(screen.getByRole('heading', { name: 'Never sent' })).toBeTruthy()
+  fireEvent.click(screen.getByRole('button', { name: 'Hide it' }))
+  expect(screen.queryByRole('heading', { name: 'Never sent' })).toBeNull()
+})

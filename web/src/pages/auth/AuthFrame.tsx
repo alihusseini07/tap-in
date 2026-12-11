@@ -27,7 +27,7 @@ export default function AuthFrame({
       <div className="flex justify-end py-2">
         <ThemeToggle />
       </div>
-      <main className={`mx-auto flex w-full flex-1 flex-col pb-16 ${wide ? 'max-w-2xl pt-4' : 'max-w-sm justify-center'}`}>
+      <main className={`mx-auto flex w-full flex-1 flex-col pb-16 ${wide ? 'max-w-4xl pt-4' : 'max-w-sm justify-center'}`}>
         {/* The tap area grows to 44 px without changing the look (#89 review). */}
         <Link
           to="/"
