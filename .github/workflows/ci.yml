@@ -1,10 +1,15 @@
 name: CI
 
-# Checks on every PR to main and every push to main (#31). The jobs run in parallel:
+# Checks on every PR to main and every push to main (#31). After `changes`, the
+# jobs run in parallel:
+#   changes         -> which jobs a PR's changes can affect (#94); a PR skips
+#                      the rest. A push to main, a PR that changes this file,
+#                      or a failed `changes` runs them all. See the job below.
 #   plugin-validate -> claude plugin validate --strict on the plugin and the
 #                      marketplace. --strict because plain validate passes a
 #                      misspelled hook event or type, which then never runs.
 #   secret-scan     -> gitleaks over the new commits (the PR's, or the push's).
+#                      Never skipped: a key can land in any file.
 #   test            -> npm: lint, typecheck, test (plugin + web), web build.
 #   plugin-node20   -> the plugin tests on Node 20, the minimum hosts need.
 #   supabase        -> migrations on a fresh local database, the pgTAP access
@@ -15,8 +20,10 @@ name: CI
 #   actionlint      -> the workflow files themselves (PRs only).
 #
 # The same commands run locally from the repo root: see CLAUDE.md "Commands".
-# Job names are what branch protection requires, so keep them stable.
-# Modelled on axl-lab/subkonshis's ci.yml. Plan: docs/plans/2026-12-08-31-ci-checks.md.
+# Job names are what branch protection requires, so keep them stable. A new
+# job, or a new path a job reads, needs its filter in `changes` too.
+# Modelled on axl-lab/subkonshis's ci.yml, `changes` too. Plans:
+# docs/plans/2026-12-08-31-ci-checks.md, docs/plans/2026-12-10-94-ci-skip-unaffected-jobs.md.
 
 on:
   pull_request:
@@ -33,7 +40,107 @@ permissions:
   contents: read
 
 jobs:
+  # Works out which jobs a PR's changes can affect (#94). Each gated job needs
+  # it and has an `if:`: a job skipped by `if:` still reports, and GitHub counts
+  # that as passing a required check, whereas a workflow-level `paths:` filter
+  # would leave the required checks waiting forever. Every job runs on a push
+  # to main, on a PR that changes this file, and if this job fails (fail open).
+  # Plan: docs/plans/2026-12-10-94-ci-skip-unaffected-jobs.md.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read # dorny/paths-filter lists the PR's files via the API; 403 without it
+    outputs:
+      plugin_validate: ${{ steps.decide.outputs.plugin_validate }}
+      test: ${{ steps.decide.outputs.test }}
+      plugin_node20: ${{ steps.decide.outputs.plugin_node20 }}
+      supabase: ${{ steps.decide.outputs.supabase }}
+      edge_functions: ${{ steps.decide.outputs.edge_functions }}
+      actionlint: ${{ steps.decide.outputs.actionlint }}
+    steps:
+      # PRs only; it reads the PR's file list from the API, so no checkout.
+      # Third-party and it sees the PR, so pinned to a commit, not a tag.
+      - uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: ${{ github.event_name == 'pull_request' }}
+        with:
+          list-files: json
+          # Each job's own paths, checked against what the job runs. A change to
+          # ci.yml runs everything through `ci`, below, not through these (only
+          # actionlint's own paths match it), so on a PR that changes this file
+          # the summary still shows what each job's paths matched.
+          filters: |
+            ci:
+              - .github/workflows/ci.yml
+            plugin_validate:
+              - plugin/**
+              - .claude-plugin/**
+              - package.json
+              - package-lock.json
+            test:
+              - plugin/**
+              - web/**
+              - package.json
+              - package-lock.json
+            plugin_node20:
+              - plugin/**
+              - package.json
+            supabase:
+              - supabase/migrations/**
+              - supabase/tests/database/**
+              - supabase/config.toml
+              - supabase/templates/**
+              - supabase/seed.sql
+              - web/src/lib/database.types.ts
+              - package.json
+            edge_functions:
+              - supabase/functions/**
+              - supabase/tests/check-functions.sh
+              - package.json
+            actionlint:
+              - .github/workflows/**
+      # A skipped job runs no steps, so it can't say why itself: this table in
+      # the run's summary does. FILTER is {} on a push (the filter didn't run).
+      - name: Decide which jobs run
+        id: decide
+        env:
+          EVENT: ${{ github.event_name }}
+          FILTER: ${{ toJSON(steps.filter.outputs) }}
+        run: |
+          ci=$(jq -r '.ci // "false"' <<<"$FILTER")
+          {
+            echo "### Which jobs run"
+            echo
+            echo "| Job | Runs | Why |"
+            echo "| --- | --- | --- |"
+          } >>"$GITHUB_STEP_SUMMARY"
+          for job in plugin-validate test plugin-node20 supabase edge-functions actionlint; do
+            key=${job//-/_}
+            matched=$(jq -r --arg k "$key" '.[$k] // "false"' <<<"$FILTER")
+            files=$(jq -r --arg k "${key}_files" '.[$k] // "[]" | fromjson
+              | if length == 0 then "" elif length == 1 then "`\(.[0])` changed"
+                else "`\(.[0])` and \(length - 1) more changed" end' <<<"$FILTER")
+            if [[ $EVENT != pull_request ]]; then
+              run=true why="a $EVENT, not a PR: every job runs"
+            elif [[ $ci == true ]]; then
+              run=true why="\`ci.yml\` changed: every job runs (its own paths: ${files:-no matching changes})"
+            elif [[ $matched == true ]]; then
+              run=true why=$files
+            else
+              run=false why="skipped: no matching changes"
+            fi
+            echo "$key=$run" >>"$GITHUB_OUTPUT"
+            echo "| \`$job\` | $run | ${why//|/\\|} |" >>"$GITHUB_STEP_SUMMARY"
+          done
+          echo >>"$GITHUB_STEP_SUMMARY"
+          echo "\`secret-scan\` isn't gated: it runs on every PR and push." >>"$GITHUB_STEP_SUMMARY"
+
   plugin-validate:
+    needs: changes
+    # !cancelled() instead of the implicit success(): if `changes` fails, run.
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.plugin_validate == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -71,6 +178,8 @@ jobs:
           GITLEAKS_ENABLE_COMMENTS: false
 
   test:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.test == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -92,6 +201,8 @@ jobs:
         run: npm run build
 
   plugin-node20:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.plugin_node20 == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -104,6 +215,8 @@ jobs:
         run: npm test -w plugin
 
   supabase:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.supabase == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -130,6 +243,8 @@ jobs:
   # doesn't cover supabase/functions/, so a type error would only show up when
   # the function runs (#42). Plan: docs/plans/2026-12-09-42-edge-function-type-check.md.
   edge-functions:
+    needs: changes
+    if: ${{ !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.edge_functions == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -146,7 +261,8 @@ jobs:
         run: npm run typecheck:functions
 
   actionlint:
-    if: ${{ github.event_name == 'pull_request' }}
+    needs: changes
+    if: ${{ github.event_name == 'pull_request' && !cancelled() && (needs.changes.result != 'success' || needs.changes.outputs.actionlint == 'true') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
