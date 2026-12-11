@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { answerLabel, awaitingAnswer, decisionOrder, decisionStatus, formatDeadline, forWhom, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
+import { answerLabel, awaitingAnswer, decisionOrder, decisionStatus, formatDeadline, parseBrief, parseOptions, recommendedIndex } from './brief.ts'
 
 // All data is fake.
 const full = {
@@ -245,14 +245,7 @@ describe('formatDeadline', () => {
   })
 })
 
-describe('forWhom and answerLabel', () => {
-  test('names who a decision is for', () => {
-    expect(forWhom({ assignee: 'Maya', role: 'designer' })).toBe('Maya (designer)')
-    expect(forWhom({ assignee: 'Maya', role: null })).toBe('Maya')
-    expect(forWhom({ assignee: null, role: 'designer' })).toBe('the designer')
-    expect(forWhom({ assignee: null, role: null })).toBe('a teammate')
-  })
-
+describe('answerLabel', () => {
   test('approve and reject read as words; an option label as it is', () => {
     expect(answerLabel('approve')).toBe('Approve')
     expect(answerLabel('reject')).toBe('Reject')

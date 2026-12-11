@@ -194,7 +194,8 @@ describe('the brief', () => {
     const heading = within(panel()).getByRole('heading', { level: 2 })
     expect(heading.textContent).toBe('One users table or a separate profiles table?')
     expect(within(heading).getByText('users').tagName).toBe('CODE')
-    expect(screen.getByText('For Maya (data model owner)')).toBeTruthy()
+    // #88: the role and name aren't shown; nobody was sent the brief.
+    expect(screen.queryByText(/data model owner|Maya/)).toBeNull()
     expect(screen.getByText('You own the data model.')).toBeTruthy()
     expect(screen.getByRole('status').textContent).toBe('Claude is continuing other work.')
 

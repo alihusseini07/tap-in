@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { answerLabel, decisionStatus, forWhom, fromClaudeCode, kindName } from '../../lib/brief.ts'
+import { answerLabel, decisionStatus, fromClaudeCode, kindName } from '../../lib/brief.ts'
 import type { LiveState } from '../../lib/liveSession.ts'
 import type { Timeline } from '../../lib/timeline.ts'
 
@@ -22,7 +22,7 @@ export function useAnnouncements(state: LiveState): string {
         const before = seen.decisions.get(d.id)
         const what = d.question.replaceAll('`', '')
         const named = kindName(d.kind)?.waiting
-        if (!before) said.push(named ? `${named}: ${what}` : `New decision for ${forWhom(d)}: ${what}`)
+        if (!before) said.push(named ? `${named}: ${what}` : `New decision: ${what}`)
         else if (before.status === 'open' && d.status !== 'open' && d.answered_by) {
           said.push(`${d.answered_by} answered: ${answerLabel(d.answer, d.kind)}`)
         } else if (before.status === 'open' && d.status !== 'open' && fromClaudeCode(d.kind)) {
