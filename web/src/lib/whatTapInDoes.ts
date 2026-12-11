@@ -25,8 +25,10 @@ export const isCurrent = (version: number | null | undefined): boolean =>
 export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],
   2: [
-    'Sending to a teammate by name: `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name>` look up your teammates first, sending your device key, before anything is shared.',
-    'A session or brief you send by name shows in that teammate’s Tap In list, and the brief says it was sent.',
+    'Sending to a teammate or a whole team: `/tap-in:collaborate <who>` and `/tap-in:ask-teammate <who>`, by name, role or team, look up your teammates and teams first, sending your device key, before anything is shared.',
+    'When several match, Claude asks you which one, in the terminal only; their names and roles are in that question.',
+    'A session or brief you send this way shows on that teammate’s (or the team’s) Tap In page, and the brief says it was sent.',
+    'Teams: members have roles, and can be invited by email.',
     'Teams: your teammates see your account’s name.',
   ],
 }
@@ -75,7 +77,14 @@ export const SECTIONS: Section[] = [
       },
       '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
-      'Sending to a teammate by name, with `/tap-in:collaborate <name>` or `/tap-in:ask-teammate <name>`: only a name you type there counts, never Claude’s or a viewer’s words. When a brief sent by name asks you first (it starts sharing, or you chose to be asked before every brief), the prompt names the teammate and their team.',
+      {
+        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a name, a role (“designer”) or a team:',
+        items: [
+          'only what you type there counts, never Claude’s or a viewer’s words;',
+          'when a brief sent this way asks you first (it starts sharing, or you chose to be asked before every brief), the prompt names the teammate or team;',
+          'when more than one matches, Claude asks you which one with a multiple-choice question that stays in your terminal: viewers never see it, and only your answer there picks. The matches’ names and roles are in Claude’s question.',
+        ],
+      },
       {
         text: 'Tools Claude gets:',
         items: [
@@ -105,7 +114,7 @@ export const SECTIONS: Section[] = [
       'Permission prompts: the question, why you’re asked, and for Bash the whole command (only the path for file edits).',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
       'Decision briefs, and your note from `/tap-in:ask-teammate`.',
-      'When you send by name: which teammate (and team) gets the link, with your device key so the server can check you share a team.',
+      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
     ],
   },
   {
@@ -135,7 +144,7 @@ export const SECTIONS: Section[] = [
     summary: 'Anyone with the link, with no sign-in.',
     items: [
       'Anyone with the link, with no sign-in.',
-      'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate by name also shows in their Tap In list, while it’s shared; no email or other notification goes out.',
+      'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page); no email or other notification goes out.',
     ],
   },
   {
@@ -170,7 +179,16 @@ export const SECTIONS: Section[] = [
     items: [
       'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
       'Sessions you share show your name as host.',
-      'Teams: anyone with a team’s invite link and an account can join it. Teammates see each other’s account names (never emails), and can send each other sessions and decisions by name.',
+      {
+        text: 'Teams:',
+        items: [
+          'any member can invite someone by email: an address with no account gets an invite email from Tap In, and an account sees the invite on its home page;',
+          'anyone with an account and a team’s invite link can join it;',
+          'members see each other’s account names and roles, never emails; pending invites show the address the inviter typed;',
+          'teammates send each other sessions and decisions by name, role or team;',
+          'the team’s owner can remove members or delete the team.',
+        ],
+      },
       'Disconnect from your account page.',
     ],
   },

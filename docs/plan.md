@@ -114,6 +114,14 @@ Slack DM delivery (#23) covers part of the notifications point. The dashboard an
   - **Who names the recipient:** only the host's typed command, never Claude or a viewer. A named brief asks the host when any brief would (it starts sharing, or the host chose to be asked every time), and the prompt names the teammate.
   - **Invite links:** any member can reset a team's link, and the owner can remove members.
   - **Where teams live:** their own page, `/teams`.
+- **After trying it (Ali, Dec 11, #84):**
+  - **Roles:** a team is a group of people (a project's designer, lead dev, developers), each with a role, set by the member or the owner.
+  - **Sending:** by name, by role ("designer") or to a whole team ("Everyone on Design", shown on the team's page and every member's home page).
+  - **Several matches:** Claude asks the host which one, with a multiple-choice question that stays in the terminal. Only the host's answer picks.
+  - **Invites by email,** reversing Dec 10's links-only: an address with no account gets Supabase's invite email, and an account sees the invite at `/`. Invites last 7 days.
+  - **The owner** can delete a team.
+  - **No extra prompt:** a named brief asks the host only when any brief would.
+  - **The redesign:** `/teams` has team tabs and a members list after Mobbin's examples; Home is a grid of cards.
 
 ## The idea
 
