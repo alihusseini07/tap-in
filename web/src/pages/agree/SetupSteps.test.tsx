@@ -7,7 +7,10 @@ import { TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import SetupSteps, { INSTALL_COMMAND } from './SetupSteps.tsx'
 
 // Setting up Claude Code (#98) with a fake client. All data is fake.
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  localStorage.clear()
+})
 
 function fakeClient({ agreeFails = false } = {}) {
   const calls: string[] = []
@@ -33,7 +36,7 @@ function fakeClient({ agreeFails = false } = {}) {
 function show(props: Partial<Parameters<typeof SetupSteps>[0]> = {}, fake = fakeClient()) {
   render(
     <MemoryRouter>
-      <SetupSteps client={fake.client} agreed={null} linked={false} {...props} />
+      <SetupSteps client={fake.client} userId="fake-user" agreed={null} linked={false} {...props} />
     </MemoryRouter>,
   )
   return fake
@@ -98,4 +101,20 @@ test('Read it again opens what Tap In does right there, and Hide it folds it awa
   expect(screen.getByRole('heading', { name: 'Never sent' })).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Hide it' }))
   expect(screen.queryByRole('heading', { name: 'Never sent' })).toBeNull()
+})
+
+test('the open step is marked as the current one, for screen readers', () => {
+  show()
+  const steps = screen.getAllByRole('listitem').filter((li) => li.parentElement?.tagName === 'OL')
+  expect(steps.map((li) => li.getAttribute('aria-current'))).toEqual(['step', null, null])
+})
+
+test('"I’ve installed it" is remembered in this browser, so a reload goes straight to Connect', async () => {
+  show({ agreed: TERMS_VERSION })
+  fireEvent.click(screen.getByRole('button', { name: 'I’ve installed it' }))
+  await screen.findByText('/tap-in:connect ABCD-2345')
+  cleanup()
+  show({ agreed: TERMS_VERSION })
+  expect(screen.getByText('Installed.')).toBeTruthy()
+  expect(await screen.findByText('/tap-in:connect ABCD-2345')).toBeTruthy()
 })

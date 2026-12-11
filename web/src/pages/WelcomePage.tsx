@@ -45,7 +45,8 @@ function Welcome({ client }: { client: SupabaseClient<Database> }) {
   if (account.status === 'signed-out') return <Navigate to={signInPath('/welcome')} replace />
   if (account.status === 'loading' || !setup) {
     return (
-      <AuthFrame title={TITLE}>
+      // Wide already, so the page doesn't jump when the steps arrive (clean-ui review).
+      <AuthFrame wide title={TITLE}>
         <p className="text-muted">Checking what's set up…</p>
       </AuthFrame>
     )
@@ -59,6 +60,7 @@ function Welcome({ client }: { client: SupabaseClient<Database> }) {
     >
       <SetupSteps
         client={client}
+        userId={account.account.userId}
         agreed={setup.agreed}
         linked={setup.linked}
         onSkip={() => navigate('/account')}

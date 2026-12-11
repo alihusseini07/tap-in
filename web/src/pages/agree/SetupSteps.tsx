@@ -39,8 +39,12 @@ const LOCKED: Partial<Record<StepId, string>> = {
  * before it is done. Shared by /welcome (with Skip and Try it) and the
  * account page (without either).
  */
+/** Where this browser remembers "I've installed it", per account, until Claude Code is connected. */
+const installedKey = (userId: string) => `tap-in:installed:${userId}`
+
 export default function SetupSteps({
   client,
+  userId,
   agreed: agreedAtStart,
   linked: linkedAtStart,
   onAgreed,
@@ -49,6 +53,8 @@ export default function SetupSteps({
   finish,
 }: {
   client: SupabaseClient<Database>
+  /** The account's id: "I've installed it" is remembered for it in this browser. */
+  userId: string
   /** The version of the Agree page the account agreed to, or null. */
   agreed: number | null
   /** Has a linked Claude Code already. */
@@ -61,8 +67,17 @@ export default function SetupSteps({
   finish?: ReactNode
 }) {
   const [agreed, setAgreed] = useState(agreedAtStart)
-  const [installed, setInstalled] = useState(false)
+  // Remembered in this browser, so a reload doesn't ask to install again (clean-ui review).
+  const [installed, setInstalled] = useState(() => localStorage.getItem(installedKey(userId)) === 'yes')
   const [linked, setLinked] = useState(linkedAtStart)
+  const markInstalled = () => {
+    localStorage.setItem(installedKey(userId), 'yes')
+    setInstalled(true)
+  }
+  // Connected: the install note has done its job.
+  useEffect(() => {
+    if (linked) localStorage.removeItem(installedKey(userId))
+  }, [linked, userId])
   // Stable, so ConnectCode doesn't restart its polling on every render.
   const connected = useCallback(() => setLinked(true), [])
   // Tell the page once, when this flow links a Claude Code.
@@ -95,12 +110,15 @@ export default function SetupSteps({
   }, [current])
 
   return (
-    <ol className="space-y-3">
+    // role="list": Tailwind's reset removes list markers, and Safari's
+    // VoiceOver then stops announcing the list (clean-ui review).
+    <ol role="list" className="space-y-3">
       {steps.map((step, i) => {
         const state = done[step] ? 'done' : step === current ? 'current' : 'locked'
         return (
           <li
             key={step}
+            aria-current={state === 'current' ? 'step' : undefined}
             className={`rounded-card border p-4 sm:p-5 ${state === 'current' ? 'border-brand-border' : 'border-border'}`}
           >
             <div className="flex items-center gap-3">
@@ -133,7 +151,7 @@ export default function SetupSteps({
                       skip={onSkip}
                     />
                   )}
-                  {step === 'install' && <InstallStep onInstalled={() => setInstalled(true)} skip={onSkip} />}
+                  {step === 'install' && <InstallStep onInstalled={markInstalled} skip={onSkip} />}
                   {step === 'connect' && (
                     <ConnectStep client={client} onConnected={connected} skip={onSkip} />
                   )}

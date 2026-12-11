@@ -13,17 +13,18 @@ export default function CommandBox({ command, label = 'Copy' }: { command: strin
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center gap-2 rounded-control bg-fill py-1 pr-1 pl-3">
+      {/* On phones Copy goes under the command, so it isn't squeezed into a narrow column (clean-ui review). */}
+      <div className="flex flex-col gap-1 rounded-control bg-fill py-1 pr-1 pl-3 sm:flex-row sm:items-center sm:gap-2">
         <code
           ref={commandText}
           translate="no"
-          className="min-w-0 flex-1 font-mono text-base break-words select-all"
+          className="min-w-0 flex-1 pt-2 font-mono text-base break-words select-all sm:pt-0"
         >
           {command}
         </code>
         <button
           type="button"
-          className={quietButton}
+          className={`${quietButton} self-end sm:self-auto`}
           onClick={() => {
             const fail = () => {
               setCopyFailed(true)
