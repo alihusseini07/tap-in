@@ -2,9 +2,11 @@ import { Route, Routes } from 'react-router'
 import AccountPage from './pages/AccountPage.tsx'
 import ConnectPage from './pages/ConnectPage.tsx'
 import HomePage from './pages/HomePage.tsx'
+import JoinTeamPage from './pages/JoinTeamPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import SessionPage from './pages/SessionPage.tsx'
 import SignInPage from './pages/SignInPage.tsx'
+import TeamsPage from './pages/TeamsPage.tsx'
 import WelcomePage from './pages/WelcomePage.tsx'
 import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 
@@ -21,6 +23,8 @@ import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 //               a new account lands here after signing up (#98)
 //   /what-tap-in-does  everything the plugin does and sends, readable signed
 //               out; what an account agrees to (#98)
+//   /teams      your teams: make one, its invite link, members, leave (#84)
+//   /join/<token>  a team's invite link: join it (#84)
 export default function App() {
   return (
     <Routes>
@@ -34,6 +38,8 @@ export default function App() {
       <Route path="/connect/:token" element={<ConnectPage />} />
       <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/what-tap-in-does" element={<WhatTapInDoesPage />} />
+      <Route path="/teams" element={<TeamsPage />} />
+      <Route path="/join/:token" element={<JoinTeamPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )

@@ -33,7 +33,10 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
         <div className="pt-3">
           <SentToYou client={client} />
         </div>
-        <p className="pt-6">
+        <p className="flex flex-wrap gap-3 pt-6">
+          <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
+            Your teams
+          </Link>
           <Link to="/account" className={`${secondaryButton} inline-flex items-center`}>
             Your account
           </Link>

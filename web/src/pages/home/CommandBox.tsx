@@ -6,7 +6,16 @@ import { quietButton } from './styles.ts'
  * step). If the clipboard can't be used, it says so and selects the command
  * for the keyboard instead.
  */
-export default function CommandBox({ command, label = 'Copy' }: { command: string; label?: string }) {
+export default function CommandBox({
+  command,
+  label = 'Copy',
+  copiedMessage = 'Copied the command.',
+}: {
+  command: string
+  label?: string
+  /** What's announced once it's copied (#84: a team's invite link). */
+  copiedMessage?: string
+}) {
   const [copied, setCopied] = useState(false)
   const [copyFailed, setCopyFailed] = useState(false)
   const commandText = useRef<HTMLElement>(null)
@@ -41,12 +50,12 @@ export default function CommandBox({ command, label = 'Copy' }: { command: strin
           {copied ? 'Copied' : label}
         </button>
         <span role="status" className="sr-only">
-          {copied ? 'Copied the command.' : ''}
+          {copied ? copiedMessage : ''}
         </span>
       </div>
       {copyFailed && (
         <p role="alert" className="text-sm font-medium text-danger-text">
-          Couldn't copy it here. The command is selected: copy it with your keyboard.
+          Couldn't copy it here. It's selected: copy it with your keyboard.
         </p>
       )}
     </div>
