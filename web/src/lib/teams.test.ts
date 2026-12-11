@@ -1,21 +1,45 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
-import { createTeam, inviteInfo, inviteLink, joinTeam, leaveTeam, myTeams, removeMember, teamsFrom } from './teams.ts'
+import {
+  answerInvitation,
+  cancelInvite,
+  createTeam,
+  inviteByEmail,
+  inviteInfo,
+  inviteLink,
+  joinTeam,
+  leaveTeam,
+  myInvitations,
+  myTeams,
+  pendingInvites,
+  removeMember,
+  setMemberRole,
+  teamsFrom,
+} from './teams.ts'
 
 // teams.ts with a fake client (#84): rpc results by name. All data is fake.
 const TEAM = '00000000-0000-4000-8000-0000000084d1'
 const ALI = '00000000-0000-4000-8000-0000000084b1'
 const NOOR = '00000000-0000-4000-8000-0000000084b2'
 const ROWS = [
-  { team_id: TEAM, team_name: 'Design (fake)', team_created_at: '2026-12-11T10:00:00Z', user_id: ALI, display_name: 'Ali (fake)', joined_at: '2026-12-11T10:00:00Z', is_owner: true, is_me: true },
-  { team_id: TEAM, team_name: 'Design (fake)', team_created_at: '2026-12-11T10:00:00Z', user_id: NOOR, display_name: null, joined_at: '2026-12-11T11:00:00Z', is_owner: false, is_me: false },
+  { team_id: TEAM, team_name: 'Design (fake)', team_created_at: '2026-12-11T10:00:00Z', user_id: ALI, display_name: 'Ali (fake)', role: 'Product', joined_at: '2026-12-11T10:00:00Z', is_owner: true, is_me: true },
+  { team_id: TEAM, team_name: 'Design (fake)', team_created_at: '2026-12-11T10:00:00Z', user_id: NOOR, display_name: null, role: '  ', joined_at: '2026-12-11T11:00:00Z', is_owner: false, is_me: false },
 ]
 
 type Err = { code?: string; message: string }
-function fakeClient(results: Record<string, { data?: unknown; error?: Err } | 'throw'> = {}) {
+function fakeClient(
+  results: Record<string, { data?: unknown; error?: Err } | 'throw'> = {},
+  invoke: { error?: { context?: { status?: number } } } = {},
+) {
   const calls: { fn: string; args?: unknown }[] = []
   const client = {
+    functions: {
+      invoke: async (fn: string, args?: unknown) => {
+        calls.push({ fn, args })
+        return { data: invoke.error ? null : { invitation_id: 'x' }, error: invoke.error ?? null }
+      },
+    },
     rpc: async (fn: string, args?: unknown) => {
       calls.push({ fn, args })
       const r = results[fn] ?? {}
@@ -94,4 +118,51 @@ test('joinTeam, leaveTeam, removeMember: their calls and errors', async () => {
     reason: 'not-owner',
   })
   expect(await joinTeam(fakeClient({ join_team: { error: { code: 'P0002', message: 'x' } } }).client, 'tok')).toEqual({ ok: false, reason: 'gone' })
+})
+
+test('teamsFrom reads roles; a blank role is null', () => {
+  const [team] = teamsFrom(ROWS)
+  expect(team?.members.map((m) => m.role)).toEqual(['Product', null])
+})
+
+test('setMemberRole: trims, refuses one over 40 characters without a call', async () => {
+  const { client, calls } = fakeClient()
+  expect(await setMemberRole(client, TEAM, NOOR, '  Designer ')).toEqual({ ok: true })
+  expect(calls).toEqual([{ fn: 'set_member_role', args: { p_team_id: TEAM, p_user_id: NOOR, p_role: 'Designer' } }])
+  expect(await setMemberRole(client, TEAM, NOOR, 'x'.repeat(41))).toEqual({ ok: false, reason: 'bad-name' })
+  expect(calls).toHaveLength(1)
+})
+
+test('inviteByEmail: calls the invite function; checks the address first; maps statuses', async () => {
+  const { client, calls } = fakeClient()
+  expect(await inviteByEmail(client, TEAM, ' noor@example.com ', 'Designer')).toEqual({ ok: true })
+  expect(calls).toEqual([{ fn: 'invite', args: { body: { team_id: TEAM, email: 'noor@example.com', role: 'Designer' } } }])
+  expect(await inviteByEmail(client, TEAM, 'nope', '')).toEqual({ ok: false, reason: 'bad-email' })
+  expect(calls).toHaveLength(1)
+  expect(await inviteByEmail(fakeClient({}, { error: { context: { status: 409 } } }).client, TEAM, 'a@b.co', '')).toEqual({
+    ok: false,
+    reason: 'already-member',
+  })
+  expect(await inviteByEmail(fakeClient({}, { error: { context: { status: 500 } } }).client, TEAM, 'a@b.co', '')).toEqual({
+    ok: false,
+    reason: 'failed',
+  })
+})
+
+test('pendingInvites, cancelInvite, myInvitations, answerInvitation', async () => {
+  const pending = [{ invitation_id: 'i1', email: 'kai@example.com', role: null, invited_by_name: 'Ali (fake)', expires_at: '2026-12-18T00:00:00Z' }]
+  expect(await pendingInvites(fakeClient({ team_invitations_for: { data: pending } }).client, TEAM)).toEqual({
+    ok: true,
+    invites: [{ id: 'i1', email: 'kai@example.com', role: null, invitedBy: 'Ali (fake)', expiresAt: '2026-12-18T00:00:00Z' }],
+  })
+  const mine = [{ invitation_id: 'i2', team_id: TEAM, team_name: 'Design (fake)', role: 'Designer', invited_by_name: 'Ali (fake)', member_count: 3, created_at: 'c', expires_at: 'e' }]
+  expect(await myInvitations(fakeClient({ my_invitations: { data: mine } }).client)).toMatchObject({
+    ok: true,
+    invitations: [{ id: 'i2', teamName: 'Design (fake)', role: 'Designer', memberCount: 3 }],
+  })
+  const { client, calls } = fakeClient()
+  await cancelInvite(client, 'i1')
+  await answerInvitation(client, 'i2', true)
+  await answerInvitation(client, 'i2', false)
+  expect(calls.map((c) => c.fn)).toEqual(['cancel_invitation', 'accept_invitation', 'decline_invitation'])
 })

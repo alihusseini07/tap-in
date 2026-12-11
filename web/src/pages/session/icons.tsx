@@ -3,7 +3,7 @@ import type { StepIcon } from '../../lib/steps.ts'
 // Small inline icons for the live page (#50), drawn on a 24px grid with a
 // 1.75 stroke. Decorative: the row's words say what happened.
 
-const PATHS: Record<StepIcon | 'group' | 'chevron' | 'shield', string[]> = {
+const PATHS: Record<StepIcon | 'group' | 'chevron' | 'shield' | 'mail' | 'plus' | 'dots' | 'users', string[]> = {
   // a page with a folded corner
   read: ['M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z', 'M14 3v5h5', 'M9 13h6', 'M9 17h4'],
   // a pencil
@@ -29,6 +29,13 @@ const PATHS: Record<StepIcon | 'group' | 'chevron' | 'shield', string[]> = {
   chevron: ['M9 6l6 6-6 6'],
   // a shield: a permission prompt (#16)
   shield: ['M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z'],
+  // an envelope: an email invite (#84)
+  mail: ['M4 6h16v12H4z', 'M4 7l8 6 8-6'],
+  plus: ['M12 5v14', 'M5 12h14'],
+  // three dots: a row's menu (#84)
+  dots: ['M6 12h.01', 'M12 12h.01', 'M18 12h.01'],
+  // two people: a team (#84)
+  users: ['M9 11a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7z', 'M3 20a6 6 0 0 1 12 0', 'M16 4.5a3.5 3.5 0 0 1 0 6.5', 'M18 14a6 6 0 0 1 3 6'],
 }
 
 export function Icon({ name, className = 'size-4' }: { name: keyof typeof PATHS; className?: string }) {

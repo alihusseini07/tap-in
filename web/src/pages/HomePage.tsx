@@ -8,7 +8,7 @@ import { primaryButton, secondaryButton } from './home/styles.ts'
 import Layout from './Layout.tsx'
 
 // The home page. Signed out, a placeholder until its own ticket (#91).
-// Signed in, what teammates sent you (#84), until #60 makes it the dashboard.
+// Signed in, team invites and what teammates sent you (#84), until #60 makes it the dashboard.
 export default function HomePage() {
   const client = getSupabase()
   if ('missing' in client) return <SignedOut showSignIn={false} />
@@ -26,21 +26,21 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   }
   if (state.status === 'signed-in') {
     return (
-      <Layout title="Sent to you">
-        <p className="text-pretty text-muted">
-          Live sessions and decisions your teammates sent you. Each opens while they're sharing it.
-        </p>
-        <div className="pt-3">
+      <Layout title="Home">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <p className="text-pretty text-muted">Team invites, and what teammates sent you while they're sharing.</p>
+          <div className="flex gap-2">
+            <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
+              Teams
+            </Link>
+            <Link to="/account" className={`${secondaryButton} inline-flex items-center`}>
+              Account
+            </Link>
+          </div>
+        </div>
+        <div className="pt-4">
           <SentToYou client={client} />
         </div>
-        <p className="flex flex-wrap gap-3 pt-6">
-          <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
-            Your teams
-          </Link>
-          <Link to="/account" className={`${secondaryButton} inline-flex items-center`}>
-            Your account
-          </Link>
-        </p>
       </Layout>
     )
   }

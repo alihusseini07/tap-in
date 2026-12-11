@@ -1,20 +1,35 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { Database } from '../../lib/database.types.ts'
-import { inviteLink, leaveTeam, removeMember, type Member, type Team } from '../../lib/teams.ts'
-import CommandBox from '../home/CommandBox.tsx'
+import {
+  cancelInvite,
+  leaveTeam,
+  pendingInvites,
+  removeMember,
+  ROLE_MAX,
+  setMemberRole,
+  type Member,
+  type PendingInvite,
+  type Team,
+} from '../../lib/teams.ts'
+import { timeLeft } from '../../lib/time.ts'
 import ConfirmDialog from '../home/ConfirmDialog.tsx'
-import { dangerButton, quietButton } from '../home/styles.ts'
+import { primaryButton, quietButton, textInput } from '../home/styles.ts'
 import { Initials } from '../session/Avatar.tsx'
+import { Icon } from '../session/icons.tsx'
+import { useNow } from '../session/useNow.ts'
+import InviteDialog from './InviteDialog.tsx'
+import Modal from './Modal.tsx'
+import RowMenu, { type MenuItem } from './RowMenu.tsx'
 
-type Asking = { kind: 'leave' } | { kind: 'reset' } | { kind: 'remove'; member: Member }
+type Asking = { kind: 'leave' } | { kind: 'remove'; member: Member } | { kind: 'cancel'; invite: PendingInvite }
 
 const memberName = (m: Member) => m.name ?? 'No name yet'
 
 /**
- * One team (#84): its members, its invite link (copy, or reset), and
- * leaving. The owner can remove members (Ali, Dec 11). Every change asks in
- * a dialog first, and the list loads again after it.
+ * One team, the open tab on /teams (#84; Ali, Dec 11, after folk's and
+ * Productboard's members pages): its name and Invite, then its members
+ * (name, role, owner) with a "…" menu each, then pending email invites.
  */
 export default function TeamSection({
   client,
@@ -26,139 +41,144 @@ export default function TeamSection({
   onChange: () => void
 }) {
   const headingId = useId()
-  const [invite, setInvite] = useState<string | null | 'failed'>(null)
+  const now = useNow(60_000)
+  const [inviting, setInviting] = useState(false)
+  const [editing, setEditing] = useState<Member | null>(null)
   const [asking, setAsking] = useState<Asking | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [notice, setNotice] = useState<string | null>(null)
+  const [invites, setInvites] = useState<PendingInvite[]>([])
+  const [loads, setLoads] = useState(0)
 
   useEffect(() => {
     let live = true
-    void inviteLink(client, team.id).then((result) => {
-      if (live) setInvite(result.ok ? `${window.location.origin}${result.path}` : 'failed')
+    void pendingInvites(client, team.id).then((result) => {
+      if (live && result.ok) setInvites(result.invites)
     })
     return () => {
       live = false
     }
-  }, [client, team.id])
+  }, [client, team.id, loads])
+  const reloadInvites = () => setLoads((n) => n + 1)
+
+  const me = team.members.find((m) => m.isMe)
+  const memberCount = team.members.length === 1 ? '1 member' : `${team.members.length} members`
 
   const confirm = async () => {
     if (!asking) return
     setBusy(true)
     setError(null)
-    if (asking.kind === 'reset') {
-      const result = await inviteLink(client, team.id, true)
-      setBusy(false)
-      if (!result.ok) return setError("Couldn't reset the link. Check your connection and try again.")
-      setInvite(`${window.location.origin}${result.path}`)
-      setAsking(null)
-      setNotice('The old invite link no longer works. Share the new one.')
-      return
-    }
-    const result = asking.kind === 'leave' ? await leaveTeam(client, team.id) : await removeMember(client, team.id, asking.member.userId)
+    const result =
+      asking.kind === 'leave'
+        ? await leaveTeam(client, team.id)
+        : asking.kind === 'remove'
+          ? await removeMember(client, team.id, asking.member.userId)
+          : await cancelInvite(client, asking.invite.id)
     setBusy(false)
     if (!result.ok) {
-      return setError(
-        result.reason === 'not-owner'
-          ? 'Only the team’s owner can remove members.'
-          : "That didn't work. Check your connection and try again.",
-      )
+      setError(result.reason === 'not-owner' ? 'Only the team’s owner can remove members.' : "That didn't work. Check your connection and try again.")
+      return
     }
     setAsking(null)
-    onChange()
+    if (asking.kind === 'cancel') reloadInvites()
+    else onChange()
   }
 
-  const lastMember = team.members.length === 1
   const dialog =
     asking?.kind === 'leave'
       ? {
           title: `Leave ${team.name}?`,
-          body: lastMember
-            ? 'You’re its last member, so the team is deleted.'
-            : 'You stop seeing its members, and they can’t send you sessions or decisions by name. You can join again with its invite link.',
+          body:
+            team.members.length === 1
+              ? 'You’re its last member, so the team is deleted.'
+              : 'You stop seeing its members, and they can’t send you sessions or decisions by name. You can join again with an invite.',
           confirmLabel: busy ? 'Leaving…' : 'Leave team',
           cancelLabel: 'Stay',
         }
-      : asking?.kind === 'reset'
+      : asking?.kind === 'remove'
         ? {
-            title: 'Reset the invite link?',
-            body: 'The current link stops working. Everyone already on the team stays.',
-            confirmLabel: busy ? 'Resetting…' : 'Reset link',
-            cancelLabel: 'Keep this link',
+            title: `Remove ${memberName(asking.member)}?`,
+            body: `They leave ${team.name}, and nobody on it can send them sessions or decisions by name. If the invite link was shared too widely, reset it from Invite.`,
+            confirmLabel: busy ? 'Removing…' : 'Remove',
+            cancelLabel: 'Keep them',
           }
-        : asking?.kind === 'remove'
+        : asking?.kind === 'cancel'
           ? {
-              title: `Remove ${memberName(asking.member)} from ${team.name}?`,
-              body: 'They stop seeing the team, and nobody on it can send them sessions or decisions by name. They could join again with the invite link: reset it if it was shared too widely.',
-              confirmLabel: busy ? 'Removing…' : 'Remove',
-              cancelLabel: 'Keep them',
+              title: 'Cancel this invite?',
+              body: `${asking.invite.email} can no longer join with it.`,
+              confirmLabel: busy ? 'Cancelling…' : 'Cancel invite',
+              cancelLabel: 'Keep it',
             }
           : null
 
+  const menuFor = (member: Member): MenuItem[] => {
+    const items: MenuItem[] = []
+    if (member.isMe || team.mine) items.push({ label: member.isMe ? 'Change your role' : 'Change role', onSelect: () => setEditing(member) })
+    if (member.isMe) items.push({ label: 'Leave team', danger: true, onSelect: () => setAsking({ kind: 'leave' }) })
+    else if (team.mine) items.push({ label: 'Remove from team', danger: true, onSelect: () => setAsking({ kind: 'remove', member }) })
+    return items
+  }
+
   return (
-    <section aria-labelledby={headingId} className="space-y-5 py-8 first:pt-2">
-      <h2 id={headingId} className="text-lg font-semibold text-balance break-words text-brand-text">
-        {team.name}
-      </h2>
-
-      <div className="space-y-2">
-        <h3 className="font-medium">Members</h3>
-        <ul className="divide-y divide-border border-y border-border">
-          {team.members.map((member) => (
-            <li key={member.userId} className="flex min-h-14 items-center justify-between gap-3 py-2">
-              <div className="flex min-w-0 items-center gap-3">
-                <Initials name={member.name ?? '?'} />
-                <p className="min-w-0 break-words">
-                  <span className={member.name ? 'font-medium' : 'text-muted'}>{memberName(member)}</span>
-                  {member.isMe && <span className="text-muted"> (you)</span>}
-                  {member.isOwner && <span className="ml-2 text-sm text-subtle">Owner</span>}
-                </p>
-              </div>
-              {team.mine && !member.isMe && (
-                <button
-                  type="button"
-                  className={`${quietButton} shrink-0`}
-                  aria-label={`Remove ${memberName(member)}`}
-                  onClick={() => setAsking({ kind: 'remove', member })}
-                >
-                  Remove
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
-      </div>
-
-      <div className="space-y-2">
-        <h3 className="font-medium">Invite link</h3>
-        <p className="text-pretty text-muted">
-          Anyone with a Tap In account who opens it can join this team. Share it only with your teammates.
-        </p>
-        {invite === null ? (
-          <p className="text-muted">Loading the invite link…</p>
-        ) : invite === 'failed' ? (
-          <p className="text-muted" role="alert">
-            Couldn’t load the invite link. Reload the page to try again.
+    <section aria-labelledby={headingId} className="space-y-6">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={headingId} className="text-xl font-semibold text-balance break-words">
+            {team.name}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted tabular-nums">
+            {memberCount}
+            {me?.role ? ` · you’re ${me.role}` : ''}
           </p>
-        ) : (
-          <CommandBox command={invite} label="Copy link" copiedMessage="Copied the invite link." />
-        )}
-        <p role="status" className="text-sm text-muted">
-          {notice ?? ''}
-        </p>
-        {invite !== null && invite !== 'failed' && (
-          <button type="button" className={quietButton} onClick={() => setAsking({ kind: 'reset' })}>
-            Reset link
-          </button>
-        )}
-      </div>
-
-      <div>
-        <button type="button" className={dangerButton} onClick={() => setAsking({ kind: 'leave' })}>
-          Leave team
+        </div>
+        <button type="button" className={`${primaryButton} inline-flex items-center gap-2`} onClick={() => setInviting(true)}>
+          <Icon name="plus" className="size-4" />
+          Invite
         </button>
       </div>
 
+      <ul className="divide-y divide-border border-y border-border" aria-label={`Members of ${team.name}`}>
+        {team.members.map((member) => (
+          <li key={member.userId} className="flex min-h-16 items-center gap-3 py-2">
+            <Initials name={member.name ?? '?'} />
+            <div className="min-w-0 flex-1">
+              <p className="break-words">
+                <span className={member.name ? 'font-medium' : 'text-muted'}>{memberName(member)}</span>
+                {member.isMe && <span className="text-muted"> (you)</span>}
+              </p>
+              <p className="text-sm break-words text-muted">
+                {member.role ?? (member.isMe ? <span className="text-subtle">No role yet</span> : <span className="text-subtle">No role</span>)}
+              </p>
+            </div>
+            {member.isOwner && <span className="shrink-0 text-sm text-subtle">Owner</span>}
+            <RowMenu label={`Options for ${memberName(member)}`} items={menuFor(member)} />
+          </li>
+        ))}
+        {invites.map((invite) => (
+          <li key={invite.id} className="flex min-h-16 items-center gap-3 py-2">
+            <span aria-hidden className="flex size-8 shrink-0 items-center justify-center rounded-full border border-dashed border-border-strong text-subtle">
+              <Icon name="mail" className="size-4" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="break-all">{invite.email}</p>
+              <p className="text-sm text-muted tabular-nums">
+                Invited{invite.role ? ` as ${invite.role}` : ''} · expires {timeLeft(invite.expiresAt, now)}
+              </p>
+            </div>
+            <button
+              type="button"
+              className={`${quietButton} shrink-0`}
+              aria-label={`Cancel the invite to ${invite.email}`}
+              onClick={() => setAsking({ kind: 'cancel', invite })}
+            >
+              Cancel
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <InviteDialog client={client} team={team} open={inviting} onClose={() => setInviting(false)} onInvited={reloadInvites} />
+      <RoleDialog client={client} team={team} member={editing} onClose={() => setEditing(null)} onSaved={onChange} />
       <ConfirmDialog
         open={!!dialog}
         title={dialog?.title ?? ''}
@@ -175,5 +195,90 @@ export default function TeamSection({
         <p className="text-pretty">{dialog?.body}</p>
       </ConfirmDialog>
     </section>
+  )
+}
+
+/** Setting a role (#84): your own, or anyone's as the owner. */
+function RoleDialog({
+  client,
+  team,
+  member,
+  onClose,
+  onSaved,
+}: {
+  client: SupabaseClient<Database>
+  team: Team
+  member: Member | null
+  onClose: () => void
+  onSaved: () => void
+}) {
+  const [role, setRole] = useState('')
+  const [shownFor, setShownFor] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const inputId = useId()
+  // Start from the member's role each time the dialog opens for someone.
+  if (member && shownFor !== member.userId) {
+    setShownFor(member.userId)
+    setRole(member.role ?? '')
+    setError(null)
+  }
+  if (!member && shownFor !== null) setShownFor(null)
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    if (!member) return
+    setBusy(true)
+    const result = await setMemberRole(client, team.id, member.userId, role)
+    setBusy(false)
+    if (!result.ok) {
+      setError(result.reason === 'bad-name' ? `Keep it to ${ROLE_MAX} characters.` : "Couldn't save the role. Check your connection and try again.")
+      return
+    }
+    onClose()
+    onSaved()
+  }
+
+  const whose = member?.isMe ? 'Your role' : `${member ? memberName(member) : ''}’s role`
+  return (
+    <Modal
+      open={!!member}
+      title={`${whose} on ${team.name}`}
+      description="Teammates can send to a role from Claude Code too, as with a name."
+      onClose={onClose}
+      busy={busy}
+    >
+      <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
+        <div>
+          <label htmlFor={inputId} className="text-sm font-medium">
+            Role
+          </label>
+          <input
+            id={inputId}
+            name="role"
+            autoComplete="off"
+            maxLength={ROLE_MAX}
+            placeholder="e.g. Designer, Lead dev"
+            className={textInput}
+            value={role}
+            onChange={(e) => setRole(e.target.value)}
+          />
+          <p className="mt-1.5 text-sm text-subtle">Leave it empty for no role.</p>
+        </div>
+        {error && (
+          <p role="alert" className="text-sm font-medium text-danger-text">
+            {error}
+          </p>
+        )}
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" className={quietButton} onClick={onClose} disabled={busy}>
+            Cancel
+          </button>
+          <button type="submit" className={primaryButton} disabled={busy}>
+            {busy ? 'Saving…' : 'Save role'}
+          </button>
+        </div>
+      </form>
+    </Modal>
   )
 }
