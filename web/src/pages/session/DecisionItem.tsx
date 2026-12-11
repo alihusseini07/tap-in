@@ -40,13 +40,14 @@ export default function DecisionItem({
       id={`decision-${decision.id}`}
       onClick={onOpen}
       aria-pressed={selected}
-      className={`my-2 block w-full scroll-mt-4 rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:border-border-strong ${
-        selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
+      className={`my-2 block w-full scroll-mt-4 rounded-card border bg-surface p-4 text-left transition-colors duration-150 hover:bg-brand-soft/30 ${
+        // The one open in the panel is outlined in Pool (#89, Ali); hover leaves its edge alone.
+        selected ? 'border-brand ring-1 ring-brand' : 'border-border hover:border-brand-border'
       }`}
     >
       <span className="flex items-baseline justify-between gap-3">
         <span className="text-xs text-subtle">{label}</span>
-        <span className="shrink-0 text-xs font-medium text-muted">{open ? 'Answer ›' : 'View ›'}</span>
+        <span className={`shrink-0 text-xs font-medium ${open ? 'text-brand-text' : 'text-muted'}`}>{open ? 'Answer ›' : 'View ›'}</span>
       </span>
       <span className="mt-1 block font-medium break-words">
         <Summary text={decision.question} />

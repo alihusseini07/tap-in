@@ -11,7 +11,10 @@ import ThemeToggle from './ThemeToggle.tsx'
  */
 export function TopBar({ children, end, compact = false }: { children?: ReactNode; end?: ReactNode; compact?: boolean }) {
   return (
-    <header className="sticky top-0 z-10 border-b border-border bg-background">
+    // A slight Pool tint in each mode: a light diagonal gradient from the
+    // logo to the base tint (#89, Ali); the side panel's header and the
+    // browser bar (theme.ts) carry on with the base tint.
+    <header className="sticky top-0 z-10 border-b border-border bg-brand-wash bg-linear-[160deg] from-brand-wash-strong from-15% to-brand-wash to-75%">
       <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
         {/* Compact on phones, just the mark (Ali, Dec 9, #15). The link is
             named "Tap In" for screen readers, and the tap area stays 44 px. */}

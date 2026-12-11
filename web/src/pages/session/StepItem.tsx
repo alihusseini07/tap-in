@@ -36,7 +36,8 @@ function Prompt({ step, host }: { step: Step; host: string }) {
   return (
     <div className="flex flex-col items-end gap-1 pt-2">
       <p className="px-1 text-xs text-subtle">{host}</p>
-      <div className="max-w-[85%] rounded-card bg-fill px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
+      {/* Grey like before, with a Pool edge like viewers' notes (#89, Ali). */}
+      <div className="max-w-[85%] rounded-card border border-brand-border bg-fill px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
         {fullText(step)}
       </div>
     </div>
@@ -60,7 +61,7 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
   const status = frozen ? 'unknown' : didNotFinish(step) ? 'unfinished' : (step.status ?? 'unknown')
   const quiet = status === 'done' || status === 'unfinished'
   return (
-    <div className="flex items-start gap-3 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-fill/60">
+    <div className="flex items-start gap-3 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-brand-soft/50">
       <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-control text-subtle">
         <Icon name={stepIcon(step)} />
       </span>
@@ -173,7 +174,7 @@ export function StepGroup({ rows }: { rows: Step[] }) {
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left transition-colors duration-150 hover:bg-fill/60"
+        className="flex w-full items-start gap-3 rounded-control px-2 py-1.5 text-left transition-colors duration-150 hover:bg-brand-soft/50"
       >
         <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-control text-subtle">
           <Icon name="group" />

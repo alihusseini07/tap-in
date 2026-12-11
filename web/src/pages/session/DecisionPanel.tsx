@@ -78,9 +78,10 @@ export default function DecisionPanel({
   if (!decision) return null
   return (
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border px-5">
+      {/* Tinted like the top bar beside it, with its title in Pool (#89). */}
+      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-brand-wash px-5">
         <div className="flex items-center gap-3">
-          <p className="text-sm font-medium text-muted">{kindName(decision.kind)?.title ?? 'Decision'}</p>
+          <p className="text-sm font-medium text-brand-text">{kindName(decision.kind)?.title ?? 'Decision'}</p>
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />
@@ -147,7 +148,7 @@ function FlipButton({ label, disabled, onClick, path }: { label: string; disable
       aria-label={label}
       aria-disabled={disabled}
       onClick={disabled ? undefined : onClick}
-      className="flex size-8 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground aria-disabled:cursor-not-allowed aria-disabled:opacity-40 aria-disabled:hover:bg-transparent aria-disabled:hover:text-muted"
+      className="flex size-8 items-center justify-center rounded-control text-brand-text transition-colors duration-150 hover:bg-brand-soft aria-disabled:cursor-not-allowed aria-disabled:text-muted aria-disabled:opacity-40 aria-disabled:hover:bg-transparent"
     >
       <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
         <path d={path} />

@@ -25,7 +25,7 @@ function system(): Theme {
 }
 
 /** The browser bar's colour for each theme: the top bar's Pool tint, --brand-wash (index.css, #89). */
-export const THEME_COLORS: Record<Theme, string> = { light: '#ecf7fd', dark: '#0b171c' }
+export const THEME_COLORS: Record<Theme, string> = { light: '#ecf7fd', dark: '#091c24' }
 
 function apply(theme: Theme) {
   const root = document.documentElement

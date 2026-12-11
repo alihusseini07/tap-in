@@ -87,6 +87,9 @@
   --brand-border: oklch(86% 0.08 228);
   --brand-text: oklch(46% 0.12 228);
   --brand-wash: oklch(97% 0.014 228);
+  /* The tint's stronger end, by the logo: muted text 6.2:1 on it (subtle
+     text is only 4.2:1, so the top bar's left side uses muted). */
+  --brand-wash-strong: oklch(92% 0.05 228);
   --brand-selection: oklch(90% 0.06 228);
 
   --success: oklch(60% 0.15 155);
@@ -138,13 +141,14 @@
   --accent-text: var(--brand-text);
 
   /* -text is 11.1:1 on surface and 9.6:1 on -soft. Text on -wash:
-     foreground 15.8:1, subtle 5.6:1. */
+     foreground 15.1:1, subtle 5.4:1; on -wash-strong, muted 6.4:1. */
   --brand: oklch(74% 0.13 225);
   --brand-hover: oklch(79% 0.13 225);
   --brand-soft: oklch(26% 0.045 228);
   --brand-border: oklch(40% 0.08 228);
   --brand-text: oklch(84% 0.11 228);
-  --brand-wash: oklch(19.5% 0.02 228);
+  --brand-wash: oklch(21.5% 0.03 228);
+  --brand-wash-strong: oklch(28% 0.07 228);
   --brand-selection: oklch(36% 0.07 228);
 
   --success: oklch(68% 0.15 155);
@@ -199,6 +203,7 @@
   --color-brand-border: var(--brand-border);
   --color-brand-text: var(--brand-text);
   --color-brand-wash: var(--brand-wash);
+  --color-brand-wash-strong: var(--brand-wash-strong);
   --color-brand-selection: var(--brand-selection);
 
   --color-success: var(--success);

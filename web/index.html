@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" media="(prefers-color-scheme: light)" content="#ecf7fd" />
-    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b171c" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#091c24" />
     <title>Tap In</title>
     <script>
       // Pick the theme before first paint, so the wrong one never flashes
@@ -26,7 +26,7 @@
         document.documentElement.style.colorScheme = theme
         // The browser bar follows a saved choice too, in the top bar's Pool tint
         // (theme.ts THEME_COLORS, #89).
-        var color = theme === 'dark' ? '#0b171c' : '#ecf7fd'
+        var color = theme === 'dark' ? '#091c24' : '#ecf7fd'
         document.querySelectorAll('meta[name="theme-color"]').forEach(function (meta) {
           meta.setAttribute('content', color)
         })

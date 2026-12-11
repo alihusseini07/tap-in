@@ -31,8 +31,9 @@ export default function ClosedApproval({
   return (
     <div
       id={`decision-${decision.id}`}
-      className={`my-1 scroll-mt-4 rounded-control border bg-surface transition-colors duration-150 hover:border-border-strong ${
-        selected ? 'border-foreground ring-1 ring-foreground' : 'border-border'
+      className={`my-1 scroll-mt-4 rounded-control border bg-surface transition-colors duration-150 hover:bg-brand-soft/30 ${
+        // The one open in the panel is outlined in Pool (#89, Ali); hover leaves its edge alone.
+        selected ? 'border-brand ring-1 ring-brand' : 'border-border hover:border-brand-border'
       }`}
     >
       <button

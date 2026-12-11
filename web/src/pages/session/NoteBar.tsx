@@ -130,8 +130,9 @@ export default function NoteBar({
             {skills.length > 0 ? " To ask Claude to run one of the project's skills, pick it with the / button." : ''}
           </p>
         )}
-        {/* The box shows focus as a whole: the textarea itself has no outline. */}
-        <div className="rounded-card border border-border bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring">
+        {/* The box shows focus as a whole: the textarea itself has no outline.
+            A Pool edge (3:1 against the page, WCAG 1.4.11) and caret (#89). */}
+        <div className="rounded-card border border-brand/85 bg-surface p-2 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-ring">
           {skill && (
             <div className="flex items-center gap-2 px-2 pt-1 pb-0.5">
               <span className="flex min-w-0 items-center gap-1.5 rounded-full border border-border bg-fill py-1 pr-1 pl-3 text-sm">
@@ -181,7 +182,7 @@ export default function NoteBar({
                 setFailure(null)
               }}
               onKeyDown={onKeyDown}
-              className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-base outline-none placeholder:text-subtle disabled:cursor-not-allowed"
+              className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none bg-transparent py-2.5 text-base caret-brand outline-none placeholder:text-subtle disabled:cursor-not-allowed"
             />
             <button
               type="submit"

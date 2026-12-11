@@ -11,8 +11,9 @@ const SHOWN_PHONE = 1
  * The other viewers watching now (#15), as small avatars beside your own in
  * the top bar: up to 3, then "+N" for the rest; on phones one, with "+N" as a
  * badge on it. One button: it opens your menu, which lists everyone, so the
- * names are a tap away on phones too. Each name also shows on hover. Nothing
- * when nobody else is here, or once sharing stops.
+ * names are a tap away on phones too. Each avatar has a thin Pool edge
+ * (#89), and its name shows on hover. Nothing when nobody else is here, or
+ * once sharing stops.
  */
 export default function Watchers({ others, open, onToggle }: { others: Watcher[]; open: boolean; onToggle: () => void }) {
   const wide = useMediaQuery('(min-width: 640px)')
@@ -39,16 +40,18 @@ export default function Watchers({ others, open, onToggle }: { others: Watcher[]
       // On phones the tap area grows to 44 px without changing the look.
       className="relative flex items-center rounded-full max-sm:after:absolute max-sm:after:-inset-2"
     >
-      <span className={`flex items-center ${wide ? '-space-x-0.5' : ''}`}>
+      {/* Overlapping, as Claude's artifacts show viewers (Ali, Dec 10); each
+          avatar's cut-out ring in the bar's tint keeps them apart. */}
+      <span className={`flex items-center ${wide ? '-space-x-2' : ''}`}>
         <AnimatePresence initial={false}>
           {shown.map((watcher, i) => (
             <motion.span key={watcher.userId} title={watcher.name} className="relative" {...fade}>
-              <Initials name={watcher.name} small className="ring-2 ring-background" />
+              <Initials name={watcher.name} small className="border border-brand/70 ring-2 ring-brand-wash" />
               {/* Phones: the rest as a small badge on the one avatar's corner (Ali, Dec 9). */}
               {!wide && i === 0 && rest.length > 0 && (
                 <span
                   aria-hidden
-                  className="absolute -right-2.5 -bottom-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-strong px-0.5 text-[10px]/4 font-semibold text-foreground tabular-nums ring-2 ring-background"
+                  className="absolute -right-2.5 -bottom-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-strong px-0.5 text-[10px]/4 font-semibold text-foreground tabular-nums ring-2 ring-brand-wash"
                 >
                   +{rest.length}
                 </span>
@@ -59,7 +62,7 @@ export default function Watchers({ others, open, onToggle }: { others: Watcher[]
             <motion.span key="more" title={rest.map((w) => w.name).join(', ')} {...fade}>
               <span
                 aria-hidden
-                className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-background"
+                className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-brand-wash"
               >
                 +{rest.length}
               </span>
