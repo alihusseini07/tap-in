@@ -131,6 +131,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 **How it's shown (Ali, Dec 9, #50).** There's no separate brief page. A brief opens in a **decision panel** beside the live session, a third of the width on desktop and full screen on phones. A decision's `/d/` link opens the live session with the panel on that decision.
 - The panel reads top to bottom: who it's for, the ask, why you, the status line, the context, what it affects, the evidence, and then the choice. The choice is pinned at the bottom and can be folded, so it comes after what it depends on.
 - The panel flips ("‹ 1 of 2 ›") through the decisions still open. An answered one opens on its own from its card in the chat.
+- **A new ask doesn't open the panel by itself (Ali, Dec 11, #80).** It shows in a banner above the note bar, at every width: what it is, how many more wait, its time limit, and "Answer". An approval also says what the command does, in Claude's words.
 - The look is quiet: no filled boxes, status colours only for status, and Pool, the brand colour, in small touches, the primary button included (#89).
 
 ## The live session (core, lean)
