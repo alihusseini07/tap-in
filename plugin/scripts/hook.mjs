@@ -153,7 +153,8 @@ function readStdin(/** @type {number} */ timeoutMs) {
   });
 }
 
-const SERVER_ENDED = block(TONE.warn, "Sharing ended: no activity from Claude Code for an hour", [
+/** Built when shown, not when the file loads: a block reads the terminal's width (#80, audit). */
+const SERVER_ENDED = () => block(TONE.warn, "Sharing ended: no activity from Claude Code for an hour", [
   "Tap In's server had already ended this share, so sharing stopped here too. Its links no longer open.",
   [dim("Run /tap-in:collaborate to share this session again; teammates' answers and notes still waiting reach Claude then.")],
 ]);
@@ -544,7 +545,7 @@ async function eventOutput(sessionId, name, event) {
   // stop here too, so the host isn't shown a dead link.
   if (reply?.live === false) {
     deleteShare(sessionId);
-    return { systemMessage: SERVER_ENDED };
+    return { systemMessage: SERVER_ENDED() };
   }
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 

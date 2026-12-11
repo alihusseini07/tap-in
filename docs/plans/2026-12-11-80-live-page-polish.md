@@ -288,6 +288,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - CLAUDE.md's layout now names `AskBanner`, `useNewAsk`, `newAsk`, `firstPart` and `does`;
   - an extra blank line in `NoteBar.tsx`.
   - Not acted on: the main JS chunk is 265 kB gzipped and Vite warns over 500 kB minified; loading `Markdown` lazily is a follow-up, Ali's call. One plugin test fails on `node:20-alpine` (busybox `ps`), not this branch; CI runs Ubuntu.
+- **Round 2:** everything passes. Fixed:
+  - CLAUDE.md's `web/` stack line names `react-markdown` and `remark-gfm`, and `text.mjs`'s entry says it imports Node's `fs` and `tty`;
+  - `SERVER_ENDED` (`hook.mjs`) and `SWITCH_NOTES` (`session-end.mjs`) were blocks built when the file loaded, so every hook run, shared or not, opened `/dev/tty` to read the width. They're built when shown now.
+  - Not acted on: two files over 400 lines grew (`hook.mjs` 550 → 602, `SessionPage.tsx` 393 → 418), to say in the PR; a Node 20 container flake that main shows too; the validator's missing LICENSE and icon notes, from main.
 
 ## Tests first
 

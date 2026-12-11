@@ -95,20 +95,26 @@ export function sessionEnd(sessionId, event) {
   const wasLive = liveShare(sessionId) !== null;
   if (!markStopPending(sessionId)) return;
   finishStopsDetached();
-  if (wasLive && key && note) writeNotice(key, note);
+  if (wasLive && key && note) writeNotice(key, note());
 }
 
-/** What the host is told after the conversation changes in the same process. */
-/** @type {Record<string, string>} */
+/**
+ * What the host is told after the conversation changes in the same process.
+ * Built when needed, not when the file loads: a block reads the terminal's
+ * width (#80, audit), which no other hook run needs.
+ * @type {Record<string, () => string>}
+ */
 const SWITCH_NOTES = {
-  clear: block(TONE.off, "Tap In stopped sharing because the conversation was cleared", [
-    "It's turning its links off.",
-    [dim("Run /tap-in:collaborate to share the new one.")],
-  ]),
-  resume: block(TONE.off, "Tap In stopped sharing the conversation you switched away from", [
-    "It's turning its links off.",
-    [dim("Run /tap-in:collaborate to share this one.")],
-  ]),
+  clear: () =>
+    block(TONE.off, "Tap In stopped sharing because the conversation was cleared", [
+      "It's turning its links off.",
+      [dim("Run /tap-in:collaborate to share the new one.")],
+    ]),
+  resume: () =>
+    block(TONE.off, "Tap In stopped sharing the conversation you switched away from", [
+      "It's turning its links off.",
+      [dim("Run /tap-in:collaborate to share this one.")],
+    ]),
 };
 
 /** The notice key for this Claude Code process (CLAUDE_PID), or null. */
