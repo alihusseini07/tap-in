@@ -243,6 +243,27 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - the next ask comes up again.
   - Screenshots for Ali, then `/clean-ui review`.
 
+**Stage 4 results (Dec 11):** done; Ali looked, then `/clean-ui review`'s four findings were fixed (below).
+- **First version, dropped:** on desktop, the panel opened by itself on a new ask, without taking focus; phones got a banner. Ali tried it live and didn't want the panel opening by itself. After seeing the phone banner, he chose the banner at every width.
+- **What it does now:** a new ask (approval, decision or Claude's question) shows in `AskBanner`, above the note bar, at every width.
+  - The banner holds the kind ("Approval needed", "Claude's question", "Decision"), the question on one line, a filled "Answer" that opens the panel on it (taking focus as any open does), and a close button (44 px targets).
+  - Nothing opens by itself, and nothing takes focus: a note being typed keeps its caret.
+  - It slides in (200 ms, none under reduced motion).
+  - It goes once the ask is answered or closed, or dismissed (until the next ask). There's none while the panel is open; the ask joins the panel's flip.
+- **How:** `newAsk` in `brief.ts` (pure): a decision the page hadn't seen that still awaits an answer. None on the first load; for a call's questions, the first one asked. `useNewAsk` (`pages/session/useNewAsk.ts`) runs it during render, as `useAnnouncements` does, and counts asks, so a dismissal holds until the next one. `DecisionPanel` is unchanged.
+- **Screen readers:** `useAnnouncements` already reads new asks out ("Approval needed: …"); unchanged. The banner is a region named "New ask".
+- **Tests:**
+  - `brief.test.ts`: 4 for `newAsk`.
+  - `SessionPage.test.tsx`: 4 for the banner: it shows for a new ask and not on the first load, opens nothing, leaves focus alone, and goes once answered; Answer opens the panel; dismissed stays gone until the next ask; none with the panel open; phones' Answer opens the full-screen panel.
+  - 288 web tests pass; typecheck and lint pass.
+- **Checked rendered:** new approvals added to the database while the page was open, at desktop width and in two 390 × 844 frames (light and dark).
+
+- **`/clean-ui review` (Dec 11):** Ali picked all four findings; all fixed and checked rendered (desktop, and 390 × 844 in light and dark).
+  1. **Accessibility, WCAG 2.4.3:** dismissing (or an ask answered elsewhere) dropped keyboard focus to the page's top. A banner removed with focus in it now hands focus to the note box (`NOTE_BOX_ID`). A test pins it.
+  2. **ux-heuristics, severity 2:** no sense of time. The banner shows the ask's status line ("Claude is waiting. Answer by 12:18 PM, or it stays with the host"), under the whole row so it fits in two lines on a phone.
+  3. **ux-heuristics, severity 1:** several asks at once showed only the newest. The label adds "· N more waiting"; Answer opens the panel, whose flip holds them all.
+  4. **web-design-guidelines:** the close button is "Dismiss new ask", not "Dismiss".
+
 ### Stage 5: on the hosted stack, and the whole-change review
 
 - **Goal:** the issue's "Done when".

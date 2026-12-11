@@ -6,6 +6,7 @@ import {
   decisionStatus,
   firstPart,
   formatClock,
+  newAsk,
   parseBrief,
   parseOptions,
   recommendedIndex,
@@ -284,6 +285,38 @@ describe('decisionOrder', () => {
   test('ties by time keep a stable order by id; nothing in, nothing out', () => {
     expect(decisionOrder([d('z', 'open', 1), d('y', 'open', 1)]).map((x) => x.id)).toEqual(['y', 'z'])
     expect(decisionOrder([])).toEqual([])
+  })
+})
+
+// #80: a new ask brings the decision panel up (desktop) or a banner (phones).
+describe('newAsk', () => {
+  const now = Date.parse('2026-12-09T14:00:00Z')
+  type Row = { id: string; status: string; created_at: string; kind?: string; deadline?: string | null; part?: number | null }
+  const row = (id: string, extra: Partial<Row> = {}): Row => ({ id, status: 'open', created_at: '2026-12-09T13:58:00Z', kind: 'choice', deadline: null, ...extra })
+  const map = (...rows: Row[]) => new Map(rows.map((r) => [r.id, r]))
+
+  test('nothing on the first load: what was there before the page opened is not new', () => {
+    expect(newAsk(null, map(row('a')), now)).toBeNull()
+  })
+
+  test('a decision, approval or question that arrives open is new', () => {
+    const before = map(row('a'))
+    expect(newAsk(before, map(row('a'), row('b')), now)?.id).toBe('b')
+    expect(newAsk(before, map(row('a'), row('c', { kind: 'approval', deadline: '2026-12-09T14:03:00Z' })), now)?.id).toBe('c')
+    expect(newAsk(before, map(row('a'), row('d', { kind: 'question', deadline: '2026-12-09T14:05:00Z' })), now)?.id).toBe('d')
+  })
+
+  test('an update to one already seen is not new; nor is one that arrives answered or past its deadline', () => {
+    const before = map(row('a'))
+    expect(newAsk(before, map(row('a', { status: 'answered' })), now)).toBeNull()
+    expect(newAsk(before, map(row('a'), row('b', { status: 'answered' })), now)).toBeNull()
+    expect(newAsk(before, map(row('a'), row('c', { kind: 'approval', deadline: '2026-12-09T13:59:00Z' })), now)).toBeNull()
+  })
+
+  test("several at once (a call's questions): the first one asked", () => {
+    const at = '2026-12-09T13:59:30Z'
+    const after = map(row('q2', { kind: 'question', part: 1, created_at: at }), row('q1', { kind: 'question', part: 0, created_at: at }))
+    expect(newAsk(map(), after, now)?.id).toBe('q1')
   })
 })
 

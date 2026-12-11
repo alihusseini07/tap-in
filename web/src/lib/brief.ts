@@ -265,3 +265,18 @@ export function decisionOrder<
 export function byAsked(a: Pick<Decision, 'id' | 'created_at'> & Partial<Pick<Decision, 'part'>>, b: typeof a): number {
   return Date.parse(a.created_at) - Date.parse(b.created_at) || (a.part ?? 0) - (b.part ?? 0) || a.id.localeCompare(b.id)
 }
+
+/**
+ * #80: the ask that just arrived, for the page to bring up: a decision in
+ * `after` that `before` didn't have and that still awaits an answer. For
+ * several at once (a call's questions, #17), the first one asked. Null on
+ * the first load (`before` null): what was there before the page opened
+ * isn't new.
+ */
+export function newAsk<
+  D extends Pick<Decision, 'id' | 'status' | 'created_at'> & Partial<Pick<Decision, 'kind' | 'deadline' | 'part'>>,
+>(before: ReadonlyMap<string, unknown> | null, after: ReadonlyMap<string, D>, now: number): D | null {
+  if (!before) return null
+  const arrived = [...after.values()].filter((d) => !before.has(d.id) && awaitingAnswer({ ...d, deadline: d.deadline ?? null }, now))
+  return arrived.sort(byAsked)[0] ?? null
+}

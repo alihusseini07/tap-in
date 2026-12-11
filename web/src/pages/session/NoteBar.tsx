@@ -11,6 +11,9 @@ const FAILURES: Record<SteerFailure, string> = {
   failed: "Couldn't send your note. Check your connection and try again.",
 }
 
+
+/** The note box's id: where the new-ask banner hands focus back when it goes (#80). */
+export const NOTE_BOX_ID = 'note-to-claude'
 /** The count shows once a note gets near the limit. */
 const COUNT_FROM = STEER_MAX - 200
 
@@ -163,6 +166,7 @@ export default function NoteBar({
               <span aria-hidden className="w-2" />
             )}
             <textarea
+              id={NOTE_BOX_ID}
               ref={box}
               value={body}
               disabled={stopped}

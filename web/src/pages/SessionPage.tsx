@@ -18,6 +18,7 @@ import { usePresence } from '../lib/usePresence.ts'
 import type { Answering } from './brief/AnswerForm.tsx'
 import { ConnectionMessage, NAME_KEY, WithSupabase } from './connection.tsx'
 import Layout, { TopBar } from './Layout.tsx'
+import AskBanner from './session/AskBanner.tsx'
 import DecisionItem from './session/DecisionItem.tsx'
 import DecisionsButton from './session/DecisionsButton.tsx'
 import DecisionPanel from './session/DecisionPanel.tsx'
@@ -28,6 +29,7 @@ import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
 import { useAnnouncements } from './session/useAnnouncements.ts'
+import { useNewAsk } from './session/useNewAsk.ts'
 import { useNow } from './session/useNow.ts'
 import { DecisionsContext } from './session/questionCall.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
@@ -126,6 +128,12 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // So an approval past its deadline (#16) drops out of the open count on its own.
   const now = useNow(5_000)
   const announcement = useAnnouncements(state)
+  // #80: a new ask (approval, decision or question) since the page loaded
+  // shows in a banner above the note bar (AskBanner), at every width, with
+  // "Answer" to open it. Nothing opens by itself (Ali, Dec 11, after trying
+  // a panel that did). Dismissed, it stays gone until the next ask.
+  const asked = useNewAsk(state, now)
+  const [dismissedAsk, setDismissedAsk] = useState(0)
 
   if (account.status === 'loading') {
     return (
@@ -223,6 +231,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     />
   )
   const split = Boolean(panel && wide)
+  // #80: the new ask, while it still needs an answer and isn't dismissed, and the panel is closed.
+  const askNow = asked ? state.timeline.decisions.get(asked.decision.id) : undefined
+  const banner = !selected && !stopped && asked && asked.count !== dismissedAsk && askNow && awaitingAnswer(askNow, now) ? askNow : null
   return (
     // An app shell: the chat scrolls inside its own pane, so with the panel
     // open the two sit side by side as rounded panes on the canvas, rounded
@@ -299,6 +310,20 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
               )}
             </main>
           </div>
+          <AnimatePresence>
+            {banner && asked && (
+              <AskBanner
+                key={banner.id}
+                decision={banner}
+                more={open.filter((d) => d.id !== banner.id).length}
+                onAnswer={() => {
+                  setDismissedAsk(asked.count)
+                  openPanel(banner.id)
+                }}
+                onDismiss={() => setDismissedAsk(asked.count)}
+              />
+            )}
+          </AnimatePresence>
           <NoteBar stopped={stopped} needsName={!viewer.trim()} skills={skills} send={sendNote} />
         </div>
         {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
