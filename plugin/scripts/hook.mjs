@@ -291,11 +291,11 @@ function tapInTool(sessionId, name, event) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: sending this brief to ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted.${withNote}`,
+        `Tap In: making a brief for ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted. Nobody is notified: you pass the brief's link on.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
-    if (askPrompt() === "always") return askHost(`Tap In: Send this brief to ${who}?${withNote}`);
+    if (askPrompt() === "always") return askHost(`Tap In: make a brief for ${who}? Nobody is notified: you pass its link on.${withNote}`);
     return null;
   }
 
@@ -307,7 +307,8 @@ function tapInTool(sessionId, name, event) {
     const lines = [];
     const sessionUrl = httpUrl(sent.session_url);
     if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)));
-    lines.push(`Tap In sent a brief to ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}: ${briefUrl}`);
+    // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
+    lines.push(`Tap In: brief ready for ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}. Send them this link: ${briefUrl}`);
     return { systemMessage: lines.join("\n") };
   }
   return null;

@@ -3,7 +3,8 @@
 // - ask_teammate finds its session from the per-call file the PreToolUse
 //   hook writes (falling back to CLAUDE_CODE_SESSION_ID), starts sharing if
 //   the session isn't shared (Ali, Dec 9), redacts every field on the laptop,
-//   sends the brief, and says "Sent" only when the server confirms it.
+//   sends the brief, and says "Brief ready" only when the server confirms it.
+//   It never says the brief was sent to anyone: Tap In notifies nobody (#88).
 // - set_ask_prompt changes when Tap In forces the host's permission prompt.
 //
 // A local HTTP listener stands in for the Edge Function and records every
@@ -14,7 +15,7 @@ import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { HOST_NOTE_MAX, prepareAsk, prepareHostNote } from "../scripts/brief.mjs";
 
@@ -25,6 +26,9 @@ const STALE_SESSION = "00000000-0000-4000-8000-000000000002";
 const TOOL_USE_ID = "toolu_fake_ask_0001";
 const SHARE_URL = "http://localhost:5173/s/fake-share-token-0001";
 const BRIEF_URL = "http://localhost:5173/d/fake-brief-token-0001";
+
+/** What a success message must never say: nobody is notified (#88). */
+const NOT_SENT_TO = /\bsent (it |the brief )?to\b|\bsent (a|the) brief\b/i;
 
 /** Fake keys, built at runtime (CLAUDE.md, Rules). */
 const fakeKey = (/** @type {string} */ c) => "sk-ant-api03-" + c.repeat(93) + "AA";
@@ -236,18 +240,20 @@ test("a line that isn't JSON: a parse error, and the server keeps going", async 
   await mcp.close();
 });
 
-test("tools/list: ask_teammate (question and role required) and set_ask_prompt", async () => {
+test("tools/list: ask_teammate (only question required, #88) and set_ask_prompt", async () => {
   fresh();
   const mcp = startMcp();
   const { tools } = (await mcp.request("tools/list")).result;
   const names = tools.map((/** @type {any} */ t) => t.name);
   assert.deepEqual(names, ["ask_teammate", "set_ask_prompt"]);
   const ask = tools[0];
-  assert.deepEqual(ask.inputSchema.required, ["question", "role"]);
-  for (const key of ["assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "context", "evidence", "blocking"]) {
+  assert.deepEqual(ask.inputSchema.required, ["question"]);
+  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
+  assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
+  assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
   assert.deepEqual(tools[1].inputSchema.properties.prompt.enum, ["always", "start"]);
   await mcp.close();
 });
@@ -265,7 +271,7 @@ test("an unknown tool: an error, nothing sent", async () => {
 // ask_teammate: a shared session
 // ---------------------------------------------------------------------------
 
-test("shared: one ask request holding every brief field; the reply says Sent and not to decide", async () => {
+test("shared: one ask request holding every brief field; the reply says Brief ready and not to decide", async () => {
   fresh();
   seedShare(SESSION);
   seedCall(SESSION);
@@ -305,7 +311,8 @@ test("shared: one ask request holding every brief field; the reply says Sent and
   });
 
   const reply = text(res);
-  assert.match(reply, /^Sent to Maya \(designer\)\./);
+  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(BRIEF_URL), "the reply carries the brief link");
   assert.match(reply, /Don't make this decision yourself; continue with work that doesn't depend on it\./);
   assert.doesNotMatch(reply, /started sharing/);
@@ -315,14 +322,14 @@ test("shared: one ask request holding every brief field; the reply says Sent and
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL });
 });
 
-test("without an assignee: Sent to the designer; only set fields are sent", async () => {
+test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
   fresh();
   seedShare(SESSION);
   seedCall(SESSION);
   const mcp = startMcp();
   const res = await mcp.call("ask_teammate", { question: "Ship it?", role: "team lead" });
   await mcp.close();
-  assert.match(text(res), /^Sent to the team lead\./);
+  assert.match(text(res), /^Brief ready for the team lead\./);
   assert.deepEqual(requests[0], {
     action: "ask",
     session_id: SESSION,
@@ -334,6 +341,26 @@ test("without an assignee: Sent to the designer; only set fields are sent", asyn
     brief: {},
     blocking: false,
   });
+});
+
+test("#88: with no role or name, the brief is for a teammate, and no role is sent", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", { question: "Ship it?" });
+  await mcp.close();
+  assert.equal(res.result.isError, undefined);
+  assert.match(text(res), /^Brief ready for a teammate\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.equal("role" in /** @type {any} */ (requests[0]), false);
+  assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
+});
+
+test("#88: the /ask-teammate skill checks for the word the reply starts with, and never for \"Sent\"", () => {
+  const skill = readFileSync(join(dirname(mcpMjs), "..", "skills", "ask-teammate", "SKILL.md"), "utf8");
+  assert.ok(skill.includes('"Brief ready"'), "the skill checks for Brief ready");
+  assert.doesNotMatch(skill, /"Sent"/);
+  assert.doesNotMatch(skill, NOT_SENT_TO);
 });
 
 test("the per-call file wins over a stale env id (after /clear the server keeps the old one)", async () => {
@@ -409,7 +436,8 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.ok(!Number.isNaN(Date.parse(share.started_at)));
 
   const reply = text(res);
-  assert.match(reply, /^Sent to Maya \(designer\)\./);
+  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
   assert.match(reply, /started sharing this session/);
   assert.match(reply, /\/tap-in:stop-sharing/);
@@ -647,7 +675,6 @@ test("a call file whose note isn't text: the brief goes without a note", async (
 const BAD_INPUT = [
   ["no question", { question: undefined }, /question/],
   ["a blank question", { question: "   " }, /question/],
-  ["no role", { role: undefined }, /role/],
   ["a question over 500 characters", { question: "q".repeat(501) }, /question/],
   ["six options", { options: Array.from({ length: 6 }, (_, i) => ({ label: `O${i}` })), recommendation: undefined }, /options/],
   ["a blank label", { options: [{ label: " " }], recommendation: undefined }, /label/],
@@ -693,7 +720,7 @@ test("set_ask_prompt: writes the setting locally, sends nothing", async () => {
   const always = await mcp.call("set_ask_prompt", { prompt: "always" });
   assert.equal(always.result.isError, undefined);
   assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "always");
-  assert.match(text(always), /every brief/);
+  assert.match(text(always), /before every brief\./);
   const start = await mcp.call("set_ask_prompt", { prompt: "start" });
   assert.equal(JSON.parse(readFileSync(settings, "utf8")).ask_prompt, "start");
   assert.match(text(start), /start sharing/);

@@ -9,7 +9,7 @@
 // closed). prepareHostNote does the same for the host's /tap-in:ask-teammate
 // note (#11), which comes from the hook, never from Claude's arguments.
 
-const ASK_DESCRIPTION = `Send a decision that belongs to someone else (a designer, architect, team lead…) to them as a short brief, through Tap In. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
+const ASK_DESCRIPTION = `Turn a decision that belongs to someone else (a designer, architect, team lead…) into a short brief, through Tap In, with a link the host passes on to them. Tap In notifies nobody. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
 
 If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session, steer it, answer your questions to the host, and approve or deny actions you ask the host about. Give the host the brief link from the result to pass on.
 
@@ -23,7 +23,7 @@ export const TOOLS = [
       type: "object",
       properties: {
         question: { type: "string", description: "The decision, in one line (at most 500 characters)." },
-        role: { type: "string", description: 'Who it belongs to, e.g. "designer", "architect", "team lead".' },
+        role: { type: "string", description: 'Who you think should decide, e.g. "designer", "architect", "team lead". Leave it out only when told to.' },
         assignee: { type: "string", description: "Their name, if known." },
         options: {
           type: "array",
@@ -66,13 +66,13 @@ export const TOOLS = [
         },
         blocking: { type: "boolean", description: "True only if nothing else can proceed until they answer." },
       },
-      required: ["question", "role"],
+      required: ["question"],
     },
   },
   {
     name: "set_ask_prompt",
     description:
-      'Change when Tap In asks the host before ask_teammate sends a brief. Use only when the host asks for it. "start" (the default): only when a brief would start sharing the session. "always": before every brief.',
+      'Change when Tap In asks the host before ask_teammate makes a brief. Use only when the host asks for it. "start" (the default): only when a brief would start sharing the session. "always": before every brief.',
     inputSchema: {
       type: "object",
       properties: { prompt: { type: "string", enum: ["always", "start"] } },
@@ -88,7 +88,7 @@ export const TOOLS = [
 /**
  * @typedef {{ label: string, tradeoff?: string }} Option
  * @typedef {{
- *   question: string, role: string, assignee?: string, options: Option[],
+ *   question: string, role?: string, assignee?: string, options: Option[],
  *   recommendation?: string, recommendation_reason?: string,
  *   brief: Record<string, unknown>, blocking: boolean
  * }} AskFields
@@ -178,7 +178,7 @@ function check(args, clean) {
   };
 
   const question = text("question", a.question, 500, true);
-  const role = text("role", a.role, 100, true);
+  const role = text("role", a.role, 100);
   const assignee = text("assignee", a.assignee, 100);
 
   const options =
@@ -237,9 +237,12 @@ function check(args, clean) {
     problems.push("blocking must be true or false");
   }
 
-  if (problems.length || question === undefined || role === undefined) return { problems };
+  if (problems.length || question === undefined) return { problems };
   /** @type {AskFields} */
-  const fields = { question, role, options, brief, blocking: a.blocking === true };
+  const fields = { question, options, brief, blocking: a.blocking === true };
+  // Optional since #88: the host's /tap-in:ask-teammate naming no one makes
+  // a brief for "a teammate".
+  if (role !== undefined) fields.role = role;
   if (assignee !== undefined) fields.assignee = assignee;
   if (recommendation !== undefined) fields.recommendation = recommendation;
   if (recommendationReason !== undefined) fields.recommendation_reason = recommendationReason;

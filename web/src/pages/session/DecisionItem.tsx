@@ -1,4 +1,4 @@
-import { awaitingAnswer, decisionStatus, forWhom, fromClaudeCode, kindName, parseBrief } from '../../lib/brief.ts'
+import { awaitingAnswer, decisionStatus, fromClaudeCode, kindName, parseBrief } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
 import ClosedApproval from './ClosedApproval.tsx'
@@ -28,7 +28,9 @@ export default function DecisionItem({
   const open = awaitingAnswer(decision, now)
   const header = parseBrief(decision.brief).header
   const named = kindName(decision.kind)?.waiting
-  const label = named ? `${named}${header ? ` · ${header}` : ''}` : `Decision for ${forWhom(decision)}`
+  // A brief's role isn't shown: Claude picked it, and nobody was sent the
+  // brief; the host passes its link on (#88). Accounts bring roles back (#84).
+  const label = named ? `${named}${header ? ` · ${header}` : ''}` : 'Decision'
   // A closed approval or question is a quiet row that folds out in place; an
   // open one stays a full card, to draw the eye (Ali, Dec 9).
   if (fromClaudeCode(decision.kind) && !open) return <ClosedApproval decision={decision} status={status} selected={selected} onOpen={onOpen} />

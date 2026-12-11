@@ -1,6 +1,6 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { awaitingAnswer, forWhom, fromClaudeCode, kindName } from '../../lib/brief.ts'
+import { awaitingAnswer, fromClaudeCode, kindName } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import type { Answering } from '../brief/AnswerForm.tsx'
 import DecisionControls from '../brief/DecisionControls.tsx'
@@ -218,7 +218,9 @@ function DecisionView({
   return (
     <>
       <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5">
-        <p className="text-sm text-muted">{fromClaudeCode(decision.kind) ? "The host's Claude Code is asking" : `For ${forWhom(decision)}`}</p>
+        {/* A brief names no one: Claude picked its role, and nobody was sent
+            it (#88). The header already says Decision. */}
+        {fromClaudeCode(decision.kind) && <p className="text-sm text-muted">The host's Claude Code is asking</p>}
         <h2
           data-question
           tabIndex={-1}

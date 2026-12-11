@@ -41,7 +41,8 @@ describe('pastTense', () => {
       ['Starting a subagent: review', 'Started a subagent: review'],
       ['Using the `x` skill', 'Used the `x` skill'],
       ['Updating the to-do list', 'Updated the to-do list'],
-      ['Asking Maya (designer)', 'Asked Maya (designer)'],
+      ['Asking the host a question', 'Asked the host a question'],
+      ['Writing a decision brief', 'Wrote a decision brief'],
       ['Loading a tool', 'Loaded a tool'],
       ['Changing when Tap In asks the host', 'Changed when Tap In asks the host'],
     ]
