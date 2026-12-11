@@ -1,5 +1,6 @@
 /**
- * "Decisions" with a count of the open ones (Ali, Dec 9: quiet, no colour).
+ * "Decisions" with a count of the open ones, the count in Pool (#89; it was
+ * quiet with no colour, Ali, Dec 9).
  * Opens the oldest open decision in the panel, else the first one; outlined
  * while the panel is open. On phones, just the count in the outline (#15), or
  * a check when none are open; the label still names it for screen readers,
@@ -18,7 +19,7 @@ export default function DecisionsButton({ active, open, onOpen }: { active: bool
     >
       <span className="max-sm:hidden">Decisions</span>
       {open > 0 ? (
-        <span className="min-w-5 rounded-full bg-foreground px-1.5 text-center text-xs/5 font-semibold text-background tabular-nums">
+        <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs/5 font-semibold text-accent-foreground tabular-nums">
           {open}
         </span>
       ) : (

@@ -331,7 +331,8 @@ function OptionRow({
       {reason && <Reason text={reason} />}
     </>
   )
-  const border = selected ? 'border-foreground ring-1 ring-foreground' : chosen ? 'border-border-strong' : 'border-border'
+  // The picked option in Pool (#89); the hover fill stays off it.
+  const border = selected ? 'border-brand ring-1 ring-brand bg-brand-soft' : chosen ? 'border-border-strong' : 'border-border'
   return (
     <li>
       {onSelect ? (
@@ -339,7 +340,7 @@ function OptionRow({
           type="button"
           aria-pressed={selected}
           onClick={onSelect}
-          className={`block w-full rounded-card border p-4 text-left transition-colors duration-150 hover:bg-fill/60 ${border}`}
+          className={`block w-full rounded-card border p-4 text-left transition-colors duration-150 ${selected ? '' : 'hover:bg-fill/60'} ${border}`}
         >
           {body}
         </button>

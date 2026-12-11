@@ -12,7 +12,8 @@ export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: b
       <p className="px-1 text-xs text-subtle">
         {steer.author_name} · {steer.skill ? 'asked Claude to run a skill' : 'note to Claude'}
       </p>
-      <div className="max-w-[85%] rounded-card border border-border bg-surface px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
+      {/* A viewer's words, in soft Pool (#89); the host's prompts stay grey. */}
+      <div className="max-w-[85%] rounded-card border border-brand-border bg-brand-soft px-4 py-2.5 break-words whitespace-pre-wrap sm:max-w-[75%]">
         {steer.skill && (
           <p className="text-sm text-muted">
             Run <code className="rounded-md bg-fill px-1.5 py-0.5 font-mono text-foreground">{steer.skill}</code>

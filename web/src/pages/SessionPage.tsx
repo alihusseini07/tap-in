@@ -371,7 +371,8 @@ function Header({ state }: { state: LiveState }) {
     <div className="flex min-w-0 items-center gap-3 border-l border-border pl-4">
       <div className="min-w-0">
         <h1 className="truncate text-sm font-semibold">{session?.project ?? 'Live session'}</h1>
-        {session?.host_name && <p className="truncate text-xs text-subtle">{session.host_name}'s session</p>}
+        {/* Muted, not subtle: it sits on the top bar's stronger Pool end (#89). */}
+        {session?.host_name && <p className="truncate text-xs text-muted">{session.host_name}'s session</p>}
       </div>
       {state.status === 'live' && (
         // On phones, just the green dot (Ali, Dec 9, #15); "Live" stays for
