@@ -1,6 +1,6 @@
 ---
-description: Turn a decision into a short brief for a teammate (Tap In) and get its link to pass on. Start with a teammate's name or role to send it to them (once Claude Code is linked to your Tap In account). Your words after it go with it as your note (secrets redacted, up to 280 characters).
-argument-hint: "[teammate's name or role] [what to decide, and a note for them]"
+description: Turn a decision into a short brief for a teammate (Tap In) and get its link to pass on. Start with a teammate's name or role, or a team's name, to send it to them (once Claude Code is linked to your Tap In account). Your words after it go with it as your note (secrets redacted, up to 280 characters).
+argument-hint: "[teammate's name or role, or a team] [what to decide, and a note for them]"
 disable-model-invocation: true
 ---
 

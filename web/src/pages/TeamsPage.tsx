@@ -77,7 +77,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
   return (
     <Layout title={TITLE}>
       <p className="text-pretty text-muted">
-        Send a teammate your live session or a decision from Claude Code, by name or role:{' '}
+        Send your live session or a decision from Claude Code to a teammate or a whole team, by name, role or team:{' '}
         <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:collaborate &lt;name&gt;</code> or{' '}
         <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:ask-teammate designer</code>. It shows on their{' '}
         <Link to="/" className="font-medium text-brand-text underline">

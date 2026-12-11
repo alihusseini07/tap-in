@@ -97,9 +97,20 @@ export default function SentToYou({ client }: { client: SupabaseClient<Database>
   )
 }
 
-function SentCard({ item, now }: { item: SentItem; now: number }) {
-  const { who, what, question } = sentLine(item)
+/**
+ * One live session or decision sent to you or your team, opening its link.
+ * `onTeamPage`: on the team's own page (Stage 9b), where "with Design" goes
+ * without saying.
+ */
+export function SentCard({ item, now, onTeamPage = false }: { item: SentItem; now: number; onTeamPage?: boolean }) {
+  const { who, question } = sentLine(item)
   const session = item.kind === 'session'
+  // Stage 9b: sent to a whole team, not to you by name.
+  const team = onTeamPage ? null : item.teamName
+  const to = onTeamPage ? null : (team ?? 'you')
+  const text = session
+    ? `shared a live session${to ? ` with ${to}` : ''}`
+    : `asked${to ? ` ${to}` : ''} about${question ? '' : ' a decision'}`
   return (
     <li>
       <Link
@@ -125,7 +136,7 @@ function SentCard({ item, now }: { item: SentItem; now: number }) {
         <div className="flex min-w-0 flex-1 gap-3">
           <Initials name={who} />
           <p className="line-clamp-3 min-w-0 break-words text-pretty">
-            <span className="font-medium">{who}</span> {session ? 'shared a live session with you' : what}
+            <span className="font-medium">{who}</span> {text}
             {question && (
               <>
                 {' '}

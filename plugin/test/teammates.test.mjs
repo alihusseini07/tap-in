@@ -134,6 +134,16 @@ let mode = "ok";
 let sendWorks = true;
 /** @type {unknown} */
 let teammates = TEAMMATES;
+/** Stage 9b: the account's teams. Solo has only the host, so it can't be sent to. */
+const SOLO = "00000000-0000-4000-8000-0000000084e9";
+/** @type {unknown} */
+let teamList = [];
+const TEAMS = [
+  { team_id: DESIGN, name: "Design", members: 3 },
+  { team_id: ENG, name: "Eng", members: 2 },
+  { team_id: SOLO, name: "Solo", members: 1 },
+];
+teamList = TEAMS;
 
 const server = createServer((req, res) => {
   let raw = "";
@@ -147,9 +157,9 @@ const server = createServer((req, res) => {
       body.action === "teammates"
         ? mode === "unlinked"
           ? { linked: false, teammates: [] }
-          : { linked: true, teammates }
+          : { linked: true, teammates, teams: teamList }
         : body.action === "start"
-          ? { url: SHARE_URL, reused: false, linked: true, host_name: "Ali (fake)", ...(body.to ? { sent: sendWorks } : {}) }
+          ? { url: SHARE_URL, reused: false, linked: true, host_name: "Ali (fake)", ...(body.to || body.team_id ? { sent: sendWorks } : {}) }
           : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
   });
@@ -172,6 +182,7 @@ afterEach(() => {
   mode = "ok";
   sendWorks = true;
   teammates = TEAMMATES;
+  teamList = TEAMS;
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
 });
@@ -257,6 +268,7 @@ test("/tap-in:collaborate Zed: no one by that name; lists the teammates and does
 test("/tap-in:collaborate Kai with no teammates at all: says to make or join a team", async () => {
   freshHome();
   teammates = [];
+  teamList = [TEAMS[2]];
   const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"));
   assert.match(out(r.stdout).systemMessage, /You aren't on a team with anyone yet/);
 });
@@ -291,7 +303,7 @@ test("/tap-in:collaborate Kai, the server couldn't send it: shares, and says so"
   sendWorks = false;
   const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"));
   assert.equal(existsSync(shareFile()), true);
-  assert.match(out(r.stdout).systemMessage, /Tap In couldn't send it to Kai: they may have left Design/);
+  assert.match(out(r.stdout).systemMessage, /Tap In couldn't send it to Kai \(Design\): they may have left Design/);
   assert.match(forClaude(r.stdout), /couldn't send the link to the teammate the host named/);
   noNames(forClaude(r.stdout));
 });
@@ -543,4 +555,35 @@ test("a question with other options in that turn isn't the pick question: synced
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).asked, undefined);
   const r = await runHook("PostToolUse", questionEvent("PostToolUse", { tool_input: other, tool_response: { answers: { "Tabs or spaces?": "Tabs" } } }));
   assert.equal(r.stdout.includes("teammate"), false);
+});
+
+// ---------------------------------------------------------------------------
+// A whole team (Stage 9b)
+// ---------------------------------------------------------------------------
+
+test("/tap-in:collaborate design: sends the session to the whole team (team_id, no person)", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate design"));
+  const start = requests.find((b) => b.action === "start") ?? {};
+  assert.equal(start.team_id, DESIGN);
+  assert.equal("to" in start, false);
+  assert.match(out(r.stdout).systemMessage, /Tap In sent it to Everyone on Design\./);
+  noNames(forClaude(r.stdout));
+});
+
+test("a team of one (only the host) isn't matched", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate solo"));
+  assert.equal(requests.some((b) => b.action === "start"), false);
+  assert.match(out(r.stdout).systemMessage, /No one on your Tap In teams is called “solo”/);
+});
+
+test("/tap-in:ask-teammate eng <note>: the brief goes to the whole team; the call file keeps it", async () => {
+  freshHome();
+  seedShare();
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate eng tabs or spaces?"));
+  assert.match(out(r.stdout).systemMessage, /^Tap In will send this brief to Everyone on Eng\./);
+  assert.deepEqual(JSON.parse(readFileSync(commandFile(), "utf8")).to, { team_id: ENG, name: "Eng", team: "Eng", whole: true });
+  await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.deepEqual(JSON.parse(readFileSync(callFile(), "utf8")).to, { team_id: ENG, name: "Eng", team: "Eng", whole: true });
 });

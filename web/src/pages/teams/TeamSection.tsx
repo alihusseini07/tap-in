@@ -13,9 +13,11 @@ import {
   type PendingInvite,
   type Team,
 } from '../../lib/teams.ts'
+import { teamSends, type SentItem } from '../../lib/sends.ts'
 import { timeLeft } from '../../lib/time.ts'
 import ConfirmDialog from '../home/ConfirmDialog.tsx'
-import { primaryButton, quietButton, textInput } from '../home/styles.ts'
+import { SentCard } from '../home/SentToYou.tsx'
+import { inlineCode, primaryButton, quietButton, textInput } from '../home/styles.ts'
 import { Initials } from '../session/Avatar.tsx'
 import { Icon } from '../session/icons.tsx'
 import { useNow } from '../session/useNow.ts'
@@ -49,12 +51,17 @@ export default function TeamSection({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [invites, setInvites] = useState<PendingInvite[]>([])
+  const [sent, setSent] = useState<SentItem[] | null>(null)
   const [loads, setLoads] = useState(0)
 
   useEffect(() => {
     let live = true
     void pendingInvites(client, team.id).then((result) => {
       if (live && result.ok) setInvites(result.invites)
+    })
+    // Stage 9b: what hosts sent to the whole team, live only.
+    void teamSends(client, team.id).then((result) => {
+      if (live) setSent(result.ok ? result.items : [])
     })
     return () => {
       live = false
@@ -194,6 +201,27 @@ export default function TeamSection({
           </li>
         ))}
       </ul>
+
+      <section aria-labelledby={`${headingId}-sent`} className="space-y-3 pt-2">
+        <h3 id={`${headingId}-sent`} className="text-sm font-medium text-muted">
+          Sent to this team
+        </h3>
+        {sent === null ? (
+          <p className="text-sm text-muted">Loading what was sent to {team.name}…</p>
+        ) : sent.length === 0 ? (
+          <p className="rounded-card border border-dashed border-border p-5 text-sm text-pretty text-muted">
+            Nothing right now. A host sends a live session or a decision to everyone on {team.name} with{' '}
+            <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:collaborate {team.name}</code>; it shows here while
+            they're sharing.
+          </p>
+        ) : (
+          <ul className="grid gap-4 sm:grid-cols-2">
+            {sent.map((item) => (
+              <SentCard key={item.id} item={item} now={now} onTeamPage />
+            ))}
+          </ul>
+        )}
+      </section>
 
       <InviteDialog client={client} team={team} open={inviting} onClose={() => setInviting(false)} onInvited={reloadInvites} />
       <RoleDialog client={client} team={team} member={editing} onClose={() => setEditing(null)} onSaved={onChange} />

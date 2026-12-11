@@ -1,6 +1,6 @@
 ---
-description: Share this Claude Code session with teammates (Tap In). Starts sharing and prints a link anyone can open to watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about. Add a teammate's name or role to send it to them (once Claude Code is linked to your Tap In account).
-argument-hint: "[teammate's name or role]"
+description: Share this Claude Code session with teammates (Tap In). Starts sharing and prints a link anyone can open to watch, steer, answer Claude's questions, and approve or deny actions Claude asks you about. Add a teammate's name or role, or a team's name, to send it to them (once Claude Code is linked to your Tap In account).
+argument-hint: "[teammate's name or role, or a team]"
 disable-model-invocation: true
 ---
 

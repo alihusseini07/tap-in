@@ -206,7 +206,7 @@ export async function startShareTo(sessionId, cwd, { promptId, skills = [], to }
       project,
       skills,
       device_key: deviceKey,
-      ...(to ? { to: to.user_id, team_id: to.team_id } : {}),
+      ...(to ? (to.whole ? { team_id: to.team_id } : { to: to.user_id, team_id: to.team_id }) : {}),
     },
     COMMAND_TIMEOUT_MS,
   );
@@ -406,7 +406,8 @@ export function sweepCalls() {
  * asks the host which (a terminal-only question); `asked` once the hook saw
  * that question shown to the host. `kind` "collaborate": the turn is
  * /tap-in:collaborate's, waiting for the pick to start sharing.
- * @typedef {{ user_id: string, team_id: string, name: string, team: string, role?: string }} Recipient
+ * `whole` (#84, Stage 9b): the whole team, with no user_id; `name` is the team's.
+ * @typedef {{ user_id?: string, team_id: string, name: string, team: string, role?: string, whole?: true }} Recipient
  */
 
 function commandsDir() {
@@ -512,6 +513,11 @@ export function hostMarkFor(sessionId, promptId) {
 export function recipientFrom(value) {
   if (!isRecord(value)) return null;
   const { user_id, team_id, name, team } = value;
+  // A whole team (Stage 9b): no person.
+  if (value.whole === true) {
+    if (typeof team_id !== "string" || !UUID.test(team_id) || typeof team !== "string" || !team) return null;
+    return { team_id, name: team.slice(0, 60), team: team.slice(0, 60), whole: true };
+  }
   if (typeof user_id !== "string" || !UUID.test(user_id) || typeof team_id !== "string" || !UUID.test(team_id)) return null;
   if (typeof name !== "string" || !name || typeof team !== "string" || !team) return null;
   const role = typeof value.role === "string" && value.role ? value.role.slice(0, 40) : undefined;

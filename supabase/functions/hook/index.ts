@@ -190,15 +190,18 @@ function serverError(where: string, error: { code?: string } | null) {
 }
 
 /**
- * #84: a send to a teammate, from `start` or `ask`: `to` (their user id) and
- * `team_id` (the team the plugin matched them on), both UUIDs. Null when the
- * body names nobody; undefined when it's malformed (a 400).
+ * #84: a send from `start` or `ask`: `team_id` (the team the plugin matched)
+ * and `to` (a teammate's user id), or `team_id` alone for the whole team
+ * (Stage 9b). UUIDs. Null when the body names nobody; undefined when it's
+ * malformed (a 400).
  */
-function recipient(body: Body): { to: string; team: string } | null | undefined {
+function recipient(body: Body): { to: string | null; team: string } | null | undefined {
   if (body.to === undefined && body.team_id === undefined) return null;
-  const to = shortString(body, "to");
   const team = shortString(body, "team_id");
-  return to && team && UUID.test(to) && UUID.test(team) ? { to, team } : undefined;
+  if (!team || !UUID.test(team)) return undefined;
+  if (body.to === undefined) return { to: null, team };
+  const to = shortString(body, "to");
+  return to && UUID.test(to) ? { to, team } : undefined;
 }
 
 export default {
@@ -258,14 +261,11 @@ export default {
      * #84: send a live link to a teammate (send_to_teammate checks they share
      * the team now). True only when the server made the send.
      */
-    const sendTo = async (where: string, from: string | undefined, to: { to: string; team: string }, token: string) => {
+    const sendTo = async (where: string, from: string | undefined, to: { to: string | null; team: string }, token: string) => {
       if (!from) return { sent: false };
-      const { data, error } = await db.rpc("send_to_teammate", {
-        p_sender: from,
-        p_recipient: to.to,
-        p_team_id: to.team,
-        p_link_token: token,
-      });
+      const { data, error } = to.to
+        ? await db.rpc("send_to_teammate", { p_sender: from, p_recipient: to.to, p_team_id: to.team, p_link_token: token })
+        : await db.rpc("send_to_team", { p_sender: from, p_team_id: to.team, p_link_token: token });
       if (error) {
         console.error(JSON.stringify({ where: `${where}:send`, code: error.code ?? "unknown" }));
         return { sent: false };
@@ -281,13 +281,20 @@ export default {
       const host = await deviceAccount();
       if (host.error) return serverError("teammates", host.error);
       if (!host.data) return Response.json({ linked: false, teammates: [] });
-      const { data, error } = await db.rpc("account_teammates", { p_user: host.data.user_id });
+      const [{ data, error }, teamList] = await Promise.all([
+        db.rpc("account_teammates", { p_user: host.data.user_id }),
+        db.rpc("account_teams", { p_user: host.data.user_id }),
+      ]);
       if (error) return serverError("teammates", error);
+      if (teamList.error) return serverError("teammates:teams", teamList.error);
+      const teams = (teamList.data ?? []) as { team_id: string; team_name: string; member_count: number }[];
       const rows = (data ?? []) as { user_id: string; display_name: string; role: string | null; team_id: string; team_name: string }[];
       console.log(JSON.stringify({ action: "teammates", count: rows.length }));
       return Response.json({
         linked: true,
         teammates: rows.map((r) => ({ user_id: r.user_id, name: r.display_name, role: r.role, team_id: r.team_id, team: r.team_name })),
+        // Stage 9b: the account's teams, to send to one whole.
+        teams: teams.map((t) => ({ team_id: t.team_id, name: t.team_name, members: t.member_count })),
       });
     }
 

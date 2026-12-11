@@ -19,6 +19,8 @@ export interface SentItem {
   project: string | null
   /** The decision's question, for a decision. */
   question: string | null
+  /** Stage 9b: sent to this whole team, not to you by name; null otherwise. */
+  teamName: string | null
   sentAt: string
 }
 
@@ -43,6 +45,7 @@ export function itemsFrom(rows: unknown): SentItem[] {
       senderName: text(row.sender_name),
       project: text(row.project),
       question: kind === 'decision' ? text(row.question) : null,
+      teamName: text(row.team_name),
       sentAt: row.created_at,
     })
   }
@@ -55,6 +58,20 @@ export async function sentToMe(
 ): Promise<{ ok: true; items: SentItem[] } | { ok: false; reason: 'signed-out' | 'failed' }> {
   try {
     const { data, error } = await client.rpc('sent_to_me')
+    if (error) return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
+    return { ok: true, items: itemsFrom(data) }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
+/** Stage 9b: what was sent to a whole team, live only, for its members. */
+export async function teamSends(
+  client: Client,
+  teamId: string,
+): Promise<{ ok: true; items: SentItem[] } | { ok: false; reason: 'signed-out' | 'failed' }> {
+  try {
+    const { data, error } = await client.rpc('team_sends_for', { p_team_id: teamId })
     if (error) return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
     return { ok: true, items: itemsFrom(data) }
   } catch {

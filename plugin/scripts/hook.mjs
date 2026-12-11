@@ -210,7 +210,7 @@ async function shareAndSend(sessionId, event, hookEventName, to) {
       const already = `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now`;
       // Teammates' names are untrusted (#84): the host's line only.
       return to
-        ? withHostLine(hookEventName, `${already}, so it wasn't sent to ${to.name}.)`, `${already}, so it wasn't sent to the teammate the host named.)`)
+        ? withHostLine(hookEventName, `${already}, so it wasn't sent to ${teammateLabel(to)}.)`, `${already}, so it wasn't sent to the teammate the host named.)`)
         : tell(hookEventName, `${already}.)`);
     }
     const down = "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.";
@@ -228,7 +228,7 @@ async function shareAndSend(sessionId, event, hookEventName, to) {
       )
     : withHostLine(
         hookEventName,
-        `${message}\nTap In couldn't send it to ${to.name}: they may have left ${to.team}, or this Claude Code was disconnected. Send them the link yourself.`,
+        `${message}\nTap In couldn't send it to ${teammateLabel(to)}: ${to.whole ? "you may have left that team" : `they may have left ${to.team}`}, or this Claude Code was disconnected. Send the link yourself.`,
         `${message}\nTap In couldn't send the link to the teammate the host named; the host can pass it on.`,
       );
 }
@@ -337,7 +337,7 @@ function tapInTool(sessionId, name, event) {
     const withNote = host?.host_note ? " Your note goes with it." : "";
     // #84: a teammate the host named, named in the prompt whenever there is
     // one (Ali, Dec 11: no extra prompt just for naming someone).
-    const named = host?.to ? `${host.to.name} (${host.to.team})` : null;
+    const named = host?.to ? teammateLabel(host.to) : null;
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });

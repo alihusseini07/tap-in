@@ -33,7 +33,9 @@ const PICK_HEADER = "Teammate";
 
 /**
  * @typedef {import("./share.mjs").Recipient} Recipient
- * @typedef {{ user_id: string, name: string, role: string | null, team_id: string, team: string }} Teammate
+ * A teammate, or (Stage 9b) a whole team, `whole`, with the user_id
+ * "team:<team_id>" so it can't collide with a person's.
+ * @typedef {{ user_id: string, name: string, role: string | null, team_id: string, team: string, whole?: boolean }} Teammate
  * @typedef {{ status: "unlinked" } | { status: "unreachable" } | { status: "ok", teammates: Teammate[] }} Lookup
  * @typedef {{ match: Teammate, rest: string } | { ambiguous: Teammate[], rest: string } | { none: true }} Match
  */
@@ -51,7 +53,28 @@ export async function fetchTeammates() {
   const reply = sent && sent.status >= 200 && sent.status < 300 ? sent.reply : null;
   if (!reply) return { status: "unreachable" };
   if (reply.linked !== true) return { status: "unlinked" };
-  return { status: "ok", teammates: cleanTeammates(reply.teammates) };
+  return { status: "ok", teammates: [...cleanTeammates(reply.teammates), ...cleanTeams(reply.teams)] };
+}
+
+/**
+ * Stage 9b: the account's teams, as whole-team entries to match by name.
+ * A team of one (only the host) isn't one: nobody would get it.
+ * @param {unknown} list
+ * @returns {Teammate[]}
+ */
+export function cleanTeams(list) {
+  if (!Array.isArray(list)) return [];
+  /** @type {Teammate[]} */
+  const out = [];
+  for (const t of list.slice(0, 200)) {
+    if (t === null || typeof t !== "object") continue;
+    const row = /** @type {Record<string, unknown>} */ (t);
+    const name = viewerName(row.name, 60);
+    if (typeof row.team_id !== "string" || !UUID.test(row.team_id) || !name) continue;
+    if (typeof row.members === "number" && row.members < 2) continue;
+    out.push({ user_id: `team:${row.team_id}`, name, role: null, team_id: row.team_id, team: name, whole: true });
+  }
+  return out;
 }
 
 /**
@@ -112,8 +135,9 @@ export function matchTeammate(words, teammates) {
   return pick((t) => fold(t.name.split(/\s+/)[0] ?? "") === first, 1) ?? { none: true };
 }
 
-/** "Noor Khan, Designer (Design)": a teammate as the host sees them. */
-export const teammateLabel = (/** @type {Teammate | Recipient} */ t) => `${t.name}${t.role ? `, ${t.role}` : ""} (${t.team})`;
+/** "Noor Khan, Designer (Design)", or "Everyone on Design": a teammate or a team as the host sees them. */
+export const teammateLabel = (/** @type {Teammate | Recipient} */ t) =>
+  t.whole ? `Everyone on ${t.team}` : `${t.name}${t.role ? `, ${t.role}` : ""} (${t.team})`;
 
 /** The words the host typed for the teammate, cleaned, for "no one is called …". */
 export function typedName(/** @type {string} */ words) {
@@ -139,7 +163,9 @@ export function teammateList(/** @type {Teammate[]} */ teammates) {
  * @returns {Recipient}
  */
 const recipient = (t) =>
-  t.role
+  t.whole
+    ? { team_id: t.team_id, name: t.team, team: t.team, whole: true }
+    : t.role
     ? { user_id: t.user_id, team_id: t.team_id, name: t.name, team: t.team, role: t.role }
     : { user_id: t.user_id, team_id: t.team_id, name: t.name, team: t.team };
 

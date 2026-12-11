@@ -624,7 +624,7 @@ test("#84: the host named a teammate: sends to, team_id and the device key; says
   assert.match(text(res), /Tap In sent it to the teammate the host named/);
   assert.doesNotMatch(text(res), /\bKai\b|Design/, "the teammate's name stays out of Claude's context");
   const sent = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent;
-  assert.equal(sent.to_name, "Kai");
+  assert.equal(sent.to_name, "Kai (Design)");
   assert.equal(sent.delivered, true);
 });
 
@@ -661,6 +661,19 @@ test("#84: Claude's arguments can't name a recipient, nor can a call outside the
   await again.call("ask_teammate", fullArgs());
   await again.close();
   assert.equal(requests[0]?.to, undefined);
+});
+
+test("#84 (Stage 9b): a brief to a whole team sends team_id with no person", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedHostCall({ to: { team_id: KAI.team_id, name: "Design", team: "Design", whole: true } });
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", fullArgs());
+  await mcp.close();
+  assert.equal(requests[0]?.team_id, KAI.team_id);
+  assert.equal("to" in (requests[0] ?? {}), false);
+  assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.to_name, "Everyone on Design");
 });
 
 test("#84: a named brief with no device key on the laptop names no one", async () => {

@@ -279,6 +279,32 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"team_sends": {
+                  Row: {
+                    "created_at": string,"id": string,"link_token": string,"sender": string,"team_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"link_token": string,"sender": string,"team_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"link_token"?: string,"sender"?: string,"team_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "team_sends_link_token_fkey"
+      columns: ["link_token"]
+isOneToOne: false
+      referencedRelation: "links"
+      referencedColumns: ["token"]
+    },{
+      foreignKeyName: "team_sends_team_id_fkey"
+      columns: ["team_id"]
+isOneToOne: false
+      referencedRelation: "teams"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"teams": {
                   Row: {
                     "created_at": string,"id": string,"name": string,"owner_id": string
@@ -334,6 +360,11 @@ isOneToOne: false
 "account_teammates":
 { Args: { "p_user": string }; Returns: {
               "display_name": string,"role": string,"team_id": string,"team_name": string,"user_id": string
+            }[]
+                           },
+"account_teams":
+{ Args: { "p_user": string }; Returns: {
+              "member_count": number,"team_id": string,"team_name": string
             }[]
                            },
 "ack_answers":
@@ -590,12 +621,15 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"send_to_team":
+{ Args: { "p_link_token": string,"p_sender": string,"p_team_id": string }; Returns: string
+                           },
 "send_to_teammate":
 { Args: { "p_link_token": string,"p_recipient": string,"p_sender": string,"p_team_id": string }; Returns: string
                            },
 "sent_to_me":
 { Args: Record<PropertyKey, never>; Returns: {
-              "created_at": string,"decision_id": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"session_id": string,"token": string
+              "created_at": string,"decision_id": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"session_id": string,"team_name": string,"token": string
             }[]
                            },
 "session_last_seen":
@@ -641,6 +675,11 @@ isOneToOne: false
 "team_invite_info":
 { Args: { "p_token": string }; Returns: {
               "already_member": boolean,"member_count": number,"owner_name": string,"team_id": string,"team_name": string
+            }[]
+                           },
+"team_sends_for":
+{ Args: { "p_team_id": string }; Returns: {
+              "created_at": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"token": string
             }[]
                            },
 "valid_options":

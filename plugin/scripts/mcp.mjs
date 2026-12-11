@@ -45,6 +45,7 @@ import {
 } from "./share.mjs";
 import { textCleaner } from "./steps.mjs";
 import { projectSkills } from "./skills.mjs";
+import { teammateLabel } from "./teammates.mjs";
 
 /** Protocol versions we speak, newest first. Claude Code 2.1.337 asks for 2025-11-25. */
 const PROTOCOL_VERSIONS = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
@@ -120,7 +121,7 @@ async function askTeammate(args, toolUseId) {
       tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
       source: fromHost ? "host" : "claude",
       ...fields,
-      ...(to && deviceKey ? { to: to.user_id, team_id: to.team_id, device_key: deviceKey } : {}),
+      ...(to && deviceKey ? { ...(to.whole ? {} : { to: to.user_id }), team_id: to.team_id, device_key: deviceKey } : {}),
     },
     COMMAND_TIMEOUT_MS,
   );
@@ -138,7 +139,7 @@ async function askTeammate(args, toolUseId) {
       who,
       brief_url: briefUrl,
       ...(started ? { session_url: started } : {}),
-      ...(to ? { to_name: to.name, delivered } : {}),
+      ...(to ? { to_name: teammateLabel(to), delivered } : {}),
     },
   });
   const after = "Don't make this decision yourself; continue with work that doesn't depend on it. The answer will reach you later as a message from Tap In.";

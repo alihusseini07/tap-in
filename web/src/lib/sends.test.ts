@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
-import { itemsFrom, sentLine, sentToMe } from './sends.ts'
+import { itemsFrom, sentLine, sentToMe, teamSends } from './sends.ts'
 
 // sends.ts with a fake client (#84). All data is fake.
 const SESSION_ROW = {
@@ -85,4 +85,14 @@ describe('sentLine', () => {
     const [item] = itemsFrom([{ ...DECISION_ROW, sender_name: null, question: null }])
     expect(sentLine(item!)).toEqual({ who: 'A teammate', what: 'asked you about a decision', question: null })
   })
+})
+
+test('a team send carries its team; teamSends reads team_sends_for', async () => {
+  const [item] = itemsFrom([{ ...SESSION_ROW, team_name: 'Design (fake)' }])
+  expect(item?.teamName).toBe('Design (fake)')
+  expect(itemsFrom([SESSION_ROW])[0]?.teamName).toBeNull()
+  const { client, calls } = fakeClient({ data: [SESSION_ROW] })
+  const result = await teamSends(client, '00000000-0000-4000-8000-0000000084d1')
+  expect(calls).toEqual(['team_sends_for'])
+  expect(result.ok && result.items.length).toBe(1)
 })
