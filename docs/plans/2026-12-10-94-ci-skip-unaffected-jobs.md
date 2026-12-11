@@ -111,3 +111,4 @@ Branch protection doesn't change: the job names stay the same, and `changes` doe
 ## Pre-PR audit
 
 - **Round 1 (Dec 10):** nothing blocking. Fixed a wording nit: `ci.yml`'s filter comment and this plan said `ci.yml` is in no job's paths, but `actionlint`'s `.github/workflows/**` matches it. Not run: `npm` tests, typecheck, lint and build (no npm code changed). Left for Stage 3: GitHub counting a skipped job as passing, and `dorny`'s real outputs.
+- **Round 2 (Dec 10):** clean. It pointed out the branch tracked `origin/main` (it was fast-forwarded from it), so a bare `git push` could aim at `main`; the upstream was unset.
