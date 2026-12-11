@@ -63,6 +63,7 @@ export const SECTIONS: Section[] = [
           '`device.json`: the device key, once you connect an account.',
         ],
       },
+      '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
         text: 'Tools Claude gets:',

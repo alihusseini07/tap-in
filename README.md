@@ -9,7 +9,7 @@ Teammates only open links: they need no account and no Claude Code.
 
 ## What it does, before you install it
 
-The plugin runs a small local script on Claude Code's events, and sends nothing until you share. **Read exactly what it does on your laptop, what it sends while you share, and what someone with your link can do: https://tap-in-live.vercel.app/what-tap-in-does**
+The plugin runs a small local script on Claude Code's events, and sends nothing until you share (except `/tap-in:connect`, which links it to an account). **Read exactly what it does on your laptop, what it sends while you share, and what someone with your link can do: https://tap-in-live.vercel.app/what-tap-in-does**
 
 ## Install
 

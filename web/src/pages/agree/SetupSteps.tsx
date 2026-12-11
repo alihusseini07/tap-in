@@ -33,15 +33,15 @@ const LOCKED: Partial<Record<StepId, string>> = {
   try: 'Opens once Claude Code is connected.',
 }
 
+/** Where this browser remembers "I've installed it", per account, until Claude Code is connected. */
+const installedKey = (userId: string) => `tap-in:installed:${userId}`
+
 /**
  * Setting up Claude Code (#98): agree to what Tap In does, install the plugin,
  * connect it to this account, then try it. Each step opens once the one
  * before it is done. Shared by /welcome (with Skip and Try it) and the
  * account page (without either).
  */
-/** Where this browser remembers "I've installed it", per account, until Claude Code is connected. */
-const installedKey = (userId: string) => `tap-in:installed:${userId}`
-
 export default function SetupSteps({
   client,
   userId,
