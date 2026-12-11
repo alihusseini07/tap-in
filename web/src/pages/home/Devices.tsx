@@ -41,8 +41,8 @@ export default function Devices({
   onLoaded,
 }: {
   client: SupabaseClient<Database>
-  /** How many are linked, each time the list loads (#98: none shows the setup steps instead). */
-  onLoaded?: (count: number) => void
+  /** How many are linked, each time the list loads, or null if it couldn't load (#98: none shows the setup steps instead). */
+  onLoaded?: (count: number | null) => void
 }) {
   const [devices, setDevices] = useState<Device[] | null | undefined>(undefined)
   const [confirming, setConfirming] = useState<string | null>(null)
@@ -57,7 +57,7 @@ export default function Devices({
       if (!live) return
       // Before setDevices, in the same batch: the page can swap this list
       // for the setup steps without the empty line flashing first.
-      if (list) onLoaded?.(list.length)
+      onLoaded?.(list ? list.length : null)
       setDevices(list)
     })
     return () => {

@@ -161,6 +161,22 @@ describe('the Claude Code section (#98)', () => {
     expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
   })
 
+  test('the list couldn’t load: Connect stays, and no notice or steps', async () => {
+    const { fake } = claudeCodeClient()
+    const broken = {
+      ...fake,
+      from: (table: string) => {
+        if (table !== 'devices') return (fake as unknown as { from: (t: string) => unknown }).from(table)
+        const query = { select: () => query, is: () => query, order: async () => ({ data: null, error: { message: 'down' } }) }
+        return query
+      },
+    } as unknown as SupabaseClient<Database>
+    showWith(broken)
+    expect(await screen.findByText(/Couldn't load your linked Claude Code/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Connect Claude Code' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Set up Claude Code' })).toBeNull()
+  })
+
   test('linked and agreed to this version: today’s section, no notice', async () => {
     showWith(claudeCodeClient({ devices: [device], agreement: { terms_version: TERMS_VERSION } }).fake)
     expect(await screen.findByText('Claude Code on macOS')).toBeTruthy()

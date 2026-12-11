@@ -197,7 +197,8 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
   const [linked, setLinked] = useState(0)
   const reload = useCallback(() => setLinked((n) => n + 1), [])
   // How many are linked (from the list), and the version agreed to (null: never; undefined: loading).
-  const [count, setCount] = useState<number | undefined>(undefined)
+  // null: the list couldn't load (it offers Try again; Connect stays, as before #98).
+  const [count, setCount] = useState<number | null | undefined>(undefined)
   const [agreed, setAgreed] = useState<number | null | undefined>(undefined)
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
@@ -229,7 +230,7 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
   }
   const upToDate = agreed !== undefined && agreed !== null && agreed >= TERMS_VERSION
   // A failed read never nags a host who's set up: the notice waits for a real answer.
-  const notAgreed = count !== undefined && count > 0 && agreed !== undefined && !agreedFailed && !upToDate
+  const notAgreed = typeof count === 'number' && count > 0 && agreed !== undefined && !agreedFailed && !upToDate
   const asking = notAgreed && !later
 
   // None linked: the setup steps, in place of the list and Connect.

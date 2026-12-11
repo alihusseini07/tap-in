@@ -38,3 +38,20 @@ test('a decision link says what is missing when Supabase is not set up', () => {
   expect(screen.getByRole('heading', { name: 'Live session' })).toBeTruthy()
   expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
 })
+
+test('what Tap In does reads signed out, with no Supabase set up at all (#98)', () => {
+  vi.stubEnv('VITE_SUPABASE_URL', '')
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '')
+  renderAt('/what-tap-in-does')
+  expect(screen.getByRole('heading', { level: 1, name: 'What Tap In does' })).toBeTruthy()
+  expect(screen.getAllByRole('heading', { level: 2 }).length).toBeGreaterThanOrEqual(10)
+  expect(screen.getByRole('link', { name: 'Set up Tap In' }).getAttribute('href')).toBe('/welcome')
+})
+
+test('setting up says what is missing when Supabase is not set up (#98)', () => {
+  vi.stubEnv('VITE_SUPABASE_URL', '')
+  vi.stubEnv('VITE_SUPABASE_PUBLISHABLE_KEY', '')
+  renderAt('/welcome')
+  expect(screen.getByRole('heading', { name: 'Set up Tap In' })).toBeTruthy()
+  expect(screen.getByText(/VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY missing/)).toBeTruthy()
+})
