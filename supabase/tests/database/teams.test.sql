@@ -172,10 +172,13 @@ select isnt(public.send_to_teammate('00000000-0000-4000-8000-000000000b02', '000
 select isnt(public.send_to_teammate('00000000-0000-4000-8000-000000000b02', '00000000-0000-4000-8000-000000000b03',
   (current_setting('test.team')::json ->> 'team_id')::uuid, current_setting('test.d')::json ->> 'token'), null,
   'Ali sends Noor the decision');
-select is((select count(*)::int from public.sends), 2, 'two sends');
--- Backdate the session one, so sending it again can move it up.
+select is((select count(*)::int from public.sends where recipient = '00000000-0000-4000-8000-000000000b03'), 2, 'two sends');
+-- Backdate both (now() doesn't move inside a transaction), the session one
+-- further, so sending it again (at now()) moves it up with no tie.
 update public.sends set created_at = now() - interval '1 hour'
  where link_token = current_setting('test.s')::json ->> 'token';
+update public.sends set created_at = now() - interval '30 minutes'
+ where link_token = current_setting('test.d')::json ->> 'token';
 
 select pg_temp.as_user('00000000-0000-4000-8000-000000000b03', false);
 set local role authenticated;
@@ -202,7 +205,7 @@ reset role;
 select isnt(public.send_to_teammate('00000000-0000-4000-8000-000000000b02', '00000000-0000-4000-8000-000000000b03',
   (current_setting('test.team')::json ->> 'team_id')::uuid, current_setting('test.s')::json ->> 'token'), null,
   'sending the session again works');
-select is((select count(*)::int from public.sends), 2, 'and adds no row');
+select is((select count(*)::int from public.sends where recipient = '00000000-0000-4000-8000-000000000b03'), 2, 'and adds no row');
 select pg_temp.as_user('00000000-0000-4000-8000-000000000b03', false);
 set local role authenticated;
 select is((select kind from public.sent_to_me() limit 1), 'session', 'it moves to the top of Noor''s list');

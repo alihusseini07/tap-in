@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { TERMS_VERSION } from '../lib/whatTapInDoes.ts'
 import SignInPage from './SignInPage.tsx'
 
 // The sign-in page (#59): the email, the six code boxes, a new account's
@@ -198,7 +199,7 @@ describe('after signing in (#98)', () => {
     expect(await screen.findByText('Account page')).toBeTruthy()
     cleanup()
     fake.devices = []
-    fake.agreement = { terms_version: 1 }
+    fake.agreement = { terms_version: TERMS_VERSION }
     show('/sign-in')
     expect(await screen.findByText('Account page')).toBeTruthy()
   })

@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 1
+export const TERMS_VERSION = 2
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -24,6 +24,11 @@ export const isCurrent = (version: number | null | undefined): boolean =>
 /** What changed in each version, for an account that agreed to an older one. */
 export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],
+  2: [
+    'Sending to a teammate by name (#84): `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name>` look up your teammates first, sending your device key, before anything is shared.',
+    'A session or brief you send by name shows in that teammate’s Tap In list, and the brief says it was sent.',
+    'Teams: your teammates see your account’s name.',
+  ],
 }
 
 /** A line, or a line with its own list under it. */
@@ -47,9 +52,10 @@ export const SECTIONS: Section[] = [
     items: [
       'Hooks: a small local Node script runs on Claude Code’s events: when a session starts or ends, each prompt you type, before and after each tool call, a tool call that fails, permission prompts, and when Claude finishes a turn.',
       {
-        text: 'Nothing leaves your laptop until you share, with two exceptions:',
+        text: 'Nothing leaves your laptop until you share, with three exceptions:',
         items: [
           '`/tap-in:connect` sends a device key, your platform (`macos`, `linux` or `windows`) and, if you typed one, a code from the web;',
+          'once your Claude Code is linked, typing `/tap-in:collaborate` or `/tap-in:ask-teammate` with words after it sends the device key to look up your teammates’ names, so the first words can be matched to one of them on your laptop. Nothing you typed is sent for it;',
           'when a shared session ends, or is resumed, its id is sent to stop the share.',
         ],
       },
@@ -59,7 +65,7 @@ export const SECTIONS: Section[] = [
         items: [
           '`sharing/`: which sessions are shared;',
           '`calls/`, `prompts/` and `questions/`: short-lived notes for each brief Claude writes, each permission prompt and each question;',
-          '`commands/`: your `/tap-in:ask-teammate` words, until that turn ends;',
+          '`commands/`: your `/tap-in:ask-teammate` words, and the teammate you named, until that turn ends;',
           '`notices/`: one-time messages for you;',
           '`listeners/`: the background listener’s lock;',
           '`wakes/`: after the live page wakes Claude, who sent what (their notes included), until your next prompt;',
@@ -69,6 +75,7 @@ export const SECTIONS: Section[] = [
       },
       '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
+      'Sending to a teammate by name, with `/tap-in:collaborate <name>` or `/tap-in:ask-teammate <name>`: only a name you type there counts, never Claude’s or a viewer’s words. A brief sent by name always asks you first, naming the teammate and their team.',
       {
         text: 'Tools Claude gets:',
         items: [
@@ -98,6 +105,7 @@ export const SECTIONS: Section[] = [
       'Permission prompts: the question, why you’re asked, and for Bash the whole command (only the path for file edits).',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
       'Decision briefs, and your note from `/tap-in:ask-teammate`.',
+      'When you send by name: which teammate (and team) gets the link, with your device key so the server can check you share a team.',
     ],
   },
   {
@@ -127,7 +135,7 @@ export const SECTIONS: Section[] = [
     summary: 'Anyone with the link, with no sign-in.',
     items: [
       'Anyone with the link, with no sign-in.',
-      'Tap In notifies nobody: you pass links on yourself.',
+      'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate by name also shows in their Tap In list, while it’s shared; no email or other notification goes out.',
     ],
   },
   {
@@ -162,6 +170,7 @@ export const SECTIONS: Section[] = [
     items: [
       'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
       'Sessions you share show your name as host.',
+      'Teams: anyone with a team’s invite link and an account can join it. Teammates see each other’s account names (never emails), and can send each other sessions and decisions by name.',
       'Disconnect from your account page.',
     ],
   },
