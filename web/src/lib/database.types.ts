@@ -23,7 +23,21 @@ export type Database = {
           }
         },"public": {
           Tables: {
-            "decisions": {
+            "account_moves": {
+                  Row: {
+                    "anon_user": string,"expires_at": string,"ticket": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anon_user": string,"expires_at"?: string,"ticket"?: string
+                  }
+                  Update: {
+                    "anon_user"?: string,"expires_at"?: string,"ticket"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"decisions": {
                   Row: {
                     "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"call_id": string | null,"claim_id": string | null,"claimed_at": string | null,"closed_reason": string | null,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"kind": string,"multi_select": boolean,"note": string | null,"options": NonNullable<Json>,"part": number | null,"picks": (string)[] | null,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
                   }
@@ -42,6 +56,34 @@ isOneToOne: false
       referencedRelation: "sessions"
       referencedColumns: ["id"]
     }
+                  ]
+                },"device_links": {
+                  Row: {
+                    "code": string,"created_at": string,"expires_at": string,"key_hash": string | null,"platform": string,"token": string,"used_at": string | null,"user_id": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string | null,"platform"?: string,"token"?: string,"used_at"?: string | null,"user_id"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"expires_at"?: string,"key_hash"?: string | null,"platform"?: string,"token"?: string,"used_at"?: string | null,"user_id"?: string | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"devices": {
+                  Row: {
+                    "created_at": string,"id": string,"key_hash": string,"last_used_at": string | null,"platform": string,"revoked_at": string | null,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"id"?: string,"key_hash": string,"last_used_at"?: string | null,"platform"?: string,"revoked_at"?: string | null,"user_id": string
+                  }
+                  Update: {
+                    "created_at"?: string,"id"?: string,"key_hash"?: string,"last_used_at"?: string | null,"platform"?: string,"revoked_at"?: string | null,"user_id"?: string
+                  }
+                  Relationships: [
+                    
                   ]
                 },"links": {
                   Row: {
@@ -69,16 +111,30 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
-                },"sessions": {
+                },"profiles": {
                   Row: {
-                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null
+                    "created_at": string,"display_name": string,"updated_at": string,"user_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
+                    "created_at"?: string,"display_name": string,"updated_at"?: string,"user_id": string
                   }
                   Update: {
-                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
+                    "created_at"?: string,"display_name"?: string,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"sessions": {
+                  Row: {
+                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
+                  }
+                  Update: {
+                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
                   }
                   Relationships: [
                     
@@ -244,12 +300,25 @@ isOneToOne: false
               "answer": string,"answered_by": string,"closed_reason": string,"note": string,"status": string
             }[]
                            },
+"approve_device_link":
+{ Args: { "p_token": string }; Returns: {
+              "device_id": string,"platform": string
+            }[]
+                           },
+"begin_account_move":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
 "can_view_session":
 { Args: { "p_session_id": string }; Returns: boolean
                            },
 "claim_answers":
 { Args: { "p_claude_session_id": string }; Returns: {
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
+            }[]
+                           },
+"claim_device_code":
+{ Args: { "p_code": string,"p_key_hash": string,"p_platform"?: string }; Returns: {
+              "display_name": string,"email": string,"user_id": string
             }[]
                            },
 "claim_steers":
@@ -267,18 +336,47 @@ isOneToOne: false
               "decision_id": string,"reused": boolean,"token": string
             }[]
                            },
+"create_device_code":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "code": string,"expires_at": string
+            }[]
+                           },
 "create_questions":
 { Args: { "p_call_id": string,"p_claude_session_id": string,"p_questions": Json,"p_wait"?: string }; Returns: {
               "decision_id": string,"part": number,"reused": boolean
             }[]
                            },
+"device_account":
+{ Args: { "p_key_hash": string }; Returns: {
+              "display_name": string,"user_id": string
+            }[]
+                           },
+"device_link_info":
+{ Args: { "p_token": string }; Returns: {
+              "code": string,"expires_at": string,"platform": string
+            }[]
+                           },
 "end_idle_sessions":
 { Args: { "p_idle": string }; Returns: number
+                           },
+"finish_account_move":
+{ Args: { "p_ticket": string }; Returns: {
+              "display_name": string,"moved": number
+            }[]
+                           },
+"is_account":
+{ Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
               "decision_id": string,"session_id": string
             }[]
+                           },
+"new_device_code":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           },
+"profile_name":
+{ Args: Record<PropertyKey, never>; Returns: string
                            },
 "question_result":
 { Args: { "p_call_id": string,"p_claude_session_id": string,"p_close"?: string,"p_picks"?: Json }; Returns: {
@@ -287,6 +385,9 @@ isOneToOne: false
                            },
 "record_step":
 { Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: number
+                           },
+"revoke_device":
+{ Args: { "p_device_id": string }; Returns: undefined
                            },
 "send_steer":
 { Args: { "p_body": string,"p_session_id": string,"p_skill"?: string }; Returns: {
@@ -310,8 +411,26 @@ isOneToOne: false
 "session_last_seen":
 { Args: { "p_session_id": string }; Returns: string
                            },
+"set_profile_name":
+{ Args: { "p_name": string }; Returns: {
+              "created_at": string,
+"display_name": string,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "profiles"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"start_device_link":
+{ Args: { "p_key_hash": string,"p_platform"?: string }; Returns: {
+              "code": string,"expires_at": string,"token": string
+            }[]
+                           },
 "start_sharing":
-{ Args: { "p_claude_session_id": string,"p_project"?: string,"p_skills"?: Json }; Returns: {
+{ Args: { "p_claude_session_id": string,"p_host_user"?: string,"p_project"?: string,"p_skills"?: Json }; Returns: {
               "reused": boolean,"session_id": string,"token": string
             }[]
                            },

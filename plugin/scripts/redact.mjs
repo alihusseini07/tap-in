@@ -95,6 +95,14 @@ const MYSQL_PASSWORD = /(\bmysql(?:dump|admin|import|show|slap)?\b[^\n|;&]{0,200
 /** user:password@ in a URL. */
 const URL_CREDENTIALS = /\b([a-z][a-z0-9+.-]{0,30}:\/\/)[^\s:@/]+:[^\s@/]+@/gi;
 
+/**
+ * #59: a /tap-in:connect link's token (22 URL-safe characters). Whoever
+ * approves the link within 10 minutes ties the host's laptop to their own
+ * account, so it must never reach the live page, e.g. through a viewer
+ * getting Claude to run `pbpaste` while the link is on the clipboard.
+ */
+const CONNECT_LINK = /(\/connect\/)[A-Za-z0-9_-]{22}(?![A-Za-z0-9_-])/g;
+
 const NAME = String.raw`[A-Za-z_][\w.-]{0,99}`;
 const QUOTED = String.raw`"(?:[^"\\\n]|\\.)*"|'[^'\n]*'|` + "`[^`\\n]*`";
 
@@ -137,6 +145,7 @@ export function redact(text, known = []) {
     })
     .replace(BASIC, (all, word, space, value) => (/^[a-z]+$/.test(value) ? all : `${word}${space}${REDACTED}`))
     .replace(URL_CREDENTIALS, `$1${REDACTED}@`)
+    .replace(CONNECT_LINK, `$1${REDACTED}`)
     .replace(CURL_USER, (all, flag, sep, user, pass) => (harmless(pass) ? all : `${flag}${sep}${user}:${REDACTED}`))
     .replace(MYSQL_PASSWORD, `$1-p${REDACTED}`)
     .replace(ASSIGN, (all, name, sep, value) => (isSecretName(name) ? `${name}${sep}${hide(value)}` : all))

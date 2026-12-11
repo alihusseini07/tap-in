@@ -27,7 +27,11 @@
 // (skills.mjs); otherwise Claude isn't told, and the host's line says why.
 
 import { UUID } from "./share.mjs";
-import { cut, cutBlock, str } from "./steps.mjs";
+import { cut, cutBlock, str, styled, viewerName, viewerText } from "./text.mjs";
+
+// viewerText and viewerName live in text.mjs (#59); gate.mjs and question.mjs
+// still import them from here.
+export { viewerName, viewerText };
 import { SKILL_NAME, allowedSkill } from "./skills.mjs";
 
 /** Stay well under Claude Code's 10,000-character cap on additionalContext. */
@@ -40,25 +44,6 @@ const MIN_TEXT = 200;
  *   recommendation: string | null, options: string[], repeat: boolean }} Answer
  * @typedef {{ body: string | null, by: string | null, repeat: boolean, skill: string | null }} Steer
  */
-
-/**
- * Control characters (but line breaks and tabs) and bidirectional overrides:
- * viewer text that could move the host's cursor, recolour their terminal or
- * flip how a line reads.
- */
-const CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/g;
-
-/** A non-blank string, control characters stripped, cut to `max` (line breaks kept), or null. Also gate.mjs's, for a viewer's note (#16). */
-export function viewerText(/** @type {unknown} */ value, /** @type {number} */ max) {
-  const s = str(typeof value === "string" ? value.replace(CONTROL, "") : value);
-  return s ? cutBlock(s, max) : null;
-}
-
-/** A name, on one line. Also gate.mjs's (#16). */
-export function viewerName(/** @type {unknown} */ value, /** @type {number} */ max) {
-  const s = viewerText(value, max);
-  return s ? cut(s, max) : null;
-}
 
 /** @returns {Answer | null} */
 function parseAnswer(/** @type {unknown} */ raw) {
@@ -160,9 +145,6 @@ const STEER_FOOT =
  * "UserPromptSubmit says:". NO_COLOR (no-color.org) leaves the codes out.
  * The viewer's text has had its own control characters stripped.
  */
-function styled(/** @type {string} */ code, /** @type {string} */ text) {
-  return process.env.NO_COLOR ? text : `\u001b[${code}m${text}\u001b[0m`;
-}
 function viewerBlock(/** @type {string} */ who, /** @type {string} */ what, /** @type {string} */ words) {
   const bar = styled("1;96", "▌");
   return `\n${bar} ${styled("1;96", who)} ${what}\n${bar} ${styled("1;97", words)}`;
