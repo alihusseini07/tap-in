@@ -57,6 +57,10 @@ Nothing reads outside its own folder otherwise: the plugin's tests read only `pl
 - Goal: `ci.yml` skips what a PR can't affect, fails open, and says why.
 - Changes: `.github/workflows/ci.yml`: a `changes` job (`pull-requests: read`, `timeout-minutes: 2`, the pinned filter on `pull_request` only, then the decide-and-summarise step); `needs: changes` and the fail-open `if:` on `plugin-validate`, `test`, `plugin-node20`, `supabase`, `edge-functions` and `actionlint` (which keeps its PR-only condition). `secret-scan` unchanged.
 - Verify: `actionlint` locally (`docker run --rm -v "$PWD":/repo -w /repo rhysd/actionlint:1.7.12 -color`, which includes shellcheck on the `run:` blocks); run the decide step's script locally with fake filter outputs for each case (docs-only, web-only, migration, function, `ci.yml`, push, filter failed) and check its outputs and summary.
+- **Done (Dec 10).**
+  - `actionlint` 1.7.12 (shellcheck 0.11.0 in the image) exits 0 on both workflows.
+  - The decide step's `run:` block, cut out of `ci.yml` by a scratch script and run as Actions does (`bash -e`, Ubuntu 24.04's bash 5.2, jq) against dorny-shaped fake outputs (`<filter>`, `<filter>_count`, `<filter>_files` as a JSON string), gives the expected six outputs and summary line in 11 cases: docs-only (all false), web-only, three web files ("and 2 more"), migration, function, plugin, `deploy-supabase.yml` only (just `actionlint`), `ci.yml` (all true, with each job's own match), push with `{}` (all true), a `|` in a file name (escaped in the table), and a malformed filter output (the step fails, so `changes` fails and every job runs).
+  - The jobs' outputs use underscores (`plugin_validate`), the job names keep their hyphens.
 
 ### Stage 2: docs
 
