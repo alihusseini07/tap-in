@@ -17,6 +17,7 @@
 //   node supabase/tests/seed-brief.mjs answer "…" … # answers the newest live session's waiting questions as Noor, seeded or real (#17): each with the labels given that are its options, or its first option
 //   node supabase/tests/seed-brief.mjs approve-device # approves the newest pending /tap-in:connect link as the fake account "Ali (fake)" (#59)
 //   node supabase/tests/seed-brief.mjs team      # puts "Ali (fake)" and "Noor (fake)" (fake-noor@example.com) on the fake team "Design (fake)" and prints its invite link (#84)
+//   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
@@ -162,6 +163,36 @@ async function seedTeam(server) {
   console.log(`"Design (fake)": Ali (fake) (${FAKE_HOST_EMAIL}) and Noor (fake) (${FAKE_NOOR_EMAIL}).`);
   console.log(`Invite link: ${webUrl(`/join/${token}`)}`);
   console.log(`From a Claude Code linked with approve-device: /tap-in:collaborate Noor`);
+}
+
+/**
+ * #84: sends the newest live session's /s/ link and each of its decisions'
+ * /d/ links to "Noor (fake)" from "Ali (fake)", through send_to_teammate, as
+ * the Edge Function would. Sign in as fake-noor@example.com to see them at /.
+ */
+async function sendToNoor(server) {
+  await seedTeam(server);
+  const host = await fakeHost(server, false);
+  const noor = await fakeNoor(server, false);
+  const [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Design (fake)").limit(1), "find the fake team");
+  const latest = await newestLiveSession(server, "this script without arguments");
+  const live = () =>
+    server.from("links").select("token, decision_id").eq("session_id", latest.id).is("revoked_at", null).order("created_at");
+  let links = must(await live(), "find the session's links");
+  // Seeded sessions have only /d/ links; a real share always has an /s/ one.
+  if (!links.some((l) => l.decision_id === null)) {
+    must(await server.from("links").insert({ session_id: latest.id }), "make the session's /s/ link");
+    links = must(await live(), "find the session's links");
+  }
+  let sent = 0;
+  for (const link of links) {
+    const id = must(
+      await server.rpc("send_to_teammate", { p_sender: host, p_recipient: noor, p_team_id: team.id, p_link_token: link.token }),
+      "send a link",
+    );
+    if (id) sent += 1;
+  }
+  console.log(`Sent ${sent} link(s) from "${latest.project ?? "(no project)"}" to Noor (fake). Sign in at ${webUrl("/sign-in")} as ${FAKE_NOOR_EMAIL} (the code is in the local inbox) and open ${webUrl("/")}.`);
 }
 
 /**
@@ -661,7 +692,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -678,6 +709,7 @@ async function main() {
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else if (arg === "approve-device") await approveDevice(server);
   else if (arg === "team") await seedTeam(server);
+  else if (arg === "sent") await sendToNoor(server);
   else await seed(server, arg);
 }
 
