@@ -153,6 +153,22 @@ export function redact(text, known = []) {
     .replace(FLAG, (all, dashes, name, sep, value) => (isSecretName(name) ? `${dashes}${name}${sep}${hide(value)}` : all));
 }
 
+/**
+ * #100: redact a whole file and keep every line where it was, so a diff's
+ * line numbers still point at the right lines. A private key block becomes
+ * [REDACTED] on its first line and empty lines after it; every other rule
+ * already stays within a line. Returns null if the line count still
+ * changed (a known value spanning lines, say): the caller sends no text.
+ * @param {string} text
+ * @param {readonly string[]} [known]
+ * @returns {string | null}
+ */
+export function redactLines(text, known = []) {
+  const kept = text.replace(PRIVATE_KEY, (block) => REDACTED + "\n".repeat(block.split("\n").length - 1));
+  const out = redact(kept, known);
+  return out.split("\n").length === text.split("\n").length ? out : null;
+}
+
 /** Known values shorter than this are skipped (PORT=3000, DEBUG=true). */
 const MIN_KNOWN = 8;
 /** .env files bigger than this are skipped. */

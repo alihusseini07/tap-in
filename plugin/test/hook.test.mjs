@@ -109,6 +109,8 @@ let notLive = false;
 let deliverReply = null;
 /** #10: the `ack` request never gets an answer. */
 let ackHangs = false;
+/** #100: the `file` request never gets an answer. */
+let fileHangs = false;
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -121,6 +123,7 @@ const server = createServer((req, res) => {
     }
     const body = requests.at(-1)?.body ?? {};
     if (body.action === "ack" && ackHangs) return;
+    if (body.action === "file" && fileHangs) return;
     if (body.action === "stop" && stopDelayMs > 0) {
       setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end('{"links_revoked":1}'), stopDelayMs);
       return;
@@ -163,6 +166,7 @@ afterEach(() => {
   notLive = false;
   deliverReply = null;
   ackHangs = false;
+  fileHangs = false;
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
 });
@@ -289,8 +293,8 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   assert.equal(o.systemMessage.split("\n")[1], "▌ Tap In is sharing this session");
   assert.ok(o.systemMessage.split("\n").includes(`▌ Link: ${FAKE_URL}`));
   // What's shared (#6, Ali, Dec 8).
-  assert.match(unwrap(o.systemMessage), /Shared, with secrets redacted: prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run\./);
-  assert.match(o.hookSpecificOutput.additionalContext, /Prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
+  assert.match(unwrap(o.systemMessage), /Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file; never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run\./);
+  assert.match(o.hookSpecificOutput.additionalContext, /Prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file; never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /\u001b|▌/, "Claude's copy is plain words");
   assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
@@ -782,7 +786,9 @@ test("fail closed: if redaction throws, the step is sent with no content", () =>
   assert.equal(steps[4]?.kind, "reply");
 });
 
-test("shared: no request body ever holds file bodies, other tools' input or output, notices or absolute paths", async () => {
+// #100: file text goes only in a `file` request, for a real file inside the
+// project (tested below); these paths aren't on disk, so none is sent here.
+test("shared: no step ever holds file bodies, other tools' input or output, notices or absolute paths", async () => {
   freshHome();
   seedShare(SESSION);
   for (const name of EVENTS) await runHook(name, sampleEvent(name, { source: "compact" }));
@@ -818,6 +824,106 @@ test("shared: no request body ever holds file bodies, other tools' input or outp
     assert.equal(all.includes(secret), false, `request bodies include ${secret}`);
   }
   assert.equal(requests.length, EVENTS.length + 2 * SUMMARIES.length + 1);
+});
+
+// ---------------------------------------------------------------------------
+// #100: a Write's or Edit's file change, as its own request beside the step
+// ---------------------------------------------------------------------------
+
+/** A real project folder (a git repository) with a file Claude just edited, holding a planted key. */
+/** Test projects to remove after each test: outside TAP_IN_HOME, since files under it are never sent. */
+const projects = /** @type {string[]} */ ([]);
+afterEach(() => {
+  for (const dir of projects.splice(0)) rmSync(dir, { recursive: true, force: true });
+});
+
+function editedProject() {
+  const dir = mkdtempSync(join(tmpdir(), "tap-in-demo-app-"));
+  projects.push(dir);
+  spawnSync("git", ["init", "-q", "."], { cwd: dir });
+  const old = `one\nconst KEY = "${fakeKey("e")}"\nthree\n`;
+  const now = old.replace("three", "THREE");
+  mkdirSync(join(dir, "src"));
+  writeFileSync(join(dir, "src", "app.ts"), now);
+  writeFileSync(join(dir, ".env"), "NAME=two\n");
+  const patch = [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", ` const KEY = "${fakeKey("e")}"`, "-three", "+THREE"] }];
+  const envPatch = [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-NAME=one", "+NAME=two"] }];
+  /** @param {string} rel */
+  const edit = (rel) =>
+    sampleEvent("PostToolUse", {
+      cwd: dir,
+      tool_name: "Edit",
+      tool_input: { file_path: join(dir, rel) },
+      tool_response: {
+        filePath: join(dir, rel),
+        oldString: rel === ".env" ? "NAME=one" : "three",
+        newString: rel === ".env" ? "NAME=two" : "THREE",
+        originalFile: rel === ".env" ? "NAME=one\n" : old,
+        structuredPatch: rel === ".env" ? envPatch : patch,
+        userModified: false,
+        replaceAll: false,
+      },
+      tool_use_id: "toolu_file_100",
+    });
+  return { dir, edit };
+}
+
+test("shared: an Edit in the project sends its file change, redacted, in its own request; the step holds no file text", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const { edit } = editedProject();
+  const r = await runHook("PostToolUse", edit("src/app.ts"));
+  assert.equal(r.status, 0, r.stderr);
+  const step = requests.find((q) => q.body.action === "event");
+  const file = requests.find((q) => q.body.action === "file");
+  assert.equal(step?.body.result, "+1 −1");
+  assert.equal(JSON.stringify(step?.body).includes("THREE"), false);
+  assert.deepEqual(file?.body, {
+    action: "file",
+    session_id: SESSION,
+    tool_use_id: "toolu_file_100",
+    path: "src/app.ts",
+    created: false,
+    hunks: [{ oldStart: 1, oldLines: 3, newStart: 1, newLines: 3, lines: [" one", ' const KEY = "[REDACTED]"', "-three", "+THREE"] }],
+    text: 'one\nconst KEY = "[REDACTED]"\nTHREE\n',
+    too_big: false,
+  });
+  assert.equal(JSON.stringify(requests).includes(fakeKey("e")), false);
+});
+
+test("#100: with share_files off, the sharing message doesn't name file changes", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env: { CLAUDE_PLUGIN_OPTION_SHARE_FILES: "off" } });
+  const message = unwrap(out(r.stdout).systemMessage);
+  assert.match(message, /Claude's replies, and the names/);
+  assert.equal(message.includes("files Claude changes"), false);
+});
+
+test("shared: share_files=off, or a .env file, sends the step only", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const { edit } = editedProject();
+  await runHook("PostToolUse", edit("src/app.ts"), { env: { CLAUDE_PLUGIN_OPTION_SHARE_FILES: "off" } });
+  await runHook("PostToolUse", edit(".env"));
+  assert.deepEqual(requests.map((q) => q.body.action), ["event", "event"]);
+  assert.equal(JSON.stringify(requests).includes("NAME=two"), false);
+});
+
+test("shared: a file upload that never answers doesn't hold up the step or the delivery", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const { edit } = editedProject();
+  fileHangs = true;
+  deliverReply = {
+    claim_id: CLAIM_ID,
+    answers: [],
+    steers: [{ steer_id: 1, body: "fake note while uploading", author_name: "Noor", created_at: "2026-12-11T00:00:00Z", repeat: false }],
+  };
+  const r = await runHook("PostToolUse", edit("src/app.ts"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /fake note while uploading/);
+  assert.ok(r.ms < 7000, `took ${r.ms} ms`);
+  assert.ok(requests.some((q) => q.body.action === "ack"));
 });
 
 test("shared, server never answers: an event gives up in about 3 s, exits 0", async () => {
@@ -1276,7 +1382,7 @@ test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it s
   assert.deepEqual(o.hookSpecificOutput.permissionDecisionReason.split("\n"), [
     "Tap In: making a brief for Maya (designer) will start sharing this session.",
     "• Anyone with its link can watch, steer (a note wakes Claude when it's idle), answer Claude's questions, and approve or deny actions Claude asks you about.",
-    "• Shared, with secrets redacted: prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run.",
+    "• Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes (each change and the whole file; never secret-named or gitignored files; turn off with share_files), and the names and descriptions of this project's skills Claude may run.",
     "• Nobody is notified: you pass the brief's link on.",
   ]);
   assert.doesNotMatch(o.hookSpecificOutput.permissionDecisionReason, NOT_SENT_TO);

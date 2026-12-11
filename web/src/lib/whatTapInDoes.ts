@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 3
+export const TERMS_VERSION = 4
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -33,6 +33,10 @@ export const CHANGES: Record<number, string[]> = {
     'A session or brief you send this way shows on that teammate’s (or the team’s) Tap In page, and the brief says it was sent.',
     'Teams: members have roles, and can be invited by email.',
     'Teams: your teammates see your account’s name.',
+  ],
+  // #100: file changes, sent while shared, for the live page's file panel.
+  4: [
+    'While you share, the files Claude writes or edits in your project are sent: each change and the whole file after it, redacted, so viewers can open them. Secret-named files, gitignored files and files outside the project never are. Turn it off with `share_files`.',
   ],
 }
 
@@ -100,7 +104,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'sent',
     title: 'When you share: what’s sent',
-    summary: 'A line per action, the text of your prompts and Claude’s replies, and what you’re asked to decide.',
+    summary: 'A line per action, the text of your prompts and Claude’s replies, the files Claude changes, and what you’re asked to decide.',
     items: [
       {
         text: 'One line per action (“Reading `src/signup.tsx`”, “Running `npm test`”), with counts (“3 lines”, “+24 −6”), timings and ids. A line can hold:',
@@ -113,6 +117,14 @@ export const SECTIONS: Section[] = [
         ],
       },
       'The full text of your prompts, Bash output, a failed tool’s error, and Claude’s final reply each turn.',
+      {
+        text: 'The files Claude writes or edits in the project, so viewers can open them: each change (the lines added and removed, with 3 lines around them) and the whole file after it. Turn it off with `share_files`.',
+        items: [
+          'never secret-named files (`.env` files, keys, certificates, credentials), gitignored files, or files outside the project;',
+          'a file over 200 KB or 5,000 lines sends its change only, and one over 1 MB nothing;',
+          'files Claude only reads are never sent.',
+        ],
+      },
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
       'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
@@ -123,9 +135,10 @@ export const SECTIONS: Section[] = [
   {
     id: 'never-sent',
     title: 'Never sent',
-    summary: 'File contents, your transcript, or Claude’s text between actions.',
+    summary: 'Files Claude only reads, secret and gitignored files, your transcript, or Claude’s text between actions.',
     items: [
-      'File contents.',
+      'The text of files Claude only reads.',
+      'Secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa` and the like), gitignored files and files outside the project, even when Claude changes them.',
       'Your transcript.',
       'Claude’s text between actions.',
       'Other tools’ full input and output.',
@@ -138,6 +151,7 @@ export const SECTIONS: Section[] = [
     summary: 'Everything is redacted on your laptop before it’s sent.',
     items: [
       'Key shapes, tokens, private keys, passwords in web addresses, `.env` values and secret-named environment variables become `[REDACTED]`. Your home folder becomes `~`.',
+      'Files Claude changes are redacted the same way, each as a whole. Secret-named and gitignored files are never sent at all.',
       'Redaction is best effort. The short list of fields that can be sent at all is the main protection.',
     ],
   },
@@ -211,7 +225,7 @@ export const SECTIONS: Section[] = [
     title: 'Your controls',
     summary: 'Settings, stopping, and removing it.',
     items: [
-      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes` and `server_url`.',
+      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
       'Removing it: `/plugin uninstall tap-in@tap-in`, then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
@@ -235,7 +249,7 @@ export const PINNED = {
     PermissionRequest: 'permission prompts',
     Stop: 'when Claude finishes a turn',
   },
-  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'wake_on_notes'],
+  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
   tools: ['ask_teammate', 'set_ask_prompt'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [

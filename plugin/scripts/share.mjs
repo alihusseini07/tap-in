@@ -224,6 +224,15 @@ export function wakeOnNotes() {
   return (process.env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES ?? "").trim().toLowerCase() !== "off";
 }
 
+/**
+ * #100: whether a shared session sends the files Claude changes (each change
+ * and the whole file) and a brief's files. On unless the host set the
+ * `share_files` userConfig option to "off", which keeps counts only.
+ */
+export function shareFiles() {
+  return (process.env.CLAUDE_PLUGIN_OPTION_SHARE_FILES ?? "").trim().toLowerCase() !== "off";
+}
+
 /** What viewers can do, for the host's sharing message and ask_teammate's consent prompt. */
 export function viewersCan() {
   const steer = wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer";
@@ -243,8 +252,13 @@ export function viewersCan() {
 export const DESCRIBE_COMMANDS =
   "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they're asked to approve the command.";
 
-export const SHARED_WHAT =
-  "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
+/** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
+export function sharedWhat() {
+  const files = shareFiles()
+    ? "the files Claude changes (each change and the whole file; never secret-named or gitignored files; turn off with share_files), "
+    : "";
+  return `prompts, commands, command output, Claude's replies, ${files}and the names and descriptions of this project's skills Claude may run`;
+}
 
 /**
  * What the host is told when sharing starts, by /collaborate or ask_teammate.
@@ -256,15 +270,16 @@ export const SHARED_WHAT =
  * @returns {{ host: string, claude: string }}
  */
 export function sharingMessage(url, share) {
+  const what = sharedWhat();
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
       `Anyone with it can ${viewersCan()}.`,
-      [dim(`Shared, with secrets redacted: ${SHARED_WHAT}.`)],
+      [dim(`Shared, with secrets redacted: ${what}.`)],
       [dim("Stop with /tap-in:stop-sharing")],
     ]),
-    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   };
 }
 

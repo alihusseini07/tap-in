@@ -33,7 +33,10 @@
 //   laptop (redact.mjs, #6): a one-line summary, a count-only result, ids,
 //   the duration, and for prompts, Bash output, errors and Claude's reply,
 //   the text. See steps.mjs for what is never sent. /tap-in:collaborate also
-//   sends the project's folder name, redacted.
+//   sends the project's folder name, redacted. #100: a Write's or Edit's
+//   PostToolUse also sends its file change (files.mjs: the redacted diff and
+//   whole file, never for secret-named, gitignored or outside files), as a
+//   second request beside the step, unless the host set share_files to off.
 // - Teammates' answers and viewers' steers come back on the main agent's
 //   prompt, PostToolUse, PostToolUseFailure and Stop events (#10, #14;
 //   plans: docs/plans/2026-12-09-10-one-tap-answer.md,
@@ -81,7 +84,8 @@ import {
   post,
   readCall,
   readShare,
-  SHARED_WHAT,
+  shareFiles,
+  sharedWhat,
   sharingMessage,
   startShare,
   viewersCan,
@@ -105,6 +109,7 @@ import { connectCommand } from "./account.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
+import { FILE_TOOLS, fileChangeFor } from "./files.mjs";
 import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
@@ -123,6 +128,8 @@ const SESSION_END_STDIN_MS = 500;
 const EVENT_TIMEOUT_MS = 3000;
 /** Longest the ack after printing answers may take (#10): event + ack stay well inside 10 s. */
 const ACK_TIMEOUT_MS = 3000;
+/** #100: a file change's upload, sent beside its step, never holding it up. */
+const FILE_TIMEOUT_MS = 5000;
 /** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers and steers. */
 const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
 /** The ack to send once the output is written (#10, #14), if answers or steers were printed. */
@@ -381,7 +388,7 @@ function tapInTool(sessionId, name, event) {
             ? `Tap In: sending a brief to ${named} will start sharing this session.`
             : `Tap In: making a brief for ${who} will start sharing this session.`,
           `• Anyone with its link can ${viewersCan()}.`,
-          `• Shared, with secrets redacted: ${SHARED_WHAT}.`,
+          `• Shared, with secrets redacted: ${sharedWhat()}.`,
           named ? "• The brief shows on their Tap In pages." : "• Nobody is notified: you pass the brief's link on.",
         ].join("\n") + withNote,
       );
@@ -666,7 +673,13 @@ async function eventOutput(sessionId, name, event) {
   // #10, #14: ask for answers and steers only where the context reaches the main
   // agent: a subagent's context stays in the subagent (Stage 1).
   const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
-  const reply = await post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
+  const sent = post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
+  // #100: a Write's or Edit's diff and whole file, as its own request beside
+  // the step (the step row exists since PreToolUse), so a slow upload can't
+  // hold up the step or the delivery. Built once the step is on its way.
+  const file =
+    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
+  const [reply] = await Promise.all([sent, file ? post(file, FILE_TIMEOUT_MS) : null]);
   // The server ended the share already, e.g. after 60 idle minutes (#43):
   // stop here too, so the host isn't shown a dead link.
   if (reply?.live === false) {
