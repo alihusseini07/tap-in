@@ -300,7 +300,7 @@ export function AgreeStep({
       <p className="text-sm text-pretty text-muted">
         <Summary
           wrap="words"
-          text="Agreeing records that you’ve read it; it isn’t a lock. Claude Code still asks you before a session is shared: when you type `/tap-in:collaborate`, or before Claude’s `ask_teammate` starts sharing."
+          text="Agreeing records that you’ve read it; it isn’t a lock. Sharing still starts only when you choose: when you type `/tap-in:collaborate`, or when you approve Claude’s `ask_teammate` starting it."
         />
       </p>
       {error && (

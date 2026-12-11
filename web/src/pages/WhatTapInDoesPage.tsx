@@ -18,7 +18,7 @@ export default function WhatTapInDoesPage() {
         while Claude keeps working. This is everything it does on your laptop, and everything it sends.
       </p>
       <p className="text-sm text-muted">
-        <Summary wrap="words" text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Claude Code still asks you at the moments that matter: when you type `/tap-in:collaborate`, and before Claude’s `ask_teammate` starts sharing." />
+        <Summary wrap="words" text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Sharing still starts only when you choose: when you type `/tap-in:collaborate`, or when you approve Claude’s `ask_teammate` starting it." />
       </p>
       <div className="pt-4">
         <Sections />
