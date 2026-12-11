@@ -233,7 +233,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
   - `skills/connect/` — `/tap-in:connect` (#59): only repeats the hook's result, never the link or code.
   - `skills/ask-teammate/` — `/ask-teammate` (#11): has Claude write the brief and call `ask_teammate`; `$ARGUMENTS` steers it and becomes the host's note.
-  - `test/` — `node --test` tests. They pass their own `CLAUDE_PLUGIN_OPTION_SERVER_URL` (a fake local server), so they never reach the hosted project.
+  - `test/` — `node --test` tests. They pass their own `CLAUDE_PLUGIN_OPTION_SERVER_URL` (a fake local server), so they never reach the hosted project. `TAP_IN_COLUMNS` fixes the terminal width the host's blocks wrap to (#80).
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3). #59: `site_url` is the dev server, 100 emails an hour, and the sign-in template; read the emails at Mailpit (`supabase status`). Never `supabase config push` it to the hosted project: its `site_url` and rate limits are the local stack's (#32). The hosted project's settings are made in the dashboard (see "Deploying").
   - `templates/sign_in.html` — the sign-in email (#59): a 6-digit code and a link. The hosted project's "Magic Link" and "Confirm signup" templates are set to it by hand (see "Deploying").

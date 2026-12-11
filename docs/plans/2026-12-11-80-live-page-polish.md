@@ -10,7 +10,7 @@
 2. Claude's replies render a safe Markdown subset: paragraphs, bold, italic, inline code, code blocks, lists and `http(s)` links. Raw HTML, `javascript:` and other links, and images never render as such. Tests cover the hostile cases: `<script>`, `javascript:` links, image tags, a fence cut off by the reply's length limit, and `[REDACTED]` staying literal.
 3. While shared, a host prompt shows a short Tap In marker instead of the link line. The host can always tell the session is shared, and `/tap-in:collaborate` still shows the link.
 4. A gated Bash command's approval card shows "What it does", in Claude's words, above the command. It's redacted like every other field, fails closed the same way, and has tests. Write and Edit still show the path only.
-5. A new approval, decision or question brings the panel up (desktop) or an "Answer" banner (phone). It doesn't steal focus from a note being typed, is announced to screen readers, and is easy to close.
+5. A new approval, decision or question shows in an "Answer" banner above the note bar, at every width (Ali, Dec 11: at first, desktop opened the panel itself; see Stage 4). It doesn't steal focus from a note being typed, is announced to screen readers, and is easy to close.
 6. `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` pass. `/clean-ui review` runs on each UI stage and once across the whole change.
 
 ## Approach
@@ -31,7 +31,7 @@ Only Claude's replies (`StepItem.tsx`'s `Reply`) change. Host prompts and viewer
   - **Headings** render as a bold paragraph line, not large type, which suits a chat. **Tables** render small, with soft row lines, scrolling sideways on phones. **Strikethrough** comes with gfm.
   - **Code:** inline code uses the house `rounded-md` chip in Geist Mono. Code blocks reuse the existing `<pre>` style from `parts.tsx`, with no syntax colouring.
 - **Cut replies:** `steps.mjs` cuts a reply at `MAX_REPLY` and adds `…`, so a reply can end inside an open code fence. CommonMark closes an open fence at the end of the text, so the rest renders as code. A test pins that.
-- **Where:** `web/src/lib/markdown.tsx` (the configured renderer and its components) with `markdown.test.tsx`; `Reply` uses it.
+- **Where:** `web/src/pages/session/Markdown.tsx` (the configured renderer and its components) with `Markdown.test.tsx`; `Reply` uses it. (Planned in `web/src/lib/`; moved with the page's parts, since it's styled.)
 
 ### 2. A quieter reminder in the terminal (plugin)
 
@@ -66,6 +66,8 @@ Only Claude's replies (`StepItem.tsx`'s `Reply`) change. Host prompts and viewer
   - `docs/data-model.md`: the approval's brief fields.
 
 ### 4. New asks bring the panel up (`web/`)
+
+> **Changed in Stage 4 (Ali, Dec 11):** built as below, then Ali tried it and didn't want the panel opening by itself. A new ask now shows in a banner above the note bar at every width, and nothing opens by itself. See Stage 4's results; the plan below is as first agreed.
 
 - **What counts:** a decision this page hasn't seen before that is open and needs an answer: an approval (#16), a decision (#8) or Claude's question (#17). For a call with several questions, it's the first one.
   - Nothing on the first load or on a reconnect's reload. This uses the same "seen" comparison as `useAnnouncements`, factored out so both share it.
@@ -186,12 +188,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - The tests that pinned the old wording now check the blocks, Claude's plain copy, the marker's colours, and that a viewer's text can't start a line without its bar.
   - A two-viewer question test.
   - 341 plugin tests pass; typecheck and `validate:plugin` pass.
-- **Not checked yet:** #78 confirmed colour codes render in UserPromptSubmit's `systemMessage`. PostToolUse's (a brief, a viewer's approval, a question answered) and SessionStart's still need a check in a real session.
+- **Checked in a real session (Ali, Dec 11):** #78 had confirmed colour codes render in UserPromptSubmit's `systemMessage`. Ali's own session showed PostToolUse's too: the blue "Brief ready" block, and a viewer's approval and "Question answered" ("everything else worked"). SessionStart's resume message wasn't seen separately; it's shown again at the next prompt (UserPromptSubmit) anyway.
 
 ### Stage 3: Markdown in Claude's replies
 
 - **Goal:** replies render the safe subset; nothing hostile renders.
-- **Changes:** `react-markdown` and `remark-gfm` in `web/` (or the hand-rolled renderer, if Ali picks it); `web/src/lib/markdown.tsx`; `Reply` in `StepItem.tsx`. `/clean-ui build`.
+- **Changes:** `react-markdown` and `remark-gfm` in `web/`; `web/src/pages/session/Markdown.tsx`; `Reply` in `StepItem.tsx`. `/clean-ui build`.
 - **Verify:**
   - `markdown.test.tsx`, tests first: `<script>` and `<img onerror>` show as text and render no element. A `javascript:` or `data:` link renders as text, with no `<a>`. `![x](https://…)` renders no `<img>`. An `http(s)` link has `rel="noopener noreferrer"`. An unclosed fence renders as code. `[REDACTED]` stays literal. Headings, lists, tables and code render.
   - A seeded reply with every construct (`seed-brief.mjs` gets a Markdown-heavy reply). Screenshots for Ali, then `/clean-ui review`.
@@ -292,13 +294,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - CLAUDE.md's `web/` stack line names `react-markdown` and `remark-gfm`, and `text.mjs`'s entry says it imports Node's `fs` and `tty`;
   - `SERVER_ENDED` (`hook.mjs`) and `SWITCH_NOTES` (`session-end.mjs`) were blocks built when the file loaded, so every hook run, shared or not, opened `/dev/tty` to read the width. They're built when shown now.
   - Not acted on: two files over 400 lines grew (`hook.mjs` 550 → 602, `SessionPage.tsx` 393 → 418), to say in the PR; a Node 20 container flake that main shows too; the validator's missing LICENSE and icon notes, from main.
+- **Round 3 (the last, Ali's limit):** nothing blocking. Fixed: this doc's stale lines (success criterion 5, Approach §4, the Markdown paths, the open questions' answers, and Stage 2's "not checked yet", which Ali's session settled), and `TAP_IN_COLUMNS` in CLAUDE.md. For the PR description: `SessionPage.tsx` 393 → 418 and `hook.mjs` 550 → 602 lines; the bundle (265 kB gzipped, Vite's 500 kB warning), with loading `Markdown` lazily as the follow-up. The Node 20 job can flake under load, as on main.
 
 ## Tests first
 
 - `plugin/test/gate.test.mjs`: `does` in the approval's brief, redacted, cut, Bash only, fail closed.
 - `plugin/test/hook.test.mjs`: the short marker, left out under a block; the sentence for Claude while shared only.
 - `web/src/lib/brief.test.ts`: `does` read safely.
-- `web/src/lib/markdown.test.tsx`: the hostile-input cases above, and the subset rendering.
+- `web/src/pages/session/Markdown.test.tsx`: the hostile-input cases above, and the subset rendering.
 - The "new ask" logic's unit tests.
 
 ## Manual steps for Ali
@@ -317,7 +320,8 @@ Nothing to set in Supabase or Vercel: no new settings, secrets or migrations.
 
 ## Open questions
 
-- Markdown: `react-markdown` + `remark-gfm` (recommended), or a small renderer of our own?
-- Reminder wording: "Tap In: sharing · stop with /tap-in:stop-sharing", left out under a block (recommended)? Or just "Tap In: sharing", or keep the link but shorter?
-- The description nudge: one sentence on every shared prompt (recommended), or once at the start of sharing?
-- Phone: a banner with "Answer" (recommended), or the full-screen panel opening by itself?
+All answered (Ali, Dec 11):
+- Markdown: `react-markdown` + `remark-gfm` (recommended), or a small renderer of our own? **The libraries.**
+- Reminder wording: "Tap In: sharing · stop with /tap-in:stop-sharing", left out under a block (recommended)? Or just "Tap In: sharing", or keep the link but shorter? **The recommendation, then restyled in Stage 2's round 2: "● Tap In sharing · stop with /tap-in:stop-sharing", in colour.**
+- The description nudge: one sentence on every shared prompt (recommended), or once at the start of sharing? **Every shared prompt, plus `ask_teammate`'s start.**
+- Phone: a banner with "Answer" (recommended), or the full-screen panel opening by itself? **The banner, and then at every width (Stage 4).**
