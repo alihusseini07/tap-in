@@ -435,7 +435,7 @@ isOneToOne: false
             }[]
                            },
 "stop_sharing":
-{ Args: { "p_claude_session_id": string }; Returns: number
+{ Args: { "p_claude_session_id": string,"p_idle"?: boolean }; Returns: number
                            },
 "valid_options":
 { Args: { "p_options": Json }; Returns: boolean

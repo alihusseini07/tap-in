@@ -15,7 +15,7 @@ create extension if not exists pgtap with schema extensions;
 select plan(36);
 
 select has_function('public', 'start_sharing', array['text', 'text', 'jsonb', 'uuid'], 'start_sharing exists (with the skills, #78, and the host, #59)');
-select has_function('public', 'stop_sharing', array['text'], 'stop_sharing exists');
+select has_function('public', 'stop_sharing', array['text', 'boolean'], 'stop_sharing exists (#79: and whether it''s an idle end)');
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-00000000cc01', true),  -- kai

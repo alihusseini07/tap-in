@@ -158,7 +158,7 @@ function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer
 }
 
 function show(state: Partial<LiveState>, path = '/s/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -653,8 +653,10 @@ describe('the session page', () => {
   })
 
   test('stopped sharing, an invalid link and an error each say so', () => {
-    const { unmount } = show({ status: 'stopped' })
-    expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
+    const { unmount } = show({ status: 'stopped', stoppedAt: Date.parse('2026-12-09T10:30:00Z') })
+    // #79: in the timeline, not above it; the badge stays.
+    expect(entry('The host stopped sharing')).toBeTruthy()
+    expect(screen.queryByText('The host stopped sharing.')).toBeNull()
     expect(screen.getByText('Sharing stopped')).toBeTruthy()
     unmount()
 
@@ -667,6 +669,55 @@ describe('the session page', () => {
     show({ status: 'error', session: null, error: 'connection failure' })
     expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Try again' })).toBeTruthy()
+  })
+})
+
+describe('starting and stopping sharing in the timeline (#79)', () => {
+  const started = (at = '2026-12-09T10:00:00Z') =>
+    step({ kind: 'sharing', summary: 'The host started sharing', tool_use_id: null, tool_name: null, status: null, started_at: at })
+  const lines = () => screen.getAllByRole('listitem').map((li) => li.textContent ?? '')
+
+  test('a start step is a line with its time, first in the timeline', () => {
+    const start = started()
+    show({ timeline: withRows({ steps: [start, step({ status: 'done', summary: 'Reading `src/fake.ts`', tool_name: 'Read' })] }) })
+    const line = entry('The host started sharing')
+    expect(lines()[0]).toBe(line.textContent)
+    const time = line.querySelector('time')
+    expect(time?.getAttribute('dateTime')).toBe(start.started_at)
+    expect(time?.textContent).toBeTruthy()
+  })
+
+  test('with only the start step, the empty hint shows under it', () => {
+    show({ timeline: withRows({ steps: [started()] }) })
+    expect(entry('The host started sharing')).toBeTruthy()
+    expect(screen.getByText("Claude's actions will appear here as they happen.")).toBeTruthy()
+  })
+
+  test('a stop and a start again show where they happened', () => {
+    show({
+      timeline: withRows({
+        steps: [
+          started('2026-12-09T10:00:00Z'),
+          step({ kind: 'sharing', summary: 'The host stopped sharing', tool_use_id: null, tool_name: null, status: null, started_at: '2026-12-09T10:10:00Z' }),
+          started('2026-12-09T10:20:00Z'),
+        ],
+      }),
+    })
+    expect(lines()).toEqual([
+      expect.stringContaining('The host started sharing'),
+      expect.stringContaining('The host stopped sharing'),
+      expect.stringContaining('The host started sharing'),
+    ])
+  })
+
+  test('once sharing stops, the open page ends with its own stop line, timed when it heard', () => {
+    const heard = Date.parse('2026-12-09T10:30:00Z')
+    show({ status: 'stopped', stoppedAt: heard, timeline: withRows({ steps: [started(), step({ status: 'done' })] }) })
+    const last = screen.getAllByRole('listitem').at(-1)!
+    expect(last.textContent).toContain('The host stopped sharing')
+    expect(last.querySelector('time')?.getAttribute('dateTime')).toBe(new Date(heard).toISOString())
+    // Nothing more is coming, so no empty hint.
+    expect(screen.queryByText("Claude's actions will appear here as they happen.")).toBeNull()
   })
 })
 

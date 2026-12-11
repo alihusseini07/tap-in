@@ -32,6 +32,12 @@ export interface LiveState {
   timeline: Timeline
   /** The decision a `/d/` link opens (#9); null for an `/s/` link. */
   decisionId: string | null
+  /**
+   * When this page heard that sharing stopped (ms), for its stop line (#79):
+   * the session can't be read after a stop, so its own stop step never
+   * arrives. Null until then; set once.
+   */
+  stoppedAt: number | null
   /** For `error`: a short message. */
   error?: string
 }
@@ -41,6 +47,7 @@ export const initialState: LiveState = {
   session: null,
   timeline: emptyTimeline,
   decisionId: null,
+  stoppedAt: null,
 }
 
 // One sign-in per client at a time, so two pages at once (or React's
@@ -82,6 +89,7 @@ export function connectLiveSession(
     if (closed) return
     // Stopped is final: a load that raced the `ended` push can't undo it.
     if (state.status === 'stopped' && patch.status && patch.status !== 'stopped') patch = { ...patch, status: 'stopped' }
+    if (state.status !== 'stopped' && patch.status === 'stopped') patch = { ...patch, stoppedAt: Date.now() }
     state = { ...state, ...patch }
     onChange(state)
   }

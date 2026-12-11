@@ -243,10 +243,10 @@ select is((select row(status, detail)::text from public.steps where tool_use_id 
 select is(
   (select array_agg(coalesce(tool_use_id, kind) order by id) from public.steps
     where session_id = current_setting('test.sid')::uuid),
-  array['prompt', 'toolu_fake_read', 'toolu_fake_lost_pre', 'toolu_fake_fail', 'toolu_fake_sub',
+  array['sharing', 'prompt', 'toolu_fake_read', 'toolu_fake_lost_pre', 'toolu_fake_fail', 'toolu_fake_sub',
         'toolu_fake_main', 'prompt', 'prompt', 'toolu_fake_next', 'toolu_fake_late', 'notice',
         'toolu_fake_before_reply', 'reply'],
-  'steps are in the order they happened, the reply after the turn''s steps');
+  'steps are in the order they happened, from the start of sharing (#79), the reply after the turn''s steps');
 
 -- ---------------------------------------------------------------------------
 -- Stopped: nothing more is recorded

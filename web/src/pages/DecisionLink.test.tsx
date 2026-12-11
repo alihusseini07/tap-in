@@ -101,7 +101,7 @@ function decision(patch: Partial<Decision> = {}): Decision {
 }
 
 function show(state: Partial<LiveState>, path = '/d/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, stoppedAt: null, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -162,7 +162,7 @@ describe('joining', () => {
 
   test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', () => {
     // Through the app's own routes: the redirect must not carry /d/'s blank name over.
-    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null }
+    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null }
     render(
       <MemoryRouter initialEntries={['/d/fake-token']}>
         <App />
@@ -179,11 +179,14 @@ describe('joining', () => {
   test('a decision the page cannot find says so', () => {
     show({})
     expect(screen.getByText("This decision isn't available.")).toBeTruthy()
+    // Just that, not the empty chat's hint too (#79 audit).
+    expect(screen.queryByText("Claude's actions will appear here as they happen.")).toBeNull()
   })
 
   test('sharing stopped before the decision loaded: says the host stopped', () => {
     show({ status: 'stopped' })
-    expect(screen.getByText('The host stopped sharing.')).toBeTruthy()
+    // #79: as the timeline's last line.
+    expect(screen.getByText(/^The host stopped sharing/)).toBeTruthy()
     expect(screen.queryByText("This decision isn't available.")).toBeNull()
   })
 })

@@ -137,9 +137,9 @@ export function answerLabel(answer: string | null, kind?: string): string {
   return answer ?? ''
 }
 
-/** A deadline in the viewer's time: "3:30 PM" today, "Thu 9:00 AM" on another day. */
-export function formatDeadline(deadline: string, now: number): string {
-  const at = new Date(deadline)
+/** A time in the viewer's clock: "3:30 PM" today, "Thu 9:00 AM" on another day (a deadline; #79, when sharing started or stopped). */
+export function formatClock(time: string, now: number): string {
+  const at = new Date(time)
   if (at.toDateString() === new Date(now).toDateString()) {
     return at.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   }
@@ -175,7 +175,7 @@ export function decisionStatus(d: StatusFields, now: number, others: StatusField
   }
   const head = d.blocking ? 'Claude is waiting on this.' : 'Claude is continuing other work.'
   if (!d.deadline) return { tone: d.blocking ? 'waiting' : 'continuing', text: head }
-  const when = formatDeadline(d.deadline, now)
+  const when = formatClock(d.deadline, now)
   const tail = Date.parse(d.deadline) > now ? `Answer by ${when}.` : `The deadline (${when}) has passed.`
   return { tone: d.blocking ? 'waiting' : 'continuing', text: `${head} ${tail}` }
 }
@@ -199,7 +199,7 @@ function approvalStatus(d: StatusFields, now: number): DecisionStatus {
 
 /** "Claude is waiting. Answer by 3:05 PM, or it stays with the host." */
 function waitingOnPage(d: StatusFields, now: number): DecisionStatus {
-  const by = d.deadline ? ` Answer by ${formatDeadline(d.deadline, now)}, or it stays with the host.` : ''
+  const by = d.deadline ? ` Answer by ${formatClock(d.deadline, now)}, or it stays with the host.` : ''
   return { tone: 'waiting', text: `Claude is waiting.${by}` }
 }
 

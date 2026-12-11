@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import type { Database } from './database.types.ts'
 import { connectLiveSession, type LiveState } from './liveSession.ts'
 
@@ -262,6 +262,41 @@ describe('connectLiveSession', () => {
     f.live().status?.('SUBSCRIBED')
     await f.releaseLoads()
     expect(w.last().status).toBe('stopped')
+  })
+
+  test('when sharing stops, the page keeps the time it heard (#79), and a later load does not move it', async () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-10T15:00:00Z'))
+    try {
+      const f = fakeClient()
+      const w = watch(f.client)
+      await f.flush()
+      f.live().status?.('SUBSCRIBED')
+      await f.releaseLoads()
+      expect(w.last().stoppedAt).toBeNull()
+      clock.mockReturnValue(Date.parse('2026-12-10T15:04:00Z'))
+      f.rows.sessions = []
+      f.topic().broadcast('ended')
+      await f.releaseLoads()
+      expect(w.last().stoppedAt).toBe(Date.parse('2026-12-10T15:04:00Z'))
+      clock.mockReturnValue(Date.parse('2026-12-10T15:09:00Z'))
+      f.live().status?.('SUBSCRIBED')
+      await f.releaseLoads()
+      f.live().change('sessions', 'DELETE', {}, { id: SESSION_ID })
+      expect(w.last().stoppedAt).toBe(Date.parse('2026-12-10T15:04:00Z'))
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  test('a delete for this session also sets the time sharing stopped (#79)', async () => {
+    const f = fakeClient()
+    const w = watch(f.client)
+    await f.flush()
+    f.live().status?.('SUBSCRIBED')
+    await f.releaseLoads()
+    const before = Date.now()
+    f.live().change('sessions', 'DELETE', {}, { id: SESSION_ID })
+    expect(w.last().stoppedAt).toBeGreaterThanOrEqual(before)
   })
 
   test('no session row on a load (the link was revoked) means sharing stopped', async () => {

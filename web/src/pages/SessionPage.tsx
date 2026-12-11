@@ -23,6 +23,7 @@ import DecisionsButton from './session/DecisionsButton.tsx'
 import DecisionPanel from './session/DecisionPanel.tsx'
 import NameForm from './session/NameForm.tsx'
 import NoteBar from './session/NoteBar.tsx'
+import SharingLine from './session/SharingLine.tsx'
 import SteerItem from './session/SteerItem.tsx'
 import ViewerMenu from './session/ViewerMenu.tsx'
 import StepItem, { StepGroup } from './session/StepItem.tsx'
@@ -71,7 +72,8 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   // joined, under its name (blank: "Guest"), and leaves when sharing stops.
   const others = usePresence(client, state.status === 'live' ? (state.session?.id ?? null) : null, answeredAs ?? name ?? '')
   const items = timelineItems(state.timeline)
-  const { scroller, onScroll } = useStickToBottom(items.length)
+  // #79: the open page's own stop line counts too, so a viewer at the bottom sees it.
+  const { scroller, onScroll } = useStickToBottom(items.length + (state.status === 'stopped' ? 1 : 0))
 
   // The decision open in the panel (#50) lives in the address (?decision=),
   // so a reload or a shared link keeps it; a /d/ link opens its own decision
@@ -264,7 +266,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
             {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
             <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
-              <Message state={state} empty={items.length === 0} missing={missing} />
+              {missing && <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>}
               <ol className="space-y-1">
                 <AnimatePresence initial={false}>
                   {entries.map((entry) => (
@@ -277,8 +279,24 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                       <Item entry={entry} stopped={stopped} host={host} selectedId={selectedId} onOpen={openPanel} />
                     </motion.li>
                   ))}
+                  {/* #79: the session can't be read after a stop, so its stop step never
+                      arrives here; the page ends with its own line, timed when it heard. */}
+                  {stopped && (
+                    <motion.li
+                      key="stopped"
+                      initial={{ opacity: 0, y: 8 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.2, ease: 'easeOut' }}
+                    >
+                      <SharingLine text="The host stopped sharing" at={new Date(state.stoppedAt ?? now).toISOString()} />
+                    </motion.li>
+                  )}
                 </AnimatePresence>
               </ol>
+              {/* Under the start line while nothing else has happened (#79). */}
+              {!stopped && !missing && items.every((item) => item.type === 'step' && item.row.kind === 'sharing') && (
+                <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p>
+              )}
             </main>
           </div>
           <NoteBar stopped={stopped} needsName={!viewer.trim()} skills={skills} send={sendNote} />
@@ -371,10 +389,4 @@ function Header({ state }: { state: LiveState }) {
       )}
     </div>
   )
-}
-
-function Message({ state, empty, missing }: { state: LiveState; empty: boolean; missing: boolean }) {
-  if (missing) return <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>
-  if (state.status === 'stopped') return <p className="mb-4 text-center text-sm font-medium text-muted">The host stopped sharing.</p>
-  return empty ? <p className="py-12 text-center text-muted">Claude's actions will appear here as they happen.</p> : null
 }

@@ -16,6 +16,7 @@
 //   node supabase/tests/seed-brief.mjs questions # a session with Claude's questions: two waiting, and one of each closed kind (#17)
 //   node supabase/tests/seed-brief.mjs answer "…" … # answers the newest live session's waiting questions as Noor, seeded or real (#17): each with the labels given that are its options, or its first option
 //   node supabase/tests/seed-brief.mjs approve-device # approves the newest pending /tap-in:connect link as the fake account "Ali (fake)" (#59)
+//   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, and the fake account
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
@@ -152,9 +153,15 @@ async function approveDevice(server) {
   console.log(`Approved ${link.code} as Ali (fake) (${FAKE_HOST_EMAIL}). Share with /tap-in:collaborate: it says "as Ali (fake)".`);
 }
 
-/** A new fake session, made by this script (so `clean` deletes it). */
-async function newSession(server) {
-  return must(
+/**
+ * A new fake session, made by this script (so `clean` deletes it), opening
+ * with a start step just before `start` (ms), the timeline's first moment, as
+ * start_sharing writes it (#79). The session's own `created_at` stays now, so
+ * the commands that act on the newest session find this one.
+ */
+async function newSession(server, start) {
+  const startedAt = new Date(start - 5000).toISOString();
+  const session = must(
     await server
       .from("sessions")
       .insert({ claude_session_id: `${PREFIX}${randomUUID()}`, project: "fake-demo-app", host_name: "Sam" })
@@ -162,6 +169,11 @@ async function newSession(server) {
       .single(),
     "insert session",
   );
+  must(
+    await server.from("steps").insert({ session_id: session.id, kind: "sharing", summary: "The host started sharing", started_at: startedAt }),
+    "insert start step",
+  );
+  return session;
 }
 
 /** The newest live session, seeded or a real one shared on the local stack, or an error saying what to run. */
@@ -221,12 +233,11 @@ async function seed(server, variant) {
   // `demo` is `full`'s story plus the permission prompts (#16).
   const demo = variant === "demo";
   const base = demo ? "full" : variant;
-  const session = await newSession(server);
-
   // A lively fake session (#50): prompts, replies, every kind of action
   // (a run of reads and searches that the page groups, a failed command and
   // one that didn't finish), a steer, and the decision partway through.
   const start = Date.now() - 12 * 60_000;
+  const session = await newSession(server, start);
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
   const tool = (n, tool_name, summary, extra = {}) => ({
     session_id: session.id,
@@ -429,8 +440,8 @@ async function addPrompts(server, sessionId, at) {
  * Written as the server, as create_approval and approval_result would.
  */
 async function seedApprovals(server) {
-  const session = await newSession(server);
   const start = Date.now() - 8 * 60_000;
+  const session = await newSession(server, start);
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
   const approval = (n, question, brief, extra) => approvalRow(session.id, at(n), question, brief, extra);
   const waitingId = `toolu_fake_seed_${randomUUID()}`;
@@ -519,8 +530,8 @@ const picked = (...labels) => ({ picks: labels, answer: labels.join(", ") });
  * as the server, as create_questions and question_result would.
  */
 async function seedQuestions(server) {
-  const session = await newSession(server);
   const start = Date.now() - 10 * 60_000;
+  const session = await newSession(server, start);
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
   const call = () => `toolu_fake_seed_${randomUUID()}`;
   const waiting = call();
@@ -605,9 +616,17 @@ async function answerQuestions(server, labels) {
   }
 }
 
+/** Stops sharing the newest live session the way the plugin does (#79): links revoked, open pages told. */
+async function stop(server) {
+  const latest = await newestLiveSession(server, "this script without arguments");
+  const [row] = must(await server.from("sessions").select("claude_session_id").eq("id", latest.id).limit(1), "find session id");
+  const revoked = must(await server.rpc("stop_sharing", { p_claude_session_id: row.claude_session_id }), "stop sharing");
+  console.log(`Stopped sharing "${latest.project ?? "(no project)"}": ${revoked} link(s) revoked. Open pages should end with "The host stopped sharing".`);
+}
+
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -620,6 +639,7 @@ async function main() {
   else if (arg === "approvals") await seedApprovals(server);
   else if (arg === "approve" || arg === "reject") await answerApproval(server, arg, process.argv.slice(3).join(" ").trim());
   else if (arg === "questions") await seedQuestions(server);
+  else if (arg === "stop") await stop(server);
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else if (arg === "approve-device") await approveDevice(server);
   else await seed(server, arg);
