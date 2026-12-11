@@ -21,6 +21,10 @@
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
+// Every seeded session's Write and Edit rows also carry their file change
+// (#100): the diff and the whole file, for the file panel, including a file
+// edited twice and one too big to show whole.
+//
 // Each run makes a new fake session with a lively timeline, one decision (three
 // to flip through in `full`) and its /d/ link, written with the local secret
 // key as the Edge Function would.
@@ -104,6 +108,203 @@ const DECISIONS = {
     blocking: true,
   },
 };
+
+// ---------------------------------------------------------------------------
+// #100: fake files and their changes, for the file panel
+// ---------------------------------------------------------------------------
+
+const lines = (text) => (text === "" ? [] : text.replace(/\n$/, "").split("\n"));
+
+/**
+ * The hunks between two texts, as Claude Code's structuredPatch has them
+ * (3 lines of context), from a plain longest-common-subsequence diff: fine
+ * for the seed's small files.
+ */
+function hunksFor(oldText, newText) {
+  const a = lines(oldText);
+  const b = lines(newText);
+  const lcs = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(0));
+  for (let i = a.length - 1; i >= 0; i--) {
+    for (let j = b.length - 1; j >= 0; j--) lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+  }
+  const ops = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length || j < b.length) {
+    if (i < a.length && j < b.length && a[i] === b[j]) ops.push({ mark: " ", text: a[i++], o: i, n: ++j });
+    else if (j < b.length && (i === a.length || lcs[i][j + 1] >= lcs[i + 1][j])) ops.push({ mark: "+", text: b[j++] });
+    else ops.push({ mark: "-", text: a[i++] });
+  }
+  // Number every op by its place in each file.
+  let o = 0;
+  let n = 0;
+  for (const op of ops) {
+    op.o = op.mark === "+" ? o : ++o;
+    op.n = op.mark === "-" ? n : ++n;
+  }
+  const changed = ops.map((op, k) => (op.mark === " " ? -1 : k)).filter((k) => k >= 0);
+  const hunks = [];
+  for (const k of changed) {
+    const from = Math.max(0, k - 3);
+    const to = Math.min(ops.length - 1, k + 3);
+    const last = hunks.at(-1);
+    if (last && from <= last.to + 1) last.to = to;
+    else hunks.push({ from, to });
+  }
+  return hunks.map(({ from, to }) => {
+    const part = ops.slice(from, to + 1);
+    const olds = part.filter((op) => op.mark !== "+");
+    const news = part.filter((op) => op.mark !== "-");
+    return {
+      oldStart: olds.length ? olds[0].o : part[0].o,
+      oldLines: olds.length,
+      newStart: news.length ? news[0].n : part[0].n,
+      newLines: news.length,
+      lines: part.map((op) => op.mark + op.text),
+    };
+  });
+}
+
+/** "+N −M" from hunks, as the plugin counts it (#57). */
+function countsOf(hunks) {
+  const all = hunks.flatMap((h) => h.lines);
+  return `+${all.filter((l) => l[0] === "+").length} −${all.filter((l) => l[0] === "-").length}`;
+}
+
+const FORM_BEFORE = [
+  'import { useState } from "react";',
+  'import { Button } from "../ui/Button";',
+  'import { TextField } from "../ui/TextField";',
+  'import { signUp } from "../../api/users";',
+  "",
+  "export function SignupForm() {",
+  '  const [email, setEmail] = useState("");',
+  '  const [password, setPassword] = useState("");',
+  "  const [error, setError] = useState<string | null>(null);",
+  "",
+  "  async function submit(event: React.FormEvent) {",
+  "    event.preventDefault();",
+  "    const result = await signUp({ email, password });",
+  "    if (!result.ok) setError(result.message);",
+  "  }",
+  "",
+  "  return (",
+  "    <form onSubmit={submit} className=\"signup-form\">",
+  '      <TextField label="Email" type="email" value={email} onChange={setEmail} />',
+  '      <TextField label="Password" type="password" value={password} onChange={setPassword} />',
+  '      {error && <p role="alert">{error}</p>}',
+  '      <Button type="submit">Create account</Button>',
+  "    </form>",
+  "  );",
+  "}",
+  "",
+].join("\n");
+
+const FORM_AFTER = FORM_BEFORE.replace(
+  'import { signUp } from "../../api/users";',
+  'import { signUp } from "../../api/users";\nimport { AvatarField } from "./AvatarField";\nimport { validate } from "./validate";',
+)
+  .replace(
+    '  const [password, setPassword] = useState("");',
+    '  const [password, setPassword] = useState("");\n  const [displayName, setDisplayName] = useState("");\n  const [avatar, setAvatar] = useState<string | null>(null);',
+  )
+  .replace(
+    "    const result = await signUp({ email, password });\n    if (!result.ok) setError(result.message);",
+    "    const problem = validate({ email, password, displayName });\n    if (problem) return setError(problem);\n    const result = await signUp({ email, password, display_name: displayName.trim(), avatar });\n    if (!result.ok) setError(result.message);",
+  )
+  .replace(
+    '      <TextField label="Password" type="password" value={password} onChange={setPassword} />',
+    '      <TextField label="Password" type="password" value={password} onChange={setPassword} />\n      <TextField label="Display name" value={displayName} onChange={setDisplayName} maxLength={60} />\n      <AvatarField value={avatar} onChange={setAvatar} />',
+  );
+
+const FORM_LOADING = FORM_AFTER.replace(
+  "  const [error, setError] = useState<string | null>(null);",
+  "  const [error, setError] = useState<string | null>(null);\n  const [saving, setSaving] = useState(false);",
+)
+  .replace(
+    "    const result = await signUp({ email, password, display_name: displayName.trim(), avatar });",
+    "    setSaving(true);\n    const result = await signUp({ email, password, display_name: displayName.trim(), avatar });\n    setSaving(false);",
+  )
+  .replace('      <Button type="submit">Create account</Button>', '      <Button type="submit" loading={saving}>\n        Create account\n      </Button>');
+
+const AVATAR = [
+  'import { useId } from "react";',
+  "",
+  "/** An optional avatar, as a picture URL for now (the upload comes later). */",
+  "export function AvatarField({ value, onChange }: { value: string | null; onChange: (url: string | null) => void }) {",
+  "  const id = useId();",
+  "  return (",
+  '    <div className="field">',
+  "      <label htmlFor={id}>Avatar (optional)</label>",
+  "      <input",
+  "        id={id}",
+  '        type="url"',
+  '        placeholder="https://…"',
+  '        value={value ?? ""}',
+  "        onChange={(event) => onChange(event.target.value.trim() || null)}",
+  "      />",
+  "      {value && <img src={value} alt=\"\" width={40} height={40} />}",
+  "    </div>",
+  "  );",
+  "}",
+  "",
+].join("\n");
+
+const VALIDATE_BEFORE = [
+  "export function validate({ email, password }: { email: string; password: string; displayName?: string }) {",
+  '  if (!email.includes("@")) return "Enter a valid email";',
+  '  if (password.length < 8) return "Use at least 8 characters";',
+  "  return null;",
+  "}",
+  "",
+].join("\n");
+const VALIDATE_AFTER = VALIDATE_BEFORE.replace(
+  '  if (password.length < 8) return "Use at least 8 characters";',
+  '  if (password.length < 8) return "Use at least 8 characters";\n  if (!displayName?.trim()) return "Display name is required";',
+).replace("{ email, password }: {", "{ email, password, displayName }: {");
+
+// A generated file over the plugin's 5,000-line cap: its change is sent, the whole file isn't.
+const SCHEMA_LINES = Array.from({ length: 6000 }, (_, i) => `  field_${i + 1}: string;`);
+const SCHEMA_BEFORE = ["export interface Schema {", ...SCHEMA_LINES, "}", ""].join("\n");
+const SCHEMA_AFTER = SCHEMA_BEFORE.replace("  field_3001: string;", "  field_3001: string;\n  display_name: string;\n  avatar_url: string | null;");
+
+/** The file changes for a seeded session's Write and Edit steps, keyed by step. */
+const FILE_CHANGES = {
+  formFields: { path: "src/signup/SignupForm.tsx", before: FORM_BEFORE, after: FORM_AFTER },
+  avatar: { path: "src/signup/AvatarField.tsx", before: null, after: AVATAR },
+  validate: { path: "src/signup/validate.ts", before: VALIDATE_BEFORE, after: VALIDATE_AFTER },
+  schema: { path: "src/generated/schema.ts", before: SCHEMA_BEFORE, after: SCHEMA_AFTER, tooBig: true },
+  formLoading: { path: "src/signup/SignupForm.tsx", before: FORM_AFTER, after: FORM_LOADING },
+};
+
+/** A step's result for a seeded change: "+N" for a new file, else "+N −M". */
+const changeCounts = (change) => (change.before === null ? `+${lines(change.after).length}` : countsOf(hunksFor(change.before, change.after)));
+
+/** Stores the seeded steps' file changes, as record_file would. */
+async function addFiles(server, sessionId, steps) {
+  const files = must(
+    await server
+      .from("files")
+      .insert(steps.map(({ id, change }) => ({ session_id: sessionId, step_id: id, path: change.path, created: change.before === null, too_big: change.tooBig === true })))
+      .select("id, step_id"),
+    "insert files",
+  );
+  const byStep = new Map(steps.map((s) => [s.id, s.change]));
+  must(
+    await server.from("file_texts").insert(
+      files.map((f) => {
+        const change = byStep.get(f.step_id);
+        return {
+          file_id: f.id,
+          session_id: sessionId,
+          hunks: change.before === null ? null : hunksFor(change.before, change.after),
+          text: change.tooBig ? null : change.after,
+        };
+      }),
+    ),
+    "insert file texts",
+  );
+}
 
 async function clean(server) {
   const gone = must(
@@ -309,6 +510,8 @@ async function seed(server, variant) {
   const start = Date.now() - 12 * 60_000;
   const session = await newSession(server, start);
   const at = (seconds) => new Date(start + seconds * 1000).toISOString();
+  // #100: the steps whose file changes are seeded.
+  const fileIds = Object.fromEntries(Object.keys(FILE_CHANGES).map((key) => [key, `toolu_fake_seed_${key}_${randomUUID()}`]));
   const tool = (n, tool_name, summary, extra = {}) => ({
     session_id: session.id,
     kind: "tool",
@@ -320,7 +523,7 @@ async function seed(server, variant) {
     finished_at: at(n + 1),
     ...extra,
   });
-  must(
+  const inserted = must(
     await server.from("steps").insert([
       { session_id: session.id, kind: "prompt", summary: "Add email sign-up with a display name and avatar", content: "Add email sign-up with a display name and avatar. Keep it to the existing auth library, and match the current form styles.", started_at: at(0) },
       tool(10, "TodoWrite", "Updating the to-do list", { duration_ms: 40 }),
@@ -334,10 +537,11 @@ async function seed(server, variant) {
       tool(90, "mcp__plugin_tap-in_tapin__ask_teammate", "Writing a decision brief", { duration_ms: 350 }),
       tool(110, "Task", "Starting a subagent: review the form's validation", { duration_ms: 18400, detail: "Finished" }),
       tool(115, "Read", "Reading `src/signup/validate.ts`", { agent_id: "agent_fake_seed", detail: "57 lines", duration_ms: 70 }),
-      tool(140, "Edit", "Editing `src/signup/SignupForm.tsx`", { detail: "+24 −6", duration_ms: 150 }),
-      tool(150, "Write", "Writing `src/signup/AvatarField.tsx`", { detail: "+38", duration_ms: 110 }),
+      tool(140, "Edit", "Editing `src/signup/SignupForm.tsx`", { tool_use_id: fileIds.formFields, detail: changeCounts(FILE_CHANGES.formFields), duration_ms: 150 }),
+      tool(150, "Write", "Writing `src/signup/AvatarField.tsx`", { tool_use_id: fileIds.avatar, detail: changeCounts(FILE_CHANGES.avatar), duration_ms: 110 }),
       tool(170, "Bash", "Running `npm test -- signup`", { status: "failed", detail: "Failed (exit 1)", duration_ms: 6200, content: "FAIL src/signup/SignupForm.test.tsx\n  ✕ requires a display name (14 ms)\n\n  Expected: \"Display name is required\"\n  Received: undefined\n\nTests: 1 failed, 11 passed, 12 total" }),
-      tool(190, "Edit", "Editing `src/signup/validate.ts`", { detail: "+3 −1", duration_ms: 90 }),
+      tool(190, "Edit", "Editing `src/signup/validate.ts`", { tool_use_id: fileIds.validate, detail: changeCounts(FILE_CHANGES.validate), duration_ms: 90 }),
+      tool(195, "Edit", "Editing `src/generated/schema.ts`", { tool_use_id: fileIds.schema, detail: changeCounts(FILE_CHANGES.schema), duration_ms: 70 }),
       tool(200, "Bash", "Running `npm test -- signup`", { detail: "12 passed", duration_ms: 5900, content: "PASS src/signup/SignupForm.test.tsx\nTests: 12 passed, 12 total" }),
       tool(220, "Bash", "Running `npm run db:migrate`", { status: "failed", detail: "Didn't finish" }),
       tool(226, "mcp__plugin_tap-in_tapin__ask_teammate", "Writing a decision brief", { duration_ms: 280 }),
@@ -369,10 +573,14 @@ async function seed(server, variant) {
       { session_id: session.id, kind: "notice", summary: "A background task finished", started_at: at(250) },
       { session_id: session.id, kind: "prompt", summary: "While we wait, add a loading state to the submit button", started_at: at(300) },
       tool(310, "Read", "Reading `src/ui/Button.tsx`", { detail: "45 lines", duration_ms: 60 }),
-      tool(320, "Edit", "Editing `src/signup/SignupForm.tsx`", { status: "running", finished_at: null, started_at: new Date(Date.now() - 4000).toISOString() }),
-    ]),
+      tool(320, "Edit", "Editing `src/signup/SignupForm.tsx`", { tool_use_id: fileIds.formLoading, detail: changeCounts(FILE_CHANGES.formLoading), duration_ms: 80 }),
+      tool(330, "Edit", "Editing `src/ui/Button.tsx`", { status: "running", finished_at: null, started_at: new Date(Date.now() - 4000).toISOString() }),
+    ]).select("id, tool_use_id"),
     "insert steps",
   );
+  // #100: the Write and Edit rows' file changes.
+  const stepIds = new Map(inserted.map((row) => [row.tool_use_id, row.id]));
+  await addFiles(server, session.id, Object.entries(fileIds).map(([key, id]) => ({ id: stepIds.get(id), change: FILE_CHANGES[key] })));
   must(
     await server.from("steers").insert({ session_id: session.id, author_name: "Priya (fake)", body: "Use the existing Button's loading prop instead of a new spinner.", created_at: at(305), delivered_at: at(312) }),
     "insert steer",

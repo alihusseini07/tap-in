@@ -37,6 +37,7 @@ export const CHANGES: Record<number, string[]> = {
   // #100: file changes, sent while shared, for the live page's file panel.
   4: [
     'While you share, the files Claude writes or edits in your project are sent: each change and the whole file after it, redacted, so viewers can open them. Secret-named files, gitignored files and files outside the project never are. Turn it off with `share_files`.',
+    'The text of those files is deleted from Tap In’s server when sharing stops.',
   ],
 }
 
@@ -182,11 +183,12 @@ export const SECTIONS: Section[] = [
   {
     id: 'stops',
     title: 'When sharing stops',
-    summary: 'When you stop it, quit, or after an hour with no activity. What was sent is kept.',
+    summary: 'When you stop it, quit, or after an hour with no activity. What was sent is kept, except the text of files.',
     items: [
       'You run `/tap-in:stop-sharing`, quit, `/clear` or `/resume`; or 60 minutes pass with no activity from your Claude Code.',
       'Every link stops working at once. If Tap In’s server can’t be reached just then, the links stay open until the stop goes through (run `/tap-in:stop-sharing` again, or it’s retried when Claude Code next starts) or the hour runs out.',
       'What was sent is kept on Tap In’s server (Supabase, in Canada), with no end date for now. Once sharing stops, nobody can open it through a link.',
+      'The text of the files Claude changed is deleted from the server when sharing stops; the line counts stay.',
     ],
   },
   {
