@@ -116,7 +116,8 @@ export default function SetupSteps({
                 {state === 'done' && <span className="sr-only"> (done)</span>}
               </h2>
             </div>
-            <div className="sm:pl-11">
+            {/* The same space on both sides: the left lines up under the step's title (Ali, Dec 11). */}
+            <div className="sm:px-11">
               {state === 'locked' && <p className="mt-1 text-sm text-subtle">{LOCKED[step]}</p>}
               {state === 'done' && <DoneLine step={step} />}
               {state === 'current' && (
