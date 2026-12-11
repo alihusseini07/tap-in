@@ -237,7 +237,11 @@ Server-only tables: browsers read and write them only through the functions belo
   - **Columns:** `id`, `team_id`, `email` (lowercased), `role`, `invited_by`, `created_at`, `expires_at` (7 days), `accepted_at`, `declined_at`, `revoked_at`. One pending invite per address per team.
   - **Who sees it:** any member invites (`invite_to_team`), and members see the team's pending invites with the address typed (`team_invitations_for`). Only the account whose **confirmed** email matches sees one (`my_invitations`), then joins with its role (`accept_invitation`) or declines.
   - **What isn't shown:** expired, accepted, declined and cancelled invites. `invite_to_team` never says whether the address has an account.
-  - **Email:** an address with no account also gets Supabase's invite email (Stage 7).
+  - **Email** (Stage 7): the team page calls the Edge Function `invite` (`supabase/functions/invite/`) with the user's JWT and `{team_id, email, role?}`.
+    - It runs `invite_to_team` as that user, then `auth.admin.inviteUserByEmail` with `redirectTo` `<web>/sign-in?next=/`, and the team's and inviter's names as the email's data.
+    - An address with an account gets no email (Supabase refuses it); its home page shows the invite.
+    - The reply is `{invitation_id}` either way, so it never says whether an address has an account. Errors: `401` not an account, `404` no such team, `400` a bad address or role (or your own), `409` already on the team.
+    - The email is the "Invite user" template (`supabase/templates/invite.html`), set by hand on hosted.
 - **`sends`:** `id`, `recipient`, `sender`, `team_id`, `link_token`, `created_at`.
   - A session's `/s/` link or a decision's `/d/` link sent to a teammate. Sending the same link again moves it up the recipient's list.
   - Access is still the link's. Being sent a link gives no access by itself: the recipient joins through it like anyone (`join_session`).
