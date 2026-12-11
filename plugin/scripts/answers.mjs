@@ -27,7 +27,7 @@
 // (skills.mjs); otherwise Claude isn't told, and the host's line says why.
 
 import { UUID } from "./share.mjs";
-import { cut, cutBlock, str, styled, viewerName, viewerText } from "./text.mjs";
+import { TONE, block, bold, cut, cutBlock, str, viewerName, viewerText } from "./text.mjs";
 
 // viewerText and viewerName live in text.mjs (#59); gate.mjs and question.mjs
 // still import them from here.
@@ -146,8 +146,8 @@ const STEER_FOOT =
  * The viewer's text has had its own control characters stripped.
  */
 function viewerBlock(/** @type {string} */ who, /** @type {string} */ what, /** @type {string} */ words) {
-  const bar = styled("1;96", "▌");
-  return `\n${bar} ${styled("1;96", who)} ${what}\n${bar} ${styled("1;97", words)}`;
+  // #80: through text.mjs's block, so a long note wraps with its bar.
+  return block(TONE.viewer, [{ text: who, code: `1;${TONE.viewer}` }, ` ${what}`], [[bold(words)]]);
 }
 /**
  * A teammate's answer to a decision: its own colour (magenta) and a
@@ -156,15 +156,15 @@ function viewerBlock(/** @type {string} */ who, /** @type {string} */ what, /** 
  */
 function answerBlock(/** @type {Answer} */ a) {
   // The bar and heading in a lighter magenta, the labels in bright magenta, all bold (Ali, Dec 10); the note in quotes.
-  const bar = styled("1;38;5;213", "▌");
-  const label = (/** @type {string} */ text) => styled("1;95", text);
+  // #80: through text.mjs's block, so long lines wrap with the bar.
+  const label = (/** @type {string} */ text) => ({ text, code: "1;95" });
+  /** @type {import("./text.mjs").BlockLine[]} */
   const lines = [
-    `${bar} ${styled("1;38;5;213", "Decision answered")} · ${cut(a.by ?? "A teammate", 100)}, on Tap In's live page`,
-    `${bar} ${label("Q:")} ${cut(a.question, 150)}`,
-    `${bar} ${label("A:")} ${styled("1;97", cut(hostWords(a)))}`,
+    [label("Q:"), ` ${cut(a.question, 150)}`],
+    [label("A:"), " ", bold(cut(hostWords(a)))],
   ];
-  if (a.note) lines.push(`${bar} ${label("Note:")} "${cut(a.note, 150)}"`);
-  return `\n${lines.join("\n")}`;
+  if (a.note) lines.push([label("Note:"), ` "${cut(a.note, 150)}"`]);
+  return block(TONE.answer, [{ text: "Decision answered", code: `1;${TONE.answer}` }, ` · ${cut(a.by ?? "A teammate", 100)}, on Tap In's live page`], lines);
 }
 function steerBlock(/** @type {Steer} */ s) {
   const who = s.by ?? "A viewer";

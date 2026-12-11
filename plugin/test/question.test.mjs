@@ -10,6 +10,7 @@
 // at a temp folder. All data is fake.
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { unwrap } from "./blocks.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -336,9 +337,30 @@ test("then PostToolUse tells Claude the answers came from a named viewer, not th
   assert.match(context, /"One-step or two-step sign-up\?": Noor answered "Two-step"\. Their note: "Fewer drop-offs\."/);
   assert.match(context, /"Which fields do we ask for\?": Noor answered "Name, Company"\./);
   assert.match(context, /Keep it short\./, "a steer delivered on the same event is kept too");
-  assert.match(r.out?.systemMessage ?? "", /Tap In: Noor answered Claude's question from the live page\./);
+  // #80 (Ali, Dec 11): the host sees what was picked, in a decision answer's magenta block.
+  const host = r.out?.systemMessage ?? "";
+  assert.ok(host.startsWith("\n"), "a block of its own");
+  assert.match(
+    unwrap(host),
+    /^Questions answered · Noor, on Tap In's live page Q: One-step or two-step sign-up\? A: Two-step Note: "Fewer drop-offs\." Q: Which fields do we ask for\? A: Name, Company\s/,
+  );
+  assert.doesNotMatch(unwrap(host), /· Noor Q:|Company · Noor/, "one viewer: not named on each answer");
   assert.equal(closes().length, 0, "the cards stay answered by Noor");
   assert.deepEqual(files(), [], "the local file is gone");
+});
+
+test("two viewers answered: the host's block names who picked each answer (#80)", async () => {
+  freshHome();
+  seedShare();
+  polls = [[ANSWERED[0], { ...ANSWERED[1], answered_by: "Sam" }]];
+  const call = ask();
+  await runHook("PreToolUse", call.pre);
+  const answered = await runHook("PermissionRequest", call.prompt);
+  const r = await runHook("PostToolUse", call.post(answered.out?.hookSpecificOutput.decision.updatedInput.answers));
+  assert.match(
+    unwrap(r.out?.systemMessage ?? ""),
+    /^Questions answered · Noor and Sam, on Tap In's live page Q: One-step or two-step sign-up\? A: Two-step · Noor Note: "Fewer drop-offs\." Q: Which fields do we ask for\? A: Name, Company · Sam$/,
+  );
 });
 
 test("the host answers in the terminal first: the hook steps aside, and PostToolUse closes the cards with their picks", async () => {

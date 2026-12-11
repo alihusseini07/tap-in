@@ -262,6 +262,7 @@ test("the woken turn's prompt: the host sees who sent what, once; the page gets 
   assert.equal(r.status, 0);
   const out = JSON.parse(r.stdout);
   assert.match(out.systemMessage, /▌ Noor · note to Claude from Tap In's live page\n▌ Fake note: rename the button to Join\./);
+  assert.doesNotMatch(out.systemMessage, /Tap In: sharing/, "the blocks say it's Tap In: no marker (#80)");
   const step = requests.find((b) => b.action === "event");
   assert.equal(step?.kind, "notice");
   assert.equal(step?.summary, "The live page woke Claude");

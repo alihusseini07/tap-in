@@ -142,6 +142,52 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - Tests: marker on a plain shared prompt; no marker when a block shows; nothing when not shared.
   - Ali sees it in his own terminal.
 
+**Stage 2 results (Dec 11):** done; Ali tried the marker, asked for round 2 (below), and checked it in a real session.
+- **The line:** every shared host prompt shows "Tap In: sharing · stop with /tap-in:stop-sharing" (`SHARING_MARKER` in `hook.mjs`) instead of "Tap In is sharing this session: <link> · Stop with /tap-in:stop-sharing". The wording is the plan's recommendation; Ali didn't change it at the plan review.
+- **Left out** when the same prompt shows a note or answer block, which already names Tap In's live page. A woken turn's prompt (#78) is a `<task-notification>`, recorded as a notice, so it never had the line; a test now pins that its blocks come without the marker.
+- **The link** still shows at `/tap-in:collaborate`. Run again while sharing, it calls `start`, gets the same live link and shows the full sharing message.
+- **Tests:** `hook.test.mjs` (the marker on a shared prompt and on `/tap-in:ask-teammate`; none under an answer block) and `listen.test.mjs` (none on a woken turn). 332 plugin tests pass; typecheck passes.
+- **Docs:** CLAUDE.md, `docs/plan.md` and `docs/claude-code-integration.md`.
+
+**Stage 2, round 2 (Ali, Dec 11): every Tap In message in the terminal is polished like the note and answer blocks.**
+- **Ali's direction:** the text under `/tap-in:collaborate`, `/ask-teammate` "and stuff like that" should look like the #78 blocks. The line under each prompt gets "a small pop of colour, not as strong".
+- **Previewed first** with a script printing every message, then changed after Ali's look:
+  - stopped sharing is light red, not grey;
+  - a viewer's answer to Claude's question says what they picked;
+  - lines wrap with the bar (below).
+- **`block` and `TONE` in `text.mjs`:** a bar on every line and a bold heading, one colour per meaning:
+  - green: sharing starts;
+  - blue: something to do (a brief's link, `/tap-in:connect`, whose `barred` it replaces);
+  - cyan: a viewer (notes, approvals);
+  - magenta: an answer (decisions, Claude's questions);
+  - yellow: something needs a look (server unreachable, a share the server ended, the guard, a note over 280 characters);
+  - light red: sharing stopped.
+- **Wrapping:** Ali saw a long line wrap without its bar. The hook now wraps each line itself at word edges, styling piece by piece so a colour never runs past a line, and never breaks a link.
+  - First at 72 characters. Ali: too much wrapping.
+  - Now to the host's terminal: `blockWidth()` reads its width from `/dev/tty` (the hook's stdin and stdout are pipes) and takes 8 off, between 40 and 160; 100 if there's no terminal. Checked under a pseudo-terminal with redirected stdin and stdout: 110 columns give 102. `TAP_IN_COLUMNS` pins it in tests.
+- **The marker:** a green `●`, "Tap In" in plain cyan, "sharing", then a dim "· stop with /tap-in:stop-sharing". No bar, nothing bold.
+- **What changed where:**
+  - `share.mjs`'s `sharingMessage` returns `{ host, claude }`: a block for the terminal and the old sentence for Claude's context, so no colour codes reach Claude. `tell()` takes both.
+  - `hook.mjs`: collaborate (started, already sharing, didn't start), stop sharing (stopped, nothing to stop, links may still open), resume, the server ending a share, a brief ready, the guard, and a long host note.
+  - `session-end.mjs`: the /clear and /resume notes.
+  - `gate.mjs`: a viewer's approval.
+  - `question.mjs`: "Question answered" with Q:, the pick in bold, and a note; with two or more viewers, each answer names its viewer.
+  - `answers.mjs`: notes and decision answers, same bytes as before, now wrapped.
+  - `account.mjs`: "Copied to your clipboard." moved to its own line, so the link keeps a line of its own whatever the wrapping.
+- **Consent prompts** (`askHost`, Ali, Dec 11: "super populated and hard to tell what's going on"):
+  - Claude Code draws the dialog: the tool's arguments (the whole brief), its yellow colour and "Hook … requires confirmation". Tap In writes only the reason.
+  - The reason is now one point a line: what happens, then "•" lines for who can do what, what's shared, that nobody is notified, and the host's note.
+  - Still plain text, since Claude Code colours it itself. Same for the "always" prompt.
+- **Left plain:**
+  - the fixed "the live page woke Claude" line, whose colour Claude Code strips (#78 Stage 7).
+- **Tests:**
+  - `text.test.mjs` (new, 6 tests): wrapping, the bar on each line, styles per line, NO_COLOR, and the tones.
+  - `blocks.mjs` (new): a test helper that reads a block back as plain text.
+  - The tests that pinned the old wording now check the blocks, Claude's plain copy, the marker's colours, and that a viewer's text can't start a line without its bar.
+  - A two-viewer question test.
+  - 341 plugin tests pass; typecheck and `validate:plugin` pass.
+- **Not checked yet:** #78 confirmed colour codes render in UserPromptSubmit's `systemMessage`. PostToolUse's (a brief, a viewer's approval, a question answered) and SessionStart's still need a check in a real session.
+
 ### Stage 3: Markdown in Claude's replies
 
 - **Goal:** replies render the safe subset; nothing hostile renders.

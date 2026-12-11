@@ -9,6 +9,7 @@
 // at a temp folder. All data is fake. Kept apart from hook.test.mjs.
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
+import { unwrap } from "./blocks.mjs";
 import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -275,7 +276,8 @@ test("a viewer's Approve allows the call; PostToolUse closes the card and tells 
   const post = await runHook("PostToolUse", e.post);
   assert.deepEqual(closes(), ["ran"]);
   assert.equal(requests.find((q) => q.close === "ran")?.duration_ms, 5, "sends how long the call ran");
-  assert.match(JSON.parse(post.stdout).systemMessage, /Tap In: Noor approved this from the live page\./);
+  // #80: a cyan block, like a viewer's note.
+  assert.equal(unwrap(JSON.parse(post.stdout).systemMessage), "Noor · approved this on Tap In's live page");
   assert.deepEqual(notes(), [], "the note is gone");
 });
 
@@ -308,7 +310,7 @@ test("the host's Yes came first, then a viewer answered: PostToolUse puts the re
   closeReplies = { ran: { status: "answered", answer: "approve", note: null, answered_by: null, closed_reason: "terminal" } };
   const post = await runHook("PostToolUse", e.post);
   assert.deepEqual(closes(), ["ran"], "the note survived the deny, so the card is closed");
-  assert.doesNotMatch(post.stdout, /approved this from the live page/, "the host approved it, not Noor");
+  assert.doesNotMatch(post.stdout, /approved this on Tap In's live page/, "the host approved it, not Noor");
   assert.deepEqual(notes(), []);
 });
 

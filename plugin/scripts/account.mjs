@@ -38,7 +38,7 @@ import {
   writeShare,
 } from "./share.mjs";
 // Colour as #78 colours notes and answers (Ali, Dec 10); untrusted names made terminal-safe.
-import { styled, viewerName } from "./text.mjs";
+import { TONE, block, bold, dim, viewerName } from "./text.mjs";
 
 /** The server's code: XXXX-XXXX from 32 unambiguous characters. */
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
@@ -76,15 +76,9 @@ export function copyToClipboard(/** @type {string} */ text) {
   return false;
 }
 
-/** A block of lines behind a coloured bar, with a bold coloured heading first. */
-function barred(/** @type {string} */ colour, /** @type {string} */ heading, /** @type {string[]} */ lines) {
-  const bar = styled(`1;${colour}`, "▌");
-  return [`\n${bar} ${styled(`1;${colour}`, heading)}`, ...lines.map((line) => `${bar} ${line}`)].join("\n");
-}
-
-/** Blue: something for the host to do. Green: done. */
-const TO_DO = "94";
-const DONE = "92";
+/** Blue: something for the host to do. Green: done. (#80: text.mjs's block and TONE.) */
+const TO_DO = TONE.todo;
+const DONE = TONE.on;
 
 /** The platform the server accepts, for the host's list of linked laptops. */
 export function platformName(/** @type {string} */ platform = process.platform) {
@@ -130,9 +124,11 @@ export async function connectCommand(sessionId, event, words) {
   saveDeviceKey(key);
   const copied = copyToClipboard(url);
   // The link on its own line, bold, so it stands out and the terminal can open it (Ali, Dec 10).
-  const message = barred(TO_DO, "Tap In · Connect this Claude Code to your account", [
-    `${styled("1;97", url)}${copied ? `  ${styled("2", "copied to your clipboard")}` : ""}`,
-    `Open it, check the page shows the code ${styled("1;97", code)}, then approve.`,
+  const message = block(TO_DO, "Tap In · Connect this Claude Code to your account", [
+    [bold(url)],
+    // #80: its own line, so the link keeps one of its own whatever the wrapping.
+    ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+    ["Open it, check the page shows the code ", bold(code), ", then approve."],
     `It works for 10 minutes; don't share it. Until you approve, sessions you share aren't tied to your account.${
       replaced ? " This replaces this Claude Code's earlier link." : ""
     }`,
@@ -171,8 +167,8 @@ async function claimCode(words) {
   const email = viewerName(sent.reply.email, 200);
   const who = [name, email && `(${email})`].filter(Boolean).join(" ") || "your Tap In account";
   return hostOnly(
-    barred(DONE, "Tap In · Claude Code is connected", [
-      `Linked to ${styled("1;97", who)}. Sessions you share from it show as that account's.`,
+    block(DONE, "Tap In · Claude Code is connected", [
+      ["Linked to ", bold(who), ". Sessions you share from it show as that account's."],
       "If that isn't your account, run /tap-in:connect again to link your own.",
     ]),
     "Tap In linked this Claude Code to the host's Tap In account; the account is named in the host's terminal. Tell the host it worked, without guessing who the account is.",

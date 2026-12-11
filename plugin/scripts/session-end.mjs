@@ -17,6 +17,7 @@ import { spawn } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { TONE, block, dim } from "./text.mjs";
 import { COMMAND_TIMEOUT_MS, deleteShare, liveShare, post, readShare, storedShareIds, tapInDir, writeShare } from "./share.mjs";
 
 /** The argument that makes hook.mjs finish pending stops instead of handling an event. */
@@ -100,10 +101,14 @@ export function sessionEnd(sessionId, event) {
 /** What the host is told after the conversation changes in the same process. */
 /** @type {Record<string, string>} */
 const SWITCH_NOTES = {
-  clear:
-    "Tap In stopped sharing because the conversation was cleared, and is turning its links off. Run /tap-in:collaborate to share the new one.",
-  resume:
-    "Tap In stopped sharing the conversation you switched away from, and is turning its links off. Run /tap-in:collaborate to share this one.",
+  clear: block(TONE.off, "Tap In stopped sharing because the conversation was cleared", [
+    "It's turning its links off.",
+    [dim("Run /tap-in:collaborate to share the new one.")],
+  ]),
+  resume: block(TONE.off, "Tap In stopped sharing the conversation you switched away from", [
+    "It's turning its links off.",
+    [dim("Run /tap-in:collaborate to share this one.")],
+  ]),
 };
 
 /** The notice key for this Claude Code process (CLAUDE_PID), or null. */

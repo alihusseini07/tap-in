@@ -27,6 +27,7 @@
 import { createHash } from "node:crypto";
 import { ASK_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
 import { cut, cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
+import { TONE, block } from "./text.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
 import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
@@ -380,5 +381,8 @@ export async function gateRan(sessionId, event, shared) {
     REQUEST_TIMEOUT_MS,
   );
   const viewer = viewerAnswer(r);
-  return viewer?.approve ? { systemMessage: `Tap In: ${viewer.by} approved this from the live page.` } : null;
+  // #80: a cyan block, like a viewer's note.
+  return viewer?.approve
+    ? { systemMessage: block(TONE.viewer, [{ text: viewer.by, code: `1;${TONE.viewer}` }, " · approved this on Tap In's live page"]) }
+    : null;
 }
