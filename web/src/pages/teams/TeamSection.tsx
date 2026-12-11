@@ -3,6 +3,7 @@ import { useEffect, useId, useState, type FormEvent } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import {
   cancelInvite,
+  deleteTeam,
   leaveTeam,
   pendingInvites,
   removeMember,
@@ -22,7 +23,7 @@ import InviteDialog from './InviteDialog.tsx'
 import Modal from './Modal.tsx'
 import RowMenu, { type MenuItem } from './RowMenu.tsx'
 
-type Asking = { kind: 'leave' } | { kind: 'remove'; member: Member } | { kind: 'cancel'; invite: PendingInvite }
+type Asking = { kind: 'leave' } | { kind: 'delete' } | { kind: 'remove'; member: Member } | { kind: 'cancel'; invite: PendingInvite }
 
 const memberName = (m: Member) => m.name ?? 'No name yet'
 
@@ -71,12 +72,14 @@ export default function TeamSection({
     const result =
       asking.kind === 'leave'
         ? await leaveTeam(client, team.id)
+        : asking.kind === 'delete'
+          ? await deleteTeam(client, team.id)
         : asking.kind === 'remove'
           ? await removeMember(client, team.id, asking.member.userId)
           : await cancelInvite(client, asking.invite.id)
     setBusy(false)
     if (!result.ok) {
-      setError(result.reason === 'not-owner' ? 'Only the team’s owner can remove members.' : "That didn't work. Check your connection and try again.")
+      setError(result.reason === 'not-owner' ? 'Only the team’s owner can do that.' : "That didn't work. Check your connection and try again.")
       return
     }
     setAsking(null)
@@ -85,7 +88,14 @@ export default function TeamSection({
   }
 
   const dialog =
-    asking?.kind === 'leave'
+    asking?.kind === 'delete'
+      ? {
+          title: `Delete ${team.name}?`,
+          body: 'Everyone is removed from it, its invite link stops working, and pending invites are cancelled. This can’t be undone.',
+          confirmLabel: busy ? 'Deleting…' : 'Delete team',
+          cancelLabel: 'Keep it',
+        }
+      : asking?.kind === 'leave'
       ? {
           title: `Leave ${team.name}?`,
           body:
@@ -131,10 +141,18 @@ export default function TeamSection({
             {me?.role ? ` · you’re ${me.role}` : ''}
           </p>
         </div>
-        <button type="button" className={`${primaryButton} inline-flex items-center gap-2`} onClick={() => setInviting(true)}>
-          <Icon name="plus" className="size-4" />
-          Invite
-        </button>
+        <div className="flex items-center gap-1">
+          <button type="button" className={`${primaryButton} inline-flex items-center gap-2`} onClick={() => setInviting(true)}>
+            <Icon name="plus" className="size-4" />
+            Invite
+          </button>
+          {team.mine && (
+            <RowMenu
+              label={`Options for ${team.name}`}
+              items={[{ label: 'Delete team', danger: true, onSelect: () => setAsking({ kind: 'delete' }) }]}
+            />
+          )}
+        </div>
       </div>
 
       <ul className="divide-y divide-border border-y border-border" aria-label={`Members of ${team.name}`}>

@@ -1,12 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { agreedVersion, NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
-import { Link } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import SetupSteps, { AgreeStep } from '../agree/SetupSteps.tsx'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
+import AccountTeams from './AccountTeams.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
@@ -40,27 +40,9 @@ export default function Account({
       )}
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} userId={account.userId} />
-      <Teams />
+      <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
-  )
-}
-
-/** #84: teams, on a page of their own. */
-function Teams() {
-  return (
-    <section aria-labelledby="teams-heading" className="space-y-3 py-8">
-      <h2 id="teams-heading" className="text-lg font-semibold text-brand-text">
-        Teams
-      </h2>
-      <p className="text-pretty text-muted">
-        Teammates can send each other live sessions and decisions by name from Claude Code. Make a team and invite them
-        with its link.
-      </p>
-      <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
-        Your teams
-      </Link>
-    </section>
   )
 }
 

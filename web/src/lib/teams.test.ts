@@ -5,6 +5,7 @@ import {
   answerInvitation,
   cancelInvite,
   createTeam,
+  deleteTeam,
   inviteByEmail,
   inviteInfo,
   inviteLink,
@@ -165,4 +166,14 @@ test('pendingInvites, cancelInvite, myInvitations, answerInvitation', async () =
   await answerInvitation(client, 'i2', true)
   await answerInvitation(client, 'i2', false)
   expect(calls.map((c) => c.fn)).toEqual(['cancel_invitation', 'accept_invitation', 'decline_invitation'])
+})
+
+test('deleteTeam: its call, and not the owner', async () => {
+  const { client, calls } = fakeClient()
+  expect(await deleteTeam(client, TEAM)).toEqual({ ok: true })
+  expect(calls).toEqual([{ fn: 'delete_team', args: { p_team_id: TEAM } }])
+  expect(await deleteTeam(fakeClient({ delete_team: { error: { code: '42501', message: 'x' } } }).client, TEAM)).toEqual({
+    ok: false,
+    reason: 'not-owner',
+  })
 })

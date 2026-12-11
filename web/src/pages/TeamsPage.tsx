@@ -225,7 +225,6 @@ function NewTeamDialog({
             name="team-name"
             autoComplete="off"
             maxLength={TEAM_NAME_MAX}
-            placeholder="e.g. Subkonshis"
             className={textInput}
             value={name}
             aria-invalid={error ? true : undefined}

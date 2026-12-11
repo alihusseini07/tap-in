@@ -280,6 +280,7 @@ Each runs with the owner's rights and checks the caller itself.
 | `team_invite_info(p_token)` | #84. For the join page: `{team_id, team_name, owner_name, member_count, already_member}`. No member names before joining. | `28000`; `P0002` unknown or reset invite |
 | `join_team(p_token)` | #84. Joins the invite's team, and returns its id. Joining again changes nothing. | `28000`; `P0002` unknown or reset invite |
 | `leave_team(p_team_id)` | #84. Leaves a team. The last member leaving deletes it; the owner leaving passes ownership to the longest-standing member. | `28000`; `P0002` no such team, or not a member |
+| `delete_team(p_team_id)` | #84 (Ali, Dec 11). The owner deletes the team, after a confirm on `/teams`: its members, invite link and email invites go with it; items already sent stay, with no team, until their links stop. | `28000`; `P0002` no such team, or not on it; `42501` not the owner |
 | `remove_member(p_team_id, p_user_id)` | #84. The owner removes a member. | `28000`; `P0002` not on the team; `42501` not the owner; `22023` the owner themselves (leave instead) |
 | `my_teams()` | #84. One row per member of each of the caller's teams: `team_id`, `team_name`, `team_created_at`, `user_id`, `display_name`, `role`, `joined_at`, `is_owner`, `is_me`. Names only, never emails. | `28000` |
 | `set_member_role(p_team_id, p_user_id, p_role)` | #84. Sets a member's role (trimmed; blank clears it): the member's own, or anyone's for the owner. | `28000`; `P0002` no such member; `42501` someone else's, not the owner; `23514` over 40 characters |

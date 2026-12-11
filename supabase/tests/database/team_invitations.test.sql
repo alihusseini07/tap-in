@@ -13,7 +13,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(44);
+select plan(50);
 
 select has_table('public', 'team_invitations', 'team_invitations exists');
 select has_column('public', 'team_members', 'role', 'team_members has a role');
@@ -190,6 +190,30 @@ set local role authenticated;
 select is((select count(*)::int from public.team_invitations_for((current_setting('test.team2')::json ->> 'team_id')::uuid)), 0,
   'nor in the team''s pending list');
 reset role;
+
+-- ---------------------------------------------------------------------------
+-- Deleting a team: the owner only
+-- ---------------------------------------------------------------------------
+
+select pg_temp.as_user('00000000-0000-4000-8000-000000000c05', false);
+set local role authenticated;
+select throws_ok(format('select public.delete_team(%L)', current_setting('test.team')::json ->> 'team_id'), 'P0002', null,
+  'someone not on the team cannot delete it');
+reset role;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000c04', false);
+set local role authenticated;
+select throws_ok(format('select public.delete_team(%L)', current_setting('test.team')::json ->> 'team_id'), '42501', null,
+  'a member who isn''t the owner cannot delete it');
+reset role;
+select pg_temp.as_user('00000000-0000-4000-8000-000000000c02', false);
+set local role authenticated;
+select lives_ok(format('select public.delete_team(%L)', current_setting('test.team')::json ->> 'team_id'), 'the owner deletes it');
+select is((select count(*)::int from public.my_teams() where team_name = 'Subkonshis (fake)'), 0, 'it''s gone from the owner''s teams');
+reset role;
+select is((select count(*)::int from public.team_members where team_id = (current_setting('test.team')::json ->> 'team_id')::uuid), 0,
+  'its members go with it');
+select is((select count(*)::int from public.team_invitations where team_id = (current_setting('test.team')::json ->> 'team_id')::uuid), 0,
+  'and its invites');
 
 select * from finish();
 rollback;

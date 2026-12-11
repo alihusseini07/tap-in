@@ -159,6 +159,16 @@ export async function leaveTeam(client: Client, teamId: string): Promise<Result<
   }
 }
 
+/** The owner deletes the team: its members, links and invites go with it. */
+export async function deleteTeam(client: Client, teamId: string): Promise<Result<object>> {
+  try {
+    const { error } = await client.rpc('delete_team', { p_team_id: teamId })
+    return error ? { ok: false, reason: failure(error) } : { ok: true }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
 /** The owner removes a member. */
 export async function removeMember(client: Client, teamId: string, userId: string): Promise<Result<object>> {
   try {
