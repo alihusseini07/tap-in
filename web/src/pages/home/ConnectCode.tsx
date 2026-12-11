@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { createDeviceCode, listDevices } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
+import CommandBox from './CommandBox.tsx'
 import { primaryButton, quietButton, secondaryButton } from './styles.ts'
 
 /** How often to look for the newly linked Claude Code while a code is shown. */
@@ -19,6 +20,8 @@ type View =
  * Claude Code section (Ali, Dec 10): a one-time code to type as
  * /tap-in:connect <code>, made as soon as the panel opens. While it's shown,
  * the page looks for the new Claude Code and says when it's connected.
+ * Without `onClose` (#98's setup steps) it has no Cancel or Done: the steps
+ * move on by themselves once it's connected.
  */
 export default function ConnectCode({
   client,
@@ -28,13 +31,11 @@ export default function ConnectCode({
   client: SupabaseClient<Database>
   /** A new Claude Code was linked: the list should load again. */
   onConnected: () => void
-  onClose: () => void
+  onClose?: () => void
 }) {
   const [view, setView] = useState<View>({ step: 'making' })
-  const [copied, setCopied] = useState(false)
-  // Copy failed (no clipboard access): say so, and select the command instead.
-  const [copyFailed, setCopyFailed] = useState(false)
-  const commandText = useRef<HTMLElement>(null)
+  // A new code gets a fresh Copy button.
+  const [made, setMade] = useState(0)
   const result = useRef<HTMLParagraphElement>(null)
   // Only the newest request's code is shown: a new code replaces the old one
   // on the server, so an older reply arriving late must be ignored.
@@ -115,41 +116,10 @@ export default function ConnectCode({
   }
 
   if (view.step === 'shown') {
-    const command = `/tap-in:connect ${view.code}`
     return (
       <div className={panel}>
         <p className="font-medium">In Claude Code, type:</p>
-        <div className="flex items-center gap-2 rounded-control bg-fill py-1 pr-1 pl-3">
-          <code ref={commandText} className="min-w-0 flex-1 font-mono text-base break-words select-all">
-            {command}
-          </code>
-          <button
-            type="button"
-            className={quietButton}
-            onClick={() => {
-              const fail = () => {
-                setCopyFailed(true)
-                const text = commandText.current
-                if (text) window.getSelection()?.selectAllChildren(text)
-              }
-              if (!navigator.clipboard) return fail()
-              navigator.clipboard.writeText(command).then(() => {
-                setCopied(true)
-                setCopyFailed(false)
-              }, fail)
-            }}
-          >
-            {copied ? 'Copied' : 'Copy'}
-          </button>
-          <span role="status" className="sr-only">
-            {copied ? 'Copied the command.' : ''}
-          </span>
-        </div>
-        {copyFailed && (
-          <p role="alert" className="text-sm font-medium text-danger-text">
-            Couldn't copy it here. The command is selected: copy it with your keyboard.
-          </p>
-        )}
+        <CommandBox key={made} command={`/tap-in:connect ${view.code}`} />
         <p className="text-sm text-pretty text-muted">
           The code works once, for 10 minutes. Only type it into your own Claude Code: it links that Claude Code to this
           account.
@@ -159,9 +129,11 @@ export default function ConnectCode({
             <span aria-hidden className="size-2 rounded-full bg-attention motion-safe:animate-pulse" />
             Waiting for Claude Code…
           </p>
-          <button type="button" className={quietButton} onClick={onClose}>
-            Cancel
-          </button>
+          {onClose && (
+            <button type="button" className={quietButton} onClick={onClose}>
+              Cancel
+            </button>
+          )}
         </div>
       </div>
     )
@@ -174,9 +146,11 @@ export default function ConnectCode({
           <span aria-hidden className="size-2 rounded-full bg-success" />
           Connected. It's in the list above.
         </p>
-        <button type="button" className={secondaryButton} onClick={onClose}>
-          Done
-        </button>
+        {onClose && (
+          <button type="button" className={secondaryButton} onClick={onClose}>
+            Done
+          </button>
+        )}
       </div>
     )
   }
@@ -197,15 +171,17 @@ export default function ConnectCode({
           className={primaryButton}
           onClick={() => {
             setView({ step: 'making' })
-            setCopied(false)
+            setMade((n) => n + 1)
             void make()
           }}
         >
           Get a new code
         </button>
-        <button type="button" className={quietButton} onClick={onClose}>
-          Cancel
-        </button>
+        {onClose && (
+          <button type="button" className={quietButton} onClick={onClose}>
+            Cancel
+          </button>
+        )}
       </div>
     </div>
   )

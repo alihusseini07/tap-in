@@ -36,7 +36,14 @@ function lastUsed(iso: string, now = new Date()): string {
  * The account's linked Claude Code (#59), each with when it was linked and
  * last used, and a Disconnect that asks in a pop-up first (Ali, Dec 10).
  */
-export default function Devices({ client }: { client: SupabaseClient<Database> }) {
+export default function Devices({
+  client,
+  onLoaded,
+}: {
+  client: SupabaseClient<Database>
+  /** How many are linked, each time the list loads, or null if it couldn't load (#98: none shows the setup steps instead). */
+  onLoaded?: (count: number | null) => void
+}) {
   const [devices, setDevices] = useState<Device[] | null | undefined>(undefined)
   const [confirming, setConfirming] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -47,12 +54,16 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
   useEffect(() => {
     let live = true
     void listDevices(client).then((list) => {
-      if (live) setDevices(list)
+      if (!live) return
+      // Before setDevices, in the same batch: the page can swap this list
+      // for the setup steps without the empty line flashing first.
+      onLoaded?.(list ? list.length : null)
+      setDevices(list)
     })
     return () => {
       live = false
     }
-  }, [client, loads])
+  }, [client, loads, onLoaded])
   const load = () => setLoads((n) => n + 1)
 
   const disconnect = async (id: string) => {

@@ -276,3 +276,35 @@ export async function createDeviceCode(
     return { ok: false, reason: 'failed' }
   }
 }
+
+// Agreeing to "What Tap In does" (#98): the account records which version of
+// the Agree page it agreed to (`agreements`, `agree_to_terms`). The page's
+// version is whatTapInDoes.ts's; the pages ask again when theirs is newer.
+
+/** The version of the Agree page the account agreed to, or null if it never did. */
+export async function agreedVersion(client: Client): Promise<{ ok: true; version: number | null } | { ok: false }> {
+  try {
+    const { data, error } = await client.from('agreements').select('terms_version').maybeSingle()
+    if (error) return { ok: false }
+    return { ok: true, version: data?.terms_version ?? null }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/**
+ * Agrees to `version` of the Agree page. Returns the version now stored: the
+ * server keeps the highest one agreed, so a stale tab can't lower it.
+ */
+export async function agreeToTerms(
+  client: Client,
+  version: number,
+): Promise<{ ok: true; version: number } | { ok: false; reason: 'signed-out' | 'failed' }> {
+  try {
+    const { data, error } = await client.rpc('agree_to_terms', { p_version: version })
+    if (error) return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
+    return typeof data?.terms_version === 'number' ? { ok: true, version: data.terms_version } : { ok: false, reason: 'failed' }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
