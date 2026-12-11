@@ -277,7 +277,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **The favicon (Ali, Dec 11, added to this stage):** the deployed site served #89's new icon, but at the old icon's address, so browsers that had seen the site kept the old one. `web/index.html` now links `/favicon.svg?v=2` and `/apple-touch-icon.png?v=2`, with a comment to bump it with the icons. Checked: the build links them, and the dev server serves them.
 - **Whole-change `/clean-ui review`:** the three page changes together on a fresh `demo` session, at desktop width with a new ask: the Markdown reply, approval cards, the banner ("· 3 more waiting", the time limit), Answer into the panel's "What it does". No new findings beyond the per-stage reviews, all fixed. (Phone width and both themes were checked in Stages 1, 3 and 4.)
 - **Docs:** CLAUDE.md's status line; `docs/plan.md` (a new ask's banner, not the panel opening).
-- **Waiting on Ali:** the check on the hosted stack from a phone and a desktop browser (manual steps 1 and 2).
+- **Ali's check:** done ("I already walked thru everything").
+- **Merged `main` (Dec 11):** brought in #98 (onboarding, and the "What Tap In does" page accounts agree to). One conflict, CLAUDE.md's status line: kept both.
+  - #98's rule: raise the page's version when a change adds to what the plugin sends. #80 sends Claude's description of a gated Bash command, so `whatTapInDoes.ts` says so (and that Tap In asks Claude to word it), and `TERMS_VERSION` goes to 2 with a line in `CHANGES`. Every account is asked to agree again.
+  - `SignInPage.test.tsx` pinned "agreed" as version 1; it now uses `TERMS_VERSION`.
 
 ## Tests first
 
