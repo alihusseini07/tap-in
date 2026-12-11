@@ -18,10 +18,13 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact } from "./redact.mjs";
-import { ASK_TOOL, SET_PROMPT_TOOL } from "./share.mjs";
+import { ASK_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
+import { cut, cutBlock, str } from "./text.mjs";
+
+// The text helpers live in text.mjs (#59), re-exported for this file's callers.
+export { cut, cutBlock, str };
 
 /** Longest summary or result sent (the table allows 500). */
-const MAX_LINE = 200;
 /** Longest prompt, output or error text sent as content. */
 const MAX_CONTENT = 4000;
 /** Longest reply sent as content (the table allows 10,000). */
@@ -43,23 +46,6 @@ function tildeHome(/** @type {string} */ text) {
   return text.replace(new RegExp(String.raw`${escaped}(?=$|[/\s"'\x60:;,)\]])`, "g"), "~");
 }
 
-/** A trimmed string field, or null. */
-export function str(/** @type {unknown} */ value) {
-  return typeof value === "string" && value.trim() ? value.trim() : null;
-}
-
-/** Cut to `max` characters on one line, ending with an ellipsis when cut. */
-export function cut(/** @type {string} */ text, max = MAX_LINE) {
-  const line = text.replace(/\s+/g, " ").trim();
-  return line.length > max ? `${line.slice(0, max - 1)}…` : line;
-}
-
-/** Cut to `max` characters, keeping line breaks, ending with an ellipsis when cut. */
-export function cutBlock(/** @type {string} */ text, /** @type {number} */ max) {
-  const block = text.trim();
-  return block.length > max ? `${block.slice(0, max - 1)}…` : block;
-}
-
 /**
  * Turns raw event text into text safe to send. Returns null for nothing, and
  * in "fail closed" mode (no redactor), where every event value is dropped.
@@ -68,15 +54,21 @@ export function cutBlock(/** @type {string} */ text, /** @type {number} */ max) 
 
 /**
  * The redactor for one event: patterns plus the values it can see locally
- * (the project's .env files and secret-named environment variables), loaded
- * the first time it's needed.
+ * (the project's .env files, secret-named environment variables, and #59's
+ * device key), loaded the first time it's needed.
  * @param {Record<string, unknown>} event
  * @returns {(text: string) => string}
  */
 function redactorFor(event) {
   /** @type {string[] | null} */
   let known = null;
-  return (text) => redact(text, (known ??= knownValues(projectDir(event.cwd), process.env)));
+  return (text) => redact(text, (known ??= withDeviceKey(knownValues(projectDir(event.cwd), process.env))));
+}
+
+/** #59: the device key is hidden wherever it shows up, like a .env value. */
+function withDeviceKey(/** @type {string[]} */ known) {
+  const key = readDeviceKey();
+  return key ? [...known, key] : known;
 }
 
 /**

@@ -105,9 +105,9 @@ Extra fields we saw per event (tested):
 | SessionEnd (#43) | Stop a shared session's share when the host quits, clears or switches away: mark it stop-pending, and hand the server call to a detached process, so the hook exits at once. Sends nothing for a session that wasn't shared. |
 | Stop | Close the main agent's steps still running (#5). Post Claude's final reply for the turn (`last_assistant_message`), redacted, as a `reply` step (#6). Return pending answers and steers as `additionalContext`, which keeps the turn going so Claude acts on them (#10, #14). Delete `/tap-in:ask-teammate`'s command file at the end of its turn (#11). Waiting when Claude is blocked is #18. |
 
-Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt, and `/tap-in:ask-teammate`'s local command file (#11).
+Nothing is sent anywhere until sharing starts: the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8). Until then, every hook exits at once, except for `ask_teammate`'s local call file and forced prompt, `/tap-in:ask-teammate`'s local command file (#11), and `/tap-in:connect` (#59), which links this Claude Code to the host's account and is the one command that calls the server before sharing.
 
-**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4), and sees `/tap-in:ask-teammate` (#11). See "How `/collaborate` starts sharing" below.
+**UserPromptSubmit also runs `/tap-in:collaborate` and `/tap-in:stop-sharing`** (#4), and `/tap-in:connect` (#59), and sees `/tap-in:ask-teammate` (#11). `/tap-in:connect`'s link and code go only into the host's line (`systemMessage`), never `additionalContext`. Its prompt is never sent as a step, and while shared that turn's reply isn't sent either. In `-p` runs the host's line isn't printed, so linking from the terminal needs an interactive session. See "How `/collaborate` starts sharing" below.
 
 **Showing actions live.** PreToolUse fires before each tool runs and carries `tool_name` and `tool_input`. That's enough to show a plain line such as:
 

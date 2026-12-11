@@ -17,7 +17,7 @@ create extension if not exists pgtap with schema extensions;
 
 select plan(29);
 
-select has_function('public', 'start_sharing', array['text', 'text', 'jsonb'], 'start_sharing takes the skill list');
+select has_function('public', 'start_sharing', array['text', 'text', 'jsonb', 'uuid'], 'start_sharing takes the skill list (and, since #59, the host)');
 select hasnt_function('public', 'start_sharing', array['text', 'text'], 'the old start_sharing is gone');
 select has_function('public', 'send_steer', array['uuid', 'text', 'text'], 'send_steer takes a skill');
 select hasnt_function('public', 'send_steer', array['uuid', 'text'], 'the old send_steer is gone');

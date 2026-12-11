@@ -24,6 +24,10 @@
 //   docs/plans/2026-12-09-11-ask-teammate-command.md): the hook keeps the
 //   command's turn and the host's words locally; an ask_teammate call in that
 //   turn is marked as the host's, with their note, for the MCP server.
+// - /tap-in:connect (#59; plan: docs/plans/2026-12-10-59-accounts.md): links
+//   this Claude Code to the host's Tap In account (account.mjs). The one
+//   command that calls the server before sharing starts; its link and code go
+//   only to the host's terminal, and its prompt is never sent as a step.
 // - While shared, each event sends only the step that stepFor (steps.mjs)
 //   builds from an allowed list of fields, with secrets redacted on the
 //   laptop (redact.mjs, #6): a one-line summary, a count-only result, ids,
@@ -95,6 +99,7 @@ import {
   writeNotice,
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
+import { connectCommand } from "./account.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
 import { stepFor } from "./steps.mjs";
@@ -125,6 +130,8 @@ const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
 /** #11: the host's words after the command are their note. */
 const ASK_TEAMMATE = /^\s*\/tap-in:ask-teammate(?:\s+|$)([\s\S]*)$/;
+/** #59: link this Claude Code to the host's account; a code after it comes from the web page. */
+const CONNECT = /^\s*\/tap-in:connect(?:\s+|$)([\s\S]*)$/;
 
 /** @returns {Promise<string>} */
 function readStdin(/** @type {number} */ timeoutMs) {
@@ -186,7 +193,7 @@ async function startSharing(sessionId, event) {
       "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
     );
   }
-  return tell("UserPromptSubmit", sharingMessage(url));
+  return tell("UserPromptSubmit", sharingMessage(url, liveShare(sessionId)));
 }
 
 /**
@@ -299,7 +306,7 @@ function tapInTool(sessionId, name, event) {
     if (name !== "PostToolUse" || !sent || !briefUrl) return null;
     const lines = [];
     const sessionUrl = httpUrl(sent.session_url);
-    if (sessionUrl) lines.push(sharingMessage(sessionUrl));
+    if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)));
     // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
     lines.push(`Tap In: brief ready for ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}. Send them this link: ${briefUrl}`);
     return { systemMessage: lines.join("\n") };
@@ -434,7 +441,7 @@ function mergeOutputs(first, second) {
 }
 
 /**
- * UserPromptSubmit: the three commands, or a normal prompt.
+ * UserPromptSubmit: the four commands, or a normal prompt.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
@@ -442,6 +449,9 @@ async function promptOutput(sessionId, event) {
   if (typeof event.prompt === "string") {
     if (COLLABORATE.test(event.prompt)) return startSharing(sessionId, event);
     if (STOP_SHARING.test(event.prompt)) return stopSharing(sessionId);
+    // #59: never sent as a step, even while shared: it can carry a code.
+    const connect = CONNECT.exec(event.prompt);
+    if (connect) return connectCommand(sessionId, event, connect[1] ?? "");
     const ask = ASK_TEAMMATE.exec(event.prompt);
     if (ask) return mergeOutputs(askCommand(sessionId, event, ask[1] ?? ""), await eventOutput(sessionId, "UserPromptSubmit", event));
   }

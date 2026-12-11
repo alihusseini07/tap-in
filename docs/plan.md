@@ -28,12 +28,12 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 **Also decided Dec 8 (Ali, during #3):**
 
 - **A decision link opens the whole session.** The brief still shows only what the decision needs, but the teammate can open the live session from it and steer the host's Claude for more context.
-- **Teammates never log in.** The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined only through it, so stopping sharing revokes every link for the session.
+- **Teammates never log in.** (Changed Dec 10, #59: links still work with no login, and an account is optional; see below.) The page signs in anonymously and joins with the link's token; row-level security and Realtime then show only sessions joined through a live link. Revoking a link cuts off everyone who joined only through it, so stopping sharing revokes every link for the session.
 - **Only our Edge Function writes to the database.** Browsers answer and steer through two narrow functions. A plugin password was too much for #3; #4 decided the plugin sends no secret (below).
 
 **Also decided Dec 8 (Ali, during #4):**
 
-- **The plugin sends no secret.** Claude's random `session_id` is the proof. Accepted risk: anyone who finds the function URL can create junk sessions, but can't reach anyone's session.
+- **The plugin sends no secret.** Claude's random `session_id` is the proof. Accepted risk: anyone who finds the function URL can create junk sessions, but can't reach anyone's session. (One exception since #59, Dec 10: a Claude Code linked to an account sends its device key when sharing starts, so the session records whose it is. `session_id` is still the proof of which session it is.)
 - **The UserPromptSubmit hook starts and stops sharing.** It sees the host's `/tap-in:collaborate` before the skill runs. Claude can't trigger it, and no permission rules are needed.
 - **`/tap-in:stop-sharing` stops sharing:** it revokes every link and ends the session.
 - **While sharing, every prompt shows a one-line reminder** with the link.
@@ -99,7 +99,14 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - A visually rich experience for someone coming in. #50 addresses this: the live chat with the decision panel, in light and dark.
 - Managing multiple sessions.
 
-Slack DM delivery (#23) covers part of the notifications point. The dashboard and multi-session management are their own milestone, not a stretch goal (Ali, Dec 9): **M6 · Dashboard + accounts** (#62), with optional accounts (#59), the dashboard (#60) and managing several sessions (#61). Accounts change the "Teammates never log in" rule, so #59 decides that first.
+Slack DM delivery (#23) covers part of the notifications point. The dashboard and multi-session management are their own milestone, not a stretch goal (Ali, Dec 9): **M6 · Dashboard + accounts** (#62), with optional accounts (#59), teams and sending a session or decision to someone by name (#84), the dashboard (#60) and managing several sessions (#61).
+
+**Accounts (Ali, Dec 10, #59):**
+
+- **Links still work with no login.** An account is optional: it's for being the same person across browsers and sessions (the dashboard, teams, asks sent by name). "Teammates never log in" is now "links work without logging in; accounts are optional".
+- **Sign in with an email code** (Supabase Auth, no passwords). The email also has a link, but the code signs in the same tab, so the sessions that browser joined come along. Hosted sign-in emails go through custom SMTP: the built-in sender only reaches the Supabase organization's members, at 2 an hour.
+- **Link Claude Code to the account,** like usage-pilot links a laptop to a profile, either way round. `/tap-in:connect` shows a link and a code to approve on the page. Or the page gives a code to type as `/tap-in:connect <code>`. Then the host's shared sessions are theirs: their name as the host, and their account can open them while their links are live.
+- **Team invites (#84) are links only,** with no invite emails.
 
 ## The idea
 

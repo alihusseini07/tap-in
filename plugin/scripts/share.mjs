@@ -14,11 +14,16 @@
 //   can mark an ask_teammate call in that turn as the host's.
 // - settings.json (#8): when Tap In forces the host's permission prompt for
 //   ask_teammate ("start" or "always").
+// - device.json (#59): the device key that links this Claude Code to the
+//   host's Tap In account, made by /tap-in:connect. The server keeps only
+//   its hash; `start` sends it so the session records its host.
 
+import { randomBytes } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { redact } from "./redact.mjs";
+import { viewerName } from "./text.mjs";
 
 /** Longest starting or stopping may take (the first call can be a cold start). */
 export const COMMAND_TIMEOUT_MS = 6000;
@@ -41,8 +46,10 @@ export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
  * stopped here but the server hasn't confirmed the links are off yet: nothing
  * more is sent, and /tap-in:stop-sharing retries it. `command_prompt_id` is
  * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
- * link) isn't sent.
- * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string }} Share
+ * link) isn't sent, nor (#59) a /tap-in:connect turn's while shared.
+ * `linked` (#59): the server found this Claude Code's account when sharing
+ * started; `host_name` is that account's name, if it has one.
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -83,7 +90,7 @@ export function storedShareIds() {
 }
 
 /** A private file in a private folder under tapInDir(). */
-function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
+export function writePrivate(/** @type {string} */ path, /** @type {unknown} */ data) {
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
   writeFileSync(path, JSON.stringify(data), { mode: 0o600 });
 }
@@ -111,13 +118,13 @@ export function serverUrl() {
 }
 
 /**
- * POST one request to the Edge Function. Returns its JSON reply, or null if
- * the server is unreachable, slow, or says no.
+ * POST one request, keeping the HTTP status (#59: a 404 means "unknown code",
+ * not "server down"). Null if the server is unreachable or slow.
  * @param {Record<string, unknown>} body
  * @param {number} timeoutMs
- * @returns {Promise<Record<string, unknown> | null>}
+ * @returns {Promise<{ status: number, reply: Record<string, unknown> | null } | null>}
  */
-export async function post(body, timeoutMs) {
+export async function postStatus(body, timeoutMs) {
   try {
     const res = await fetch(serverUrl(), {
       method: "POST",
@@ -125,12 +132,23 @@ export async function post(body, timeoutMs) {
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(timeoutMs),
     });
-    if (!res.ok) return null;
-    const reply = await res.json();
-    return reply !== null && typeof reply === "object" ? reply : null;
+    const reply = await res.json().catch(() => null);
+    return { status: res.status, reply: reply !== null && typeof reply === "object" ? reply : null };
   } catch {
     return null;
   }
+}
+
+/**
+ * POST one request to the Edge Function. Returns its JSON reply, or null if
+ * the server is unreachable, slow, or says no (anything but a 2xx).
+ * @param {Record<string, unknown>} body
+ * @param {number} timeoutMs
+ * @returns {Promise<Record<string, unknown> | null>}
+ */
+export async function post(body, timeoutMs) {
+  const sent = await postStatus(body, timeoutMs);
+  return sent && sent.status >= 200 && sent.status < 300 ? sent.reply : null;
 }
 
 /**
@@ -165,12 +183,22 @@ export function httpUrl(/** @type {unknown} */ value) {
  */
 export async function startShare(sessionId, cwd, { promptId, skills = [] } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
-  const reply = await post({ action: "start", session_id: sessionId, project, skills }, COMMAND_TIMEOUT_MS);
+  // #59: a linked Claude Code says whose session it is.
+  const deviceKey = readDeviceKey() ?? undefined;
+  const reply = await post(
+    { action: "start", session_id: sessionId, project, skills, device_key: deviceKey },
+    COMMAND_TIMEOUT_MS,
+  );
   const url = httpUrl(reply?.url);
   if (!url) return null;
   /** @type {Share} */
   const share = { url, started_at: new Date().toISOString() };
   if (promptId !== undefined) share.command_prompt_id = promptId;
+  if (deviceKey && reply?.linked === true) {
+    share.linked = true;
+    const name = viewerName(reply.host_name, 60);
+    if (name) share.host_name = name;
+  }
   writeShare(sessionId, share);
   return url;
 }
@@ -197,9 +225,47 @@ export function viewersCan() {
 export const SHARED_WHAT =
   "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
 
-/** What the host is told when sharing starts, by /collaborate or ask_teammate. */
-export function sharingMessage(/** @type {string} */ url) {
-  return `Tap In is sharing this session. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+/**
+ * What the host is told when sharing starts, by /collaborate or ask_teammate.
+ * A linked Claude Code (#59) names the account it shares as, so a laptop
+ * linked to the wrong account shows at once.
+ * @param {string} url
+ * @param {Share | null} [share] the stored share, for the account
+ */
+export function sharingMessage(url, share) {
+  const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
+  return `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`;
+}
+
+// ---------------------------------------------------------------------------
+// The device key (#59)
+// ---------------------------------------------------------------------------
+
+/** 32 random bytes, base64url: what the Edge Function accepts. */
+const DEVICE_KEY = /^[A-Za-z0-9_-]{43}$/;
+
+function devicePath() {
+  return join(tapInDir(), "device.json");
+}
+
+/** This Claude Code's device key, or null when /tap-in:connect never ran. */
+export function readDeviceKey() {
+  try {
+    const key = JSON.parse(readFileSync(devicePath(), "utf8"))?.key;
+    return typeof key === "string" && DEVICE_KEY.test(key) ? key : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A new device key, not yet stored (saveDeviceKey keeps it once the server took it). */
+export function newDeviceKey() {
+  return randomBytes(32).toString("base64url");
+}
+
+/** Keeps `key` as this Claude Code's device key (0600), replacing any earlier one. */
+export function saveDeviceKey(/** @type {string} */ key) {
+  writePrivate(devicePath(), { key, created_at: new Date().toISOString() });
 }
 
 // ---------------------------------------------------------------------------
