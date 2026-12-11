@@ -1,0 +1,171 @@
+# Plan — Live page polish from the phone test
+
+**Ticket:** [#80 Live page polish from the phone test: Markdown replies, quieter terminal lines, richer approvals, panel opens for new asks](https://github.com/alihusseini07/tap-in/issues/80) · **Milestone:** M5 · **Branch:** `feat/live-page-polish`
+
+> Ali's phone test of the hosted stack (#32, Dec 10) worked end to end, but four things made it harder to use. Claude's replies show raw Markdown. Every host prompt gets a long Tap In line with the link. A gated command's approval card says only "Hard to undo", not what the command does. And a new approval or decision only shows as a card in the timeline, so viewers have to find it before they can answer. This change fixes all four. Three are on the page, through `clean-ui`. Two touch the plugin: the reminder, and the approval's new field, which is Claude's own Bash `description`, redacted. The server takes the brief as free JSON, so nothing under `supabase/` changes.
+
+## Success criteria
+
+1. Each of the four is shown on the hosted stack, from a phone and a desktop browser (the issue's "Done when").
+2. Claude's replies render a safe Markdown subset: paragraphs, bold, italic, inline code, code blocks, lists and `http(s)` links. Raw HTML, `javascript:` and other links, and images never render as such. Tests cover the hostile cases: `<script>`, `javascript:` links, image tags, a fence cut off by the reply's length limit, and `[REDACTED]` staying literal.
+3. While shared, a host prompt shows a short Tap In marker instead of the link line. The host can always tell the session is shared, and `/tap-in:collaborate` still shows the link.
+4. A gated Bash command's approval card shows "What it does", in Claude's words, above the command. It's redacted like every other field, fails closed the same way, and has tests. Write and Edit still show the path only.
+5. A new approval, decision or question brings the panel up (desktop) or an "Answer" banner (phone). It doesn't steal focus from a note being typed, is announced to screen readers, and is easy to close.
+6. `npm test`, `npm run typecheck`, `npm run lint` and `npm run build` pass. `/clean-ui review` runs on each UI stage and once across the whole change.
+
+## Approach
+
+### 1. Markdown in Claude's replies (`web/`)
+
+Only Claude's replies (`StepItem.tsx`'s `Reply`) change. Host prompts and viewers' notes stay plain text: people type them, and a stray `*` or `_` shouldn't restyle what someone wrote. Bash output stays in its `<pre>`.
+
+- **Renderer (recommended): `react-markdown` with `remark-gfm`, no `rehype-raw`.**
+  - It builds React elements, never `innerHTML`, so "never HTML" holds by construction.
+  - It handles what a hand-rolled parser gets wrong: nested lists, emphasis rules, and tables, which Claude uses often.
+  - The cost is about 45 kB gzipped and a dozen transitive packages.
+  - The alternative is a ~200-line renderer of our own with no dependencies, covering only the issue's subset. That is also fine for the demo, but edge cases are ours to find.
+- **Locked down, whatever the library's defaults** (each pinned by a test):
+  - **Raw HTML** shows as literal text: a small remark step turns `html` nodes into text. That way a quoted `<div>` isn't silently dropped either.
+  - **Links:** `urlTransform` keeps only `http:` and `https:`. Anything else (`javascript:`, `data:`, relative links) renders as plain text. Links open with `target="_blank" rel="noopener noreferrer"` and use `text-brand-text`.
+  - **Images** never become `<img>` (a remote image is a tracker). `![alt](url)` shows as its alt text, or as a link if the URL is `http(s)`.
+  - **Headings** render as a bold paragraph line, not large type, which suits a chat. **Tables** render small, with soft row lines, scrolling sideways on phones. **Strikethrough** comes with gfm.
+  - **Code:** inline code uses the house `rounded-md` chip in Geist Mono. Code blocks reuse the existing `<pre>` style from `parts.tsx`, with no syntax colouring.
+- **Cut replies:** `steps.mjs` cuts a reply at `MAX_REPLY` and adds `…`, so a reply can end inside an open code fence. CommonMark closes an open fence at the end of the text, so the rest renders as code. A test pins that.
+- **Where:** `web/src/lib/markdown.tsx` (the configured renderer and its components) with `markdown.test.tsx`; `Reply` uses it.
+
+### 2. A quieter reminder in the terminal (plugin)
+
+- **What's left to change:** the issue quotes a note line, "Tap In: Ali (Phone) sent Claude a note: …". #78's Stage 7 already replaced it (Dec 10) with the coloured note and answer blocks Ali approved. So only the reminder at `hook.mjs:510` remains: "Tap In is sharing this session: <link> · Stop with /tap-in:stop-sharing", on every host prompt.
+- **Proposed** (wording is Ali's call, see Questions):
+  - the reminder becomes "Tap In: sharing · stop with /tap-in:stop-sharing";
+  - it's left out when a note or answer block shows under the same prompt, since that block already names Tap In's live page.
+- **What stays:**
+  - `/tap-in:collaborate` prints the full sharing message with the link when sharing starts.
+  - Run again while sharing, it shows the link again (`startShare` returns the same URL).
+  - The `ask_teammate` start keeps its message.
+- **Privacy goal from #4:** every host prompt while shared still shows a Tap In line. That's the marker or a block.
+- **Tests:** `hook.test.mjs` pins the reminder (line 1624 and others); those tests change with it.
+
+### 3. "What it does" on an approval card (plugin, then `web/`)
+
+- **Source:** Bash's `description`, Claude's own plain-English line for the command. It's already in the event, and `stepFor` already uses it.
+  - `approvalFor` (`gate.mjs`) adds it to the brief as `does`: redacted with the same cleaner as the command, then cut to 300 characters.
+  - It goes in the same `try` as the rest, so a redaction failure fails closed as today: no card, and the prompt stays terminal-only.
+  - Bash only. Write and Edit have no description and still send only the path.
+- **Making the description say more:** PreToolUse's `additionalContext` arrives after Claude has already written that call's description, so the ask has to come earlier.
+  - **Proposed:** every host prompt while shared also carries one sentence for Claude only, in `additionalContext` (never shown to the host): "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they approve it."
+  - That survives compaction and costs about 40 tokens a prompt.
+  - The one-off alternative is to say it once, in `/collaborate`'s message and `ask_teammate`'s start. That is cheaper, but it fades over a long session or after a compaction.
+  - **This is unproven, so Stage 1 starts with a spike.** In a real shared session, check that Claude's descriptions change, and how they read on `rm -rf`, `git push` and `git reset --hard`. If they don't change, fall back to showing whatever description Claude wrote.
+- **On the page:** `brief.ts` reads `does` (a string, dropped if malformed).
+  - `Digest.tsx` shows a "What it does" section above the folded Command, with a small "In Claude's words" label, since it's Claude's claim and can be wrong. The command stays open beside it, as today.
+  - "What it affects" keeps the "Hard to undo" dot.
+- **Server:** `gate` already takes any brief up to 40,000 characters as JSON, so `supabase/` doesn't change. Seeds (`seed-brief.mjs approvals` and `demo`) get a `does` line, so the page can be checked locally.
+- **Docs:**
+  - CLAUDE.md: #16's "A permission prompt sends only its approval" gains the description.
+  - `docs/data-model.md`: the approval's brief fields.
+
+### 4. New asks bring the panel up (`web/`)
+
+- **What counts:** a decision this page hasn't seen before that is open and needs an answer: an approval (#16), a decision (#8) or Claude's question (#17). For a call with several questions, it's the first one.
+  - Nothing on the first load or on a reconnect's reload. This uses the same "seen" comparison as `useAnnouncements`, factored out so both share it.
+  - Nothing once sharing stopped.
+- **Desktop (≥ 1024 px):** if the panel is closed, open it on the new ask.
+  - It uses `replace` in the address, so Back doesn't walk through opens nobody asked for.
+  - It doesn't take focus: `DecisionPanel` focuses its question only when a person opened it, so a note being typed keeps its caret.
+  - If the panel is already open, it stays on what the viewer is reading. The new ask joins the flip, as answered ones do now (`kept`).
+  - A viewer who closed the panel gets it again for the next new ask, as the issue allows. Closing stays one click or Escape.
+- **Phone (recommended): a banner, not a full-screen jump.**
+  - The full-screen panel makes the chat `inert`, which would drop a note being typed. Jumping a phone into a full-screen view is also abrupt.
+  - Instead, a small banner pinned above the note bar: the kind and the question cut to one line, an "Answer" button that opens the panel, and a close button. It slides in with `motion/react`, and appears at once under reduced motion.
+  - It goes away once that ask is answered or closed.
+- **Screen readers:** `useAnnouncements` already reads out new decisions, approvals and questions. No change, beyond checking the wording still fits.
+- **Out of scope:** the phone layout of the panel itself (#55).
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts. Riskiest first: the description spike decides how much stage 1 can promise.
+
+### Stage 1: "What it does" on approval cards
+
+- **Goal:** a gated command's card says, in Claude's words, what the command does.
+- **Changes:**
+  - Spike first, in a real shared session (`claude --plugin-dir plugin`, local stack): does the per-prompt sentence change Claude's Bash descriptions? Note the results here.
+  - Then `gate.mjs` (`approvalFor` adds `does`) and `hook.mjs` (the sentence for Claude on shared prompts).
+  - On the page: `brief.ts` and `Digest.tsx`, through `/clean-ui build`. Seeds gain `does`.
+  - CLAUDE.md and `data-model.md`.
+- **Verify:**
+  - Tests first in `gate.test.mjs`: `does` is sent, redacted (a fake key in the description becomes `[REDACTED]`), and cut. A throwing cleaner still gives no card. Write and Edit get no `does`.
+  - In `hook.test.mjs`: shared prompts carry the sentence, unshared ones nothing.
+  - In `brief.test.ts`: `does` is read, and a malformed one is dropped.
+  - Screenshots (light, dark, desktop, phone) for Ali, then `/clean-ui review`.
+
+### Stage 2: a quieter reminder
+
+- **Goal:** later prompts show a short marker, not the link line.
+- **Changes:** `hook.mjs` `eventOutput` (the marker, left out under a block); the tests that pin it; CLAUDE.md's "While sharing, every prompt shows a one-line reminder with the link".
+- **Verify:**
+  - Tests: marker on a plain shared prompt; no marker when a block shows; nothing when not shared.
+  - Ali sees it in his own terminal.
+
+### Stage 3: Markdown in Claude's replies
+
+- **Goal:** replies render the safe subset; nothing hostile renders.
+- **Changes:** `react-markdown` and `remark-gfm` in `web/` (or the hand-rolled renderer, if Ali picks it); `web/src/lib/markdown.tsx`; `Reply` in `StepItem.tsx`. `/clean-ui build`.
+- **Verify:**
+  - `markdown.test.tsx`, tests first: `<script>` and `<img onerror>` show as text and render no element. A `javascript:` or `data:` link renders as text, with no `<a>`. `![x](https://…)` renders no `<img>`. An `http(s)` link has `rel="noopener noreferrer"`. An unclosed fence renders as code. `[REDACTED]` stays literal. Headings, lists, tables and code render.
+  - A seeded reply with every construct (`seed-brief.mjs` gets a Markdown-heavy reply). Screenshots for Ali, then `/clean-ui review`.
+
+### Stage 4: new asks bring the panel up
+
+- **Goal:** viewers can answer a new ask straight away.
+- **Changes:**
+  - `SessionPage.tsx` (auto-open, `replace`), `DecisionPanel.tsx` (focus only when a person opened it), and a new `AskBanner.tsx` for phones.
+  - A small hook for "new open asks since this page loaded", shared with `useAnnouncements`.
+  - `/clean-ui build`.
+- **Verify:**
+  - Unit tests for the "new ask" logic: not on first load, not on reload, once per ask, the first of a question call.
+  - In the browser with `seed-brief.mjs approvals` plus `step` and new seeds:
+    - desktop opens the panel without moving the caret out of the note box;
+    - phone shows the banner, and "Answer" opens the panel;
+    - closing works;
+    - the next ask comes up again.
+  - Screenshots for Ali, then `/clean-ui review`.
+
+### Stage 5: on the hosted stack, and the whole-change review
+
+- **Goal:** the issue's "Done when".
+- **Changes:** none planned; fixes from the checks; docs (`CLAUDE.md` status line, `docs/plan.md` if anything changed the plan).
+- **Verify:**
+  - `/clean-ui review` across the whole change.
+  - Ali, on the branch's Vercel preview and `claude --plugin-dir plugin` (hosted server, the default): each of the four from his phone and a desktop browser.
+  - The "see it yourself" walkthrough.
+
+## Tests first
+
+- `plugin/test/gate.test.mjs`: `does` in the approval's brief, redacted, cut, Bash only, fail closed.
+- `plugin/test/hook.test.mjs`: the short marker, left out under a block; the sentence for Claude while shared only.
+- `web/src/lib/brief.test.ts`: `does` read safely.
+- `web/src/lib/markdown.test.tsx`: the hostile-input cases above, and the subset rendering.
+- The "new ask" logic's unit tests.
+
+## Manual steps for Ali
+
+1. **Push the branch when Stage 5 starts.** `git push -u origin feat/live-page-polish`; Vercel builds a preview. Needed before Stage 5. Done when: the branch's preview URL shows in the PR or at https://vercel.com (project `tap-in` → Deployments).
+2. **Open links on the preview, not production.** The plugin's links point at `https://tap-in-live.vercel.app` (the function's `TAP_IN_WEB_URL`). For Stage 5, swap the host for the preview's and keep the `/s/<token>` path; the preview uses the same hosted Supabase project. Previews need a Vercel login, on the phone too. Done when: the preview shows the live session.
+
+Nothing to set in Supabase or Vercel: no new settings, secrets or migrations.
+
+## Out of scope
+
+- The panel's phone layout, the options tray's height, and a way back to the ask in the chat (#55).
+- Markdown in host prompts and viewers' notes (kept plain; see Approach).
+- Restyling the note and answer blocks in the terminal: #78's Stage 7 already did.
+- Notifying the host when a note waits (#18).
+
+## Open questions
+
+- Markdown: `react-markdown` + `remark-gfm` (recommended), or a small renderer of our own?
+- Reminder wording: "Tap In: sharing · stop with /tap-in:stop-sharing", left out under a block (recommended)? Or just "Tap In: sharing", or keep the link but shorter?
+- The description nudge: one sentence on every shared prompt (recommended), or once at the start of sharing?
+- Phone: a banner with "Answer" (recommended), or the full-screen panel opening by itself?
