@@ -127,17 +127,23 @@ isOneToOne: false
                   ]
                 },"files": {
                   Row: {
-                    "created": boolean,"created_at": string,"id": number,"path": string,"session_id": string,"step_id": number | null,"too_big": boolean
+                    "created": boolean,"created_at": string,"decision_id": string | null,"id": number,"path": string,"session_id": string,"step_id": number | null,"too_big": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "created"?: boolean,"created_at"?: string,"id"?: never,"path": string,"session_id": string,"step_id"?: number | null,"too_big"?: boolean
+                    "created"?: boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: never,"path": string,"session_id": string,"step_id"?: number | null,"too_big"?: boolean
                   }
                   Update: {
-                    "created"?: boolean,"created_at"?: string,"id"?: never,"path"?: string,"session_id"?: string,"step_id"?: number | null,"too_big"?: boolean
+                    "created"?: boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: never,"path"?: string,"session_id"?: string,"step_id"?: number | null,"too_big"?: boolean
                   }
                   Relationships: [
                     {
+      foreignKeyName: "files_decision_id_fkey"
+      columns: ["decision_id"]
+isOneToOne: false
+      referencedRelation: "decisions"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "files_session_id_fkey"
       columns: ["session_id"]
 isOneToOne: false
@@ -641,6 +647,9 @@ isOneToOne: false
 { Args: { "p_call_id": string,"p_claude_session_id": string,"p_close"?: string,"p_picks"?: Json }; Returns: {
               "answer": string,"answered_by": string,"closed_reason": string,"decision_id": string,"note": string,"part": number,"picks": (string)[],"status": string
             }[]
+                           },
+"record_brief_files":
+{ Args: { "p_claude_session_id": string,"p_decision_id": string,"p_files": Json }; Returns: number
                            },
 "record_file":
 { Args: { "p_claude_session_id": string,"p_created": boolean,"p_hunks": Json,"p_path": string,"p_text": string,"p_too_big": boolean,"p_tool_use_id": string }; Returns: number

@@ -226,7 +226,7 @@ export function wakeOnNotes() {
 
 /**
  * #100: whether a shared session sends the files Claude changes (each change
- * and the whole file) and a brief's files. On unless the host set the
+ * and the whole file) and a brief's files (mcp.mjs). On unless the host set the
  * `share_files` userConfig option to "off", which keeps counts only.
  */
 export function shareFiles() {
@@ -255,7 +255,7 @@ export const DESCRIBE_COMMANDS =
 /** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
 export function sharedWhat() {
   const files = shareFiles()
-    ? "the files Claude changes (each change and the whole file; never secret-named or gitignored files; turn off with share_files), "
+    ? "the files Claude changes (each change and the whole file) and a brief's files (never secret-named or gitignored files; turn off with share_files), "
     : "";
   return `prompts, commands, command output, Claude's replies, ${files}and the names and descriptions of this project's skills Claude may run`;
 }

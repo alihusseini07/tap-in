@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, afterEach, before, test } from "node:test";
-import { MAX_DIFF, MAX_LINES, MAX_LOOK, MAX_TEXT, applyHunks, fileChangeFor, gitIgnored, secretFile } from "../scripts/files.mjs";
+import { MAX_DIFF, MAX_LINES, MAX_LOOK, MAX_TEXT, affectsPath, applyHunks, briefFiles, fileChangeFor, gitIgnored, secretFile } from "../scripts/files.mjs";
 import { fileCleaner } from "../scripts/steps.mjs";
 
 const SESSION = "00000000-0000-4000-8000-000000000001";
@@ -311,4 +311,54 @@ test("a diff over its cap, or a file over the look cap, sends nothing", () => {
   const huge = `${"z".repeat(MAX_LOOK + 1)}\n`;
   const hugePath = put("huge.txt", huge);
   assert.equal(fileChangeFor(SESSION, event("Write", { type: "update", filePath: hugePath, content: huge, structuredPatch: [], originalFile: "z\n" }), asIs), null);
+});
+
+// ---------------------------------------------------------------------------
+// A brief's files (Stage 4)
+// ---------------------------------------------------------------------------
+
+test("a brief's files: each affects item that is a project text file, with its current text", () => {
+  freshProject();
+  put("src/api/users.ts", "export const users = [];\r\n");
+  put("README.md", "# Demo\n");
+  mkdirSync(join(project, "src/folder"));
+  const files = briefFiles(["src/api/users.ts", "`README.md`", "./src/api/users.ts", "src/folder", "src/missing.ts", "the sign-up flow", 42], project, asIs);
+  assert.deepEqual(files, [
+    { path: "src/api/users.ts", text: "export const users = [];\n" },
+    { path: "README.md", text: "# Demo\n" },
+  ]);
+  assert.deepEqual(briefFiles(undefined, project, asIs), []);
+  assert.deepEqual(briefFiles("src/api/users.ts", project, asIs), []);
+});
+
+test("a brief's files: never outside the project, through a symlink out, secret-named, gitignored, binary or too big", () => {
+  freshProject();
+  const outside = join(root, "outside-brief.txt");
+  writeFileSync(outside, "outside\n");
+  symlinkSync(outside, join(project, "out-link.txt"));
+  put(".env", "NAME=value\n");
+  put(".gitignore", "dist/\n");
+  put("dist/bundle.js", "bundle\n");
+  put("logo.bin", "a\0b");
+  put("long.txt", lines(MAX_LINES + 1));
+  const items = ["../outside-brief.txt", outside, "out-link.txt", ".env", "dist/bundle.js", "logo.bin", "long.txt"];
+  assert.deepEqual(briefFiles(items, project, asIs), []);
+});
+
+test("a brief's files: at most 5, redacted, and a redactor that fails leaves that file out", () => {
+  freshProject();
+  for (let i = 1; i <= 7; i++) put(`f${i}.ts`, `export const n = ${i};\n`);
+  assert.equal(briefFiles(["f1.ts", "f2.ts", "f3.ts", "f4.ts", "f5.ts", "f6.ts", "f7.ts"], project, asIs).length, 5);
+  put("key.ts", `const KEY = "${fakeKey()}";\n`);
+  const [file] = briefFiles(["key.ts"], project, fileCleaner(project));
+  assert.equal(file?.text, 'const KEY = "[REDACTED]";\n');
+  assert.deepEqual(briefFiles(["key.ts"], project, () => { throw new Error("boom"); }), []);
+  assert.deepEqual(briefFiles(["key.ts"], project, () => null), []);
+});
+
+test("affectsPath: trimmed, without wrapping backticks or quotes or a leading ./", () => {
+  assert.equal(affectsPath("  `src/a.ts`  "), "src/a.ts");
+  assert.equal(affectsPath('"./src/a.ts"'), "src/a.ts");
+  assert.equal(affectsPath("supabase/migrations/"), "supabase/migrations/");
+  assert.equal(affectsPath("`a.ts"), "`a.ts");
 });

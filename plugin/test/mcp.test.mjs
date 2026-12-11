@@ -327,6 +327,29 @@ test("shared: one ask request holding every brief field; the reply says Brief re
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL });
 });
 
+test("#100: the project files the brief affects go with it, redacted, in `files`; with share_files off, none", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  mkdirSync(join(project, "src"));
+  writeFileSync(join(project, "src", "signup.tsx"), `export const KEY = "${"sk-ant-api03-" + "m".repeat(93) + "AA"}";\n`);
+  writeFileSync(join(project, ".env"), "NAME=fake-env-value\n");
+  const args = { ...fullArgs(), affects: ["src/signup.tsx", ".env", "the sign-up flow"] };
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", args);
+  await mcp.close();
+  assert.deepEqual(requests[0]?.files, [{ path: "src/signup.tsx", text: 'export const KEY = "[REDACTED]";\n' }]);
+  assert.deepEqual(/** @type {any} */ (requests[0])?.brief?.affects, ["src/signup.tsx", ".env", "the sign-up flow"]);
+
+  requests = [];
+  seedCall(SESSION);
+  const off = startMcp({ env: { CLAUDE_PLUGIN_OPTION_SHARE_FILES: "off" } });
+  await off.call("ask_teammate", args);
+  await off.close();
+  assert.equal(requests[0]?.action, "ask");
+  assert.equal("files" in (requests[0] ?? {}), false);
+});
+
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
   fresh();
   seedShare(SESSION);

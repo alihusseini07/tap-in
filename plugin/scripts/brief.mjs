@@ -41,7 +41,11 @@ export const TOOLS = [
         recommendation: { type: "string", description: "Your pick: exactly one of the option labels." },
         recommendation_reason: { type: "string", description: "Why, in a sentence or two." },
         why_you: { type: "string", description: 'Why this is theirs to decide, e.g. "You own the data model."' },
-        affects: { type: "array", items: { type: "string" }, description: "Files or areas the decision touches." },
+        affects: {
+          type: "array",
+          items: { type: "string" },
+          description: "Files or areas the decision touches. Give project files as their path (e.g. src/api/users.ts): Tap In attaches up to 5 of them, redacted, so they can open them.",
+        },
         undo: { type: "string", enum: ["easy", "hard"], description: "How hard it is to undo." },
         context: {
           type: "object",

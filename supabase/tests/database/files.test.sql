@@ -11,7 +11,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(31);
+select plan(39);
 
 select has_table('public', 'files', 'files exists');
 select has_table('public', 'file_texts', 'file_texts exists');
@@ -121,6 +121,50 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------------
+-- A brief's files (Stage 4): rows of the decision, text only
+-- ---------------------------------------------------------------------------
+
+insert into public.decisions (id, session_id, source, question) values
+  ('00000000-0000-4000-8000-00000000fd01', '00000000-0000-4000-8000-00000000f0a1', 'claude', 'Which table?'),
+  ('00000000-0000-4000-8000-00000000fd02', '00000000-0000-4000-8000-00000000f0b1', 'claude', 'Session B''s question'),
+  ('00000000-0000-4000-8000-00000000fd03', '00000000-0000-4000-8000-00000000f0c1', 'claude', 'Session C''s question');
+
+select is(
+  public.record_brief_files('fake-files-session-a', '00000000-0000-4000-8000-00000000fd01',
+    '[{"path": "api/users.ts", "text": "export const users = [];\n"}, {"path": "README.md", "text": "# Demo\n"}]'::jsonb),
+  2, 'a brief''s files are stored for its decision'
+);
+select results_eq(
+  $$select f.path, f.step_id is null, t.hunks is null from public.files f join public.file_texts t on t.file_id = f.id
+     where f.decision_id = '00000000-0000-4000-8000-00000000fd01' order by f.path collate "C"$$,
+  $$values ('README.md'::text, true, true), ('api/users.ts'::text, true, true)$$,
+  'as rows of the decision, with text and no hunks'
+);
+select is(
+  public.record_brief_files('fake-files-session-a', '00000000-0000-4000-8000-00000000fd01', '[{"path": "README.md", "text": "# Demo, again\n"}]'::jsonb)
+  + (select count(*)::int from public.files where decision_id = '00000000-0000-4000-8000-00000000fd01'),
+  3, 'sent again (the same call), a file is updated, not added'
+);
+select throws_ok(
+  $$select public.record_brief_files('fake-files-session-a', '00000000-0000-4000-8000-00000000fd02', '[]'::jsonb)$$,
+  '22023', null, 'another session''s decision is refused'
+);
+select is(public.record_brief_files('fake-files-session-c', '00000000-0000-4000-8000-00000000fd03', '[{"path": "c.ts", "text": "c"}]'::jsonb), 0, 'an ended session: nothing stored');
+select throws_ok(
+  $$select public.record_brief_files('fake-files-session-a', '00000000-0000-4000-8000-00000000fd01', '[{"path": "x"}]'::jsonb)$$,
+  '22023', null, 'a file without its text is refused'
+);
+select throws_ok(
+  $$select public.record_brief_files('fake-files-session-a', '00000000-0000-4000-8000-00000000fd01',
+    (select jsonb_agg(jsonb_build_object('path', 'f' || n, 'text', 'x')) from generate_series(1, 6) n))$$,
+  '22023', null, 'more than 5 files are refused'
+);
+select throws_ok(
+  $$insert into public.files (session_id, path) values ('00000000-0000-4000-8000-00000000f0a1', 'orphan.ts')$$,
+  '23514', null, 'a files row belongs to a step or a decision'
+);
+
+-- ---------------------------------------------------------------------------
 -- Browsers
 -- ---------------------------------------------------------------------------
 
@@ -133,8 +177,8 @@ grant execute on all functions in schema pg_temp to authenticated;
 -- Maya: a live link to A.
 select pg_temp.browser('00000000-0000-4000-8000-00000000fa01');
 set local role authenticated;
-select is((select count(*)::int from public.files), 2, 'a viewer with a live link sees her session''s files, not others''');
-select is((select count(*)::int from public.file_texts), 2, 'and their texts');
+select is((select count(*)::int from public.files), 4, 'a viewer with a live link sees her session''s files (its edits and its brief''s), not others''');
+select is((select count(*)::int from public.file_texts), 4, 'and their texts');
 select throws_ok(
   $$insert into public.files (session_id, step_id, path) values ('00000000-0000-4000-8000-00000000f0a1', null, 'x')$$,
   '42501', null, 'a browser can''t write files'
@@ -165,10 +209,10 @@ reset role;
 
 select public.stop_sharing('fake-files-session-a');
 select is((select count(*)::int from public.file_texts t join public.files f on f.id = t.file_id where f.session_id = '00000000-0000-4000-8000-00000000f0a1'), 0, 'a stop deletes the session''s file texts');
-select is((select count(*)::int from public.files where session_id = '00000000-0000-4000-8000-00000000f0a1'), 2, 'and keeps its files rows');
+select is((select count(*)::int from public.files where session_id = '00000000-0000-4000-8000-00000000f0a1'), 4, 'and keeps its files rows');
 select is((select count(*)::int from public.file_texts t join public.files f on f.id = t.file_id where f.session_id = '00000000-0000-4000-8000-00000000f0b1'), 1, 'other sessions'' texts stay');
 select public.stop_sharing('fake-files-session-b', true);
-select is((select count(*)::int from public.file_texts), 0, 'the idle end deletes them too');
+select is((select count(*)::int from public.file_texts where session_id in ('00000000-0000-4000-8000-00000000f0a1', '00000000-0000-4000-8000-00000000f0b1')), 0, 'the idle end deletes them too');
 
 select * from finish();
 rollback;

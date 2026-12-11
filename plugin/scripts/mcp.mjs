@@ -24,7 +24,10 @@
 // - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
 //   sends `source: "host"` and the host's note as `brief.host_note`,
 //   redacted and cut to 280 characters (prepareHostNote); and (#84) the
-//   teammate the host named (`to`, `team_id`) with the device key.
+//   teammate the host named (`to`, `team_id`) with the device key;
+// - (#100, Stage 4) attaches the current text of up to 5 project files the
+//   brief's `affects` names (briefFiles, files.mjs: redacted, never secret-
+//   named, gitignored or outside files), unless the host set share_files off.
 // set_ask_prompt: changes when the hook asks the host (settings.json).
 
 import { createInterface } from "node:readline";
@@ -41,10 +44,12 @@ import {
   readDeviceKey,
   recipientFrom,
   setAskPrompt,
+  shareFiles,
   startShare,
   writeCall,
 } from "./share.mjs";
 import { textCleaner } from "./steps.mjs";
+import { briefFiles } from "./files.mjs";
 import { projectSkills } from "./skills.mjs";
 import { teammateLabel } from "./teammates.mjs";
 
@@ -115,6 +120,9 @@ async function askTeammate(args, toolUseId) {
   // key lets the server check they're on a team with the host.
   const to = fromHost ? recipientFrom(call?.to) : null;
   const deviceKey = to ? readDeviceKey() : null;
+  // #100: the affected files' current text, from Claude's raw `affects`
+  // (each item is checked against the project, then redacted).
+  const files = shareFiles() && isObject(args) ? briefFiles(args.affects, projectDir) : [];
   const reply = await post(
     {
       action: "ask",
@@ -122,6 +130,7 @@ async function askTeammate(args, toolUseId) {
       tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
       source: fromHost ? "host" : "claude",
       ...fields,
+      ...(files.length ? { files } : {}),
       ...(to && deviceKey ? { ...(to.whole ? {} : { to: to.user_id }), team_id: to.team_id, device_key: deviceKey } : {}),
     },
     COMMAND_TIMEOUT_MS,

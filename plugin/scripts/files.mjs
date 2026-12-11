@@ -18,9 +18,13 @@
 // (`staged`), binary files, and files over the caps below. With the host's
 // `share_files` set to "off", none at all (shareFiles in share.mjs).
 // The step itself (steps.mjs) keeps its counts either way.
+//
+// A brief's files (briefFiles, Stage 4): for each of ask_teammate's
+// `affects` items that names a text file in the project, its current text,
+// read from disk, with the same rules, at most 5.
 
 import { spawnSync } from "node:child_process";
-import { realpathSync } from "node:fs";
+import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { tapInDir } from "./share.mjs";
 import { fileCleaner, projectDir } from "./steps.mjs";
@@ -309,4 +313,66 @@ function build(sessionId, event, clean) {
     text: tooBig ? null : now,
     too_big: tooBig,
   };
+}
+
+// ---------------------------------------------------------------------------
+// A brief's files (Stage 4)
+// ---------------------------------------------------------------------------
+
+/** At most this many files go with a brief. */
+export const MAX_BRIEF_FILES = 5;
+
+/**
+ * An `affects` item as a path: trimmed, without wrapping backticks or quotes
+ * or a leading "./". The page matches items to files the same way
+ * (web/src/lib/files.ts, `affectsPath`).
+ * @param {string} item
+ */
+export function affectsPath(item) {
+  return item.trim().replace(/^([`'"])(.*)\1$/, "$2").trim().replace(/^\.\//, "");
+}
+
+/**
+ * The files a brief affects: for each `affects` item that is an existing
+ * text file inside the project (also once symlinks are followed), not
+ * secret-named, gitignored or under Tap In's folder, and within the caps, its
+ * path and current text, redacted with every line kept. Items that aren't
+ * such a file are left out (they stay plain text in the brief). At most
+ * MAX_BRIEF_FILES, each path once. Never throws.
+ * @param {unknown} affects ask_teammate's raw `affects` argument
+ * @param {unknown} cwd the project folder
+ * @param {(text: string) => string | null} [clean]
+ * @returns {{ path: string, text: string }[]}
+ */
+export function briefFiles(affects, cwd, clean = fileCleaner(cwd)) {
+  /** @type {{ path: string, text: string }[]} */
+  const out = [];
+  if (!Array.isArray(affects)) return out;
+  const seen = new Set();
+  for (const item of affects.slice(0, 20)) {
+    if (out.length >= MAX_BRIEF_FILES) break;
+    if (typeof item !== "string" || item.length > 300) continue;
+    try {
+      const file = affectsPath(item);
+      if (!file || /[\n\r]/.test(file)) continue;
+      const where = projectFile(cwd, file);
+      if (!where || seen.has(where.rel)) continue;
+      seen.add(where.rel);
+      const full = resolve(where.dir, where.rel);
+      const stat = statSync(full);
+      if (!stat.isFile() || stat.size > MAX_LOOK) continue;
+      if (secretFile(where.rel) || gitIgnored(where.dir, where.rel) !== false) continue;
+      const raw = readFileSync(full, "utf8");
+      if (raw.includes("\0") || raw.includes("\uFFFD")) continue;
+      // Line endings as Claude Code reports them for edits (#100, Stage 1).
+      const text = clean(raw.replace(/\r\n/g, "\n"));
+      const path = clean(where.rel);
+      if (text === null || !path || path.length > MAX_PATH) continue;
+      if (text.length > MAX_TEXT || lineCount(text) > MAX_LINES) continue;
+      out.push({ path, text });
+    } catch {
+      // Unreadable, or redaction threw: leave this one out.
+    }
+  }
+  return out;
 }

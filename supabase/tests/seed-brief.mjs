@@ -277,6 +277,12 @@ const FILE_CHANGES = {
   formLoading: { path: "src/signup/SignupForm.tsx", before: FORM_AFTER, after: FORM_LOADING },
 };
 
+/** #100, Stage 4: the files the full decision's brief attached, as they were when it was asked. */
+const BRIEF_FILES = [
+  { path: "api/users.ts", text: ['import { db } from "./db";', "", "export async function signUp(input: { email: string; password: string }) {", "  const user = await db.auth.signUp(input);", "  return user.error ? { ok: false, message: user.error.message } : { ok: true };", "}", ""].join("\n") },
+  { path: "src/signup/SignupForm.tsx", text: FORM_BEFORE },
+];
+
 /** A step's result for a seeded change: "+N" for a new file, else "+N −M". */
 const changeCounts = (change) => (change.before === null ? `+${lines(change.after).length}` : countsOf(hunksFor(change.before, change.after)));
 
@@ -594,6 +600,17 @@ async function seed(server, variant) {
       .single(),
     "insert decision",
   );
+  // #100, Stage 4: the brief's attached files, as record_brief_files stores them.
+  if (base === "full") {
+    const briefFiles = must(
+      await server.from("files").insert(BRIEF_FILES.map((f) => ({ session_id: session.id, decision_id: decision.id, path: f.path }))).select("id, path"),
+      "insert brief files",
+    );
+    must(
+      await server.from("file_texts").insert(briefFiles.map((f) => ({ file_id: f.id, session_id: session.id, text: BRIEF_FILES.find((b) => b.path === f.path).text }))),
+      "insert brief file texts",
+    );
+  }
   // The full demo has two more decisions to flip through in the panel (#50):
   // one already answered, and an approve-or-reject still open.
   if (base === "full") {

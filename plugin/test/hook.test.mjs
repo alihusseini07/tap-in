@@ -293,8 +293,8 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   assert.equal(o.systemMessage.split("\n")[1], "▌ Tap In is sharing this session");
   assert.ok(o.systemMessage.split("\n").includes(`▌ Link: ${FAKE_URL}`));
   // What's shared (#6, Ali, Dec 8).
-  assert.match(unwrap(o.systemMessage), /Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file; never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run\./);
-  assert.match(o.hookSpecificOutput.additionalContext, /Prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file; never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
+  assert.match(unwrap(o.systemMessage), /Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file\) and a brief's files \(never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run\./);
+  assert.match(o.hookSpecificOutput.additionalContext, /Prompts, commands, command output, Claude's replies, the files Claude changes \(each change and the whole file\) and a brief's files \(never secret-named or gitignored files; turn off with share_files\), and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /\u001b|▌/, "Claude's copy is plain words");
   assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
@@ -1382,7 +1382,7 @@ test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it s
   assert.deepEqual(o.hookSpecificOutput.permissionDecisionReason.split("\n"), [
     "Tap In: making a brief for Maya (designer) will start sharing this session.",
     "• Anyone with its link can watch, steer (a note wakes Claude when it's idle), answer Claude's questions, and approve or deny actions Claude asks you about.",
-    "• Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes (each change and the whole file; never secret-named or gitignored files; turn off with share_files), and the names and descriptions of this project's skills Claude may run.",
+    "• Shared, with secrets redacted: prompts, commands, command output, Claude's replies, the files Claude changes (each change and the whole file) and a brief's files (never secret-named or gitignored files; turn off with share_files), and the names and descriptions of this project's skills Claude may run.",
     "• Nobody is notified: you pass the brief's link on.",
   ]);
   assert.doesNotMatch(o.hookSpecificOutput.permissionDecisionReason, NOT_SENT_TO);

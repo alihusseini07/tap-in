@@ -63,7 +63,9 @@
 //        after 60 s, with "repeat": true.)
 //   {"action": "ask", "session_id": "<uuid>", "tool_use_id"?, "source"?,
 //    "role"?, "assignee"?, "question", "options"?, "recommendation"?,
-//    "recommendation_reason"?, "brief"?, "blocking"?}
+//    "recommendation_reason"?, "brief"?, "blocking"?, "files"?}
+//     (#100: "files", up to 5 {path, text}, the project files the brief
+//     affects, redacted on the laptop, stored with the decision)
 //     -> {"url": "<web>/d/<token>", "decision_id": "<uuid>", "reused": bool}
 //        409 {"error": "not live"} when the session isn't shared (#8: the
 //        plugin starts sharing first). Redacted on the laptop like events.
@@ -150,6 +152,8 @@ const MAX_BRIEF_JSON = 40_000;
 /** #100: a file change's whole text, and its hunks as JSON, at most (the plugin's caps). */
 const MAX_FILE_TEXT = 200_000;
 const MAX_FILE_HUNKS_JSON = 200_000;
+/** #100, Stage 4: a brief's files, at most. */
+const MAX_BRIEF_FILES = 5;
 
 /**
  * An optional string field: null when absent, the string when valid, or
@@ -504,6 +508,13 @@ export default {
         // teammate; the plugin takes the name only from what the host typed.
         const to = recipient(body);
         if (to === undefined || (to && source !== "host")) return badRequest();
+        // #100, Stage 4: the files the brief affects, redacted on the laptop.
+        const files = body.files ?? [];
+        const fileOk = (f: unknown) => {
+          const o = plainObject(f);
+          return !!o && typeof o.path === "string" && o.path.length > 0 && o.path.length <= 500 && typeof o.text === "string" && o.text.length <= MAX_FILE_TEXT;
+        };
+        if (!Array.isArray(files) || files.length > MAX_BRIEF_FILES || !files.every(fileOk)) return badRequest();
         // create_decision checks labels, lengths and the recommendation
         // (22023 / 23514 -> 400 below).
         const { data, error } = await db
@@ -525,13 +536,18 @@ export default {
         if (error?.code === "22023" || error?.code === "23514") return badRequest();
         if (error) return serverError("ask", error);
         if (!data) return Response.json({ error: "not live" }, { status: 409 });
+        // A file that can't be stored never undoes the brief.
+        if (files.length > 0) {
+          const stored = await db.rpc("record_brief_files", { p_claude_session_id: sessionId, p_decision_id: data.decision_id, p_files: files });
+          if (stored.error) console.error(JSON.stringify({ where: "ask:files", code: stored.error.code ?? "unknown" }));
+        }
         let sent = {};
         if (to) {
           const host = await deviceAccount();
           if (host.error) console.error(JSON.stringify({ where: "ask:device", code: host.error.code ?? "unknown" }));
           sent = await sendTo("ask", host.data?.user_id, to, data.token);
         }
-        console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused, ...sent }));
+        console.log(JSON.stringify({ action: "ask", decision: data.decision_id, reused: data.reused, files: files.length, ...sent }));
         return Response.json({ url: `${WEB_URL}/d/${data.token}`, decision_id: data.decision_id, reused: data.reused, ...sent });
       }
 

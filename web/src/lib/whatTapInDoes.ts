@@ -37,6 +37,7 @@ export const CHANGES: Record<number, string[]> = {
   // #100: file changes, sent while shared, for the live page's file panel.
   4: [
     'While you share, the files Claude writes or edits in your project are sent: each change and the whole file after it, redacted, so viewers can open them. Secret-named files, gitignored files and files outside the project never are. Turn it off with `share_files`.',
+    'A decision brief also sends the current text of up to 5 project files it says it affects, with the same rules.',
     'The text of those files is deleted from Tap In’s server when sharing stops.',
   ],
 }
@@ -129,7 +130,7 @@ export const SECTIONS: Section[] = [
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
       'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
       'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
-      'Decision briefs, and your note from `/tap-in:ask-teammate`.',
+      'Decision briefs, and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
       'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
     ],
   },
