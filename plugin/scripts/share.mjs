@@ -181,16 +181,37 @@ export function httpUrl(/** @type {unknown} */ value) {
  *   pick (#78, skills.mjs's projectSkills: already redacted)
  * @returns {Promise<string | null>} the link, or null if the server didn't give one
  */
-export async function startShare(sessionId, cwd, { promptId, skills = [] } = {}) {
+export async function startShare(sessionId, cwd, opts = {}) {
+  return (await startShareTo(sessionId, cwd, opts)).url;
+}
+
+/**
+ * startShare, also sending the link to a teammate the host named (#84:
+ * `/tap-in:collaborate <name>`, or an approved named brief that starts
+ * sharing). `sent` is whether the server put it in their list; undefined when
+ * no one was named.
+ * @param {string} sessionId
+ * @param {unknown} cwd
+ * @param {{ promptId?: string, skills?: { name: string, description: string | null }[], to?: Recipient }} [opts]
+ * @returns {Promise<{ url: string | null, sent?: boolean }>}
+ */
+export async function startShareTo(sessionId, cwd, { promptId, skills = [], to } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
   // #59: a linked Claude Code says whose session it is.
   const deviceKey = readDeviceKey() ?? undefined;
   const reply = await post(
-    { action: "start", session_id: sessionId, project, skills, device_key: deviceKey },
+    {
+      action: "start",
+      session_id: sessionId,
+      project,
+      skills,
+      device_key: deviceKey,
+      ...(to ? { to: to.user_id, team_id: to.team_id } : {}),
+    },
     COMMAND_TIMEOUT_MS,
   );
   const url = httpUrl(reply?.url);
-  if (!url) return null;
+  if (!url) return { url: null };
   /** @type {Share} */
   const share = { url, started_at: new Date().toISOString() };
   if (promptId !== undefined) share.command_prompt_id = promptId;
@@ -200,7 +221,7 @@ export async function startShare(sessionId, cwd, { promptId, skills = [] } = {})
     if (name) share.host_name = name;
   }
   writeShare(sessionId, share);
-  return url;
+  return to ? { url, sent: reply?.sent === true } : { url };
 }
 
 /**
@@ -345,11 +366,12 @@ function sweepDir(/** @type {string} */ dir, /** @type {number} */ maxAgeMs) {
  * the call may start sharing (`may_start`: the hook made Claude Code ask the
  * host because the session wasn't shared); whether the host asked for it
  * with /tap-in:ask-teammate (`source: "host"`, with their note, raw: the MCP
- * server redacts it, #11); and, once the brief went out, what was sent (from
- * the MCP server).
+ * server redacts it, #11), and the teammate they named (`to`, #84); and,
+ * once the brief went out, what was sent (from the MCP server): `delivered`
+ * is whether the server put it in the named teammate's list.
  * @typedef {{
- *   session_id: string, may_start?: boolean, source?: "host", host_note?: string,
- *   sent?: { who: string, brief_url: string, session_url?: string }
+ *   session_id: string, may_start?: boolean, source?: "host", host_note?: string, to?: Recipient,
+ *   sent?: { who: string, brief_url: string, session_url?: string, to_name?: string, delivered?: boolean }
  * }} CallRecord
  */
 
@@ -377,7 +399,10 @@ export function sweepCalls() {
  * cuts them when sent). Local only: commands/<session_id>.json, replaced by
  * the next command and deleted at that turn's Stop. Callers only say which
  * turn they're in; matching it to the command's turn happens here.
- * @typedef {{ prompt_id: string, note?: string }} AskCommand
+ * @typedef {{ prompt_id: string, note?: string, to?: Recipient }} AskCommand
+ * #84: the teammate the host named, as the server listed them (names
+ * cleaned), for the consent prompt, the host's lines and the server.
+ * @typedef {{ user_id: string, team_id: string, name: string, team: string }} Recipient
  */
 
 function commandsDir() {
@@ -406,26 +431,51 @@ function commandIn(/** @type {string} */ sessionId, /** @type {unknown} */ promp
  * words. Returns the note kept ("" for none).
  * @param {string} sessionId
  * @param {string} promptId
- * @param {string} words what the host typed after the command
+ * @param {string} words the note: what the host typed after the command (and
+ *   after the teammate's name, #84)
+ * @param {Recipient} [to] the teammate the host named (#84)
  */
-export function keepAskCommand(sessionId, promptId, words) {
+export function keepAskCommand(sessionId, promptId, words, to) {
   const path = commandPath(sessionId);
   const note = words.trim();
-  if (path) writePrivate(path, note ? { prompt_id: promptId, note } : { prompt_id: promptId });
+  /** @type {AskCommand} */
+  const record = { prompt_id: promptId };
+  if (note) record.note = note;
+  if (to) record.to = to;
+  if (path) writePrivate(path, record);
   return note;
 }
 
 /**
- * For an ask_teammate call in this turn: the host's mark and note to put in
- * its call file, or null if the turn isn't the host's /tap-in:ask-teammate.
+ * For an ask_teammate call in this turn: the host's mark, note and named
+ * teammate (#84) to put in its call file, or null if the turn isn't the
+ * host's /tap-in:ask-teammate.
  * @param {string} sessionId
  * @param {unknown} promptId
- * @returns {{ source: "host", host_note?: string } | null}
+ * @returns {{ source: "host", host_note?: string, to?: Recipient } | null}
  */
 export function hostMarkFor(sessionId, promptId) {
   const command = commandIn(sessionId, promptId);
   if (!command) return null;
-  return typeof command.note === "string" && command.note ? { source: "host", host_note: command.note } : { source: "host" };
+  /** @type {{ source: "host", host_note?: string, to?: Recipient }} */
+  const mark = { source: "host" };
+  if (typeof command.note === "string" && command.note) mark.host_note = command.note;
+  const to = recipientFrom(command.to);
+  if (to) mark.to = to;
+  return mark;
+}
+
+/**
+ * #84: a stored recipient, checked again (the file is local, but read back).
+ * @param {unknown} value
+ * @returns {Recipient | null}
+ */
+export function recipientFrom(value) {
+  if (!isRecord(value)) return null;
+  const { user_id, team_id, name, team } = value;
+  if (typeof user_id !== "string" || !UUID.test(user_id) || typeof team_id !== "string" || !UUID.test(team_id)) return null;
+  if (typeof name !== "string" || !name || typeof team !== "string" || !team) return null;
+  return { user_id, team_id, name: name.slice(0, 60), team: team.slice(0, 60) };
 }
 
 /** Stop: the command's turn is over, so its raw note goes. Another turn's Stop leaves it. */

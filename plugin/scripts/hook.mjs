@@ -82,7 +82,7 @@ import {
   readShare,
   SHARED_WHAT,
   sharingMessage,
-  startShare,
+  startShareTo,
   viewersCan,
   storedShareIds,
   sweepCalls,
@@ -107,6 +107,7 @@ import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
+import { askRecipient, collaborateRecipient } from "./teammates.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -126,7 +127,8 @@ const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUse
 /** @type {Record<string, unknown> | null} */
 let pendingAck = null;
 
-const COLLABORATE = /^\s*\/tap-in:collaborate(\s|$)/;
+/** #84: a teammate's name after it sends them the session. */
+const COLLABORATE = /^\s*\/tap-in:collaborate(?:\s+|$)([\s\S]*)$/;
 const STOP_SHARING = /^\s*\/tap-in:stop-sharing(\s|$)/;
 /** #11: the host's words after the command are their note. */
 const ASK_TEAMMATE = /^\s*\/tap-in:ask-teammate(?:\s+|$)([\s\S]*)$/;
@@ -176,16 +178,25 @@ function tell(name, message) {
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
-async function startSharing(sessionId, event) {
+async function startSharing(sessionId, event, words = "") {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const url = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)) });
+  // #84: a name after the command sends the session to that teammate. The
+  // name is matched on the laptop; if it can't be, sharing doesn't start.
+  /** @type {import("./share.mjs").Recipient | undefined} */
+  let to;
+  if (words.trim()) {
+    const named = await collaborateRecipient(words);
+    if (!("to" in named)) return withHostLine(named.host, named.claude);
+    to = named.to;
+  }
+  const { url, sent } = await startShareTo(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
     if (share) {
       return tell(
         "UserPromptSubmit",
-        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now.)`,
+        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now${to ? `, so it wasn't sent to ${to.name}` : ""}.)`,
       );
     }
     return tell(
@@ -193,7 +204,29 @@ async function startSharing(sessionId, event) {
       "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
     );
   }
-  return tell("UserPromptSubmit", sharingMessage(url, liveShare(sessionId)));
+  const message = sharingMessage(url, liveShare(sessionId));
+  if (!to) return tell("UserPromptSubmit", message);
+  // Teammates' names are untrusted (#84): the host's line only, never Claude's.
+  const origin = new URL(url).origin;
+  return sent
+    ? withHostLine(
+        `${message}\nTap In sent it to ${to.name} (${to.team}). It's in their list at ${origin}.`,
+        `${message}\nTap In also sent the link to the teammate the host named; it's in their Tap In list.`,
+      )
+    : withHostLine(
+        `${message}\nTap In couldn't send it to ${to.name}: they may have left ${to.team}, or this Claude Code was disconnected. Send them the link yourself.`,
+        `${message}\nTap In couldn't send the link to the teammate the host named; the host can pass it on.`,
+      );
+}
+
+/**
+ * UserPromptSubmit output where the host and Claude see different words
+ * (#84): the host's line can name teammates, Claude's never does.
+ * @param {string} host
+ * @param {string} claude
+ */
+function withHostLine(host, claude) {
+  return { systemMessage: host, hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: claude } };
 }
 
 /**
@@ -287,14 +320,19 @@ function tapInTool(sessionId, name, event) {
     // carries their note (raw here; the MCP server redacts it).
     const host = hostMarkFor(sessionId, event.prompt_id);
     const withNote = host?.host_note ? " Your note goes with it." : "";
+    // #84: a teammate the host named. Always asked first, naming them.
+    const named = host?.to ? `${host.to.name} (${host.to.team})` : null;
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: making a brief for ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted. Nobody is notified: you pass the brief's link on.${withNote}`,
+        named
+          ? `Tap In: sending a brief to ${named} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted. The brief shows in their Tap In list.${withNote}`
+          : `Tap In: making a brief for ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted. Nobody is notified: you pass the brief's link on.${withNote}`,
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
+    if (named) return askHost(`Tap In: send a brief to ${named}? It shows in their Tap In list.${withNote}`);
     if (askPrompt() === "always") return askHost(`Tap In: make a brief for ${who}? Nobody is notified: you pass its link on.${withNote}`);
     return null;
   }
@@ -307,8 +345,16 @@ function tapInTool(sessionId, name, event) {
     const lines = [];
     const sessionUrl = httpUrl(sent.session_url);
     if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)));
-    // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
-    lines.push(`Tap In: brief ready for ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}. Send them this link: ${briefUrl}`);
+    const toName = typeof sent.to_name === "string" ? sent.to_name.slice(0, 130) : null;
+    if (toName && sent.delivered === true) {
+      // #84: named by the host and put in their list by the server.
+      lines.push(`Tap In: sent the brief to ${toName}. It's in their Tap In list; you can also pass on this link: ${briefUrl}`);
+    } else if (toName) {
+      lines.push(`Tap In: brief ready, but it couldn't be sent to ${toName} (they may have left the team, or this Claude Code was disconnected). Send them this link: ${briefUrl}`);
+    } else {
+      // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
+      lines.push(`Tap In: brief ready for ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}. Send them this link: ${briefUrl}`);
+    }
     return { systemMessage: lines.join("\n") };
   }
   return null;
@@ -447,13 +493,14 @@ function mergeOutputs(first, second) {
  */
 async function promptOutput(sessionId, event) {
   if (typeof event.prompt === "string") {
-    if (COLLABORATE.test(event.prompt)) return startSharing(sessionId, event);
+    const collaborate = COLLABORATE.exec(event.prompt);
+    if (collaborate) return startSharing(sessionId, event, collaborate[1] ?? "");
     if (STOP_SHARING.test(event.prompt)) return stopSharing(sessionId);
     // #59: never sent as a step, even while shared: it can carry a code.
     const connect = CONNECT.exec(event.prompt);
     if (connect) return connectCommand(sessionId, event, connect[1] ?? "");
     const ask = ASK_TEAMMATE.exec(event.prompt);
-    if (ask) return mergeOutputs(askCommand(sessionId, event, ask[1] ?? ""), await eventOutput(sessionId, "UserPromptSubmit", event));
+    if (ask) return mergeOutputs(await askCommand(sessionId, event, ask[1] ?? ""), await eventOutput(sessionId, "UserPromptSubmit", event));
   }
   return eventOutput(sessionId, "UserPromptSubmit", event);
 }
@@ -462,19 +509,25 @@ async function promptOutput(sessionId, event) {
  * /tap-in:ask-teammate (#11): keep the turn and the host's words, locally,
  * for the PreToolUse hook. Nothing is sent here; the skill has Claude write
  * the brief and call ask_teammate. A shared session sends the prompt as its
- * usual step (eventOutput).
+ * usual step (eventOutput). #84: a linked host's words may start with a
+ * teammate's name (matched on the laptop, teammates.mjs): the brief goes to
+ * them, and the rest is the note.
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  * @param {string} words what the host typed after the command
+ * @returns {Promise<object | null>}
  */
-function askCommand(sessionId, event, words) {
+async function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
+  // #84: a teammate's name first sends the brief to them; the rest is the note.
+  const named = await askRecipient(words);
   // Kept whole: textCleaner caps raw text safely (head) before redacting it.
-  const note = keepAskCommand(sessionId, event.prompt_id, words);
-  if (note.length <= HOST_NOTE_MAX) return null;
-  return {
-    systemMessage: `Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`,
-  };
+  const note = keepAskCommand(sessionId, event.prompt_id, named.note, named.to);
+  const lines = named.host ? [named.host] : [];
+  if (note.length > HOST_NOTE_MAX) {
+    lines.push(`Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`);
+  }
+  return lines.length ? { systemMessage: lines.join("\n") } : null;
 }
 
 /**
