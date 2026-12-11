@@ -2,9 +2,13 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { disconnectDevice, listDevices, type Device } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
-import { dangerButton, inlineCode, quietButton } from './styles.ts'
+import ConfirmDialog from './ConfirmDialog.tsx'
+import { inlineCode, quietButton } from './styles.ts'
 
 const PLATFORMS: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }
+
+/** "Claude Code on macOS". */
+const deviceName = (device: Device) => `Claude Code on ${PLATFORMS[device.platform] ?? 'another computer'}`
 
 /** "Dec 10" (with the year when it isn't this year). */
 function day(iso: string, now = new Date()): string {
@@ -30,7 +34,7 @@ function lastUsed(iso: string, now = new Date()): string {
 
 /**
  * The account's linked Claude Code (#59), each with when it was linked and
- * last used, and a Disconnect that asks once before it acts.
+ * last used, and a Disconnect that asks in a pop-up first (Ali, Dec 10).
  */
 export default function Devices({ client }: { client: SupabaseClient<Database> }) {
   const [devices, setDevices] = useState<Device[] | null | undefined>(undefined)
@@ -83,81 +87,66 @@ export default function Devices({ client }: { client: SupabaseClient<Database> }
     )
   }
 
+  const asking = devices.find((device) => device.id === confirming)
   return (
-    <ul className="divide-y divide-border border-y border-border">
-      {devices.map((device) => {
-        const name = `Claude Code on ${PLATFORMS[device.platform] ?? 'another computer'}`
-        const asking = confirming === device.id
-        return (
-          <li key={device.id} className="py-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <span
-                  aria-hidden
-                  className="flex size-10 shrink-0 items-center justify-center rounded-control bg-fill text-muted"
+    <>
+      <ul className="divide-y divide-border border-y border-border">
+        {devices.map((device) => {
+          const name = deviceName(device)
+          return (
+            <li key={device.id} className="py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="flex min-w-0 items-center gap-3">
+                  <span
+                    aria-hidden
+                    className="flex size-10 shrink-0 items-center justify-center rounded-control bg-fill text-muted"
+                  >
+                    <TerminalIcon />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-medium">{name}</p>
+                    <p className="text-sm text-subtle tabular-nums">
+                      Linked {dayAndTime(device.createdAt)}
+                      {device.lastUsedAt ? ` · Last used ${lastUsed(device.lastUsedAt)}` : ' · Not used yet'}
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className={`${quietButton} shrink-0`}
+                  aria-haspopup="dialog"
+                  aria-label={`Disconnect ${name}, linked ${dayAndTime(device.createdAt)}`}
+                  onClick={() => {
+                    setConfirming(device.id)
+                    setError(null)
+                  }}
                 >
-                  <TerminalIcon />
-                </span>
-                <div className="min-w-0">
-                  <p className="font-medium">{name}</p>
-                  <p className="text-sm text-subtle tabular-nums">
-                    Linked {dayAndTime(device.createdAt)}
-                    {device.lastUsedAt ? ` · Last used ${lastUsed(device.lastUsedAt)}` : ' · Not used yet'}
-                  </p>
-                </div>
+                  Disconnect
+                </button>
               </div>
-              {/* Stays in place while asking, so focus doesn't jump. */}
-              <button
-                type="button"
-                className={`${quietButton} shrink-0`}
-                aria-expanded={asking}
-                aria-controls={`disconnect-${device.id}`}
-                onClick={() => {
-                  setConfirming(asking ? null : device.id)
-                  setError(null)
-                }}
-              >
-                Disconnect
-              </button>
-            </div>
-            {asking && (
-              <div id={`disconnect-${device.id}`} className="mt-3 space-y-3">
-                <p className="text-sm text-pretty">
-                  Disconnect this Claude Code? Sessions it shares won't show as yours until you run{' '}
-                  <code className={inlineCode}>/tap-in:connect</code> there again.
-                </p>
-                {error && (
-                  <p role="alert" className="text-sm font-medium text-danger-text">
-                    {error}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={dangerButton}
-                    onClick={() => void disconnect(device.id)}
-                  >
-                    {busy ? 'Disconnecting…' : `Disconnect ${name}`}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={quietButton}
-                    onClick={() => {
-                      setConfirming(null)
-                      setError(null)
-                    }}
-                  >
-                    Keep it
-                  </button>
-                </div>
-              </div>
-            )}
-          </li>
-        )
-      })}
-    </ul>
+            </li>
+          )
+        })}
+      </ul>
+      <ConfirmDialog
+        open={!!asking}
+        title={asking ? `Disconnect ${deviceName(asking)}?` : 'Disconnect?'}
+        confirmLabel={busy ? 'Disconnecting…' : 'Disconnect'}
+        cancelLabel="Keep it"
+        busy={busy}
+        error={error}
+        onCancel={() => {
+          setConfirming(null)
+          setError(null)
+        }}
+        onConfirm={() => {
+          if (asking) void disconnect(asking.id)
+        }}
+      >
+        Sessions it shares won't show as yours until you run <code className={inlineCode}>/tap-in:connect</code> there
+        again.
+      </ConfirmDialog>
+    </>
   )
 }
 

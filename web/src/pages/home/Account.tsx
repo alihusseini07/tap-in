@@ -4,6 +4,7 @@ import { NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '
 import type { Database } from '../../lib/database.types.ts'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
+import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
 import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
@@ -36,20 +37,39 @@ export default function Account({
       )}
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} />
-      <section className="space-y-1 py-8">
-        {/* A button with a red accent (Ali, Dec 10), from the danger tokens. */}
-        <button
-          type="button"
-          className={dangerButton}
-          onClick={() => {
-            void signOut(client).then(onSignOut)
-          }}
-        >
-          Sign out
-        </button>
-        <p className="pt-2 text-sm text-subtle">Signs out of this browser. Links you open still work without an account.</p>
-      </section>
+      <SignOut client={client} onSignedOut={onSignOut} />
     </div>
+  )
+}
+
+/**
+ * Sign out, with a confirm first (Ali, Dec 10): a pop-up over the page.
+ */
+function SignOut({ client, onSignedOut }: { client: SupabaseClient<Database>; onSignedOut: () => void }) {
+  const [asking, setAsking] = useState(false)
+  const [busy, setBusy] = useState(false)
+  return (
+    <section className="space-y-3 py-8">
+      {/* A button with a red accent (Ali, Dec 10), from the danger tokens. */}
+      <button type="button" className={dangerButton} aria-haspopup="dialog" onClick={() => setAsking(true)}>
+        Sign out
+      </button>
+      <p className="text-sm text-subtle">Signs out of this browser. Links you open still work without an account.</p>
+      <ConfirmDialog
+        open={asking}
+        title="Sign out of this browser?"
+        confirmLabel={busy ? 'Signing out…' : 'Sign out'}
+        cancelLabel="Stay signed in"
+        busy={busy}
+        onCancel={() => setAsking(false)}
+        onConfirm={() => {
+          setBusy(true)
+          void signOut(client).then(onSignedOut)
+        }}
+      >
+        Links you open still work without an account, and you can sign in again any time.
+      </ConfirmDialog>
+    </section>
   )
 }
 
