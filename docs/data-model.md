@@ -147,7 +147,7 @@ Browsers must name the columns they want, for example `select('id, title, host_n
 }
 ```
 
-`undo` is `easy` or `hard`. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
+`undo` is `easy` or `hard`. `does` (#80) is only on approvals: a Bash command in Claude's words (see "Approvals" below). `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
 
 **What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
 
@@ -173,7 +173,7 @@ Empty fields are left out.
 
 **Approvals (#16).** While a session is shared, the plugin's PermissionRequest hook puts each permission prompt the host gets on the page as an `approval` (`create_approval`), and waits for a viewer's answer (`approval_result`), while the host can still answer it in their terminal.
 - No options, so only `approve` and `reject` answer it; `blocking = true`; `deadline` is when the hook stops waiting (3 minutes). Past it, `answer_decision` refuses it, even if the hook died.
-- `question` is "Run `<command>`?" or the step's summary; `brief` holds `why_you`, `undo` (`hard` for Tap In's list) and, for Bash, the whole command as one `evidence` item, redacted on the laptop (up to 2,000 characters).
+- `question` is "Run `<command>`?" or the step's summary; `brief` holds `why_you`, `undo` (`hard` for Tap In's list) and, for Bash, the whole command as one `evidence` item (up to 2,000 characters) and `does` (#80): Claude's own description of the command, on one line, up to 2,000 characters, which the panel shows as "What it does": the first 300 characters, then a "…" that shows the rest (Ali, Dec 11). Both are redacted on the laptop. While shared, Claude is asked on each host prompt to make that description say what the command changes and whether that can be undone.
 - No `/d/` link: viewers see it through the session they joined.
 - Its answer goes back only through the waiting hook, never through `claim_answers`.
 

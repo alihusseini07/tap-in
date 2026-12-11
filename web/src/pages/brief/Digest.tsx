@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react'
-import { decisionStatus, parseBrief, type Brief as BriefFields, type DecisionStatus } from '../../lib/brief.ts'
+import { useState, type ReactNode } from 'react'
+import { decisionStatus, firstPart, parseBrief, type Brief as BriefFields, type DecisionStatus } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
@@ -8,14 +8,14 @@ import { useOtherQuestions } from '../session/questionCall.ts'
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
  * `DigestInfo` (why you, where it stands, the host's note, then the context,
- * what it affects and the evidence) scrolls, and `DecisionControls` (the
+ * what it does, what it affects and the evidence) scrolls, and `DecisionControls` (the
  * choice, in DecisionControls.tsx) is pinned under it, so the choice is read after what it depends on. No filled
  * boxes: sections are separated by space and soft lines, and colour marks
  * status only (Ali, Dec 9). The panel's question is its h2, so section titles
  * are h3. Everything renders as React text, never HTML.
  */
 
-/** Everything but the choice: why you, the status, context, what it affects, evidence. */
+/** Everything but the choice: why you, the status, context, what it does (#80), what it affects, evidence. */
 export function DigestInfo({
   decision,
   stopped,
@@ -52,6 +52,14 @@ export function DigestInfo({
       </div>
 
       <Context context={brief.context} />
+
+      {/* #80: an approval's command in Claude's own words (its Bash
+          description); the command itself stays open under Evidence. */}
+      {brief.does && (
+        <Section title="What it does">
+          <Does key={decision.id} text={brief.does} />
+        </Section>
+      )}
 
       {(brief.affects.length > 0 || brief.undo) && (
         <Section title="What it affects">
@@ -97,6 +105,34 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-base font-semibold text-foreground">{title}</h3>
       {children}
     </section>
+  )
+}
+
+/** Longest part of "What it does" shown before its "…" (#80). */
+const DOES_SHOWN = 300
+
+/**
+ * An approval's "What it does" (#80): a long one shows its first part, and
+ * its "…" shows the rest (Ali, Dec 11). Keyed by the decision, so another
+ * card starts short again.
+ */
+function Does({ text }: { text: string }) {
+  const [whole, setWhole] = useState(false)
+  const { shown, more } = firstPart(text, DOES_SHOWN)
+  return (
+    <p className="break-words text-pretty">
+      <Summary text={whole ? text : shown} />
+      {more && !whole && (
+        <button
+          type="button"
+          onClick={() => setWhole(true)}
+          aria-label="Show the full description"
+          className="ml-0.5 rounded-md px-1 text-brand-text transition-colors duration-150 hover:bg-brand-soft"
+        >
+          …
+        </button>
+      )}
+    </p>
   )
 }
 

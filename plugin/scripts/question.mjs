@@ -27,7 +27,7 @@
 
 import { callFiles, post } from "./share.mjs";
 import { cut, str, textCleaner } from "./steps.mjs";
-import { viewerName, viewerText } from "./answers.mjs";
+import { answeredBlock, viewerName, viewerText } from "./answers.mjs";
 import { findCall } from "./gate.mjs";
 import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
@@ -258,6 +258,25 @@ export async function questionPermissionRequest(sessionId, event) {
   };
 }
 
+/**
+ * #80 (Ali, Dec 11): the host sees what the viewers picked, in a decision
+ * answer's block (answers.mjs): per question, its pick, who picked it when
+ * several people answered, and their note. The question and labels are
+ * Claude's own; names and notes were cleaned when the answers came in.
+ * @param {Record<string, unknown>[]} questions
+ * @param {{ name: string, note: string | null }[]} by
+ * @param {Record<string, string>} delivered
+ */
+function questionsAnswered(questions, by, delivered) {
+  const several = new Set(by.map((b) => b.name)).size > 1;
+  const rows = questions.map((q, i) => {
+    const question = str(q.question) ?? "";
+    const who = by[i] ?? { name: "A viewer", note: null };
+    return { question, answer: cut(delivered[question] ?? "", 200), who: several ? who.name : undefined, note: who.note };
+  });
+  return answeredBlock(questions.length > 1 ? "Questions answered" : "Question answered", names(by.map((b) => b.name)), rows, 200);
+}
+
 /** "Noor", "Noor and Sam", "Noor, Sam and Kai". */
 function names(/** @type {string[]} */ list) {
   const unique = [...new Set(list)];
@@ -297,9 +316,8 @@ export async function questionRan(sessionId, event, shared) {
       const said = who.note ? ` Their note: "${who.note}"` : "";
       return `- "${cut(text, 200)}": ${who.name} answered "${delivered[text] ?? ""}".${said}`;
     });
-    const who = names(by.map((b) => b.name));
     return {
-      systemMessage: `Tap In: ${who} answered Claude's question from the live page.`,
+      systemMessage: questionsAnswered(originals(input), by, delivered),
       hookSpecificOutput: {
         hookEventName: "PostToolUse",
         additionalContext: [

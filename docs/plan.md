@@ -36,7 +36,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **The plugin sends no secret.** Claude's random `session_id` is the proof. Accepted risk: anyone who finds the function URL can create junk sessions, but can't reach anyone's session. (One exception since #59, Dec 10: a Claude Code linked to an account sends its device key when sharing starts, so the session records whose it is. `session_id` is still the proof of which session it is.)
 - **The UserPromptSubmit hook starts and stops sharing.** It sees the host's `/tap-in:collaborate` before the skill runs. Claude can't trigger it, and no permission rules are needed.
 - **`/tap-in:stop-sharing` stops sharing:** it revokes every link and ends the session.
-- **While sharing, every prompt shows a one-line reminder** with the link.
+- **While sharing, every prompt shows a one-line reminder:** "● Tap In sharing · stop with /tap-in:stop-sharing", or a viewer's note or a teammate's answer, which names Tap In. The link shows at `/collaborate`, and again if the host runs it while sharing (#80).
 - **A shared session ends when the host quits Claude Code** (Ali, Dec 8; built in #43): `/exit`, closing the terminal, `/clear`, switching away with `/resume`, or the end of a `-p` run. A resumed session stops sharing too. The host runs `/collaborate` again to share it.
 - **The server ends a session idle for 60 minutes** (Ali, Dec 9, #43), for a host whose Claude Code crashed or was killed and ran no hook. The trade-off: a host who waits on a brief for over an hour without using Claude Code loses its links too.
 - **#4 stays on the local Supabase stack.** The hosted project came with #32 (Dec 10): Supabase project `tap-in` and the web app at https://tap-in-live.vercel.app. The plugin defaults to the hosted function; development and CI stay on the local stack.
@@ -132,6 +132,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 **How it's shown (Ali, Dec 9, #50).** There's no separate brief page. A brief opens in a **decision panel** beside the live session, a third of the width on desktop and full screen on phones. A decision's `/d/` link opens the live session with the panel on that decision.
 - The panel reads top to bottom: who it's for, the ask, why you, the status line, the context, what it affects, the evidence, and then the choice. The choice is pinned at the bottom and can be folded, so it comes after what it depends on.
 - The panel flips ("‹ 1 of 2 ›") through the decisions still open. An answered one opens on its own from its card in the chat.
+- **A new ask doesn't open the panel by itself (Ali, Dec 11, #80).** It shows in a banner above the note bar, at every width: what it is, how many more wait, its time limit, and "Answer". An approval also says what the command does, in Claude's words.
 - The look is quiet: no filled boxes, status colours only for status, and Pool, the brand colour, in small touches, the primary button included (#89).
 
 ## The live session (core, lean)

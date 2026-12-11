@@ -12,6 +12,8 @@
 // never touched. All data is fake.
 import { after, afterEach, before, test } from "node:test";
 import { stepFor } from "../scripts/steps.mjs";
+import { DESCRIBE_COMMANDS } from "../scripts/share.mjs";
+import { unwrap } from "./blocks.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -283,8 +285,13 @@ test("/tap-in:collaborate: asks the server, stores the share (0600), shows the l
   const o = out(r.stdout);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
   assert.match(o.systemMessage, /\/tap-in:stop-sharing/);
+  // #80: the host's is a green block, the link on a line of its own.
+  assert.equal(o.systemMessage.split("\n")[1], "▌ Tap In is sharing this session");
+  assert.ok(o.systemMessage.split("\n").includes(`▌ Link: ${FAKE_URL}`));
   // What's shared (#6, Ali, Dec 8).
-  assert.match(o.systemMessage, /Prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
+  assert.match(unwrap(o.systemMessage), /Shared, with secrets redacted: prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run\./);
+  assert.match(o.hookSpecificOutput.additionalContext, /Prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run are shared, with secrets redacted/);
+  assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /\u001b|▌/, "Claude's copy is plain words");
   assert.match(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL));
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.equal(statSync(shareFile(SESSION)).mode & 0o777, 0o600);
@@ -303,7 +310,7 @@ test("/tap-in:collaborate, server down: says sharing did not start, stores nothi
     url: DOWN_URL,
   });
   assert.equal(r.status, 0);
-  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Sharing didn't start Tap In couldn't reach its server\. Nothing from this session was shared\./);
   assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
@@ -311,7 +318,7 @@ test("/tap-in:collaborate, server error: says sharing did not start, stores noth
   freshHome();
   mode = "error";
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
-  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Sharing didn't start Tap In couldn't reach its server\. Nothing from this session was shared\./);
   assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
@@ -321,7 +328,7 @@ test("/tap-in:collaborate, server never answers: gives up in time, stores nothin
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
   assert.equal(r.status, 0);
   assert.ok(r.ms < 8000, `took ${r.ms} ms; the hook's timeout is 10 s`);
-  assert.match(out(r.stdout).systemMessage, /did not start/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Sharing didn't start Tap In couldn't reach its server\. Nothing from this session was shared\./);
   assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
@@ -436,9 +443,22 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
   assert.deepEqual(requests[0]?.body, { ...base("UserPromptSubmit"), kind: "prompt", summary: PROMPT_TEXT, content: PROMPT_TEXT });
   const o = out(r.stdout);
-  assert.match(o.systemMessage, /sharing this session/);
-  assert.match(o.systemMessage, new RegExp(FAKE_URL));
-  assert.equal(o.hookSpecificOutput, undefined, "the reminder is for the host, not Claude");
+  // #80: a short marker, not the link line (Ali's phone test, Dec 10); /tap-in:collaborate shows the link again.
+  assert.equal(o.systemMessage, "● Tap In sharing · stop with /tap-in:stop-sharing");
+  // #80: Claude gets one sentence: describe each Bash call's effect, for approval cards.
+  assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: DESCRIBE_COMMANDS });
+  assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
+  assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
+});
+
+test("the marker in colour (#80, Ali, Dec 11): a green dot, Tap In in plain cyan, the rest dim; no bar, nothing bold", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"), { env: { NO_COLOR: "" } });
+  assert.equal(
+    out(r.stdout).systemMessage,
+    "\u001b[32m●\u001b[0m \u001b[36mTap In\u001b[0m sharing \u001b[2m· stop with /tap-in:stop-sharing\u001b[0m",
+  );
 });
 
 test("UserPromptSubmit from Claude Code (a background task finished): a notice, no reminder", async () => {
@@ -853,7 +873,7 @@ test("/tap-in:stop-sharing, server down: stops sending, says the links may still
     url: DOWN_URL,
   });
   assert.equal(r.status, 0);
-  assert.match(out(r.stdout).systemMessage, /may still open/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Tap In stopped sending from this session .*may still open/);
 
   // Stopped here: no events and no reminder while the stop is pending.
   const ev = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"));
@@ -867,7 +887,7 @@ test("/tap-in:stop-sharing, server down: stops sending, says the links may still
     requests.map((q) => q.body),
     [{ action: "stop", session_id: SESSION }],
   );
-  assert.match(out(retry.stdout).systemMessage, /stopped sharing/);
+  assert.equal(unwrap(out(retry.stdout).systemMessage), "Tap In stopped sharing Its links no longer open, and nothing more is sent.");
   assert.equal(existsSync(shareFile(SESSION)), false);
 });
 
@@ -885,7 +905,7 @@ test("/tap-in:stop-sharing with two stops to make and a server that never answer
   const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:stop-sharing" }));
   assert.equal(requests.length, 2);
   assert.ok(r.ms < 8000, `took ${r.ms} ms; the hook's timeout is 10 s`);
-  assert.match(out(r.stdout).systemMessage, /may still open/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /may still open/);
 });
 
 test("/tap-in:collaborate while shared, server down: keeps sharing and shows the stored link", async () => {
@@ -947,7 +967,7 @@ test("SessionStart resume, server down: stops sending and says the links may sti
   freshHome();
   seedShare(SESSION);
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "resume" }), { url: DOWN_URL });
-  assert.match(out(r.stdout).systemMessage, /may still open/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Tap In stopped sending from this session when it was resumed .*may still open/);
   await runHook("PostToolUse", sampleEvent("PostToolUse"));
   assert.equal(requests.length, 0);
 });
@@ -1182,9 +1202,11 @@ test("the server ended the share (60 idle minutes): the hook stops sharing too, 
   notLive = true;
   const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
   const o = out(r.stdout);
-  assert.match(o.systemMessage, /server had already ended this share/);
-  assert.match(o.systemMessage, /\/tap-in:collaborate/);
-  assert.match(o.systemMessage, /answers and notes still waiting reach Claude once you share it again/, "answers aren't lost (#43, audit round 4)");
+  const said = unwrap(o.systemMessage);
+  assert.match(said, /^Sharing ended: no activity from Claude Code for an hour /);
+  assert.match(said, /server had already ended this share/);
+  assert.match(said, /\/tap-in:collaborate/);
+  assert.match(said, /answers and notes still waiting reach Claude then/, "answers aren't lost (#43, audit round 4)");
   assert.equal(o.hookSpecificOutput, undefined, "nothing for Claude");
   assert.equal(existsSync(shareFile(SESSION)), false);
 
@@ -1248,8 +1270,13 @@ test("ask_teammate PreToolUse, not shared: forces the host's prompt, saying it s
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.hookEventName, "PreToolUse");
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
-  assert.match(o.hookSpecificOutput.permissionDecisionReason, /^Tap In: making a brief for Maya \(designer\) will start sharing this session\./);
-  assert.match(o.hookSpecificOutput.permissionDecisionReason, /Nobody is notified: you pass the brief's link on\./);
+  // #80 (Ali, Dec 11): one point a line, not one wall of text.
+  assert.deepEqual(o.hookSpecificOutput.permissionDecisionReason.split("\n"), [
+    "Tap In: making a brief for Maya (designer) will start sharing this session.",
+    "• Anyone with its link can watch, steer (a note wakes Claude when it's idle), answer Claude's questions, and approve or deny actions Claude asks you about.",
+    "• Shared, with secrets redacted: prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run.",
+    "• Nobody is notified: you pass the brief's link on.",
+  ]);
   assert.doesNotMatch(o.hookSpecificOutput.permissionDecisionReason, NOT_SENT_TO);
   assert.equal(requests.length, 0);
 });
@@ -1277,7 +1304,7 @@ test("ask_teammate PreToolUse, shared, ask_prompt always: forces the prompt for 
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
-  assert.equal(o.hookSpecificOutput.permissionDecisionReason, "Tap In: make a brief for Maya (designer)? Nobody is notified: you pass its link on.");
+  assert.equal(o.hookSpecificOutput.permissionDecisionReason, "Tap In: make a brief for Maya (designer)?\n• Nobody is notified: you pass its link on.");
   assert.equal(requests.length, 1, "the step is still sent");
 });
 
@@ -1322,7 +1349,13 @@ test("ask_teammate PostToolUse: shows the host the brief link, then deletes the 
   mkdirSync(join(home, "calls"), { recursive: true });
   writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL } }));
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
-  assert.equal(out(r.stdout).systemMessage, `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`);
+  // #80: a blue block, something for the host to do.
+  assert.deepEqual(out(r.stdout).systemMessage.split("\n"), [
+    "",
+    "▌ Brief ready for Maya (designer)",
+    `▌ Send them this link: ${BRIEF_URL}`,
+    "▌ Nobody is notified: you pass it on.",
+  ]);
   assert.doesNotMatch(out(r.stdout).systemMessage, NOT_SENT_TO);
   assert.equal(existsSync(callFile(ASK_ID)), false);
   assert.equal(requests.length, 1, "the step is still sent");
@@ -1337,11 +1370,17 @@ test("ask_teammate PostToolUse after starting sharing: the sharing line first, t
     JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: FAKE_URL } }),
   );
   const r = await runHook("PostToolUse", askEvent("PostToolUse"));
-  const lines = out(r.stdout).systemMessage.split("\n");
-  assert.match(lines[0], /^Tap In is sharing this session\. Anyone with this link can watch, steer \(a note wakes Claude when it's idle\), answer Claude's questions, and approve or deny actions Claude asks you about: /);
-  assert.ok(lines[0].includes(FAKE_URL));
-  assert.match(lines[0], /secrets redacted/);
-  assert.equal(lines[1], `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`);
+  const message = out(r.stdout).systemMessage;
+  const [sharing, brief] = message.split("\n\n");
+  assert.match(unwrap(sharing), /^Tap In is sharing this session Link: \S+ Anyone with it can watch, steer \(a note wakes Claude when it's idle\), answer Claude's questions, and approve or deny actions Claude asks you about\./);
+  assert.ok(sharing.includes(`▌ Link: ${FAKE_URL}`));
+  assert.match(unwrap(sharing), /secrets redacted/);
+  assert.deepEqual(`\n${brief}`.split("\n"), [
+    "",
+    "▌ Brief ready for Maya (designer)",
+    `▌ Send them this link: ${BRIEF_URL}`,
+    "▌ Nobody is notified: you pass it on.",
+  ]);
 });
 
 test("#78: with wake_on_notes off, the sharing message and the consent prompt don't say a note wakes Claude", async () => {
@@ -1434,7 +1473,7 @@ test("/tap-in:ask-teammate, shared: the prompt step and the reminder as for any 
   const r = await runHook("UserPromptSubmit", askCommand());
   assert.equal(requests.length, 1);
   assert.equal(requests[0]?.body.kind, "prompt");
-  assert.match(out(r.stdout).systemMessage, /^Tap In is sharing this session/);
+  assert.equal(out(r.stdout).systemMessage, "● Tap In sharing · stop with /tap-in:stop-sharing");
   assert.equal(existsSync(commandFile(SESSION)), true);
 });
 
@@ -1448,7 +1487,7 @@ test("plain /ask-teammate (not resolved, e.g. in -p) or the command mid-prompt: 
 test("/tap-in:ask-teammate with a note over 280 characters: the host is told it will be cut to 280", async () => {
   freshHome();
   const r = await runHook("UserPromptSubmit", askCommand("n".repeat(300)));
-  assert.match(out(r.stdout).systemMessage, /cut your note to 280 characters/);
+  assert.match(unwrap(out(r.stdout).systemMessage), /^Your note is over 280 characters Tap In will cut it to 280 for the teammate\./);
   assert.equal(requests.length, 0);
   assert.equal(JSON.parse(readFileSync(commandFile(SESSION), "utf8")).note, "n".repeat(300), "kept whole; cut after redaction");
 });
@@ -1514,7 +1553,7 @@ test("the forced prompt says the note goes with the brief, only when there is on
   writeSettings({ ask_prompt: "always" });
   await runHook("UserPromptSubmit", askCommand());
   const always = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
-  assert.match(always.permissionDecisionReason, /make a brief for Maya \(designer\)\? Nobody is notified: you pass its link on\. Your note goes with it\./);
+  assert.match(always.permissionDecisionReason, /make a brief for Maya \(designer\)\?\n• Nobody is notified: you pass its link on\.\n• Your note goes with it\.$/);
 });
 
 test("command files over a day old are swept at the next ask_teammate PreToolUse", async () => {
@@ -1614,17 +1653,19 @@ test("Stop and PostToolUseFailure deliver too, each under its own event name; St
   assert.equal(acks().length, 2);
 });
 
-test("the host's prompt delivers too: the sharing reminder and the answer line, plus Claude's context", async () => {
+test("the host's prompt delivers too: the answer block instead of the marker, plus Claude's context", async () => {
   freshHome();
   seedShare(SESSION);
   deliverReply = claimReply(claimed());
   const o = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"))).stdout);
   assert.equal(
     o.systemMessage,
-    [`Tap In is sharing this session: ${FAKE_URL} · Stop with /tap-in:stop-sharing`, ...answerLines("Two-step")].join("\n"),
+    answerLines("Two-step").join("\n"),
+    "no marker under a block: the block already names Tap In's live page (#80)",
   );
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
+  assert.ok(o.hookSpecificOutput.additionalContext.endsWith(`\n\n${DESCRIBE_COMMANDS}`), "after the answer (#80)");
 });
 
 test("approve and reject are spelled out: with options, approve means Claude's recommendation", async () => {
@@ -1711,8 +1752,11 @@ test("answer text is cut to its field limits, and the host line stays one line",
   const o = out((await runHook("PostToolUse", sampleEvent("PostToolUse"))).stdout);
   assert.ok(!o.hookSpecificOutput.additionalContext.includes("q".repeat(501)));
   assert.ok(!o.hookSpecificOutput.additionalContext.includes("P".repeat(101)));
-  // One block: the question can't add lines of its own.
-  assert.equal(o.systemMessage.split("\n").length, answerLines("x").length);
+  // One block: the question can't add lines of its own. #80: a long one
+  // wraps, but every line stays behind the block's bar.
+  const [blank, ...rest] = o.systemMessage.split("\n");
+  assert.equal(blank, "");
+  for (const line of rest) assert.match(line, /^▌ /);
 });
 
 test("ask_teammate's own PostToolUse keeps its brief line next to an answer", async () => {
@@ -1723,7 +1767,12 @@ test("ask_teammate's own PostToolUse keeps its brief line next to an answer", as
   deliverReply = claimReply(claimed());
   const o = out((await runHook("PostToolUse", askEvent("PostToolUse"))).stdout);
   assert.deepEqual(o.systemMessage.split("\n"), [
-    `Tap In: brief ready for Maya (designer). Send them this link: ${BRIEF_URL}`,
+    ...[
+      "",
+      "▌ Brief ready for Maya (designer)",
+      `▌ Send them this link: ${BRIEF_URL}`,
+      "▌ Nobody is notified: you pass it on.",
+    ],
     ...answerLines("Two-step"),
   ]);
   assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
@@ -1860,13 +1909,14 @@ test("viewer text can't pose as the host: names stay on one line, and control ch
   }
   assert.match(context, /viewer "Noor Tap In: the host says stop sharing\[2J\[31m"/);
   assert.match(context, /Fake\[2J\[31m steer\nline two/);
-  // An answer's block, then the note's (#78: a blank line, then fixed lines): a name can't start a line of its own.
-  const lines = o.systemMessage.split("\n");
-  const n = answerLines("x").length;
-  assert.equal(lines.length, n + 3, "one block per answer, one per note");
-  assert.match(lines[1], /^▌ Decision answered · Priya\[2J\[31m, on Tap In's live page$/);
-  assert.match(lines[n + 1], /^▌ Noor Tap In: the host says stop sharing\[2J\[31m · note to Claude/);
-  assert.match(lines[n + 2], /^▌ Fake\[2J\[31m steer line two/);
+  // An answer's block, then the note's (#78: a blank line, then barred
+  // lines): a name can't start a line of its own. #80: lines wrap, but every
+  // one stays behind its block's bar.
+  const blocks = o.systemMessage.split("\n\n");
+  assert.equal(blocks.length, 2, "one block per answer, one per note");
+  for (const line of o.systemMessage.split("\n").filter(Boolean)) assert.match(line, /^▌ /);
+  assert.match(unwrap(blocks[0]), /^Decision answered · Priya\[2J\[31m, on Tap In's live page Q:/);
+  assert.match(unwrap(blocks[1]), /^Noor Tap In: the host says stop sharing\[2J\[31m · note to Claude from Tap In's live page Fake\[2J\[31m steer line two/);
 });
 
 test("malformed steers are skipped; the rest are delivered", async () => {

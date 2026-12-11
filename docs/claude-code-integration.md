@@ -273,7 +273,7 @@ During development, load the plugin straight from its folder with `claude --plug
   - If the server is unreachable: "did not start", or, if already shared, the stored link.
 - **While shared:**
   - each hook POSTs an envelope (`session_id`, `hook_event_name`, `tool_use_id`, `tool_name`) with a 3 s timeout;
-  - every prompt shows the reminder.
+  - every prompt shows the reminder (since #80 a short marker without the link, left out under a note or answer block).
 - **`/tap-in:stop-sharing`:**
   - marks the share `stop_pending` (nothing more is sent), calls `stop`, and deletes the file once the server confirms;
   - if the server is unreachable, the file stays pending, and the next `/tap-in:stop-sharing` retries every pending stop (since #43, so does the next launch of Claude Code);

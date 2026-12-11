@@ -30,6 +30,8 @@ export interface Brief {
   hostNote: string | null
   /** A question's short header from Claude's AskUserQuestion call (#17), e.g. "Sign-up". */
   header: string | null
+  /** An approval's "What it does" (#80): Claude's own description of a Bash command, so Claude's claim. */
+  does: string | null
 }
 
 type JsonObject = { [key: string]: Json | undefined }
@@ -77,7 +79,20 @@ export function parseBrief(brief: unknown): Brief {
     }),
     hostNote: text(b.host_note),
     header: text(b.header),
+    does: text(b.does),
   }
+}
+
+/**
+ * The first part of a long text, for a "…" that shows the rest (#80: an
+ * approval's "What it does", Ali, Dec 11). Cut at the last space within
+ * `max`, unless that would drop over a fifth of it: then mid-word.
+ */
+export function firstPart(text: string, max: number): { shown: string; more: boolean } {
+  if (text.length <= max) return { shown: text, more: false }
+  const space = text.lastIndexOf(' ', max)
+  const end = space >= max * 0.8 ? space : max
+  return { shown: text.slice(0, end).trimEnd(), more: true }
 }
 
 export function parseOptions(options: unknown): Option[] {
@@ -249,4 +264,19 @@ export function decisionOrder<
  */
 export function byAsked(a: Pick<Decision, 'id' | 'created_at'> & Partial<Pick<Decision, 'part'>>, b: typeof a): number {
   return Date.parse(a.created_at) - Date.parse(b.created_at) || (a.part ?? 0) - (b.part ?? 0) || a.id.localeCompare(b.id)
+}
+
+/**
+ * #80: the ask that just arrived, for the page to bring up: a decision in
+ * `after` that `before` didn't have and that still awaits an answer. For
+ * several at once (a call's questions, #17), the first one asked. Null on
+ * the first load (`before` null): what was there before the page opened
+ * isn't new.
+ */
+export function newAsk<
+  D extends Pick<Decision, 'id' | 'status' | 'created_at'> & Partial<Pick<Decision, 'kind' | 'deadline' | 'part'>>,
+>(before: ReadonlyMap<string, unknown> | null, after: ReadonlyMap<string, D>, now: number): D | null {
+  if (!before) return null
+  const arrived = [...after.values()].filter((d) => !before.has(d.id) && awaitingAnswer({ ...d, deadline: d.deadline ?? null }, now))
+  return arrived.sort(byAsked)[0] ?? null
 }

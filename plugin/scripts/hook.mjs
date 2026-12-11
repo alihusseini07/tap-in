@@ -72,6 +72,7 @@ import {
   deleteCall,
   endAskCommand,
   deleteShare,
+  DESCRIBE_COMMANDS,
   forWhom,
   hostMarkFor,
   httpUrl,
@@ -99,6 +100,7 @@ import {
   writeNotice,
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
+import { TONE, block, bold, dim, styled } from "./text.mjs";
 import { connectCommand } from "./account.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
@@ -151,23 +153,48 @@ function readStdin(/** @type {number} */ timeoutMs) {
   });
 }
 
-const SERVER_ENDED =
-  "Tap In's server had already ended this share (as it does after 60 minutes without activity from Claude Code), so sharing stopped here too. Its links no longer open. Run /tap-in:collaborate to share this session again; teammates' answers and notes still waiting reach Claude once you share it again.";
+/** Built when shown, not when the file loads: a block reads the terminal's width (#80, audit). */
+const SERVER_ENDED = () => block(TONE.warn, "Sharing ended: no activity from Claude Code for an hour", [
+  "Tap In's server had already ended this share, so sharing stopped here too. Its links no longer open.",
+  [dim("Run /tap-in:collaborate to share this session again; teammates' answers and notes still waiting reach Claude then.")],
+]);
 
+/** After "It " for the host's block, or ", but " in Claude's sentence (stoppedMessage). */
 const LINKS_MAY_STILL_OPEN =
-  "but couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
+  "couldn't reach its server to turn the links off, so they may still open. Run /tap-in:stop-sharing to turn them off.";
 
 /**
  * A message for the host, plus the same news for Claude, so the skill can
- * repeat it. For other events, the message only.
+ * repeat it. For other events, the message only. #80: the host's is a
+ * coloured block; Claude's the same news in plain words, without the codes.
  * @param {string} name
- * @param {string} message
+ * @param {string} host
+ * @param {string} claude
  */
-function tell(name, message) {
-  if (name !== "UserPromptSubmit") return { systemMessage: message };
+function tell(name, host, claude) {
+  if (name !== "UserPromptSubmit") return { systemMessage: host };
   return {
-    systemMessage: message,
-    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: message },
+    systemMessage: host,
+    hookSpecificOutput: { hookEventName: "UserPromptSubmit", additionalContext: claude },
+  };
+}
+
+/**
+ * #80: the host's block and Claude's words for a stop that the server
+ * confirmed or couldn't: by /tap-in:stop-sharing, or `when` it was resumed.
+ * After a resume, the host's next step is sharing again, so a confirmed
+ * stop says that instead of what stopping means.
+ */
+function stoppedMessage(/** @type {boolean} */ confirmed, /** @type {string} */ when = "") {
+  const after = when ? ` ${when}` : "";
+  if (confirmed) {
+    const what = `Tap In stopped sharing${when ? ` this session${after}` : ""}`;
+    const line = when ? [dim("Run /tap-in:collaborate to share it again.")] : "Its links no longer open, and nothing more is sent.";
+    return { host: block(TONE.off, what, [line]), claude: `${what}. Its links no longer open, and nothing more is sent.` };
+  }
+  return {
+    host: block(TONE.warn, `Tap In stopped sending from this session${after}`, [`It ${LINKS_MAY_STILL_OPEN}`]),
+    claude: `Tap In stopped sending from this session${after}, but ${LINKS_MAY_STILL_OPEN}`,
   };
 }
 
@@ -185,15 +212,22 @@ async function startSharing(sessionId, event) {
     if (share) {
       return tell(
         "UserPromptSubmit",
+        block(TONE.on, "Tap In is already sharing this session", [
+          ["Link: ", bold(share.url)],
+          [dim("Tap In couldn't reach its server just now. Stop with /tap-in:stop-sharing")],
+        ]),
         `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now.)`,
       );
     }
+    const words = "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.";
     return tell(
       "UserPromptSubmit",
-      "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.",
+      block(TONE.warn, "Sharing didn't start", ["Tap In couldn't reach its server. Nothing from this session was shared.", [dim("Try /tap-in:collaborate again.")]]),
+      words,
     );
   }
-  return tell("UserPromptSubmit", sharingMessage(url, liveShare(sessionId)));
+  const message = sharingMessage(url, liveShare(sessionId));
+  return tell("UserPromptSubmit", message.host, message.claude);
 }
 
 /**
@@ -204,16 +238,16 @@ async function startSharing(sessionId, event) {
 async function stopSharing(/** @type {string} */ sessionId) {
   const targets = storedShareIds().filter((id) => id === sessionId || readShare(id)?.stop_pending);
   if (targets.length === 0) {
-    return tell("UserPromptSubmit", "Tap In isn't sharing this session, so there was nothing to stop.");
+    return tell(
+      "UserPromptSubmit",
+      block(TONE.off, "Tap In isn't sharing this session", ["There was nothing to stop."]),
+      "Tap In isn't sharing this session, so there was nothing to stop.",
+    );
   }
   // In parallel, so a slow server can't push the hook past its 10 s timeout.
   const confirmed = (await Promise.all(targets.map(stopShare))).every(Boolean);
-  return tell(
-    "UserPromptSubmit",
-    confirmed
-      ? "Tap In stopped sharing. Its links no longer open, and nothing more is sent."
-      : `Tap In stopped sending from this session, ${LINKS_MAY_STILL_OPEN}`,
-  );
+  const message = stoppedMessage(confirmed);
+  return tell("UserPromptSubmit", message.host, message.claude);
 }
 
 /**
@@ -232,13 +266,11 @@ async function sessionStart(sessionId, event) {
   let output = null;
   if (event.source === "resume" && liveShare(sessionId)) {
     const confirmed = await stopShare(sessionId);
-    const message = confirmed
-      ? "Tap In stopped sharing this session when it was resumed. Run /tap-in:collaborate to share it again."
-      : `Tap In stopped sending from this session when it was resumed, ${LINKS_MAY_STILL_OPEN}`;
+    const message = stoppedMessage(confirmed, "when it was resumed").host;
     // Claude Code doesn't show SessionStart's systemMessage on resume (#4,
     // Stage 4), so the next prompt shows it too.
     writeNotice(sessionId, message);
-    output = tell("SessionStart", message);
+    output = { systemMessage: message };
   }
   // After the resume's own stop: started before it, the finisher could find
   // that share pending too and send its stop twice (seen on Linux).
@@ -246,7 +278,7 @@ async function sessionStart(sessionId, event) {
   if (output) return output;
   if (event.source === "clear") {
     const note = takeProcessNotice();
-    if (note) return tell("SessionStart", note);
+    if (note) return { systemMessage: note };
   }
   return null;
 }
@@ -286,16 +318,22 @@ function tapInTool(sessionId, name, event) {
     // #11: a call in the host's /tap-in:ask-teammate turn is the host's, and
     // carries their note (raw here; the MCP server redacts it).
     const host = hostMarkFor(sessionId, event.prompt_id);
-    const withNote = host?.host_note ? " Your note goes with it." : "";
+    // #80 (Ali, Dec 11): one point a line in Claude Code's dialog, not one wall of text.
+    const withNote = host?.host_note ? "\n• Your note goes with it." : "";
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
-        `Tap In: making a brief for ${who} will start sharing this session. Anyone with its link can ${viewersCan()}; ${SHARED_WHAT} are shared, with secrets redacted. Nobody is notified: you pass the brief's link on.${withNote}`,
+        [
+          `Tap In: making a brief for ${who} will start sharing this session.`,
+          `• Anyone with its link can ${viewersCan()}.`,
+          `• Shared, with secrets redacted: ${SHARED_WHAT}.`,
+          `• Nobody is notified: you pass the brief's link on.${withNote}`,
+        ].join("\n"),
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
-    if (askPrompt() === "always") return askHost(`Tap In: make a brief for ${who}? Nobody is notified: you pass its link on.${withNote}`);
+    if (askPrompt() === "always") return askHost(`Tap In: make a brief for ${who}?\n• Nobody is notified: you pass its link on.${withNote}`);
     return null;
   }
 
@@ -306,9 +344,11 @@ function tapInTool(sessionId, name, event) {
     if (name !== "PostToolUse" || !sent || !briefUrl) return null;
     const lines = [];
     const sessionUrl = httpUrl(sent.session_url);
-    if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)));
+    if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)).host);
     // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
-    lines.push(`Tap In: brief ready for ${typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate"}. Send them this link: ${briefUrl}`);
+    // #80: a blue block, something for the host to do.
+    const who = typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate";
+    lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim("Nobody is notified: you pass it on.")]]));
     return { systemMessage: lines.join("\n") };
   }
   return null;
@@ -355,7 +395,7 @@ async function handle(name, event) {
   // #14: Tap In's files and server are the host's alone.
   if (name === "PreToolUse" && guarded(event)) {
     return {
-      systemMessage: BLOCKED_HOST,
+      systemMessage: block(TONE.warn, BLOCKED_HOST.heading, BLOCKED_HOST.lines),
       hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: BLOCKED_CLAUDE },
     };
   }
@@ -473,9 +513,18 @@ function askCommand(sessionId, event, words) {
   const note = keepAskCommand(sessionId, event.prompt_id, words);
   if (note.length <= HOST_NOTE_MAX) return null;
   return {
-    systemMessage: `Tap In will cut your note to ${HOST_NOTE_MAX} characters for the teammate. Claude reads all of it to write the brief.`,
+    systemMessage: block(TONE.warn, `Your note is over ${HOST_NOTE_MAX} characters`, [
+      `Tap In will cut it to ${HOST_NOTE_MAX} for the teammate. Claude reads all of it to write the brief.`,
+    ]),
   };
 }
+
+/**
+ * The host's line under each prompt while shared (#80). Host only. A small
+ * pop of colour (Ali, Dec 11): a green dot and "Tap In" in plain cyan, no
+ * bar or bold, so it's quieter than the blocks.
+ */
+const SHARING_MARKER = `${styled("32", "●")} ${styled("36", "Tap In")} sharing ${styled("2", "· stop with /tap-in:stop-sharing")}`;
 
 /**
  * Any event: send its step if shared; on the host's prompt, show the reminder.
@@ -500,25 +549,32 @@ async function eventOutput(sessionId, name, event) {
   // stop here too, so the host isn't shown a dead link.
   if (reply?.live === false) {
     deleteShare(sessionId);
-    return { systemMessage: SERVER_ENDED };
+    return { systemMessage: SERVER_ENDED() };
   }
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 
+  const hostPrompt = name === "UserPromptSubmit" && body.kind === "prompt";
+  /** Lines for the host, and context for Claude. */
   const lines = [];
-  // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
-  if (name === "UserPromptSubmit" && body.kind === "prompt") {
-    lines.push(`Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing`);
+  const context = [];
+  if (delivered) {
+    pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
+    lines.push(delivered.hostMessage);
+    // #78: null for only a refused skill request: a line for the host, nothing for Claude.
+    if (delivered.context !== null) context.push(delivered.context);
   }
-  if (!delivered) return lines.length ? { systemMessage: lines.join("\n") } : null;
+  // A line on every host prompt while sharing, so the host always knows (Ali,
+  // Dec 8). #80: a short marker, not the link (/tap-in:collaborate shows it
+  // again), and none under a note or answer, which already names Tap In.
+  if (hostPrompt && lines.length === 0) lines.push(SHARING_MARKER);
+  // #80: so a Bash call's description says what it changes, for approval cards.
+  if (hostPrompt) context.push(DESCRIBE_COMMANDS);
 
-  pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
-  lines.push(delivered.hostMessage);
-  // #78: only a refused skill request: a line for the host, nothing for Claude.
-  if (delivered.context === null) return { systemMessage: lines.join("\n") };
-  return {
-    systemMessage: lines.join("\n"),
-    hookSpecificOutput: { hookEventName: name, additionalContext: delivered.context },
-  };
+  /** @type {{ systemMessage?: string, hookSpecificOutput?: object }} */
+  const output = {};
+  if (lines.length) output.systemMessage = lines.join("\n");
+  if (context.length) output.hookSpecificOutput = { hookEventName: name, additionalContext: context.join("\n\n") };
+  return lines.length || context.length ? output : null;
 }
 
 /** @returns {Promise<number>} the exit code: 0, or 2 when the listener wakes Claude (#78) */

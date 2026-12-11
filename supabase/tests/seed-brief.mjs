@@ -191,10 +191,14 @@ function webUrl(path) {
   return `${(process.env.TAP_IN_WEB_URL || "http://localhost:5173").replace(/\/+$/, "")}${path}`;
 }
 
-/** Why the host is asked, for an approval on Tap In's hard-to-undo list, with the command. */
-const listed = (command, match) => ({
+/**
+ * Why the host is asked, for an approval on Tap In's hard-to-undo list, with
+ * the command, and what it does in Claude's words (#80) when given.
+ */
+const listed = (command, match, does) => ({
   why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
   undo: "hard",
+  ...(does ? { does } : {}),
   evidence: [{ title: "Command", body: command }],
 });
 /** Why the host is asked, for a prompt from their own settings. */
@@ -271,7 +275,31 @@ async function seed(server, variant) {
       tool(200, "Bash", "Running `npm test -- signup`", { detail: "12 passed", duration_ms: 5900, content: "PASS src/signup/SignupForm.test.tsx\nTests: 12 passed, 12 total" }),
       tool(220, "Bash", "Running `npm run db:migrate`", { status: "failed", detail: "Didn't finish" }),
       tool(226, "mcp__plugin_tap-in_tapin__ask_teammate", "Writing a decision brief", { duration_ms: 280 }),
-      { session_id: session.id, kind: "reply", summary: "Sign-up now asks for a display name and an optional avatar.", content: "Sign-up now asks for a display name and an optional avatar, and the tests pass.\n\nI haven't changed the database yet: where profiles live is Maya's call, and I've asked her. I'll add the migration once she answers.", started_at: at(240) },
+      { session_id: session.id, kind: "reply", summary: "Sign-up now asks for a display name and an optional avatar.", content: [
+        // #80: Markdown, as Claude writes it, so the page's renderer can be checked.
+        // A single line break: shown as one, as in the terminal (#80).
+        "Sign-up now asks for a **display name** and an *optional* avatar.\n`npm test` passes: 12 tests, all green.",
+        "",
+        "## What changed",
+        "",
+        "- `src/signup/SignupForm.tsx`: two new fields, with the error text under each",
+        "- `api/users.ts`: accepts `display_name`, trimmed and up to 60 characters",
+        "  - the avatar stays a URL for now",
+        "",
+        "| File | Lines |",
+        "| --- | --- |",
+        "| `SignupForm.tsx` | +24 −6 |",
+        "| `users.ts` | +9 −2 |",
+        "",
+        "To try it:",
+        "",
+        "```sh",
+        "npm run dev",
+        "open http://localhost:5173/sign-up",
+        "```",
+        "",
+        "I haven't changed the database yet: where profiles live is Maya's call, and I've asked her (see the [design notes](https://example.com/fake-design-notes)). I'll add the migration once she answers.",
+      ].join("\n"), started_at: at(240) },
       { session_id: session.id, kind: "notice", summary: "A background task finished", started_at: at(250) },
       { session_id: session.id, kind: "prompt", summary: "While we wait, add a loading state to the submit button", started_at: at(300) },
       tool(310, "Read", "Reading `src/ui/Button.tsx`", { detail: "45 lines", duration_ms: 60 }),
@@ -416,16 +444,16 @@ async function addPrompts(server, sessionId, at) {
   must(
     await server.from("decisions").insert([
       approvalRow(sessionId, at(139), "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", answered_by: "Priya", answered_at: at(139.5) }),
-      approvalRow(sessionId, at(165), "Run `rm -rf node_modules/.cache`?", listed("rm -rf node_modules/.cache", "rm -rf"), {
+      approvalRow(sessionId, at(165), "Run `rm -rf node_modules/.cache`?", listed("rm -rf node_modules/.cache", "rm -rf", "Delete the build cache in node_modules/.cache; the next build makes it again, only slower"), {
         status: "answered",
         answer: "reject",
         note: "Leave the cache: a cold build takes ages here.",
         answered_by: "Priya",
         answered_at: at(168),
       }),
-      approvalRow(sessionId, at(219), "Run `npm run db:migrate`?", listed("npm run db:migrate", "db:migrate"), { status: "cancelled", closed_reason: "terminal" }),
+      approvalRow(sessionId, at(219), "Run `npm run db:migrate`?", listed("npm run db:migrate", "db:migrate", "Apply the new sign-up migration to the local database (adds a `users` table; a rollback undoes it)"), { status: "cancelled", closed_reason: "terminal" }),
       {
-        ...approvalRow(sessionId, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push")),
+        ...approvalRow(sessionId, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)")),
         tool_use_id: pushId,
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       },
@@ -456,13 +484,13 @@ async function seedApprovals(server) {
   must(
     await server.from("decisions").insert([
       approval(60, "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", note: "Fine, it only changes the form's copy.", answered_by: "Noor", answered_at: at(70) }),
-      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
+      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf", "Delete the untracked build folder permanently (cannot be undone; it is not in git)"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
       approval(120, "Run `npm publish`?", listed("npm publish", "npm publish"), { status: "answered", answer: "approve", answered_at: at(130), closed_reason: "terminal" }),
-      approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push"), { status: "cancelled", closed_reason: "terminal" }),
+      approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push", "Apply pending migrations to the linked remote database (changes the shared schema; hard to undo)"), { status: "cancelled", closed_reason: "terminal" }),
       approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),
-      approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard"), { deadline: at(210) }),
+      approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard", "Throw away every uncommitted change in the working tree (lost for good; not in git)"), { deadline: at(210) }),
       {
-        ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push")),
+        ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)")),
         tool_use_id: waitingId,
         // 30 minutes, not the plugin's 3, so there's time to look at it.
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),

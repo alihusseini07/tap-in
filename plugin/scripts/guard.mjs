@@ -103,9 +103,11 @@ export function touchesTapIn(event, where = {}) {
   });
 }
 
-/** What the host sees when a call is blocked. */
-export const BLOCKED_HOST =
-  "Tap In blocked a tool call that touched its own files or server. Only you can start or stop sharing, with /tap-in:collaborate and /tap-in:stop-sharing.";
+/** What the host sees when a call is blocked: a heading and its lines (#80: hook.mjs makes the block). */
+export const BLOCKED_HOST = {
+  heading: "Tap In blocked a tool call",
+  lines: ["It touched Tap In's own files or server.", "Only you can start or stop sharing, with /tap-in:collaborate and /tap-in:stop-sharing."],
+};
 
 /** What Claude is told. */
 export const BLOCKED_CLAUDE =
