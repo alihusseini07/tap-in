@@ -15,8 +15,9 @@
 //   node supabase/tests/seed-brief.mjs reject "…" # the same, denying it, with an optional note
 //   node supabase/tests/seed-brief.mjs questions # a session with Claude's questions: two waiting, and one of each closed kind (#17)
 //   node supabase/tests/seed-brief.mjs answer "…" … # answers the newest live session's waiting questions as Noor, seeded or real (#17): each with the labels given that are its options, or its first option
+//   node supabase/tests/seed-brief.mjs approve-device # approves the newest pending /tap-in:connect link as the fake account "Ali (fake)" (#59)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
-//   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made
+//   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, and the fake account
 //
 // Each run makes a new fake session with a lively timeline, one decision (three
 // to flip through in `full`) and its /d/ link, written with the local secret
@@ -108,6 +109,48 @@ async function clean(server) {
     "delete sessions",
   );
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
+  const host = await fakeHost(server, false);
+  if (host) {
+    must(await server.auth.admin.deleteUser(host), "delete the fake account");
+    console.log(`Deleted the fake account ${FAKE_HOST_EMAIL}, with its linked Claude Code.`);
+  }
+}
+
+/** #59: the fake account approve-device links Claude Code to. */
+const FAKE_HOST_EMAIL = "fake-host@example.com";
+
+/** The fake account's user id, made (named "Ali (fake)") when `create` and it's missing; else null. */
+async function fakeHost(server, create) {
+  const { users } = must(await server.auth.admin.listUsers({ perPage: 1000 }), "list users");
+  const found = users.find((u) => u.email === FAKE_HOST_EMAIL);
+  if (found || !create) return found?.id ?? null;
+  const made = must(await server.auth.admin.createUser({ email: FAKE_HOST_EMAIL, email_confirm: true }), "make the fake account");
+  must(await server.from("profiles").insert({ user_id: made.user.id, display_name: "Ali (fake)" }), "name the fake account");
+  return made.user.id;
+}
+
+/**
+ * #59: approves the newest pending /tap-in:connect link as the fake account,
+ * as the approve page would, so a linked host can be tried before the page
+ * exists. Sign in as the account on the page with its email (the code is in
+ * the local inbox).
+ */
+async function approveDevice(server) {
+  const [link] = must(
+    await server
+      .from("device_links")
+      .select("token, code, key_hash, platform")
+      .is("used_at", null)
+      .gt("expires_at", new Date().toISOString())
+      .order("created_at", { ascending: false })
+      .limit(1),
+    "find a pending link",
+  );
+  if (!link) throw new Error("No pending link. Run /tap-in:connect in Claude Code first (with the plugin on the local stack).");
+  const userId = await fakeHost(server, true);
+  must(await server.from("device_links").update({ used_at: new Date().toISOString() }).eq("token", link.token), "use the link");
+  must(await server.from("devices").insert({ user_id: userId, key_hash: link.key_hash, platform: link.platform }), "link the device");
+  console.log(`Approved ${link.code} as Ali (fake) (${FAKE_HOST_EMAIL}). Share with /tap-in:collaborate: it says "as Ali (fake)".`);
 }
 
 /**
@@ -583,7 +626,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -598,6 +641,7 @@ async function main() {
   else if (arg === "questions") await seedQuestions(server);
   else if (arg === "stop") await stop(server);
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
+  else if (arg === "approve-device") await approveDevice(server);
   else await seed(server, arg);
 }
 

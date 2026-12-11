@@ -17,6 +17,11 @@ vi.mock('../lib/useLiveSession.ts', () => ({
     return liveState
   },
 }))
+// #59: no account in this browser.
+vi.mock('../lib/useAccount.ts', () => ({
+  useAccount: () => [{ status: 'signed-out' }, async () => {}],
+  useIdentityGeneration: () => 0,
+}))
 // The client's rpc, for answering (#10): records each call; `error` fails answer_decision.
 const fake = vi.hoisted(() => ({
   calls: [] as { fn: string; args: unknown }[],

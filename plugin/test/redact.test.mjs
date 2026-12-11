@@ -72,6 +72,18 @@ test("Bearer tokens and Authorization headers keep their label", () => {
   assert.equal(redact("Basic understanding of the code"), "Basic understanding of the code");
 });
 
+test("a /tap-in:connect link's token is redacted, so a viewer can't get it via pbpaste (#59, audit)", () => {
+  const token = "Ab3_-" + "x".repeat(17);
+  assert.equal(token.length, 22);
+  assert.equal(
+    redact(`$ pbpaste\nhttp://localhost:5173/connect/${token}`),
+    `$ pbpaste\nhttp://localhost:5173/connect/${REDACTED}`,
+  );
+  assert.equal(redact(`see /connect/${token}.`), `see /connect/${REDACTED}.`);
+  // Not a connect token: other lengths and other paths stay.
+  assert.equal(redact(`/connect/${token}x and /s/${token}`), `/connect/${token}x and /s/${token}`);
+});
+
 test("passwords in curl -u and mysql -p (#6, audit)", () => {
   const pw = mixed(14);
   assert.equal(redact(`curl -u admin:${pw} https://api.example.com`), `curl -u admin:${REDACTED} https://api.example.com`);

@@ -21,11 +21,18 @@ alter table public.steps
   add constraint steps_kind_check check (kind in ('prompt', 'tool', 'reply', 'notice', 'sharing'));
 
 -- ---------------------------------------------------------------------------
--- start_sharing: as in 20261210180930_project_skills, plus the start step
--- when the session is new or was ended (not when a live link is reused)
+-- start_sharing: as in 20261210205810_start_sharing_host (#59's host, on top
+-- of #78's skills), plus the start step when the session is new or was
+-- ended (not when a live link is reused). Same signature, so replaced in
+-- place and its grants kept.
 -- ---------------------------------------------------------------------------
 
-create or replace function public.start_sharing(p_claude_session_id text, p_project text default null, p_skills jsonb default null)
+create or replace function public.start_sharing(
+  p_claude_session_id text,
+  p_project text default null,
+  p_skills jsonb default null,
+  p_host_user uuid default null
+)
 returns table (session_id uuid, token text, reused boolean)
 language plpgsql volatile set search_path = ''
 as $$
@@ -33,6 +40,8 @@ as $$
 declare
   v_session public.sessions;
   v_token text;
+  v_reused boolean := false;
+  v_name text;
   v_new integer;
 begin
   if nullif(btrim(p_claude_session_id), '') is null then
@@ -62,10 +71,7 @@ begin
        and l.revoked_at is null
      order by l.created_at desc
      limit 1;
-    if v_token is not null then
-      return query select v_session.id, v_token, true;
-      return;
-    end if;
+    v_reused := v_token is not null;
   else
     update public.sessions s
        set status = 'live',
@@ -79,10 +85,23 @@ begin
     values (v_session.id, 'sharing', 'The host started sharing');
   end if;
 
-  insert into public.links (session_id) values (v_session.id)
-  returning token into v_token;
+  if v_token is null then
+    insert into public.links (session_id) values (v_session.id)
+    returning token into v_token;
+  end if;
 
-  return query select v_session.id, v_token, false;
+  if p_host_user is not null then
+    select p.display_name into v_name from public.profiles p where p.user_id = p_host_user;
+    update public.sessions s
+       set host_user = p_host_user,
+           host_name = coalesce(v_name, s.host_name)
+     where s.id = v_session.id;
+    insert into public.viewers (session_id, user_id, link_token, display_name)
+    values (v_session.id, p_host_user, v_token, coalesce(v_name, 'Host'))
+    on conflict (session_id, user_id, link_token) do nothing;
+  end if;
+
+  return query select v_session.id, v_token, v_reused;
 end;
 $$;
 

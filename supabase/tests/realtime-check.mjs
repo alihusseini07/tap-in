@@ -99,6 +99,12 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
   const channel = client.channel(`check-${name}`);
   for (const table of ["sessions", "steps", "decisions", "steers"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, (change) => {
+      // Realtime sends every DELETE to every subscriber, RLS or not, with the
+      // deleted row's id only (docs/data-model.md, "Realtime"), and the page
+      // ignores deletes for ids it doesn't hold. Another script's cleanup just
+      // before this one (account-check.mjs deletes its sessions) would
+      // otherwise reach Eve too (#59, audit).
+      if (change.eventType === "DELETE") return;
       events.push({ table, type: change.eventType, row: change.new });
     });
   }

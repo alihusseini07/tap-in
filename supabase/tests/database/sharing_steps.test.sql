@@ -14,10 +14,15 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(18);
+select plan(19);
 
 select has_function('public', 'stop_sharing', array['text', 'boolean'], 'stop_sharing takes whether the stop is an idle end');
 select hasnt_function('public', 'stop_sharing', array['text'], 'the one-argument stop_sharing is gone, so calls stay unambiguous');
+select is(
+  (select count(*)::int from pg_proc where proname = 'start_sharing' and pronamespace = 'public'::regnamespace),
+  1,
+  'one start_sharing only: #79''s start step is on #59''s four-argument version, not an overload'
+);
 select ok(not has_function_privilege('anon', 'public.stop_sharing(text, boolean)', 'execute'),
   'anon cannot call stop_sharing');
 select ok(not has_function_privilege('authenticated', 'public.stop_sharing(text, boolean)', 'execute'),

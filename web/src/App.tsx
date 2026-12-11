@@ -1,12 +1,20 @@
 import { Route, Routes } from 'react-router'
+import AccountPage from './pages/AccountPage.tsx'
+import ConnectPage from './pages/ConnectPage.tsx'
 import HomePage from './pages/HomePage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import SessionPage from './pages/SessionPage.tsx'
+import SignInPage from './pages/SignInPage.tsx'
 
 // Page URLs (#2):
 //   /s/<token>  live session, opened from the /collaborate link (#13)
 //   /d/<token>  a decision's link (#9): the live session with the decision
 //               panel open on it (#50)
+//   /sign-in    sign in or sign up with an email code, then back to ?next=
+//               (#59)
+//   /account    the account: its name, linked Claude Code, sign out (#59)
+//   /connect/<token>  /tap-in:connect's link: approve linking Claude Code to
+//               your account (#59)
 export default function App() {
   return (
     <Routes>
@@ -15,6 +23,9 @@ export default function App() {
           starts the page fresh: /d/ joins with no name form, /s/ asks for one. */}
       <Route path="/s/:token" element={<SessionPage key="s" />} />
       <Route path="/d/:token" element={<SessionPage key="d" />} />
+      <Route path="/sign-in" element={<SignInPage />} />
+      <Route path="/account" element={<AccountPage />} />
+      <Route path="/connect/:token" element={<ConnectPage />} />
       <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
