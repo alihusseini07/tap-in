@@ -37,6 +37,20 @@ export type Database = {
                   Relationships: [
                     
                   ]
+                },"agreements": {
+                  Row: {
+                    "agreed_at": string,"terms_version": number,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreed_at"?: string,"terms_version": number,"user_id": string
+                  }
+                  Update: {
+                    "agreed_at"?: string,"terms_version"?: number,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"decisions": {
                   Row: {
                     "answer": string | null,"answered_at": string | null,"answered_by": string | null,"answered_by_user": string | null,"assignee": string | null,"blocking": boolean,"brief": NonNullable<Json>,"call_id": string | null,"claim_id": string | null,"claimed_at": string | null,"closed_reason": string | null,"created_at": string,"deadline": string | null,"delivered_at": string | null,"fallback": string | null,"id": string,"kind": string,"multi_select": boolean,"note": string | null,"options": NonNullable<Json>,"part": number | null,"picks": (string)[] | null,"question": string,"recommendation": string | null,"recommendation_reason": string | null,"role": string | null,"session_id": string,"source": string,"status": string,"tool_use_id": string | null
@@ -217,6 +231,18 @@ isOneToOne: false
 "ack_steers":
 { Args: { "p_claim_id": string,"p_claude_session_id": string }; Returns: number
                            },
+"agree_to_terms":
+{ Args: { "p_version": number }; Returns: {
+              "agreed_at": string,
+"terms_version": number,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "agreements"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "answer_decision":
 { Args: { "p_answer": string,"p_decision_id": string,"p_note"?: string }; Returns: {
               "answer": string | null,

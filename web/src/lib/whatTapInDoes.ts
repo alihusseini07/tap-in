@@ -1,0 +1,237 @@
+// "What Tap In does" (#98): the Agree page's one source. The public page
+// (/what-tap-in-does), the Agree step on /welcome and the account page all
+// show these sections, and an account agrees to TERMS_VERSION
+// (agree_to_terms). Plan: docs/plans/2026-12-11-98-onboarding.md.
+//
+// Keep it true. Update this file whenever a hook, tool, setting, local file
+// or "what's sent" rule changes (CLAUDE.md). whatTapInDoes.test.ts reads the
+// plugin and fails when it has a hook event, setting, tool, command or local
+// file that PINNED doesn't list, or that the text doesn't name.
+//
+// Raise TERMS_VERSION, and say what changed in CHANGES, when a change adds to
+// what the plugin does or sends: every account is then asked to agree again.
+// Rewording alone doesn't need it.
+//
+// Text is plain: `backticks` mark code, rendered as text, never HTML.
+
+/** The version of this page an account agrees to. */
+export const TERMS_VERSION = 1
+
+/** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
+export const isCurrent = (version: number | null | undefined): boolean =>
+  version !== null && version !== undefined && version >= TERMS_VERSION
+
+/** What changed in each version, for an account that agreed to an older one. */
+export const CHANGES: Record<number, string[]> = {
+  1: ['The first version.'],
+}
+
+/** A line, or a line with its own list under it. */
+export type Item = string | { text: string; items: string[] }
+
+export interface Section {
+  id: string
+  title: string
+  /** One plain sentence, shown before the section folds open. */
+  summary: string
+  items: Item[]
+  /** Read this one carefully: shown open, and marked. */
+  important?: boolean
+}
+
+export const SECTIONS: Section[] = [
+  {
+    id: 'always',
+    title: 'Always, in every Claude Code session',
+    summary: 'A small local script runs on Claude Code’s events. Nothing leaves your laptop until you share.',
+    items: [
+      'Hooks: a small local Node script runs on Claude Code’s events: when a session starts or ends, each prompt you type, before and after each tool call, a tool call that fails, permission prompts, and when Claude finishes a turn.',
+      {
+        text: 'Nothing leaves your laptop until you share, with two exceptions:',
+        items: [
+          '`/tap-in:connect` sends a device key, your platform (`macos`, `linux` or `windows`) and, if you typed one, a code from the web;',
+          'when a shared session ends, or is resumed, its id is sent to stop the share.',
+        ],
+      },
+      'The guard: it blocks Claude’s tool calls that name Tap In’s local folder or its server, in every project. For example, a `curl` to the server or an `ls` of the folder is denied, with a line telling you why. It reads Bash commands, file paths and web addresses, so it’s best effort: starting and stopping sharing don’t depend on it.',
+      {
+        text: 'Local files in `~/.claude/tap-in/`, each readable only by you:',
+        items: [
+          '`sharing/`: which sessions are shared;',
+          '`calls/`, `prompts/` and `questions/`: short-lived notes for each brief Claude writes, each permission prompt and each question;',
+          '`commands/`: your `/tap-in:ask-teammate` words, until that turn ends;',
+          '`notices/`: one-time messages for you;',
+          '`listeners/`: the background listener’s lock;',
+          '`wakes/`: after the live page wakes Claude, who sent what (their notes included), until your next prompt;',
+          '`settings.json`: whether you’re asked before every brief;',
+          '`device.json`: the device key, once you connect an account.',
+        ],
+      },
+      '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
+      'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
+      {
+        text: 'Tools Claude gets:',
+        items: [
+          '`ask_teammate` writes a decision brief. Claude can call it on its own. If the session isn’t shared yet, you’re asked first, even in auto mode. Once it’s shared, Claude writes briefs without asking, unless you’ve asked to be asked every time.',
+          '`set_ask_prompt` chooses when you’re asked before a brief. Claude can make it ask more on its own; asking less needs your OK.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sent',
+    title: 'When you share: what’s sent',
+    summary: 'A line per action, the text of your prompts and Claude’s replies, and what you’re asked to decide.',
+    items: [
+      {
+        text: 'One line per action (“Reading `src/signup.tsx`”, “Running `npm test`”), with counts (“3 lines”, “+24 −6”), timings and ids. A line can hold:',
+        items: [
+          'a file’s path, relative to the project;',
+          'the whole Bash command;',
+          'what Claude searched the code or the web for;',
+          'the site of a page Claude fetched;',
+          'a subagent’s task, and the name of a skill or tool Claude used.',
+        ],
+      },
+      'The full text of your prompts, Bash output, a failed tool’s error, and Claude’s final reply each turn.',
+      'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
+      'Permission prompts: the question, why you’re asked, and for Bash the whole command (only the path for file edits).',
+      'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
+      'Decision briefs, and your note from `/tap-in:ask-teammate`.',
+    ],
+  },
+  {
+    id: 'never-sent',
+    title: 'Never sent',
+    summary: 'File contents, your transcript, or Claude’s text between actions.',
+    items: [
+      'File contents.',
+      'Your transcript.',
+      'Claude’s text between actions.',
+      'Other tools’ full input and output.',
+      'Background-task notices.',
+    ],
+  },
+  {
+    id: 'secrets',
+    title: 'Secrets',
+    summary: 'Everything is redacted on your laptop before it’s sent.',
+    items: [
+      'Key shapes, tokens, private keys, passwords in web addresses, `.env` values and secret-named environment variables become `[REDACTED]`. Your home folder becomes `~`.',
+      'Redaction is best effort. The short list of fields that can be sent at all is the main protection.',
+    ],
+  },
+  {
+    id: 'who-sees',
+    title: 'Who can see it',
+    summary: 'Anyone with the link, with no sign-in.',
+    items: [
+      'Anyone with the link, with no sign-in.',
+      'Tap In notifies nobody: you pass links on yourself.',
+    ],
+  },
+  {
+    id: 'viewers-can',
+    title: 'What someone with the link can do',
+    summary: 'Watch, send notes, and answer your permission prompts and Claude’s questions in your place.',
+    important: true,
+    items: [
+      'Watch every action live, and see who else is watching.',
+      'Send Claude notes, labelled as theirs. Claude asks you before following one that goes against your plan.',
+      'Ask Claude to run one of your project’s skills.',
+      'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
+      'Answer Claude’s multiple-choice questions in your place (5 minutes).',
+      'Answer decision briefs.',
+      'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
+    ],
+  },
+  {
+    id: 'stops',
+    title: 'When sharing stops',
+    summary: 'When you stop it, quit, or after an hour with no activity. What was sent is kept.',
+    items: [
+      'You run `/tap-in:stop-sharing`, quit, `/clear` or `/resume`; or 60 minutes pass with no activity from your Claude Code.',
+      'Every link stops working at once. If Tap In’s server can’t be reached just then, the links stay open until the stop goes through (run `/tap-in:stop-sharing` again, or it’s retried when Claude Code next starts) or the hour runs out.',
+      'What was sent is kept on Tap In’s server (Supabase, in Canada), with no end date for now. Once sharing stops, nobody can open it through a link.',
+    ],
+  },
+  {
+    id: 'account',
+    title: 'With an account',
+    summary: 'Linking keeps a device key on your laptop; sessions you share show your name.',
+    items: [
+      'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
+      'Sessions you share show your name as host.',
+      'Disconnect from your account page.',
+    ],
+  },
+  {
+    id: 'never-does',
+    title: 'What it never does',
+    summary: 'Run its own AI, use anyone else’s Claude login, or start sharing without you.',
+    items: [
+      'Run its own AI model, or use anyone else’s Claude login.',
+      'Hold a Supabase key.',
+      'Start sharing without you.',
+      'Let anyone but you start or stop sharing.',
+    ],
+  },
+  {
+    id: 'controls',
+    title: 'Your controls',
+    summary: 'Settings, stopping, and removing it.',
+    items: [
+      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes` and `server_url`.',
+      'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
+      'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
+      'Removing it: `/plugin uninstall tap-in@tap-in`, then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
+    ],
+  },
+]
+
+/**
+ * What the page names for each part of the plugin, so the test can check
+ * the plugin against it. Hook events map to the words the page uses for
+ * them; the rest the page names as code.
+ */
+export const PINNED = {
+  hookEvents: {
+    SessionStart: 'when a session starts or ends',
+    SessionEnd: 'when a session starts or ends',
+    UserPromptSubmit: 'each prompt you type',
+    PreToolUse: 'before and after each tool call',
+    PostToolUse: 'before and after each tool call',
+    PostToolUseFailure: 'a tool call that fails',
+    PermissionRequest: 'permission prompts',
+    Stop: 'when Claude finishes a turn',
+  },
+  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'wake_on_notes'],
+  tools: ['ask_teammate', 'set_ask_prompt'],
+  commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
+  localFiles: [
+    'calls/',
+    'commands/',
+    'device.json',
+    'listeners/',
+    'notices/',
+    'prompts/',
+    'questions/',
+    'settings.json',
+    'sharing/',
+    'wakes/',
+  ],
+} as const
+
+/** Every line on the page, as plain text: what the test searches. */
+export function pageText(sections: Section[] = SECTIONS): string {
+  return sections
+    .flatMap((s) => [s.title, s.summary, ...s.items.flatMap((i) => (typeof i === 'string' ? [i] : [i.text, ...i.items]))])
+    .join('\n')
+}
+
+/** What changed since `agreed` (exclusive), newest last; empty if nothing did. */
+export function changesSince(agreed: number): string[] {
+  const lines: string[] = []
+  for (let v = agreed + 1; v <= TERMS_VERSION; v++) lines.push(...(CHANGES[v] ?? []))
+  return lines
+}
