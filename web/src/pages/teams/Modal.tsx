@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type ReactNode } from 'react'
 
 /**
- * A dialog over the page for a short form (#84: invite, new team, a role),
- * as ConfirmDialog is for a confirm: the browser's modal <dialog>, so focus
- * stays inside it, and Esc or a click on the backdrop closes it.
+ * A dialog over the page (#84): the browser's modal <dialog>, so focus
+ * stays inside it, Esc or a click on the backdrop closes it, and focus goes
+ * back to whatever opened it. The one place that drives <dialog>: the short
+ * forms (invite, new team, a role) and ConfirmDialog are built on it.
  */
 export default function Modal({
   open,
@@ -11,6 +12,7 @@ export default function Modal({
   description,
   onClose,
   busy = false,
+  narrow = false,
   children,
 }: {
   open: boolean
@@ -19,6 +21,8 @@ export default function Modal({
   onClose: () => void
   /** While working, Esc and the backdrop don't close it. */
   busy?: boolean
+  /** ConfirmDialog's narrower card. */
+  narrow?: boolean
   children: ReactNode
 }) {
   const dialog = useRef<HTMLDialogElement>(null)
@@ -50,7 +54,7 @@ export default function Modal({
       onClick={(event) => {
         if (event.target === dialog.current && !busy) onClose()
       }}
-      className="m-auto w-[calc(100%-2rem)] max-w-md rounded-card border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-canvas/80"
+      className={`m-auto w-[calc(100%-2rem)] ${narrow ? 'max-w-sm' : 'max-w-md'} rounded-card border border-border bg-surface p-0 text-foreground shadow-xl backdrop:bg-canvas/80`}
     >
       {open && (
         <div className="space-y-5 p-6">
@@ -59,9 +63,9 @@ export default function Modal({
               {title}
             </h2>
             {description && (
-              <p id={descriptionId} className="text-sm text-pretty text-muted">
+              <div id={descriptionId} className="text-sm text-pretty text-muted">
                 {description}
-              </p>
+              </div>
             )}
           </div>
           {children}

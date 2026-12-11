@@ -44,6 +44,18 @@ function failure(error: { code?: string } | null | undefined): TeamFailure {
 
 type Result<T> = { ok: true } & T | { ok: false; reason: TeamFailure }
 
+type Functions = Database['public']['Functions']
+
+/** One team action: call the function, and say ok or why not. */
+async function act<F extends keyof Functions & string>(client: Client, fn: F, args: Functions[F]['Args']): Promise<Result<object>> {
+  try {
+    const { error } = await client.rpc(fn, args)
+    return error ? { ok: false, reason: failure(error) } : { ok: true }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
 /** my_teams' rows (one per member), grouped into teams, oldest team first. */
 export function teamsFrom(rows: unknown): Team[] {
   if (!Array.isArray(rows)) return []
@@ -151,43 +163,23 @@ export async function joinTeam(client: Client, token: string): Promise<Result<{ 
 }
 
 export async function leaveTeam(client: Client, teamId: string): Promise<Result<object>> {
-  try {
-    const { error } = await client.rpc('leave_team', { p_team_id: teamId })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, 'leave_team', { p_team_id: teamId })
 }
 
 /** The owner deletes the team: its members, links and invites go with it. */
 export async function deleteTeam(client: Client, teamId: string): Promise<Result<object>> {
-  try {
-    const { error } = await client.rpc('delete_team', { p_team_id: teamId })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, 'delete_team', { p_team_id: teamId })
 }
 
 /** The owner removes a member. */
 export async function removeMember(client: Client, teamId: string, userId: string): Promise<Result<object>> {
-  try {
-    const { error } = await client.rpc('remove_member', { p_team_id: teamId, p_user_id: userId })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, 'remove_member', { p_team_id: teamId, p_user_id: userId })
 }
 
 /** Sets a member's role: your own, or anyone's as the owner. Blank clears it. */
 export async function setMemberRole(client: Client, teamId: string, userId: string, role: string): Promise<Result<object>> {
   if (role.trim().length > ROLE_MAX) return { ok: false, reason: 'bad-name' }
-  try {
-    const { error } = await client.rpc('set_member_role', { p_team_id: teamId, p_user_id: userId, p_role: role.trim() })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, 'set_member_role', { p_team_id: teamId, p_user_id: userId, p_role: role.trim() })
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
@@ -243,12 +235,7 @@ export async function pendingInvites(client: Client, teamId: string): Promise<Re
 }
 
 export async function cancelInvite(client: Client, invitationId: string): Promise<Result<object>> {
-  try {
-    const { error } = await client.rpc('cancel_invitation', { p_invitation_id: invitationId })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, 'cancel_invitation', { p_invitation_id: invitationId })
 }
 
 export interface Invitation {
@@ -291,12 +278,5 @@ export async function myInvitations(client: Client): Promise<Result<{ invitation
 
 /** Join with an invite (accept), or decline it. */
 export async function answerInvitation(client: Client, invitationId: string, join: boolean): Promise<Result<object>> {
-  try {
-    const { error } = join
-      ? await client.rpc('accept_invitation', { p_invitation_id: invitationId })
-      : await client.rpc('decline_invitation', { p_invitation_id: invitationId })
-    return error ? { ok: false, reason: failure(error) } : { ok: true }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
+  return act(client, join ? 'accept_invitation' : 'decline_invitation', { p_invitation_id: invitationId })
 }

@@ -173,29 +173,20 @@ export function httpUrl(/** @type {unknown} */ value) {
 /**
  * Start sharing: ask the server for the session's link and store the share.
  * Used by /tap-in:collaborate (hook.mjs) and by ask_teammate (mcp.mjs).
- * The project's folder name is redacted before it's sent.
+ * The project's folder name is redacted before it's sent. #84: `to` also
+ * sends the session's link to a teammate or a team the host named
+ * (`/tap-in:collaborate <who>`); a named brief that starts sharing names no
+ * one here, since only its /d/ link is sent to them.
  * @param {string} sessionId
  * @param {unknown} cwd the project folder, or nothing
- * @param {{ promptId?: string, skills?: { name: string, description: string | null }[] }} [opts]
- *   the /tap-in:collaborate command's turn; the project's skills viewers may
- *   pick (#78, skills.mjs's projectSkills: already redacted)
- * @returns {Promise<string | null>} the link, or null if the server didn't give one
- */
-export async function startShare(sessionId, cwd, opts = {}) {
-  return (await startShareTo(sessionId, cwd, opts)).url;
-}
-
-/**
- * startShare, also sending the session's link to a teammate the host named
- * (#84: `/tap-in:collaborate <name>`). A named brief that starts sharing uses
- * plain startShare: only its /d/ link is sent to them. `sent` is whether the
- * server put it in their list; undefined when no one was named.
- * @param {string} sessionId
- * @param {unknown} cwd
  * @param {{ promptId?: string, skills?: { name: string, description: string | null }[], to?: Recipient }} [opts]
- * @returns {Promise<{ url: string | null, sent?: boolean }>}
+ *   the /tap-in:collaborate command's turn; the project's skills viewers may
+ *   pick (#78, skills.mjs's projectSkills: already redacted); who to send it to
+ * @returns {Promise<{ url: string | null, sent?: boolean }>} the link, or null
+ *   if the server didn't give one; `sent`, whether it reached `to` (undefined
+ *   when no one was named)
  */
-export async function startShareTo(sessionId, cwd, { promptId, skills = [], to } = {}) {
+export async function startShare(sessionId, cwd, { promptId, skills = [], to } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
   // #59: a linked Claude Code says whose session it is.
   const deviceKey = readDeviceKey() ?? undefined;

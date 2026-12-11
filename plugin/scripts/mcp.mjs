@@ -100,7 +100,7 @@ async function askTeammate(args, toolUseId) {
         true,
       );
     }
-    started = await startShare(sessionId, projectDir, { skills: projectSkills(projectDir) });
+    started = (await startShare(sessionId, projectDir, { skills: projectSkills(projectDir) })).url;
     if (!started) {
       return result(
         `Not sent: Tap In couldn't reach its server to start sharing this session, so the brief wasn't sent. Nothing from this session was shared. ${NOT_YOURS}`,

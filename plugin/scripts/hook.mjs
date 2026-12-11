@@ -82,7 +82,7 @@ import {
   readShare,
   SHARED_WHAT,
   sharingMessage,
-  startShareTo,
+  startShare,
   viewersCan,
   storedShareIds,
   sweepCalls,
@@ -202,7 +202,7 @@ async function startSharing(sessionId, event, words = "") {
  */
 async function shareAndSend(sessionId, event, hookEventName, to) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const { url, sent } = await startShareTo(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
+  const { url, sent } = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
