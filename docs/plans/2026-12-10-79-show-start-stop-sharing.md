@@ -87,6 +87,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 - **Round 1 (Dec 10): pass, four fixes.** On a `/d/` link whose decision is missing, the empty hint showed under "This decision isn't available." (a new test in `DecisionLink.test.tsx` failed first, then passed); a missing comma in `docs/data-model.md`; doubled wording in `CLAUDE.md`'s `tests/database/` line, and its `realtime-check.mjs` line now names the #79 check; this doc's Approach and Risks now match what was built. The database checks ran on the isolated `tap-in-79` stack. Left for Ali: the open question on an idle end's wording on an open page, and an optional note on #79's scope change in `docs/plan.md`.
 
+## Architecture review
+
+- **Dec 10, after merging main (#59):** one Strong finding, fixed: `Message` in `SessionPage.tsx` had shrunk to one line behind one condition, so it's inlined at its one call site. Cleared: a made-up timeline row for the open page's stop line (it would only move the special case, and break "rows come from the database"), and `stop_sharing`'s `p_idle` (two callers, two values).
+
 ## Manual steps for Ali
 
 None before merge. On merge, #83's workflow deploys the migration to the hosted project (its backfill adds a start step to every hosted session).

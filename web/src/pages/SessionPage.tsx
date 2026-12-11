@@ -266,7 +266,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
             {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
             <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
-              <Message missing={missing} />
+              {missing && <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>}
               <ol className="space-y-1">
                 <AnimatePresence initial={false}>
                   {entries.map((entry) => (
@@ -389,8 +389,4 @@ function Header({ state }: { state: LiveState }) {
       )}
     </div>
   )
-}
-
-function Message({ missing }: { missing: boolean }) {
-  return missing ? <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p> : null
 }
