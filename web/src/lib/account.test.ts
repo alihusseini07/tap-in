@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { beforeEach, describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
 import {
+  agreedVersion,
+  agreeToTerms,
   approveDeviceLink,
   createDeviceCode,
   currentAccount,
@@ -28,6 +30,8 @@ interface Fake {
   verifyError?: Err
   rpc?: Record<string, { data?: unknown; error?: Err }>
   profile?: { display_name: string } | null
+  agreement?: { terms_version: number } | null
+  agreementError?: Err
 }
 
 function fakeClient(fake: Fake = {}) {
@@ -61,6 +65,7 @@ function fakeClient(fake: Fake = {}) {
       select: () => ({
         maybeSingle: async () => {
           calls.push({ fn: `select ${table}` })
+          if (table === 'agreements') return { data: fake.agreement ?? null, error: fake.agreementError ?? null }
           return { data: fake.profile ?? null, error: null }
         },
       }),
@@ -310,5 +315,30 @@ describe('createDeviceCode', () => {
     expect(await createDeviceCode(signedOut.client)).toEqual({ ok: false, reason: 'signed-out' })
     const down = fakeClient({ user: ACCOUNT, rpc: { create_device_code: { error: { code: '08006', message: 'down' } } } })
     expect(await createDeviceCode(down.client)).toEqual({ ok: false, reason: 'failed' })
+  })
+})
+
+describe('agreedVersion and agreeToTerms (#98)', () => {
+  test('the version the account agreed to, or null if it never did', async () => {
+    expect(await agreedVersion(fakeClient({ user: ACCOUNT, agreement: { terms_version: 2 } }).client)).toEqual({ ok: true, version: 2 })
+    expect(await agreedVersion(fakeClient({ user: ACCOUNT }).client)).toEqual({ ok: true, version: null })
+  })
+
+  test('a failed read says so, rather than looking like "never agreed"', async () => {
+    const { client } = fakeClient({ user: ACCOUNT, agreementError: { code: '08006', message: 'down' } })
+    expect(await agreedVersion(client)).toEqual({ ok: false })
+  })
+
+  test('agreeing sends the page version and returns the stored one', async () => {
+    const { client, calls } = fakeClient({ user: ACCOUNT, rpc: { agree_to_terms: { data: { terms_version: 3 } } } })
+    expect(await agreeToTerms(client, 3)).toEqual({ ok: true, version: 3 })
+    expect(calls).toEqual([{ fn: 'agree_to_terms', args: { p_version: 3 } }])
+  })
+
+  test('signed out (or an anonymous browser), or anything else, says so', async () => {
+    const signedOut = fakeClient({ user: ANON, rpc: { agree_to_terms: { error: { code: '28000', message: 'sign in' } } } })
+    expect(await agreeToTerms(signedOut.client, 1)).toEqual({ ok: false, reason: 'signed-out' })
+    const down = fakeClient({ user: ACCOUNT, rpc: { agree_to_terms: { error: { code: '08006', message: 'down' } } } })
+    expect(await agreeToTerms(down.client, 1)).toEqual({ ok: false, reason: 'failed' })
   })
 })

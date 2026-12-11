@@ -8,7 +8,7 @@ The tables in Supabase that the plugin and the web app (the live session page, w
 | --- | --- | --- | --- |
 | **The server** (our Edge Function) | the Supabase secret key, kept in the function's environment | everything | everything (RLS doesn't apply) |
 | **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
-| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile | the same, plus its own name (`set_profile_name`) and moving a browser's joins to it (`finish_account_move`) |
+| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile and its agreement (#98) | the same, plus its own name (`set_profile_name`), moving a browser's joins to it (`finish_account_move`), and agreeing to "What Tap In does" (`agree_to_terms`, #98) |
 | **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
 
 - **The plugin never holds a Supabase key.** It sends its events to the Edge Function (`supabase/functions/hook/`), which writes them.
@@ -203,6 +203,12 @@ Empty fields are left out.
 - **`profiles`:** `user_id` (primary key), `display_name` (1–60 characters, trimmed), `created_at`, `updated_at`. An account reads only its own row; it's written only by `set_profile_name` and `finish_account_move`. The account's name is its name in every session it joins.
 - **`account_moves`:** `ticket` (primary key; 128 random bits, 22 URL-safe characters), `anon_user`, `expires_at` (10 minutes). Server only: no browser can read it.
 
+### `agreements`: agreeing to "What Tap In does" (#98)
+
+- **Columns:** `user_id` (primary key), `terms_version` (a whole number, 1 or more), `agreed_at` (when the stored version was first agreed to). An account reads only its own row; it's written only by `agree_to_terms`.
+- **Why a table of its own** (Ali, Dec 11), not columns on `profiles`: an account can skip naming itself, so it may have no `profiles` row.
+- **The page's version** lives in the web app (`web/src/lib/whatTapInDoes.ts`). The pages compare it with this one and ask again when theirs is newer. The server doesn't know the page's version: the row is the account's own claim that it agreed. It's informed consent, not a lock: the plugin is public, and nothing here stops anyone installing it.
+
 ### `devices` and `device_links`: linked Claude Code (#59)
 
 - **`devices`:** `id`, `user_id`, `key_hash` (the SHA-256, hex, of the plugin's device key; unique), `platform` (`macos`, `linux`, `windows` or `other`), `created_at`, `last_used_at` (set by each `start`), `revoked_at` (disconnected). An account reads its own rows, every column but `key_hash`.
@@ -238,6 +244,7 @@ Each runs with the owner's rights and checks the caller itself.
 | `approve_device_link(p_token)` | #59. Links the pending key to the caller's account (a `devices` row) and spends the link. Returns `{device_id, platform}`. | `28000` not an account; `P0002` unknown, used or expired |
 | `create_device_code()` | #59, Stage 5. A one-time code (10 minutes) for `/tap-in:connect <code>`, tied to the caller's account; replaces its earlier unused one. Returns `{code, expires_at}`. | `28000` not an account |
 | `revoke_device(p_device_id)` | #59. Disconnects one of the caller's devices: its key stops working at once. | `28000` not an account; `P0002` not one of theirs |
+| `agree_to_terms(p_version)` | #98. Records that the account agreed to that version of "What Tap In does". Keeps the highest version agreed (a stale tab can't lower it); `agreed_at` changes only when the version rises. Returns the stored `agreements` row. | `28000` not an account; `22023` no version, or below 1 |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 
 ## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43)
@@ -338,6 +345,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #15 presence | Realtime Presence on the private channel `presence:<session id>`, guarded by two policies on `realtime.messages` (`can_view_session`); no table |
 | #16 synced prompts | `create_approval` and `approval_result` through the Edge Function's `gate` and `gate_result`: an `approval` decision per prompt, answered from the decision panel with `answer_decision` |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
+| #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
 | #78 wake an idle Claude | the same claims through the Edge Function's `listen` (the plugin's idle listener) and `ack`; no step recorded |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
