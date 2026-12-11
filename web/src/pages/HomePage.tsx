@@ -20,7 +20,7 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'loading') {
     return (
       <Layout title="Tap In">
-        <p className="text-muted">Checking whether you're signed in…</p>
+        <p className="text-muted">Loading…</p>
       </Layout>
     )
   }

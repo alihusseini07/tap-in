@@ -17,7 +17,13 @@ export default function RowMenu({ label, items }: { label: string; items: MenuIt
   const [open, setOpen] = useState(false)
   const root = useRef<HTMLDivElement>(null)
   const button = useRef<HTMLButtonElement>(null)
+  const first = useRef<HTMLButtonElement>(null)
   const reduced = useReducedMotion()
+
+  // Opening moves focus to the first item, so the keyboard lands in the menu (clean-ui review).
+  useEffect(() => {
+    if (open) first.current?.focus()
+  }, [open])
 
   useEffect(() => {
     if (!open) return
@@ -61,12 +67,15 @@ export default function RowMenu({ label, items }: { label: string; items: MenuIt
             transition={{ duration: reduced ? 0 : 0.15, ease: 'easeOut' }}
             className="absolute top-full right-0 z-30 mt-1 w-52 rounded-card border border-border bg-surface p-1.5 shadow-lg"
           >
-            {items.map((item) => (
+            {items.map((item, index) => (
               <button
                 key={item.label}
+                ref={index === 0 ? first : undefined}
                 type="button"
                 onClick={() => {
                   setOpen(false)
+                  // Back on the button first, so a dialog the item opens returns focus there.
+                  button.current?.focus()
                   item.onSelect()
                 }}
                 className={`flex min-h-10 w-full items-center rounded-control px-2.5 py-2 text-left text-sm transition-colors duration-150 hover:bg-fill ${

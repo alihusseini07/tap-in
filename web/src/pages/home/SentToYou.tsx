@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { sentLine, sentToMe, type SentItem } from '../../lib/sends.ts'
-import { answerInvitation, myInvitations, type Invitation } from '../../lib/teams.ts'
+import { answerInvitation, myInvitations, myTeams, type Invitation } from '../../lib/teams.ts'
 import { timeAgo } from '../../lib/time.ts'
 import { Initials } from '../session/Avatar.tsx'
 import { Icon } from '../session/icons.tsx'
@@ -11,7 +11,10 @@ import { Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import { inlineCode, primaryButton, quietButton } from './styles.ts'
 
-type State = { status: 'loading' } | { status: 'failed' } | { status: 'ready'; invitations: Invitation[]; items: SentItem[] }
+type State =
+  | { status: 'loading' }
+  | { status: 'failed' }
+  | { status: 'ready'; invitations: Invitation[]; items: SentItem[]; onATeam: boolean }
 
 /** A card: a soft outline, no fill (the house style, #50). */
 const card = 'rounded-card border border-border p-5'
@@ -31,9 +34,13 @@ export default function SentToYou({ client }: { client: SupabaseClient<Database>
 
   useEffect(() => {
     let live = true
-    void Promise.all([myInvitations(client), sentToMe(client)]).then(([invites, sent]) => {
+    void Promise.all([myInvitations(client), sentToMe(client), myTeams(client)]).then(([invites, sent, teams]) => {
       if (!live) return
-      setState(invites.ok && sent.ok ? { status: 'ready', invitations: invites.invitations, items: sent.items } : { status: 'failed' })
+      setState(
+        invites.ok && sent.ok
+          ? { status: 'ready', invitations: invites.invitations, items: sent.items, onATeam: !teams.ok || teams.teams.length > 0 }
+          : { status: 'failed' },
+      )
     })
     return () => {
       live = false
@@ -48,7 +55,7 @@ export default function SentToYou({ client }: { client: SupabaseClient<Database>
     return () => document.removeEventListener('visibilitychange', onVisible)
   }, [])
 
-  if (state.status === 'loading') return <p className="text-muted">Loading what's waiting for you…</p>
+  if (state.status === 'loading') return <p className="text-muted">Loading…</p>
   if (state.status === 'failed') {
     return (
       <p className="text-pretty text-muted" role="alert">
@@ -60,7 +67,7 @@ export default function SentToYou({ client }: { client: SupabaseClient<Database>
     )
   }
 
-  const { invitations, items } = state
+  const { invitations, items, onATeam } = state
   return (
     <div className="space-y-8">
       {invitations.length > 0 && (
@@ -84,6 +91,17 @@ export default function SentToYou({ client }: { client: SupabaseClient<Database>
             Nothing right now. When a teammate runs <code className={inlineCode}>/tap-in:collaborate</code> or{' '}
             <code className={inlineCode}>/tap-in:ask-teammate</code> with your name or role, it shows here while they're
             sharing.
+            {/* A next step for someone on no team yet (clean-ui review). */}
+            {!onATeam && (
+              <>
+                {' '}
+                You're not on a team yet:{' '}
+                <Link to="/teams" className="font-medium text-brand-text underline">
+                  make one
+                </Link>
+                {invitations.length > 0 ? ', or join one above.' : ', or open an invite a teammate sent you.'}
+              </>
+            )}
           </div>
         ) : (
           <ul className="grid gap-4 sm:grid-cols-2">

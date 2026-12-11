@@ -53,7 +53,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
   if (account.status === 'loading') {
     return (
       <Layout title={TITLE}>
-        <p className="text-muted">Checking whether you're signed in…</p>
+        <p className="text-muted">Loading your teams…</p>
       </Layout>
     )
   }
@@ -116,8 +116,9 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
       )}
       {state.status === 'ready' && teams.length > 0 && (
         <>
-          <div className="mt-4 flex items-end gap-2 border-b border-border">
-            <div role="tablist" aria-label="Your teams" className="-mb-px flex min-w-0 flex-1 gap-1 overflow-x-auto">
+          <div className="mt-4 flex flex-col border-b border-border sm:flex-row sm:items-end sm:gap-2">
+            {/* On phones the tabs wrap, so none hides past the edge (clean-ui review). */}
+            <div role="tablist" aria-label="Your teams" className="-mb-px flex min-w-0 flex-1 flex-wrap gap-1 sm:flex-nowrap sm:overflow-x-auto">
               {teams.map((team, index) => {
                 const selected = team.id === openId
                 return (
@@ -143,7 +144,12 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
                 )
               })}
             </div>
-            <button type="button" className={`${quietButton} mb-0.5 inline-flex shrink-0 items-center gap-1.5 text-sm`} onClick={() => setCreating(true)}>
+            {/* On phones it sits above the tabs, so they keep the full width. */}
+            <button
+              type="button"
+              className={`${quietButton} order-first mb-0.5 inline-flex shrink-0 items-center gap-1.5 self-end text-sm sm:order-none sm:self-auto`}
+              onClick={() => setCreating(true)}
+            >
               <Icon name="plus" className="size-4" />
               New team
             </button>
