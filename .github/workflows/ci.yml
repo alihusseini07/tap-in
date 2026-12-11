@@ -67,9 +67,10 @@ jobs:
         if: ${{ github.event_name == 'pull_request' }}
         with:
           list-files: json
-          # Each job's own paths, checked against what the job runs. ci.yml is
-          # left out of them and handled below, so the summary still shows what
-          # each job's paths matched on a PR that changes this file.
+          # Each job's own paths, checked against what the job runs. A change to
+          # ci.yml runs everything through `ci`, below, not through these (only
+          # actionlint's own paths match it), so on a PR that changes this file
+          # the summary still shows what each job's paths matched.
           filters: |
             ci:
               - .github/workflows/ci.yml

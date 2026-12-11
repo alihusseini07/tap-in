@@ -28,7 +28,7 @@ From the issue's "Done when" (1–5), plus two added here (6–7):
   ```
 
   `!cancelled()` replaces the implicit `success()`, so a failed `changes` doesn't skip the job. A cancelled run (a newer push to the same PR) still stops.
-- **One place decides.** The filters list each job's own paths only, not `ci.yml`. A short script step after the filter works out each job's answer: `true` on a push (or any event that isn't `pull_request`), `true` when `.github/workflows/ci.yml` changed, otherwise the filter's result. It also writes the reason table to `$GITHUB_STEP_SUMMARY`. Because the filters leave `ci.yml` out, this PR's own summary shows what each job *would* have done without the `ci.yml` rule, which is the closest we can get to checking the mapping before merge (see "Verifying").
+- **One place decides.** The filters list each job's own paths; `ci.yml` isn't added to them (only `actionlint`'s `.github/workflows/**` happens to match it). A short script step after the filter works out each job's answer: `true` on a push (or any event that isn't `pull_request`), `true` when `.github/workflows/ci.yml` changed, otherwise the filter's result. It also writes the reason table to `$GITHUB_STEP_SUMMARY`. So this PR's own summary shows what each job *would* have done without the `ci.yml` rule, which is the closest we can get to checking the mapping before merge (see Stage 2).
 
 **`dorny/paths-filter`, pinned to a commit** (`ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d`, v4.0.3, Node 24). On `pull_request` it lists the PR's files through the API, so the `changes` job needs no checkout but needs `pull-requests: read` (the workflow has only `contents: read`; `secret-scan` already adds the same permission for the same reason). On `push` the filter step is skipped and everything runs. The other actions in `ci.yml` are pinned by major tag; this one is a third-party action that sees the PR, so it gets a SHA with the version in a comment.
 
@@ -69,7 +69,7 @@ Nothing reads outside its own folder otherwise: the plugin's tests read only `pl
 - Verify: re-read against the finished `ci.yml`.
 - **Done (Dec 10).** `ci.yml`'s header lists `changes` and says `secret-scan` is never skipped; `CLAUDE.md`'s "CI" section has a paragraph on what a PR runs (why `if:` and not `paths:`, fail open, the summary table, adding a job or path) and each job's paths, and the repo layout line mentions it. Re-read against `ci.yml`: every path list matches its filter. `actionlint` still exits 0.
 
-Then Ali runs `/pre-pr-audit` and `/pr-architecture-review`, pushes and opens the PR. This PR changes `ci.yml`, so it runs every job (criterion 4), and its `changes` summary shows the "without the `ci.yml` rule" answer for a PR that touches only `ci.yml`, `CLAUDE.md` and `docs/`, i.e. a docs-only one.
+Then Ali runs `/pre-pr-audit` and `/pr-architecture-review`, pushes and opens the PR. This PR changes `ci.yml`, so it runs every job (criterion 4), and its `changes` summary shows the "without the `ci.yml` rule" answer for a PR that touches only `ci.yml`, `CLAUDE.md` and `docs/`: "no matching changes" for the five required gated jobs, as for a docs-only PR, and a match for `actionlint` (whose `.github/workflows/**` includes `ci.yml`).
 
 ### Stage 3: check it on real PRs (after merge)
 
@@ -107,3 +107,7 @@ Branch protection doesn't change: the job names stay the same, and `changes` doe
 ## Open questions
 
 - None.
+
+## Pre-PR audit
+
+- **Round 1 (Dec 10):** nothing blocking. Fixed a wording nit: `ci.yml`'s filter comment and this plan said `ci.yml` is in no job's paths, but `actionlint`'s `.github/workflows/**` matches it. Not run: `npm` tests, typecheck, lint and build (no npm code changed). Left for Stage 3: GitHub counting a skipped job as passing, and `dorny`'s real outputs.
