@@ -26,7 +26,7 @@
 
 import { createHash } from "node:crypto";
 import { ASK_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
-import { cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
+import { cut, cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
 import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
@@ -67,6 +67,11 @@ export function gateWaitMs() {
 }
 /** Longest command shown to the approver. */
 const MAX_COMMAND = 2000;
+/**
+ * Longest "what it does" (Claude's description of a Bash command, #80). The
+ * page shows the first 300 characters and the rest on a click (Ali, Dec 11).
+ */
+const MAX_DOES = 2000;
 /**
  * Prompts that stay terminal-only:
  * - Tap In's own tools: the host's choices about briefs and sharing are the
@@ -221,7 +226,8 @@ function question(/** @type {string} */ summary) {
 /**
  * The approval for a prompt, from allowed fields only, redacted: a question
  * from the step's summary, why the host is asked, and for Bash the whole
- * command. Null if redaction fails (fail closed: nothing is posted).
+ * command and what it does, in Claude's words (its description, #80). Null
+ * if redaction fails (fail closed: nothing is posted).
  * @param {string} sessionId
  * @param {Record<string, unknown>} event the PermissionRequest event, with its call's tool_use_id
  * @param {string | null} gated the list fragment it matched
@@ -240,10 +246,15 @@ export function approvalFor(sessionId, event, gated, cleaner = textCleaner) {
     };
     if (gated) brief.undo = "hard";
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
+    const clean = cleaner(typeof event.cwd === "string" ? event.cwd : null);
     const command = event.tool_name === "Bash" ? str(input.command) : null;
     if (command) {
-      const shown = cleaner(typeof event.cwd === "string" ? event.cwd : null)(command);
+      const shown = clean(command);
       if (shown) brief.evidence = [{ title: "Command", body: cutBlock(shown, MAX_COMMAND) }];
+      // #80: what it does, in Claude's own words (Bash's description), on one line.
+      const description = str(input.description);
+      const does = description ? str(clean(description)) : null;
+      if (does) brief.does = cut(does, MAX_DOES);
     }
     return { question: question(summary), brief, summary, step };
   } catch {

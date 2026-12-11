@@ -267,6 +267,7 @@ test("a viewer's Approve allows the call; PostToolUse closes the card and tells 
   assert.equal(gate.brief.undo, "hard");
   assert.match(gate.brief.why_you, /matched `git push`/);
   assert.deepEqual(gate.brief.evidence, [{ title: "Command", body: PUSH }]);
+  assert.equal(gate.brief.does, "Push the branch", "Claude's description, as what it does (#80)");
   assert.equal(gate.wait_s, 10, "the shortest wait the server takes");
 
   requests = [];
@@ -317,6 +318,38 @@ test("approvalFor fails closed: if redaction throws, nothing is prepared to send
   };
   const event = JSON.parse(JSON.stringify(bash(PUSH).prompt));
   assert.equal(approvalFor(SESSION, { ...event, tool_use_id: "toolu_gate_1" }, "git push", throws), null);
+});
+
+/** approvalFor for a Bash prompt whose description is `description` (#80). */
+function approvalWith(/** @type {unknown} */ description) {
+  const event = JSON.parse(JSON.stringify(bash(PUSH).prompt));
+  event.tool_input.description = description;
+  return approvalFor(SESSION, { ...event, tool_use_id: "toolu_gate_1" }, "git push");
+}
+
+test("a Bash prompt sends Claude's description as what it does (#80)", () => {
+  const words = "Force-push main to origin, overwriting remote history (hard to undo once others fetch)";
+  assert.equal(approvalWith(words)?.brief.does, words);
+});
+
+test("what it does is redacted, put on one line and cut to 2,000 characters (#80)", () => {
+  const key = fakeKey();
+  const redacted = approvalWith(`Push with ANTHROPIC_API_KEY=${key} set`)?.brief.does;
+  assert.equal(typeof redacted, "string");
+  assert.ok(!String(redacted).includes(key), "the key never leaves");
+  assert.match(String(redacted), /\[REDACTED\]/);
+  assert.equal(approvalWith("Push the branch\nand   tag it")?.brief.does, "Push the branch and tag it");
+  // Sent whole up to 2,000: the page shows the first 300 and the rest on a click (Ali, Dec 11).
+  assert.equal(approvalWith("d".repeat(400))?.brief.does, "d".repeat(400));
+  const long = String(approvalWith("d".repeat(2100))?.brief.does);
+  assert.equal(long.length, 2000);
+  assert.ok(long.endsWith("…"));
+});
+
+test("no description, or a blank one, sends no what it does (#80)", () => {
+  assert.equal(approvalWith(undefined)?.brief.does, undefined);
+  assert.equal(approvalWith("   ")?.brief.does, undefined);
+  assert.equal(approvalWith(42)?.brief.does, undefined);
 });
 
 test("nobody answers in time: the card closes and the prompt stays with the host", async () => {
@@ -491,6 +524,7 @@ test("an Edit's prompt sends its path, never the file's text", async () => {
   assert.equal(gate.brief.why_you, "Claude Code is asking the host before this runs.");
   assert.equal(gate.brief.undo, undefined);
   assert.equal(gate.brief.evidence, undefined);
+  assert.equal(gate.brief.does, undefined, "Bash only (#80)");
   assert.ok(!JSON.stringify(requests).includes("must stay local"));
 });
 

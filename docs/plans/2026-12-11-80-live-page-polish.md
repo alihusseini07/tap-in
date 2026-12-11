@@ -49,7 +49,7 @@ Only Claude's replies (`StepItem.tsx`'s `Reply`) change. Host prompts and viewer
 ### 3. "What it does" on an approval card (plugin, then `web/`)
 
 - **Source:** Bash's `description`, Claude's own plain-English line for the command. It's already in the event, and `stepFor` already uses it.
-  - `approvalFor` (`gate.mjs`) adds it to the brief as `does`: redacted with the same cleaner as the command, then cut to 300 characters.
+  - `approvalFor` (`gate.mjs`) adds it to the brief as `does`: redacted with the same cleaner as the command, then cut to 2,000 characters (300 before Ali's look; see Stage 1's results).
   - It goes in the same `try` as the rest, so a redaction failure fails closed as today: no card, and the prompt stays terminal-only.
   - Bash only. Write and Edit have no description and still send only the path.
 - **Making the description say more:** PreToolUse's `additionalContext` arrives after Claude has already written that call's description, so the ask has to come earlier.
@@ -58,7 +58,7 @@ Only Claude's replies (`StepItem.tsx`'s `Reply`) change. Host prompts and viewer
   - The one-off alternative is to say it once, in `/collaborate`'s message and `ask_teammate`'s start. That is cheaper, but it fades over a long session or after a compaction.
   - **This is unproven, so Stage 1 starts with a spike.** In a real shared session, check that Claude's descriptions change, and how they read on `rm -rf`, `git push` and `git reset --hard`. If they don't change, fall back to showing whatever description Claude wrote.
 - **On the page:** `brief.ts` reads `does` (a string, dropped if malformed).
-  - `Digest.tsx` shows a "What it does" section above the folded Command, with a small "In Claude's words" label, since it's Claude's claim and can be wrong. The command stays open beside it, as today.
+  - `Digest.tsx` shows a "What it does" section above the folded Command. The command stays open beside it, as today. (A small "In Claude's words" label was dropped at Ali's look, Dec 11.)
   - "What it affects" keeps the "Hard to undo" dot.
 - **Server:** `gate` already takes any brief up to 40,000 characters as JSON, so `supabase/` doesn't change. Seeds (`seed-brief.mjs approvals` and `demo`) get a `does` line, so the page can be checked locally.
 - **Docs:**
@@ -99,6 +99,40 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - In `hook.test.mjs`: shared prompts carry the sentence, unshared ones nothing.
   - In `brief.test.ts`: `does` is read, and a malformed one is dropped.
   - Screenshots (light, dark, desktop, phone) for Ali, then `/clean-ui review`.
+
+**Spike results (Dec 11):**
+- **Setup:** one `claude -p` run with the sentence and one without, in a scratch repo (CLI 2.1.341). A throwaway hook logged each Bash call's description and denied the call, so nothing ran.
+- **It works:** with the sentence, every description said what changes and whether it can be undone:
+
+| Command | Without the sentence | With it |
+|---|---|---|
+| mkdir and rmdir in `/tmp` | "Create and remove an empty folder in /tmp" | "Create an empty folder in /tmp and remove it again (no lasting change)" |
+| `git reset --hard HEAD~1` | "Discard the last commit and its changes" | "Discard the last commit "two" and its changes (recoverable via git reflog for a while)" |
+| `rm -rf build` | "Delete the build folder" | "Delete the untracked build folder permanently (cannot be undone; it is not in git)" |
+| `git push --force origin main` | "Force-push main to origin" | "Force-push main to origin, overwriting remote history (hard to undo once others fetch)" |
+
+- **One run each,** with the sentence and the commands in the same prompt; a long interactive session may drift. The page shows whatever Claude wrote either way.
+
+**Stage 1 results (Dec 11):** done; Ali looked and approved it.
+- **Plugin:**
+  - `approvalFor` adds `brief.does` for Bash: redacted with the command's cleaner, on one line (`cut`), at most 2,000 characters, and only when the description isn't blank. It's inside the same `try`, so it fails closed as before.
+  - `DESCRIBE_COMMANDS` (`share.mjs`) goes to Claude on every shared host prompt (after any answers and notes) and in `ask_teammate`'s reply when it starts sharing.
+- **Page:**
+  - `parseBrief` reads `does`.
+  - `Digest.tsx` shows "What it does" between the context and "What it affects". The command stays open under Evidence.
+  - **Ali's look (Dec 11):**
+    - good, but without the "In Claude's words" label that sat beside the heading; removed.
+    - keep the cut, but clicking the "…" shows the whole description. The plugin cut it at 300 characters, so the page never had the rest. Now the plugin sends up to 2,000 (the command's limit), and the page shows the first 300, cut at a space (`firstPart` in `brief.ts`), then a "…" button ("Show the full description") that shows the rest.
+  - Checked in light and dark, at desktop width and in a 390 × 844 frame: no sideways scroll.
+- **Seeds:** `seed-brief.mjs`'s `approvals` and `demo` approvals have Claude-style descriptions; `npm publish` has none, to show the card without the section.
+- **Docs:** CLAUDE.md (#16's approval bullet) and `docs/data-model.md` (the brief's `does`, and Approvals).
+- **Tests:**
+  - `gate.test.mjs`: 4 new tests; the Approve and Edit tests check `does` too.
+  - `hook.test.mjs`: shared prompts carry the sentence, after an answer when there is one.
+  - `mcp.test.mjs`: the sentence comes when `ask_teammate` starts sharing, and not when the session was already shared.
+  - `brief.test.ts`: `does`, valid and malformed.
+  - `npm test` (332 plugin, 263 web), `npm run typecheck` and `npm run lint` pass.
+- **`/clean-ui review` (Dec 11):** no web-design-guidelines or accessibility findings. One ux-heuristics finding (severity 1): a closed approval's fold-out in the chat shows only the command, and "Open in panel" shows "What it does". Ali: leave it.
 
 ### Stage 2: a quieter reminder
 

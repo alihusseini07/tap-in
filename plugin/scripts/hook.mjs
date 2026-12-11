@@ -72,6 +72,7 @@ import {
   deleteCall,
   endAskCommand,
   deleteShare,
+  DESCRIBE_COMMANDS,
   forWhom,
   hostMarkFor,
   httpUrl,
@@ -504,21 +505,26 @@ async function eventOutput(sessionId, name, event) {
   }
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 
+  const hostPrompt = name === "UserPromptSubmit" && body.kind === "prompt";
+  /** Lines for the host, and context for Claude. */
   const lines = [];
+  const context = [];
   // A reminder on every host prompt while sharing (Ali, Dec 8). Host only.
-  if (name === "UserPromptSubmit" && body.kind === "prompt") {
-    lines.push(`Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing`);
+  if (hostPrompt) lines.push(`Tap In is sharing this session: ${share.url} · Stop with /tap-in:stop-sharing`);
+  if (delivered) {
+    pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
+    lines.push(delivered.hostMessage);
+    // #78: null for only a refused skill request: a line for the host, nothing for Claude.
+    if (delivered.context !== null) context.push(delivered.context);
   }
-  if (!delivered) return lines.length ? { systemMessage: lines.join("\n") } : null;
+  // #80: so a Bash call's description says what it changes, for approval cards.
+  if (hostPrompt) context.push(DESCRIBE_COMMANDS);
 
-  pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
-  lines.push(delivered.hostMessage);
-  // #78: only a refused skill request: a line for the host, nothing for Claude.
-  if (delivered.context === null) return { systemMessage: lines.join("\n") };
-  return {
-    systemMessage: lines.join("\n"),
-    hookSpecificOutput: { hookEventName: name, additionalContext: delivered.context },
-  };
+  /** @type {{ systemMessage?: string, hookSpecificOutput?: object }} */
+  const output = {};
+  if (lines.length) output.systemMessage = lines.join("\n");
+  if (context.length) output.hookSpecificOutput = { hookEventName: name, additionalContext: context.join("\n\n") };
+  return lines.length || context.length ? output : null;
 }
 
 /** @returns {Promise<number>} the exit code: 0, or 2 when the listener wakes Claude (#78) */

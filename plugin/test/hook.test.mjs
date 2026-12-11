@@ -12,6 +12,7 @@
 // never touched. All data is fake.
 import { after, afterEach, before, test } from "node:test";
 import { stepFor } from "../scripts/steps.mjs";
+import { DESCRIBE_COMMANDS } from "../scripts/share.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -438,7 +439,10 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   const o = out(r.stdout);
   assert.match(o.systemMessage, /sharing this session/);
   assert.match(o.systemMessage, new RegExp(FAKE_URL));
-  assert.equal(o.hookSpecificOutput, undefined, "the reminder is for the host, not Claude");
+  // #80: Claude gets one sentence: describe each Bash call's effect, for approval cards.
+  assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: DESCRIBE_COMMANDS });
+  assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
+  assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
 });
 
 test("UserPromptSubmit from Claude Code (a background task finished): a notice, no reminder", async () => {
@@ -1625,6 +1629,7 @@ test("the host's prompt delivers too: the sharing reminder and the answer line, 
   );
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
+  assert.ok(o.hookSpecificOutput.additionalContext.endsWith(`\n\n${DESCRIBE_COMMANDS}`), "after the answer (#80)");
 });
 
 test("approve and reject are spelled out: with options, approve means Claude's recommendation", async () => {
