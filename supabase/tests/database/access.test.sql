@@ -408,3 +408,4 @@ select is(pg_temp.claim_steers('00000000-0000-4000-8000-00000000a001'), 0,
 
 select * from finish();
 rollback;
+-- Throwaway (#94 Stage 3 check, not for merge).
