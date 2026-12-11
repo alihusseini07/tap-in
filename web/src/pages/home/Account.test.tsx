@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { Database } from '../../lib/database.types.ts'
+import { TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import Account from './Account.tsx'
 
 // The account page (#59) with a fake client. All data is fake.
@@ -67,4 +68,79 @@ test('Sign out asks in a dialog first; "Stay signed in" keeps you signed in, Sig
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Sign out' }))
   await waitFor(() => expect(onSignOut).toHaveBeenCalled())
   expect(signedOut).toHaveBeenCalledTimes(1)
+})
+
+// #98: the Claude Code section's setup steps and agree notice.
+describe('the Claude Code section (#98)', () => {
+  const device = { id: 'd1', platform: 'macos', created_at: '2026-12-10T15:29:00Z', last_used_at: null, revoked_at: null }
+
+  function claudeCodeClient({ devices = [] as unknown[], agreement = null as { terms_version: number } | null } = {}) {
+    const agreed = vi.fn()
+    const fake = {
+      auth: { signOut: async () => ({ error: null }) },
+      from: (table: string) => {
+        if (table === 'agreements') return { select: () => ({ maybeSingle: async () => ({ data: agreement, error: null }) }) }
+        if (table === 'profiles') return { select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }
+        const query = { select: () => query, is: () => query, order: async () => ({ data: devices, error: null }) }
+        return query
+      },
+      rpc: async (fn: string) => {
+        if (fn === 'agree_to_terms') {
+          agreed()
+          return { data: { terms_version: TERMS_VERSION }, error: null }
+        }
+        return { data: null, error: null }
+      },
+    } as unknown as SupabaseClient<Database>
+    return { fake, agreed }
+  }
+
+  function showWith(fake: SupabaseClient<Database>) {
+    render(
+      <MemoryRouter>
+        <Account client={fake} account={account('Noor')} notice={null} onChange={async () => {}} onSignOut={() => {}} />
+      </MemoryRouter>,
+    )
+  }
+
+  afterEach(() => localStorage.clear())
+
+  test('none linked: the setup steps, instead of the list and Connect', async () => {
+    showWith(claudeCodeClient().fake)
+    expect(await screen.findByRole('heading', { name: 'Agree to what Tap In does' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Install the plugin' })).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'Try it' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Connect Claude Code' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Skip for now' })).toBeNull()
+  })
+
+  test('linked and never agreed: a notice to agree; "Not now" hides it, and it stays hidden', async () => {
+    const { fake } = claudeCodeClient({ devices: [device] })
+    showWith(fake)
+    expect(await screen.findByRole('region', { name: 'Agree to what Tap In does' })).toBeTruthy()
+    expect(screen.getByText('Claude Code on macOS')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Not now' }))
+    expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+    cleanup()
+    showWith(fake)
+    await screen.findByText('Claude Code on macOS')
+    expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+  })
+
+  test('linked and never agreed: I agree records it and says thanks', async () => {
+    const { fake, agreed } = claudeCodeClient({ devices: [device] })
+    showWith(fake)
+    await screen.findByRole('region', { name: 'Agree to what Tap In does' })
+    fireEvent.click(screen.getByRole('button', { name: 'I agree' }))
+    expect((await screen.findByText(/Thanks: you agreed/)).textContent).toContain(`page version ${TERMS_VERSION}`)
+    expect(agreed).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+  })
+
+  test('linked and agreed to this version: today’s section, no notice', async () => {
+    showWith(claudeCodeClient({ devices: [device], agreement: { terms_version: TERMS_VERSION } }).fake)
+    expect(await screen.findByText('Claude Code on macOS')).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Connect Claude Code' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Agree to what Tap In does' })).toBeNull()
+  })
 })

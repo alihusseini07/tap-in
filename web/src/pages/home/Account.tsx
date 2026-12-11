@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useCallback, useState, type FormEvent } from 'react'
-import { NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
+import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { agreedVersion, NAME_MAX, setAccountName, signOut, type Account as AccountInfo } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
+import { TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
+import SetupSteps, { AgreeStep } from '../agree/SetupSteps.tsx'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
@@ -36,7 +38,7 @@ export default function Account({
         </p>
       )}
       <Profile client={client} account={account} onSaved={onChange} />
-      <ClaudeCode client={client} />
+      <ClaudeCode client={client} userId={account.userId} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
   )
@@ -177,12 +179,87 @@ function Profile({
   )
 }
 
-/** The linked Claude Code, with Connect at the section's top right and its code inline. */
-function ClaudeCode({ client }: { client: SupabaseClient<Database> }) {
+/** Where "Not now" on the agree notice is kept, per account and page version (#98). */
+const laterKey = (userId: string) => `tap-in:agree-later:${userId}:${TERMS_VERSION}`
+
+/**
+ * The Claude Code section (#59; #98):
+ * - none linked: the setup steps (agree, install, connect), so a setup
+ *   skipped on /welcome is finished here;
+ * - linked: the list, with Connect another at the top right and its code
+ *   inline; and, while the account hasn't agreed to this version of "What
+ *   Tap In does", a notice asking it to (Ali, Dec 11: "Not now" hides it in
+ *   this browser for this version; nothing stops working meanwhile).
+ */
+function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; userId: string }) {
   const [connecting, setConnecting] = useState(false)
   // Bumped when the page links a Claude Code, so the list loads again.
   const [linked, setLinked] = useState(0)
   const reload = useCallback(() => setLinked((n) => n + 1), [])
+  // How many are linked (from the list), and the version agreed to (null: never; undefined: loading).
+  const [count, setCount] = useState<number | undefined>(undefined)
+  const [agreed, setAgreed] = useState<number | null | undefined>(undefined)
+  const [agreedFailed, setAgreedFailed] = useState(false)
+  const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
+  const [justAgreed, setJustAgreed] = useState(false)
+
+  useEffect(() => {
+    let live = true
+    void agreedVersion(client).then((result) => {
+      if (!live) return
+      setAgreed(result.ok ? result.version : null)
+      setAgreedFailed(!result.ok)
+    })
+    return () => {
+      live = false
+    }
+  }, [client])
+
+  const onAgreed = (version: number) => {
+    setAgreed(version)
+    setJustAgreed(true)
+  }
+  const upToDate = agreed !== undefined && agreed !== null && agreed >= TERMS_VERSION
+  // A failed read never nags a host who's set up: the notice waits for a real answer.
+  const asking = count !== undefined && count > 0 && agreed !== undefined && !agreedFailed && !upToDate && !later
+
+  // None linked: the setup steps, in place of the list and Connect.
+  if (count === 0 && agreed === undefined) {
+    return (
+      <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
+        <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
+          Claude Code
+        </h2>
+        <p className="text-muted">Checking what's set up…</p>
+      </section>
+    )
+  }
+  if (count === 0) {
+    return (
+      <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
+        <div className="space-y-1">
+          <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
+            Claude Code
+          </h2>
+          <p className="text-pretty text-muted">
+            Set up Tap In to share your Claude Code sessions. Sessions you share from a linked Claude Code show your name
+            as the host.
+          </p>
+        </div>
+        <SetupSteps
+          client={client}
+          userId={userId}
+          agreed={agreed ?? null}
+          linked={false}
+          onAgreed={onAgreed}
+          onLinked={() => {
+            setCount(undefined)
+            reload()
+          }}
+        />
+      </section>
+    )
+  }
 
   return (
     <section aria-labelledby="claude-code-heading" className="space-y-4 py-8">
@@ -191,7 +268,7 @@ function ClaudeCode({ client }: { client: SupabaseClient<Database> }) {
           <h2 id="claude-code-heading" className="text-lg font-semibold text-brand-text">
             Claude Code
           </h2>
-          {!connecting && (
+          {!connecting && count !== undefined && (
             <button type="button" className={secondaryButton} onClick={() => setConnecting(true)}>
               Connect Claude Code
             </button>
@@ -199,7 +276,30 @@ function ClaudeCode({ client }: { client: SupabaseClient<Database> }) {
         </div>
         <p className="text-pretty text-muted">Sessions you share from a linked Claude Code show your name as the host.</p>
       </div>
-      <Devices key={linked} client={client} />
+      {asking && (
+        <div role="region" aria-labelledby="agree-notice-heading" className="space-y-4 rounded-card border border-brand-border p-4 sm:p-5">
+          <h3 id="agree-notice-heading" className="font-semibold">
+            {agreed === null ? 'Agree to what Tap In does' : 'What Tap In does has changed'}
+          </h3>
+          <AgreeStep
+            client={client}
+            agreed={agreed ?? null}
+            onAgreed={onAgreed}
+            intro="Tap In now asks every host to read what the plugin does on their laptop and what it sends, and agree. Your Claude Code keeps working meanwhile."
+            skipLabel="Not now"
+            skip={() => {
+              localStorage.setItem(laterKey(userId), 'yes')
+              setLater(true)
+            }}
+          />
+        </div>
+      )}
+      {justAgreed && (
+        <p role="status" className="text-sm text-muted">
+          Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
+        </p>
+      )}
+      <Devices key={linked} client={client} onLoaded={setCount} />
       {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
     </section>
   )

@@ -213,29 +213,46 @@ function AgreedLine() {
   )
 }
 
-function Actions({ children, skip }: { children?: ReactNode; skip?: () => void }) {
+function Actions({
+  children,
+  skip,
+  skipLabel = 'Skip for now',
+}: {
+  children?: ReactNode
+  skip?: () => void
+  skipLabel?: string
+}) {
   return (
     <div className="flex flex-wrap items-center gap-2 pt-1">
       {children}
       {skip && (
         <button type="button" className={quietButton} onClick={skip}>
-          Skip for now
+          {skipLabel}
         </button>
       )}
     </div>
   )
 }
 
-function AgreeStep({
+/**
+ * Agreeing: what changed since the account agreed (if it did), the sections,
+ * then I agree. Also the account page's notice for a linked account that
+ * hasn't agreed to this version (#98), with its own `intro` and "Not now".
+ */
+export function AgreeStep({
   client,
   agreed,
   onAgreed,
   skip,
+  skipLabel = 'Skip for now',
+  intro = 'Read what the plugin does on your laptop and what it sends while you share. Install and connect open once you agree.',
 }: {
   client: SupabaseClient<Database>
   agreed: number | null
   onAgreed: (version: number) => void
   skip?: () => void
+  skipLabel?: string
+  intro?: string
 }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -268,10 +285,7 @@ function AgreeStep({
           </ul>
         </div>
       ) : (
-        <p className="text-pretty text-muted">
-          Read what the plugin does on your laptop and what it sends while you share. Install and connect open once you
-          agree.
-        </p>
+        <p className="text-pretty text-muted">{intro}</p>
       )}
       <Sections headingLevel={3} />
       <p className="text-sm text-pretty text-muted">
@@ -285,7 +299,7 @@ function AgreeStep({
           {error}
         </p>
       )}
-      <Actions skip={skip}>
+      <Actions skip={skip} skipLabel={skipLabel}>
         <button type="button" disabled={busy} className={primaryButton} onClick={() => void agree()}>
           {busy ? 'Saving…' : 'I agree'}
         </button>
