@@ -114,7 +114,7 @@ test("teammateList: one person once, with their team", () => {
 
 /** @type {Record<string, unknown>[]} */
 let requests = [];
-/** "ok"; "down" (500 on everything); "old" (400 on teammates, as before #84); "unlinked". */
+/** "ok"; "down" (500 on everything); "start-down" (500 on start only); "old" (400 on teammates, as before #84); "unlinked". */
 let mode = "ok";
 /** Whether the server says the send worked. */
 let sendWorks = true;
@@ -127,7 +127,7 @@ const server = createServer((req, res) => {
   req.on("end", () => {
     const body = JSON.parse(raw);
     requests.push(body);
-    if (mode === "down") return res.writeHead(500).end('{"error":"server error"}');
+    if (mode === "down" || (mode === "start-down" && body.action === "start")) return res.writeHead(500).end('{"error":"server error"}');
     if (body.action === "teammates" && mode === "old") return res.writeHead(400).end('{"error":"bad request"}');
     const reply =
       body.action === "teammates"
@@ -289,6 +289,17 @@ test("/tap-in:collaborate Kai, the server couldn't send it: shares, and says so"
   assert.equal(existsSync(shareFile()), true);
   assert.match(out(r.stdout).systemMessage, /Tap In couldn't send it to Kai: they may have left Design/);
   assert.match(forClaude(r.stdout), /couldn't send the link to the teammate the host named/);
+  noNames(forClaude(r.stdout));
+});
+
+test("/tap-in:collaborate Kai, already shared, start fails after the lookup: the host hears it wasn't sent, Claude never sees the name", async () => {
+  freshHome();
+  seedShare();
+  mode = "start-down";
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"));
+  assert.deepEqual(requests.map((b) => b.action), ["teammates", "start"]);
+  assert.match(out(r.stdout).systemMessage, /already sharing this session.*so it wasn't sent to Kai/);
+  assert.match(forClaude(r.stdout), /already sharing this session/);
   noNames(forClaude(r.stdout));
 });
 

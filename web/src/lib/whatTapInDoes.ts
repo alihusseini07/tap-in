@@ -25,7 +25,7 @@ export const isCurrent = (version: number | null | undefined): boolean =>
 export const CHANGES: Record<number, string[]> = {
   1: ['The first version.'],
   2: [
-    'Sending to a teammate by name (#84): `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name>` look up your teammates first, sending your device key, before anything is shared.',
+    'Sending to a teammate by name: `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name>` look up your teammates first, sending your device key, before anything is shared.',
     'A session or brief you send by name shows in that teammate’s Tap In list, and the brief says it was sent.',
     'Teams: your teammates see your account’s name.',
   ],

@@ -194,10 +194,11 @@ async function startSharing(sessionId, event, words = "") {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
     if (share) {
-      return tell(
-        "UserPromptSubmit",
-        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now${to ? `, so it wasn't sent to ${to.name}` : ""}.)`,
-      );
+      const already = `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now`;
+      // Teammates' names are untrusted (#84): the host's line only.
+      return to
+        ? withHostLine(`${already}, so it wasn't sent to ${to.name}.)`, `${already}, so it wasn't sent to the teammate the host named.)`)
+        : tell("UserPromptSubmit", `${already}.)`);
     }
     return tell(
       "UserPromptSubmit",

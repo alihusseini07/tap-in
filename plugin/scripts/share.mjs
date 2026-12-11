@@ -186,10 +186,10 @@ export async function startShare(sessionId, cwd, opts = {}) {
 }
 
 /**
- * startShare, also sending the link to a teammate the host named (#84:
- * `/tap-in:collaborate <name>`, or an approved named brief that starts
- * sharing). `sent` is whether the server put it in their list; undefined when
- * no one was named.
+ * startShare, also sending the session's link to a teammate the host named
+ * (#84: `/tap-in:collaborate <name>`). A named brief that starts sharing uses
+ * plain startShare: only its /d/ link is sent to them. `sent` is whether the
+ * server put it in their list; undefined when no one was named.
  * @param {string} sessionId
  * @param {unknown} cwd
  * @param {{ promptId?: string, skills?: { name: string, description: string | null }[], to?: Recipient }} [opts]
