@@ -53,7 +53,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The lookup:** the UserPromptSubmit hook sends `teammates` with the device key only, gets the account's teammates (`[{user_id, name, team_id, team}]`), and matches the start of the host's words on the laptop: a whole name (up to 4 words) or a unique first name.
     - **Where the recipient comes from:** only the host's prompt, kept in the command file (`to`), as #11 keeps the note. Claude's `ask_teammate` arguments can't set it, so a viewer's note can't get anything sent.
     - **What's sent:** `start` or `ask` carries `to` and `team_id` (and `ask` the device key). The server checks they still share that team, then adds a `sends` row for the `/s/` or `/d/` link.
-    - **Consent:** a named brief always forces the host's prompt, naming the teammate and team, even when shared.
+    - **Consent:** a named brief asks the host only when any brief would: when it starts sharing, or every time if the host chose `always` (Ali, Dec 11). The prompt names the teammate and team.
     - **Teammates' names are untrusted:** they go on the host's line and the consent prompt, never into Claude's context (`withHostLine`).
     - **When it falls through:** two matches are listed on the host's line, and the host retypes; there's never an `AskUserQuestion`, which viewers could answer (#17).
       - `/tap-in:collaborate <words>` doesn't start sharing when it can't send: not linked, no match, two matches, or the lookup failed.

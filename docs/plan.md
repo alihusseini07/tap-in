@@ -111,7 +111,7 @@ Slack DM delivery (#23) covers part of the notifications point. The dashboard an
 - **Teams and sending by name (Ali, Dec 11, #84):**
   - **Matching:** a linked host's `/tap-in:collaborate <name>` and `/tap-in:ask-teammate <name> <note>` look up the host's teammates (the device key only) and match the name on the laptop, so nothing typed is sent for it.
   - **What's sent:** the existing `/s/` or `/d/` link, into the teammate's "Sent to you" list at `/`. A stop takes it away.
-  - **Who names the recipient:** only the host's typed command, never Claude or a viewer. A named brief always asks the host first.
+  - **Who names the recipient:** only the host's typed command, never Claude or a viewer. A named brief asks the host when any brief would (it starts sharing, or the host chose to be asked every time), and the prompt names the teammate.
   - **Invite links:** any member can reset a team's link, and the owner can remove members.
   - **Where teams live:** their own page, `/teams`.
 

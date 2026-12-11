@@ -321,7 +321,8 @@ function tapInTool(sessionId, name, event) {
     // carries their note (raw here; the MCP server redacts it).
     const host = hostMarkFor(sessionId, event.prompt_id);
     const withNote = host?.host_note ? " Your note goes with it." : "";
-    // #84: a teammate the host named. Always asked first, naming them.
+    // #84: a teammate the host named, named in the prompt whenever there is
+    // one (Ali, Dec 11: no extra prompt just for naming someone).
     const named = host?.to ? `${host.to.name} (${host.to.team})` : null;
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
@@ -333,8 +334,13 @@ function tapInTool(sessionId, name, event) {
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
-    if (named) return askHost(`Tap In: send a brief to ${named}? It shows in their Tap In list.${withNote}`);
-    if (askPrompt() === "always") return askHost(`Tap In: make a brief for ${who}? Nobody is notified: you pass its link on.${withNote}`);
+    if (askPrompt() === "always") {
+      return askHost(
+        named
+          ? `Tap In: send a brief to ${named}? It shows in their Tap In list.${withNote}`
+          : `Tap In: make a brief for ${who}? Nobody is notified: you pass its link on.${withNote}`,
+      );
+    }
     return null;
   }
 

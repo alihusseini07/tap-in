@@ -374,15 +374,24 @@ const askEvent = (/** @type {string} */ name, /** @type {Record<string, unknown>
     ...extra,
   });
 
-test("a named brief always asks the host first, naming the teammate and team, even when shared", async () => {
+test("a named brief in a shared session: no extra prompt by default (Ali, Dec 11); the call file keeps the teammate", async () => {
   freshHome();
   seedShare();
   await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate Kai one page?"));
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
+  assert.equal(r.stdout.includes("permissionDecision"), false);
+  assert.deepEqual(JSON.parse(readFileSync(callFile(), "utf8")).to, { user_id: KAI, team_id: DESIGN, name: "Kai", team: "Design" });
+});
+
+test("a named brief with ask_prompt always: the prompt names the teammate and team", async () => {
+  freshHome();
+  seedShare();
+  writeFileSync(join(home, "settings.json"), JSON.stringify({ ask_prompt: "always" }));
+  await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate Kai one page?"));
+  const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const hso = out(r.stdout).hookSpecificOutput;
   assert.equal(hso.permissionDecision, "ask");
-  assert.match(hso.permissionDecisionReason, /^Tap In: send a brief to Kai \(Design\)\? It shows in their Tap In list\. Your note goes with it\.$/);
-  assert.deepEqual(JSON.parse(readFileSync(callFile(), "utf8")).to, { user_id: KAI, team_id: DESIGN, name: "Kai", team: "Design" });
+  assert.equal(hso.permissionDecisionReason, "Tap In: send a brief to Kai (Design)? It shows in their Tap In list. Your note goes with it.");
 });
 
 test("a named brief that starts sharing: the prompt names the teammate and says it starts sharing", async () => {
