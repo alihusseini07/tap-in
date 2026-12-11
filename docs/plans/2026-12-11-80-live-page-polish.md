@@ -143,7 +143,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - Ali sees it in his own terminal.
 
 **Stage 2 results (Dec 11):** done; Ali tried the marker, asked for round 2 (below), and checked it in a real session.
-- **The line:** every shared host prompt shows "Tap In: sharing · stop with /tap-in:stop-sharing" (`SHARING_MARKER` in `hook.mjs`) instead of "Tap In is sharing this session: <link> · Stop with /tap-in:stop-sharing". The wording is the plan's recommendation; Ali didn't change it at the plan review.
+- **The line:** every shared host prompt shows "Tap In: sharing · stop with /tap-in:stop-sharing" (`SHARING_MARKER` in `hook.mjs`) instead of "Tap In is sharing this session: <link> · Stop with /tap-in:stop-sharing". The wording is the plan's recommendation; Ali didn't change it at the plan review. Round 2 made it "● Tap In sharing · stop with /tap-in:stop-sharing", in colour.
 - **Left out** when the same prompt shows a note or answer block, which already names Tap In's live page. A woken turn's prompt (#78) is a `<task-notification>`, recorded as a notice, so it never had the line; a test now pins that its blocks come without the marker.
 - **The link** still shows at `/tap-in:collaborate`. Run again while sharing, it calls `start`, gets the same live link and shows the full sharing message.
 - **Tests:** `hook.test.mjs` (the marker on a shared prompt and on `/tap-in:ask-teammate`; none under an answer block) and `listen.test.mjs` (none on a woken turn). 332 plugin tests pass; typecheck passes.
@@ -281,6 +281,13 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Merged `main` (Dec 11):** brought in #98 (onboarding, and the "What Tap In does" page accounts agree to). One conflict, CLAUDE.md's status line: kept both.
   - #98's rule: raise the page's version when a change adds to what the plugin sends. #80 sends Claude's description of a gated Bash command, so `whatTapInDoes.ts` says so (and that Tap In asks Claude to word it), and `TERMS_VERSION` goes to 2 with a line in `CHANGES`. Every account is asked to agree again.
   - `SignInPage.test.tsx` pinned "agreed" as version 1; it now uses `TERMS_VERSION`.
+
+**Pre-PR audit (Dec 11, at most 3 rounds, Ali):**
+- **Round 1:** invariants, tests (Node 26 and 20), contract, lint and types, dependencies and diff all pass. Fixed:
+  - CLAUDE.md and `docs/plan.md` quoted the marker's first wording; they now match the code;
+  - CLAUDE.md's layout now names `AskBanner`, `useNewAsk`, `newAsk`, `firstPart` and `does`;
+  - an extra blank line in `NoteBar.tsx`.
+  - Not acted on: the main JS chunk is 265 kB gzipped and Vite warns over 500 kB minified; loading `Markdown` lazily is a follow-up, Ali's call. One plugin test fails on `node:20-alpine` (busybox `ps`), not this branch; CI runs Ubuntu.
 
 ## Tests first
 

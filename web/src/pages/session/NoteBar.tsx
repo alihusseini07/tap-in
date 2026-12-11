@@ -11,7 +11,6 @@ const FAILURES: Record<SteerFailure, string> = {
   failed: "Couldn't send your note. Check your connection and try again.",
 }
 
-
 /** The note box's id: where the new-ask banner hands focus back when it goes (#80). */
 export const NOTE_BOX_ID = 'note-to-claude'
 /** The count shows once a note gets near the limit. */
