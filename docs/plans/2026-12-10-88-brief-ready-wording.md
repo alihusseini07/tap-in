@@ -113,6 +113,7 @@ Changed first, and seen failing, before the wording:
 
 - Round 1: the wording table had drifted from the code (the consent prompts, "the brief link"), and so had the Docs line. Fixed. Not acted on: `NOT_SENT_TO` is defined in both test files (harmless).
 - Round 2: `web/src/lib/steps.test.ts` listed "Asking Maya (designer)" among the plugin's verbs. It now lists "Asking the host a question" and "Writing a decision brief". The CLAUDE.md UI rule, below, is noted here.
+- Round 3: one MCP test's title still said "Sent". Renamed. Nothing else.
 
 ## Also on this branch
 

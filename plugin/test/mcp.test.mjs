@@ -271,7 +271,7 @@ test("an unknown tool: an error, nothing sent", async () => {
 // ask_teammate: a shared session
 // ---------------------------------------------------------------------------
 
-test("shared: one ask request holding every brief field; the reply says Sent and not to decide", async () => {
+test("shared: one ask request holding every brief field; the reply says Brief ready and not to decide", async () => {
   fresh();
   seedShare(SESSION);
   seedCall(SESSION);
