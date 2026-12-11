@@ -8,7 +8,7 @@ The tables in Supabase that the plugin and the web app (the live session page, w
 | --- | --- | --- | --- |
 | **The server** (our Edge Function) | the Supabase secret key, kept in the function's environment | everything | everything (RLS doesn't apply) |
 | **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
-| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile and its agreement (#98) | the same, plus its own name (`set_profile_name`), moving a browser's joins to it (`finish_account_move`), and agreeing to "What Tap In does" (`agree_to_terms`, #98) |
+| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile and its agreement (#98); its teams' members by name and what teammates sent it (#84) | the same, plus its own name (`set_profile_name`), moving a browser's joins to it (`finish_account_move`), agreeing to "What Tap In does" (`agree_to_terms`, #98), and its teams (#84: `create_team`, `join_team`, `leave_team`, `reset_team_invite`, `remove_member`) |
 | **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
 
 - **The plugin never holds a Supabase key.** It sends its events to the Edge Function (`supabase/functions/hook/`), which writes them.
@@ -218,6 +218,25 @@ Empty fields are left out.
   - The approve page takes only terminal links.
   - Rows expired over a day ago are cleared by the next `start_device_link`.
 
+### `teams`, `team_members`, `team_invites` and `sends`: teams, and sending by name (#84)
+
+Server-only tables: browsers read and write them only through the functions below. Plan: `docs/plans/2026-12-11-84-teams.md`.
+
+- **`teams`:** `id`, `name` (1–60 characters, trimmed), `owner_id`, `created_at`.
+  - The owner can remove members (Ali, Dec 11). That's the creator, then, if they leave, the longest-standing member.
+  - The last member leaving deletes the team.
+  - An owner's auth user can't be deleted while they own a team. Accounts can't be deleted yet.
+- **`team_members`:** `team_id`, `user_id`, `joined_at`.
+  - Members see each other by their account's name (`profiles.display_name`, null if they never named themselves), never by email.
+- **`team_invites`:** `token` (128 random bits, 22 URL-safe characters), `team_id`, `created_by`, `created_at`, `revoked_at`.
+  - Invites are by link only (Ali, Dec 10: no invite emails). A team has one live invite at a time, readable by any member.
+  - A reset (any member) revokes it and makes another.
+  - The token is stored plain, like `links.token`, so a member can copy it again.
+- **`sends`:** `id`, `recipient`, `sender`, `team_id`, `link_token`, `created_at`.
+  - A session's `/s/` link or a decision's `/d/` link sent to a teammate. Sending the same link again moves it up the recipient's list.
+  - Access is still the link's. Being sent a link gives no access by itself: the recipient joins through it like anyone (`join_session`).
+  - `sent_to_me` shows only items whose link is live in a live session. So a stop, or the idle end (#43), takes them away.
+
 ### `links` and `viewers`: access (never readable by browsers, except a browser's own `viewers` rows)
 
 - **`links`:**
@@ -245,6 +264,15 @@ Each runs with the owner's rights and checks the caller itself.
 | `create_device_code()` | #59, Stage 5. A one-time code (10 minutes) for `/tap-in:connect <code>`, tied to the caller's account; replaces its earlier unused one. Returns `{code, expires_at}`. | `28000` not an account |
 | `revoke_device(p_device_id)` | #59. Disconnects one of the caller's devices: its key stops working at once. | `28000` not an account; `P0002` not one of theirs |
 | `agree_to_terms(p_version)` | #98. Records that the account agreed to that version of "What Tap In does". Keeps the highest version agreed (a stale tab can't lower it); `agreed_at` changes only when the version rises. Returns the stored `agreements` row. | `28000` not an account; `22023` no version, or below 1 |
+| `create_team(p_name)` | #84. Makes a team: the caller is its owner and first member, and it gets an invite. Returns `{team_id, token}`. | `28000` not an account; `23514` blank or over 60 characters |
+| `team_invite(p_team_id)` | #84. The team's live invite token, for any member to copy. | `28000`; `P0002` no such team, or not a member |
+| `reset_team_invite(p_team_id)` | #84. Any member: revokes the live invite and returns a new token. | `28000`; `P0002` |
+| `team_invite_info(p_token)` | #84. For the join page: `{team_id, team_name, owner_name, member_count, already_member}`. No member names before joining. | `28000`; `P0002` unknown or reset invite |
+| `join_team(p_token)` | #84. Joins the invite's team, and returns its id. Joining again changes nothing. | `28000`; `P0002` unknown or reset invite |
+| `leave_team(p_team_id)` | #84. Leaves a team. The last member leaving deletes it; the owner leaving passes ownership to the longest-standing member. | `28000`; `P0002` no such team, or not a member |
+| `remove_member(p_team_id, p_user_id)` | #84. The owner removes a member. | `28000`; `P0002` not on the team; `42501` not the owner; `22023` the owner themselves (leave instead) |
+| `my_teams()` | #84. One row per member of each of the caller's teams: `team_id`, `team_name`, `team_created_at`, `user_id`, `display_name`, `joined_at`, `is_owner`, `is_me`. Names only, never emails. | `28000` |
+| `sent_to_me()` | #84. What teammates sent the caller, newest first: `send_id`, `kind` (`session` or `decision`), `token`, `session_id`, `decision_id`, `sender_name`, `project`, `question`, `created_at`. Only links still live in a live session. | `28000` |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 
 ## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43)
@@ -258,6 +286,8 @@ The Edge Function (or `pg_cron`) calls these with the secret key. Browsers can't
 | `start_device_link(p_key_hash, p_platform)` | #59, `link_start`. A pending link for the key's hash: returns `{token, code, expires_at}` (10 minutes). Clears links expired over a day ago. |
 | `claim_device_code(p_code, p_key_hash, p_platform)` | #59, Stage 5, `link_claim`. Makes the key one of the pending web code's account's `devices` and spends the code (case and spaces ignored). Returns `{user_id, display_name, email}`, for the host's terminal only; no row for an unknown, used or expired code. `security definer`, to read the email. |
 | `device_account(p_key_hash)` | #59, `start`. The account a key belongs to, if it's linked and not disconnected: `{user_id, display_name}`; sets `last_used_at`. |
+| `account_teammates(p_user)` | #84, the Edge Function's `teammates`. The account's teammates across its teams, one row per teammate per team: `user_id`, `display_name`, `team_id`, `team_name`. Never the account itself; teammates with no name are left out, since they can't be matched by name. |
+| `send_to_teammate(p_sender, p_recipient, p_team_id, p_link_token)` | #84, `start` and `ask` with `to`. Sends a live link to a teammate: both must be on `p_team_id` at send time. Returns the send's id, or null if they don't share that team, the link isn't live, or it's the sender. Sending the same link again moves it to the top of their list. |
 | `stop_sharing(p_claude_session_id, p_idle)` | `/tap-in:stop-sharing`, a session that ended (the host quit, cleared or switched away, #43) or was resumed, and `end_idle_sessions` (the only caller that sets `p_idle`). Revokes every live link of the session (`/s/` and `/d/`) and sets `status = 'ended'`. A live session it ends gets a `sharing` step (#79): "The host stopped sharing", or with `p_idle`, "Sharing ended: no activity for an hour". Open pages never receive it (their access goes in the same transaction), so they draw their own stop line; a later link to the shared-again session shows it. Returns how many links it revoked; `0` for an unknown or already stopped session. |
 | `create_decision(p_claude_session_id, p_question, p_tool_use_id, p_source, p_role, p_assignee, p_options, p_recommendation, p_recommendation_reason, p_brief, p_blocking)` | #8, `ask_teammate`. Creates a decision and its `/d/` link in one call, for a **live** session only, and returns `{decision_id, token, reused}`; no row for an unknown or ended session (nothing is written). Everything after `p_question` has a default (`source` `claude`, no options, an empty brief, not blocking). **Idempotent on `p_tool_use_id`:** a repeat returns the same decision and its live `/d/` link (`reused = true`), or a new link if an earlier stop revoked it; a call id from another session gives `22023`. A null call id always makes a new decision; the plugin always sends one, including for the host's `/ask-teammate` (#11), which goes through `ask_teammate`. With options, a recommendation must be one of their labels (`22023`); the table's checks give `23514` (lengths, options' shape, brief not an object, unknown source). It takes a share lock on the session row, so a stop can't end the session between the check and the inserts. |
 | `claim_answers(p_claude_session_id)` | #10. Leases the live session's `answered`, undelivered decisions of kind `choice` (approvals go back through their own hook, #16) that no claim holds (never claimed, or claimed over 60 s ago), at most 5 at a time, oldest answer first, under one new `claim_id`, and returns per decision: `claim_id`, `decision_id`, `question`, `answer`, `note`, `answered_by`, `recommendation`, `options` (the labels) and `repeat` (an earlier claim was never acknowledged). One statement that skips rows another claim has locked, so parallel hooks can't take the same answer. Nothing for an unknown or ended session. |
@@ -346,6 +376,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #16 synced prompts | `create_approval` and `approval_result` through the Edge Function's `gate` and `gate_result`: an `approval` decision per prompt, answered from the decision panel with `answer_decision` |
 | #19 deadlines | `deadline`, `fallback`, the `provisional` and `escalated` statuses, and overturning through `answer_decision` |
 | #78 wake an idle Claude | the same claims through the Edge Function's `listen` (the plugin's idle listener) and `ack`; no step recorded |
+| #84 teams and sending by name | the team tables through the browser functions above; `account_teammates` and `send_to_teammate` through the Edge Function's `teammates`, `start` and `ask` |
 | #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
