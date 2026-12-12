@@ -348,6 +348,31 @@ test("what it does is redacted, put on one line and cut to 2,000 characters (#80
   assert.ok(long.endsWith("…"));
 });
 
+test("#105: a description ending in \"Why: …\" sends what it does and why, apart", () => {
+  const brief = approvalWith("Push the 3 sign-up commits to origin (undo means a revert). Why: the preview deploys from main.")?.brief;
+  assert.equal(brief?.does, "Push the 3 sign-up commits to origin (undo means a revert).");
+  assert.equal(brief?.why, "the preview deploys from main.");
+  // No marker: what it does only, as before.
+  assert.equal(approvalWith("Push the branch")?.brief.why, undefined);
+  // A marker alone: the why only.
+  const only = approvalWith("Why: the preview deploys from main.")?.brief;
+  assert.equal(only?.does, undefined);
+  assert.equal(only?.why, "the preview deploys from main.");
+});
+
+test("#105: the why is redacted before the split, on one line, and cut to 500 characters", () => {
+  const key = fakeKey();
+  const brief = approvalWith(`Push the branch. Why: ANTHROPIC_API_KEY=${key} must reach CI`)?.brief;
+  assert.ok(!JSON.stringify(brief).includes(key), "the key never leaves");
+  assert.match(String(brief?.why), /\[REDACTED\]/);
+  // A key written straight after the marker is still redacted whole.
+  assert.ok(!JSON.stringify(approvalWith(`Push. Why:${key}`)?.brief).includes(key));
+  assert.equal(approvalWith("Push. Why: the tests\nneed   it")?.brief.why, "the tests need it");
+  const long = String(approvalWith(`Push. Why: ${"w".repeat(600)}`)?.brief.why);
+  assert.equal(long.length, 500);
+  assert.ok(long.endsWith("…"));
+});
+
 test("no description, or a blank one, sends no what it does (#80)", () => {
   assert.equal(approvalWith(undefined)?.brief.does, undefined);
   assert.equal(approvalWith("   ")?.brief.does, undefined);

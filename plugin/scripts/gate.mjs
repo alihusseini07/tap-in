@@ -27,7 +27,7 @@
 import { createHash } from "node:crypto";
 import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
 import { cut, cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
-import { TONE, block } from "./text.mjs";
+import { TONE, block, splitWhy } from "./text.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
 import { REQUEST_TIMEOUT_MS, closeOnStop, waitForPage } from "./wait.mjs";
 
@@ -73,6 +73,8 @@ const MAX_COMMAND = 2000;
  * page shows the first 300 characters and the rest on a click (Ali, Dec 11).
  */
 const MAX_DOES = 2000;
+/** Longest "why" (#105): the part of that description after "Why:". */
+const MAX_WHY = 500;
 /**
  * Prompts that stay terminal-only:
  * - Tap In's own tools: the host's choices about briefs and sharing are the
@@ -252,10 +254,15 @@ export function approvalFor(sessionId, event, gated, cleaner = textCleaner) {
     if (command) {
       const shown = clean(command);
       if (shown) brief.evidence = [{ title: "Command", body: cutBlock(shown, MAX_COMMAND) }];
-      // #80: what it does, in Claude's own words (Bash's description), on one line.
+      // #80: what it does, in Claude's own words (Bash's description), on one
+      // line; #105: and why, after its "Why:". Redacted whole, then split, then cut.
       const description = str(input.description);
-      const does = description ? str(clean(description)) : null;
-      if (does) brief.does = cut(does, MAX_DOES);
+      const said = description ? str(clean(description)) : null;
+      if (said) {
+        const { does, why } = splitWhy(said);
+        if (does) brief.does = cut(does, MAX_DOES);
+        if (why) brief.why = cut(why, MAX_WHY);
+      }
     }
     return { question: question(summary), brief, summary, step };
   } catch {

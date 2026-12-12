@@ -456,6 +456,8 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}` });
   assert.match(KEEP_CONTEXT, /call set_context/);
   assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
+  // #105: and ends it with why, which the approval card shows apart.
+  assert.match(DESCRIBE_COMMANDS, /"Why:" and why you're running it now/);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
 });
 

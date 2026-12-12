@@ -249,10 +249,11 @@ export function viewersCan() {
  * #80: for Claude only, on every host prompt while shared (and when
  * ask_teammate starts sharing). Claude writes a Bash call's description
  * before any hook sees the call, so it has to be asked ahead of time. The
- * description is what an approval card shows as "What it does".
+ * description is what an approval card shows as "What it does", and (#105)
+ * the part after its "Why:" what it shows as "Why" (`splitWhy`, text.mjs).
  */
 export const DESCRIBE_COMMANDS =
-  "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they're asked to approve the command.";
+  "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone, then \"Why:\" and why you're running it now: viewers see both when they're asked to approve the command.";
 
 /**
  * #100, Stage 7 (Ali, Dec 12): for Claude only, beside DESCRIBE_COMMANDS: keep
