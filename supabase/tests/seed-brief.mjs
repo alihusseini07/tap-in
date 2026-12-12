@@ -57,6 +57,8 @@ const DECISIONS = {
       "Auth columns stay out of the API's reach, and it matches how the auth library stores users. The extra join is cheap at our size.",
     brief: {
       why_you: "You own the data model, and this sets the shape of every user record.",
+      // #105: why Claude is asking now (a decision with options may carry one too).
+      why: "The sign-up form is ready to save profiles, and the migration and the API's queries wait on where they live.",
       affects: ["supabase/migrations/", "api/users.ts", "src/signup/SignupForm.tsx"],
       undo: "hard",
       context: {
@@ -108,6 +110,8 @@ const DECISIONS = {
       why_you: "You approve changes to shared staging.",
       affects: ["staging database"],
       undo: "hard",
+      // #105: why Claude is asking now, shown above "What it does".
+      why: "The sign-up end-to-end tests run against staging, and they fail until the profiles table is there.",
       // #100, Stage 7: an approve-or-reject brief's "What it does".
       does: "Adds the fake profiles table to the shared staging database; dropping the table undoes it, but anyone using staging sees it at once.",
     },
@@ -472,11 +476,13 @@ function webUrl(path) {
 
 /**
  * Why the host is asked, for an approval on Tap In's hard-to-undo list, with
- * the command, and what it does in Claude's words (#80) when given.
+ * the command, what it does in Claude's words (#80) and why Claude runs it
+ * (#105) when given.
  */
-const listed = (command, match, does) => ({
+const listed = (command, match, does, why) => ({
   why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
   undo: "hard",
+  ...(why ? { why } : {}),
   ...(does ? { does } : {}),
   evidence: [{ title: "Command", body: command }],
 });
@@ -741,16 +747,16 @@ async function addPrompts(server, sessionId, at) {
   must(
     await server.from("decisions").insert([
       approvalRow(sessionId, at(139), "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", answered_by: "Priya", answered_at: at(139.5) }),
-      approvalRow(sessionId, at(165), "Run `rm -rf node_modules/.cache`?", listed("rm -rf node_modules/.cache", "rm -rf", "Delete the build cache in node_modules/.cache; the next build makes it again, only slower"), {
+      approvalRow(sessionId, at(165), "Run `rm -rf node_modules/.cache`?", listed("rm -rf node_modules/.cache", "rm -rf", "Delete the build cache in node_modules/.cache; the next build makes it again, only slower", "The dev server keeps serving the old sign-up page from a stale cache."), {
         status: "answered",
         answer: "reject",
         note: "Leave the cache: a cold build takes ages here.",
         answered_by: "Priya",
         answered_at: at(168),
       }),
-      approvalRow(sessionId, at(219), "Run `npm run db:migrate`?", listed("npm run db:migrate", "db:migrate", "Apply the new sign-up migration to the local database (adds a `users` table; a rollback undoes it)"), { status: "cancelled", closed_reason: "terminal" }),
+      approvalRow(sessionId, at(219), "Run `npm run db:migrate`?", listed("npm run db:migrate", "db:migrate", "Apply the new sign-up migration to the local database (adds a `users` table; a rollback undoes it)", "The sign-up API's tests need the `users` table locally."), { status: "cancelled", closed_reason: "terminal" }),
       {
-        ...approvalRow(sessionId, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)")),
+        ...approvalRow(sessionId, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)", "The sign-up feature is done and its tests pass; the preview deploy builds from main.")),
         tool_use_id: pushId,
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
       },
@@ -781,13 +787,13 @@ async function seedApprovals(server) {
   must(
     await server.from("decisions").insert([
       approval(60, "Edit `src/signup/SignupForm.tsx`?", asked, { status: "answered", answer: "approve", note: "Fine, it only changes the form's copy.", answered_by: "Noor", answered_at: at(70) }),
-      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf", "Delete the untracked build folder permanently (cannot be undone; it is not in git)"), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
+      approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf", "Delete the untracked build folder permanently (cannot be undone; it is not in git)", "The old build's files are being picked up by the new bundler config."), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
       approval(120, "Run `npm publish`?", listed("npm publish", "npm publish"), { status: "answered", answer: "approve", answered_at: at(130), closed_reason: "terminal" }),
       approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push", "Apply pending migrations to the linked remote database (changes the shared schema; hard to undo)"), { status: "cancelled", closed_reason: "terminal" }),
       approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),
-      approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard", "Throw away every uncommitted change in the working tree (lost for good; not in git)"), { deadline: at(210) }),
+      approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard", "Throw away every uncommitted change in the working tree (lost for good; not in git)", "The last refactor broke the sign-up tests, and starting again from the last commit is quicker than untangling it."), { deadline: at(210) }),
       {
-        ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)")),
+        ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)", "The sign-up feature is done and its tests pass; the preview deploy builds from main.")),
         tool_use_id: waitingId,
         // 30 minutes, not the plugin's 3, so there's time to look at it.
         deadline: new Date(Date.now() + 30 * 60_000).toISOString(),
