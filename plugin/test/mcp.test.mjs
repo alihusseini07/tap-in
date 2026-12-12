@@ -405,8 +405,6 @@ test("#100: a brief with no context of its own carries the kept one, and sends `
   assert.deepEqual(requests[1]?.brief, { context: { goal: "Its own goal" } });
 });
 
-
-
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
   fresh();
   seedShare(SESSION);
