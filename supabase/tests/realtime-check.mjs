@@ -1,7 +1,8 @@
 // Realtime access check (#3): live updates reach only browsers that joined
 // with a link, stopping sharing pushes `ended` to them (#13), and only they
 // can join the session's private presence channel (#15). #100: a file
-// change's `files` row reaches viewers too, without its text. pgTAP
+// change's `files` row reaches viewers too, without its text. #101: deleting
+// an ended session sends other pages id-only deletes, none of their own rows. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -91,7 +92,10 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
   const { session, user } = must(await client.auth.signInAnonymously(), `${name}: sign in`);
   /** @type {{ table: string, type: string, row: Record<string, unknown> }[]} */
   const events = [];
-  const browser = { name, client, userId: user.id, events };
+  /** DELETE events, kept apart (#101): `old` is all a delete carries. */
+  /** @type {{ table: string, old: Record<string, unknown> }[]} */
+  const deletes = [];
+  const browser = { name, client, userId: user.id, events, deletes };
   browsers.push(browser);
 
   await client.realtime.setAuth(session.access_token);
@@ -104,8 +108,8 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
       // deleted row's id only (docs/data-model.md, "Realtime"), and the page
       // ignores deletes for ids it doesn't hold. Another script's cleanup just
       // before this one (account-check.mjs deletes its sessions) would
-      // otherwise reach Eve too (#59, audit).
-      if (change.eventType === "DELETE") return;
+      // otherwise reach Eve too (#59, audit). #101 checks them on their own.
+      if (change.eventType === "DELETE") return void deletes.push({ table, old: change.old });
       events.push({ table, type: change.eventType, row: change.new });
     });
   }
@@ -119,6 +123,25 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
     await subscribe(topic, name);
   }
   return browser;
+}
+
+/**
+ * Subscribes a browser the way the live page does (liveSession.ts): one
+ * channel, each table filtered to its session. Returns the DELETE events it
+ * receives (#101), to see whether the filter keeps other sessions' out.
+ */
+async function openPageChannel(browser, sessionId) {
+  /** @type {{ table: string, old: Record<string, unknown> }[]} */
+  const deletes = [];
+  const channel = browser.client.channel(`check-page-${browser.name}`);
+  for (const table of ["sessions", "steps", "decisions", "steers", "files"]) {
+    const filter = table === "sessions" ? `id=eq.${sessionId}` : `session_id=eq.${sessionId}`;
+    channel.on("postgres_changes", { event: "*", schema: "public", table, filter }, (change) => {
+      if (change.eventType === "DELETE") deletes.push({ table, old: change.old });
+    });
+  }
+  await subscribe(channel, `${browser.name} (page)`);
+  return deletes;
 }
 
 async function main() {
@@ -190,6 +213,7 @@ async function main() {
     const priya = await openBrowser("priya-decision-link", keys, decisionLinkA, browsers, a.id);
     const eve = await openBrowser("eve-no-link", keys, null, browsers);
     const omar = await openBrowser("omar-other-session", keys, sessionLinkB, browsers, b.id);
+    const omarPage = await openPageChannel(omar, b.id);
     await sleep(1000); // let the subscriptions settle on the server
 
     // --- The server writes, as the hooks will -----------------------------
@@ -351,6 +375,41 @@ async function main() {
     if (priyaHere.channel) await priya.client.removeChannel(priyaHere.channel);
     const priyaAgain = await joinPresence(priya, a.id);
     check(`${priya.name}: can't join presence once sharing stops`, priyaAgain.status !== "SUBSCRIBED");
+
+    // --- Phase 4: session A is deleted, as the daily job does (#101) --------
+    // The job deletes sessions that stopped more than 7 days ago. To delete
+    // only this check's session (never a dev database's own), A's stop is
+    // moved back a century and the job runs with 99 years.
+    must(
+      await server.from("sessions").update({ ended_at: new Date(Date.now() - 100 * 365.25 * 864e5).toISOString() }).eq("id", a.id),
+      "age session A",
+    );
+    const removed = must(await server.rpc("delete_ended_sessions", { p_after: "99 years" }), "delete ended sessions");
+    await sleep(SETTLE_MS);
+
+    check("the job deletes session A, and only it", removed === 1);
+    const left = must(await server.from("sessions").select("id").in("id", [a.id, b.id]), "sessions left");
+    check("session A is gone, session B stays", left.length === 1 && left[0].id === b.id);
+    const bSteps = must(await server.from("steps").select("id").eq("session_id", b.id), "session B's steps");
+    check("session B's steps stay", bSteps.length > 0);
+    const bIds = new Set([b.id, ...bSteps.map((s) => s.id)]);
+    const idOnly = (list) => list.every((d) => Object.keys(d.old).every((k) => k === "id"));
+    const noneOfB = (list) => list.every((d) => !bIds.has(d.old.id));
+    // Deletes skip RLS (docs/data-model.md): any page may get them, carrying
+    // the deleted row's id only. What matters is that they say nothing and
+    // never name the page's own rows, so the page's view is unchanged.
+    // Unfiltered, Omar hears the deletes: so the page's silence below is its
+    // filters at work, not deletes that were never sent.
+    check(`${omar.name}: unfiltered, he gets the deletes`, omar.deletes.length > 0);
+    check(`${omar.name}: the deletes he gets carry ids only`, idOnly(omar.deletes));
+    check(`${omar.name}: none of them is session B's`, noneOfB(omar.deletes));
+    check(`${omar.name} (filtered as the page): the deletes carry ids only`, idOnly(omarPage));
+    check(`${omar.name} (filtered as the page): none of them is session B's`, noneOfB(omarPage));
+    check(`${eve.name}: the deletes she gets carry ids only`, idOnly(eve.deletes));
+    notes.push(
+      `deleting session A sent Omar ${omar.deletes.length} deletes unfiltered, ` +
+        `${omarPage.length} through the page's filters, Eve (no link) ${eve.deletes.length}`,
+    );
 
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     for (const note of notes) console.log(`note    ${note}`);

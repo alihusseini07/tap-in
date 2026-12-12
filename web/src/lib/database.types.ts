@@ -583,6 +583,9 @@ isOneToOne: false
 "decline_invitation":
 { Args: { "p_invitation_id": string }; Returns: undefined
                            },
+"delete_ended_sessions":
+{ Args: { "p_after": string }; Returns: number
+                           },
 "delete_team":
 { Args: { "p_team_id": string }; Returns: undefined
                            },

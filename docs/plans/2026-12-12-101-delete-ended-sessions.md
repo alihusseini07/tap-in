@@ -29,7 +29,9 @@
 
 **What changes for answers and steers:** today, answers and steers that arrive after the server ended a share "aren't lost": they reach Claude once the host shares again (#43). After 7 days they're deleted with the session. CLAUDE.md and `docs/data-model.md` say so.
 
-**Realtime: the issue's premise doesn't hold, so the check changes.** The issue says no browser should hear the deletes. But Supabase doesn't apply RLS to `DELETE` events (`docs/data-model.md`, "Delete events skip RLS"; #59's finding): every subscriber gets them, carrying only the deleted row's primary key. So when the job runs, every open page (on other, live sessions) may get a burst of DELETEs for the deleted `sessions`, `steps`, `decisions`, `steers` and `files` rows. They grant nothing (an id), and the page already ignores deletes for ids it doesn't hold (`timeline.ts` `remove`; `liveSession.ts` acts on a `sessions` delete only for its own id). Stage 1 checks this for real on the local stack, including whether the page's `session_id=eq.…` filter drops them, and `realtime-check.mjs` asserts what's true: a page on another live session **may receive id-only deletes and its view is unchanged**, never "hears nothing". (`realtime-check.mjs` drops every DELETE today, line 108, so a "hears nothing" check would pass without testing anything; the new check counts them itself.)
+**Realtime: what pages hear.** The issue says no browser should hear the deletes. But Supabase doesn't apply RLS to `DELETE` events (`docs/data-model.md`, "Delete events skip RLS"; #59's finding): every subscriber gets them, carrying only the deleted row's primary key. So when the job runs, every open page (on other, live sessions) may get a burst of DELETEs for the deleted `sessions`, `steps`, `decisions`, `steers` and `files` rows. They grant nothing (an id), and the page already ignores deletes for ids it doesn't hold (`timeline.ts` `remove`; `liveSession.ts` acts on a `sessions` delete only for its own id). Stage 1 checks this for real on the local stack, including whether the page's `session_id=eq.…` filter drops them, and `realtime-check.mjs` asserts what's true: a page on another live session **may receive id-only deletes and its view is unchanged**, never "hears nothing". (`realtime-check.mjs` drops every DELETE today, line 108, so a "hears nothing" check would pass without testing anything; the new check counts them itself.)
+
+**Stage 1 found the page's filters drop them** (local stack, two runs): deleting one ended session sent an unfiltered subscriber 8 id-only deletes, and a subscriber with the live page's filters (`session_id=eq.…`, `id=eq.…` for `sessions`) none. A delete carries only the row's id, so a `session_id` filter can't match it. So the issue's premise holds for the live page after all: it hears nothing of other sessions' deletes. The check asserts that deletes were sent (unfiltered), that they carry ids only and never another session's rows, and records the filtered count as a note (it's Realtime's behaviour, not ours).
 
 **Alternatives not taken:**
 - Deleting row by row in a loop with `for update skip locked`, as `end_idle_sessions` does. Not needed: a single `DELETE` re-checks its `where` on a row another transaction changed, so a revived session is skipped.
@@ -37,7 +39,9 @@
 
 ## Stages
 
-### Stage 1: the job, its tests, and the Realtime check
+### Stage 1: the job, its tests, and the Realtime check ✅
+
+Done (Dec 12). Migration `20261212203342_delete_ended_sessions.sql` as planned; `retention.test.sql` (32 tests) failed without it and passes with it (all 22 files, 820 tests). `realtime-check.mjs` adds a phase 4 that deletes its own session A through `delete_ended_sessions` (A's stop moved back a century, the job run with 99 years, so a dev database's own sessions are never touched): 48 checks pass, twice back to back. `npm run db:types` adds the function and is stable on a second run; `npm run typecheck`, `npm test` (plugin and web, 400 web tests), `npm run lint` pass. Deviation: the page's filters drop other sessions' deletes (above, "Stage 1 found…"), so the "open stopped pages lose their rows" risk is gone.
 
 - Goal: ended sessions older than 7 days are deleted daily, with everything in them, and nothing else changes for open pages.
 - Changes:
@@ -89,8 +93,8 @@ Realtime (`realtime-check.mjs`, Stage 1): described above.
 ## Risks & assumptions
 
 - **A narrow race with `start_sharing`.** It runs `insert … on conflict do nothing`, then `select … for update`. If the job's delete commits between those two statements, the select finds nothing and the link insert fails on a null `session_id`: the host's `/tap-in:collaborate` fails once (the plugin fails open; running it again works). Only for a session stopped more than 7 days ago and re-shared within that instant of the daily run. Left as is (Ali, Dec 12): re-creating `start_sharing` means copying the whole function into a new migration, for a once-a-day, millisecond window.
-- **Open stopped pages lose their rows.** A tab left open on a stopped session for over 7 days gets the deletes for rows it holds, and its timeline empties (its status is already "stopped"). That's what deletion means; no change proposed.
-- **A burst of id-only DELETE events** reaches every open page once a day (above). They carry no content.
+- ~~**Open stopped pages lose their rows.**~~ Not so (Stage 1): the page's filters drop deletes of steps, decisions, steers and files (they carry no `session_id`), so a tab left open on a stopped session keeps what it shows; only its own `sessions` row's delete (filtered on `id`) reaches it, and that sets "stopped", which it already is.
+- **A burst of id-only DELETE events** reaches unfiltered subscribers once a day (above). They carry no content, and the live page's filtered subscription doesn't get them.
 - Assumes `pg_cron` runs on the hosted project as it does for `end-idle-sessions` (#43, checked then).
 - The deploy smoke test's fake `deploy-check` sessions are now deleted after 7 days too.
 
