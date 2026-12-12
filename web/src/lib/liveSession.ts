@@ -3,7 +3,8 @@
 //
 //   1. sign in anonymously (once per browser; a refresh reuses the user);
 //   2. join with the link's token: RLS and Realtime then show this session;
-//   3. subscribe to the session's rows, and to its `session:<id>` Broadcast
+//   3. subscribe to the session's rows (#100: and its file changes' `files`
+//      rows, never their text), and to its `session:<id>` Broadcast
 //      topic, where a trigger pushes `ended` when sharing stops;
 //   4. on every SUBSCRIBED (the first and after a reconnect), and on every
 //      `ended` push, load the rows.
@@ -12,6 +13,7 @@
 // Plain functions, no React, so the tests can drive them with a fake client.
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
+import { FILE_COLUMNS } from './files.ts'
 import {
   emptyTimeline,
   merge,
@@ -124,23 +126,26 @@ export function connectLiveSession(
   async function load(sessionId: string) {
     const mine = ++loads
     held ??= []
-    const [session, steps, decisions, steers] = await Promise.all([
+    const [session, steps, decisions, steers, files] = await Promise.all([
       client.from('sessions').select(SESSION_COLUMNS).eq('id', sessionId).maybeSingle(),
       client.from('steps').select('*').eq('session_id', sessionId).order('id'),
       client.from('decisions').select('*').eq('session_id', sessionId),
       client.from('steers').select('*').eq('session_id', sessionId),
+      // #100: what changed, never the text (fetched when a file opens).
+      client.from('files').select(FILE_COLUMNS).eq('session_id', sessionId),
     ])
     if (closed || mine !== loads) return // a newer load is on its way
     const pending = held ?? []
     held = null
 
-    const failed = session.error ?? steps.error ?? decisions.error ?? steers.error
+    const failed = session.error ?? steps.error ?? decisions.error ?? steers.error ?? files.error
     if (failed) return set({ status: 'error', error: failed.message })
 
     let timeline = state.timeline
     for (const row of steps.data ?? []) timeline = merge(timeline, 'steps', row)
     for (const row of decisions.data ?? []) timeline = merge(timeline, 'decisions', row)
     for (const row of steers.data ?? []) timeline = merge(timeline, 'steers', row)
+    for (const row of files.data ?? []) timeline = merge(timeline, 'files', row)
     for (const change of pending) if (change.table !== 'sessions') timeline = applyTo(timeline, change)
 
     // No row: this browser's link was revoked, so the host stopped sharing.
@@ -165,7 +170,7 @@ export function connectLiveSession(
       set({ decisionId: data[0].decision_id })
 
       const live = client.channel(`live:${sessionId}`)
-      for (const table of ['sessions', 'steps', 'decisions', 'steers'] as const) {
+      for (const table of ['sessions', 'steps', 'decisions', 'steers', 'files'] as const) {
         const filter = table === 'sessions' ? `id=eq.${sessionId}` : `session_id=eq.${sessionId}`
         live.on('postgres_changes', { event: '*', schema: 'public', table, filter }, (payload) =>
           onEvent({

@@ -5,6 +5,7 @@ import type { Step } from '../../lib/timeline.ts'
 import { formatDuration, formatElapsed } from './format.ts'
 import { Icon } from './icons.tsx'
 import Markdown from './Markdown.tsx'
+import { useFileLinks } from './filesContext.ts'
 import { Folded, Summary } from './parts.tsx'
 import SharingLine from './SharingLine.tsx'
 import { useNow } from './useNow.ts'
@@ -65,6 +66,10 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
   const frozen = stopped && step.status === 'running'
   const status = frozen ? 'unknown' : didNotFinish(step) ? 'unfinished' : (step.status ?? 'unknown')
   const quiet = status === 'done' || status === 'unfinished'
+  // #100: a Write's or Edit's file name opens its change in the file panel.
+  const files = useFileLinks()
+  const path = files?.stepFile(step.id) ?? null
+  const link = path && files ? { label: `Open the change to ${path}`, onClick: () => files.open(path) } : undefined
   return (
     <div className="flex items-start gap-3 rounded-control px-2 py-1.5 transition-colors duration-150 hover:bg-brand-soft/50">
       <span className="mt-px flex size-6 shrink-0 items-center justify-center rounded-control text-subtle">
@@ -74,7 +79,7 @@ function ActionRow({ step, stopped }: { step: Step; stopped: boolean }) {
         {/* The result follows the words, not the far edge, on wide screens (Ali, Dec 9). */}
         <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
           <p className={`min-w-0 text-sm/6 break-words ${quiet ? 'text-muted' : 'text-foreground'}`}>
-            <Summary text={stepWords(step)} />
+            <Summary text={stepWords(step)} link={link} />
             {step.agent_id && (
               <span className="ml-2 inline-block rounded-full border border-border px-2 align-[1px] text-xs text-subtle">
                 Subagent

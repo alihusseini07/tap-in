@@ -3,6 +3,7 @@
 // any order, so every row is kept by id and merged (docs/data-model.md,
 // "Realtime").
 import type { Database } from './database.types.ts'
+import type { FileRow } from './files.ts'
 
 type Tables = Database['public']['Tables']
 export type Step = Tables['steps']['Row']
@@ -20,14 +21,17 @@ export interface Timeline {
   readonly steps: ReadonlyMap<number, Step>
   readonly decisions: ReadonlyMap<string, Decision>
   readonly steers: ReadonlyMap<number, Steer>
+  /** #100: file changes' metadata (no text), for the file panel; not in the timeline's list. */
+  readonly files: ReadonlyMap<number, FileRow>
 }
 
-export const emptyTimeline: Timeline = { steps: new Map(), decisions: new Map(), steers: new Map() }
+export const emptyTimeline: Timeline = { steps: new Map(), decisions: new Map(), steers: new Map(), files: new Map() }
 
 interface Rows {
   steps: Step
   decisions: Decision
   steers: Steer
+  files: FileRow
 }
 export type Table = keyof Rows
 

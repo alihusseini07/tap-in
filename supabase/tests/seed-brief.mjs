@@ -603,7 +603,7 @@ async function seed(server, variant) {
   // #100, Stage 4: the brief's attached files, as record_brief_files stores them.
   if (base === "full") {
     const briefFiles = must(
-      await server.from("files").insert(BRIEF_FILES.map((f) => ({ session_id: session.id, decision_id: decision.id, path: f.path }))).select("id, path"),
+      await server.from("files").insert(BRIEF_FILES.map((f) => ({ session_id: session.id, decision_id: decision.id, path: f.path, created_at: at(95) }))).select("id, path"),
       "insert brief files",
     );
     must(

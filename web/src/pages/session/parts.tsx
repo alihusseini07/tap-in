@@ -5,12 +5,35 @@ import { Icon } from './icons.tsx'
  * A summary, with backtick pairs as code. React text only, never HTML.
  * `wrap`: code breaks anywhere by default (long paths on the live page);
  * `words` breaks it only when it can't fit on a line (commands, #98).
+ * `link` (#100): the first code span opens something (a changed file).
  */
-export function Summary({ text, wrap = 'anywhere' }: { text: string; wrap?: 'anywhere' | 'words' }) {
+export function Summary({
+  text,
+  wrap = 'anywhere',
+  link,
+}: {
+  text: string
+  wrap?: 'anywhere' | 'words'
+  link?: { label: string; onClick: () => void }
+}) {
+  const spans = codeSpans(text)
+  const linked = link ? spans.findIndex((s) => s.code) : -1
   return (
     <>
-      {codeSpans(text).map((span, i) =>
-        span.code ? (
+      {spans.map((span, i) =>
+        i === linked && link ? (
+          <button
+            key={i}
+            type="button"
+            onClick={link.onClick}
+            aria-label={link.label}
+            className="rounded-md font-medium text-brand-text decoration-brand-text/50 underline-offset-2 hover:underline"
+          >
+            <code translate="no" className="rounded-md bg-fill px-1 py-0.5 font-mono text-[0.9em] wrap-anywhere">
+              {span.text}
+            </code>
+          </button>
+        ) : span.code ? (
           // Inline code keeps a small radius: rounded-control would make it a pill.
           // Never translated: auto-translate would garble commands and paths.
           <code
