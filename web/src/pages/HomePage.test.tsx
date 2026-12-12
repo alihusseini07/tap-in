@@ -40,10 +40,10 @@ function show() {
 
 const hrefs = (name: string | RegExp) => screen.getAllByRole('link', { name }).map((link) => link.getAttribute('href'))
 
-test('signed out, it says what Tap In is and how to sign up or sign in', async () => {
+test('signed out, it says what Tap In is, with Sign up and Sign in', async () => {
   show()
   expect(await screen.findByRole('heading', { level: 1, name: HEADLINE })).toBeTruthy()
-  expect(hrefs('Sign up or sign in')).toEqual(['/sign-in'])
+  expect(hrefs('Sign up')).toEqual(['/sign-in'])
   // The top bar's Sign in, for an account that already exists.
   expect(hrefs('Sign in')).toEqual(['/sign-in'])
   // In the hero and the footer (#98's plan left this link to #91).
@@ -82,7 +82,7 @@ test('with no Supabase settings, the homepage shows without signing in', () => {
   fake.missing = true
   show()
   expect(screen.getByRole('heading', { level: 1, name: HEADLINE })).toBeTruthy()
-  expect(screen.queryByRole('link', { name: /Sign up or sign in|^Sign in$/ })).toBeNull()
+  expect(screen.queryByRole('link', { name: /^Sign (up|in)$/ })).toBeNull()
   expect(screen.queryByRole('link', { name: 'Set up Tap In' })).toBeNull()
   expect(hrefs('What Tap In does')).toEqual(['/what-tap-in-does', '/what-tap-in-does'])
 })

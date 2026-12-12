@@ -37,7 +37,8 @@ export default function Landing({ showSignIn }: { showSignIn: boolean }) {
         >
           <div className="max-w-2xl">
             <h1 id="hero-title" className="text-display font-semibold text-balance">
-              Pull the right teammate into your Claude Code session.
+              {/* A product's name: browser translation leaves it alone (clean-ui review). */}
+              Pull the right teammate into your <span translate="no">Claude Code</span> session.
             </h1>
             <p className="mt-5 max-w-xl text-lg text-pretty text-muted">
               For one decision, without making them read the whole thing or making Claude wait. When they want the whole
@@ -45,8 +46,9 @@ export default function Landing({ showSignIn }: { showSignIn: boolean }) {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               {showSignIn && (
+                // Sign up (Ali, Dec 12); /sign-in also signs in, and the top bar says Sign in.
                 <Link to="/sign-in" className={`${primaryButton} inline-flex items-center`}>
-                  Sign up or sign in
+                  Sign up
                 </Link>
               )}
               <Link to="/what-tap-in-does" className={`${secondaryButton} inline-flex items-center`}>
@@ -64,7 +66,9 @@ export default function Landing({ showSignIn }: { showSignIn: boolean }) {
             <span className="flex items-center gap-1.5">
               <Wordmark />
             </span>
-            <span className="text-muted">: multiplayer for Claude Code.</span>
+            <span className="text-muted">
+              : multiplayer for <span translate="no">Claude Code</span>.
+            </span>
           </p>
           <nav aria-label="More about Tap In" className="flex flex-wrap gap-x-5">
             <Link to="/what-tap-in-does" className={footerLink}>
