@@ -4,7 +4,7 @@
 // the bar. All data is fake.
 import { afterEach, test } from "node:test";
 import assert from "node:assert/strict";
-import { TONE, block, blockWidth } from "../scripts/text.mjs";
+import { TONE, block, blockWidth, splitWhy } from "../scripts/text.mjs";
 
 // A fixed width (80 columns, so 72 after the bar), whatever terminal runs the tests.
 process.env.TAP_IN_COLUMNS = "80";
@@ -64,4 +64,33 @@ test("the width follows the terminal: its columns less 8, between 40 and 160 (TA
 
 test("tones: one colour per meaning, stopped is light red, notes keep cyan and answers magenta", () => {
   assert.deepEqual(TONE, { on: "92", todo: "94", viewer: "96", answer: "38;5;213", warn: "93", off: "91" });
+});
+
+// ---------------------------------------------------------------------------
+// #105: a Bash description's "Why:"
+// ---------------------------------------------------------------------------
+
+test("splitWhy: what it does before the last \"Why:\", the why after; separators trimmed", () => {
+  assert.deepEqual(splitWhy("Push main to origin; hard to undo. Why: the preview deploys from main."), {
+    does: "Push main to origin; hard to undo.",
+    why: "the preview deploys from main.",
+  });
+  assert.deepEqual(splitWhy("Delete the build folder (not in git) — Why: the old files break the bundler"), {
+    does: "Delete the build folder (not in git)",
+    why: "the old files break the bundler",
+  });
+  // The last marker wins, so a "Why:" quoted in what it does stays there.
+  assert.deepEqual(splitWhy('Grep for "Why:" in the docs. Why: to find the old headings.'), {
+    does: 'Grep for "Why:" in the docs.',
+    why: "to find the old headings.",
+  });
+});
+
+test("splitWhy: no marker is all what it does; a marker alone is all why; mid-word or lower case isn't a marker", () => {
+  assert.deepEqual(splitWhy("Push main to origin"), { does: "Push main to origin", why: null });
+  assert.deepEqual(splitWhy("Why: the tests need it"), { does: null, why: "the tests need it" });
+  assert.deepEqual(splitWhy("Push main. Why:   "), { does: "Push main.", why: null });
+  assert.deepEqual(splitWhy("Rename AnyWhy: to Other"), { does: "Rename AnyWhy: to Other", why: null });
+  assert.deepEqual(splitWhy("Explain why: it matters"), { does: "Explain why: it matters", why: null });
+  assert.deepEqual(splitWhy("   "), { does: null, why: null });
 });

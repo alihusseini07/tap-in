@@ -200,3 +200,22 @@ export function block(tone, heading, lines = []) {
 export function lineCount(/** @type {string} */ text) {
   return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 }
+
+/**
+ * #105: a Bash description split at its last "Why:" (capitalised, at the
+ * start or after a space), as DESCRIBE_COMMANDS asks Claude to write it:
+ * what the command does before it, why Claude runs it now after. Separators
+ * left at the end of what it does go. No marker: all of it is what it does.
+ * Run it on redacted text: the split must never cut a secret in two (#11).
+ * @param {string} text
+ * @returns {{ does: string | null, why: string | null }}
+ */
+export function splitWhy(text) {
+  const t = text.trim();
+  let at = -1;
+  for (const m of t.matchAll(/(?:^|\s)Why:/g)) at = m.index + m[0].length - "Why:".length;
+  if (at < 0) return { does: t || null, why: null };
+  const does = t.slice(0, at).replace(/[\s;,:\u2013\u2014-]+$/, "");
+  const why = t.slice(at + "Why:".length).trim();
+  return { does: does || null, why: why || null };
+}

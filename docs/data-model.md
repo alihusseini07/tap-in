@@ -174,7 +174,7 @@ For each Write and Edit while shared, the plugin sends the redacted diff and the
 }
 ```
 
-`undo` is `easy` or `hard`. `does` (#80) is an approval's Bash command in Claude's words (see "Approvals" below), or (#100, Stage 7) a brief's "what saying yes does", which `ask_teammate` takes on any brief and asks for on approve-or-reject ones (up to 2,000 characters, refused, not cut, over that). `context` (#100, Stage 7) is also the context Claude keeps with its `set_context` tool, attached to a brief that has none of its own and to each of Claude's questions (never to approvals); same shape and limits. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
+`undo` is `easy` or `hard`. `does` (#80) is an approval's Bash command in Claude's words (see "Approvals" below), or (#100, Stage 7) a brief's "what saying yes does", which `ask_teammate` takes on any brief and asks for on approve-or-reject ones (up to 2,000 characters, refused, not cut, over that). `why` (#105) is why Claude runs an approval's Bash command now, from the end of Claude's description (see "Approvals" below), shown as "Why" above the rest; approvals only (Ali, Dec 12): `ask_teammate` has no `why`. It's distinct from `why_you` (why this person is asked). `context` (#100, Stage 7) is also the context Claude keeps with its `set_context` tool, attached to a brief that has none of its own and to each of Claude's questions (never to approvals); same shape and limits. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
 
 **What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
 
@@ -189,7 +189,8 @@ For each Write and Edit while shared, the plugin sends the redacted diff and the
 - `brief.context.goal`: up to 500;
 - `brief.context.decisions_so_far`: up to 10 items (`what` up to 300, `by` up to 100);
 - `brief.context.constraints`: up to 10 items of 300;
-- `brief.evidence`: up to 5 items (`title` up to 200, `body` up to 2,000).
+- `brief.evidence`: up to 5 items (`title` up to 200, `body` up to 2,000);
+- `brief.does`: up to 2,000 (#100, Stage 7).
 
 Empty fields are left out.
 
@@ -200,7 +201,7 @@ Empty fields are left out.
 
 **Approvals (#16).** While a session is shared, the plugin's PermissionRequest hook puts each permission prompt the host gets on the page as an `approval` (`create_approval`), and waits for a viewer's answer (`approval_result`), while the host can still answer it in their terminal.
 - No options, so only `approve` and `reject` answer it; `blocking = true`; `deadline` is when the hook stops waiting (3 minutes). Past it, `answer_decision` refuses it, even if the hook died.
-- `question` is "Run `<command>`?" or the step's summary; `brief` holds `why_you`, `undo` (`hard` for Tap In's list) and, for Bash, the whole command as one `evidence` item (up to 2,000 characters) and `does` (#80): Claude's own description of the command, on one line, up to 2,000 characters, which the panel shows as "What it does": the first 300 characters, then a "…" that shows the rest (Ali, Dec 11). Both are redacted on the laptop. While shared, Claude is asked on each host prompt to make that description say what the command changes and whether that can be undone.
+- `question` is "Run `<command>`?" or the step's summary; `brief` holds `why_you`, `undo` (`hard` for Tap In's list) and, for Bash, the whole command as one `evidence` item (up to 2,000 characters) and `does` (#80): Claude's own description of the command, on one line, up to 2,000 characters, which the panel shows as "What it does": the first 300 characters, then a "…" that shows the rest (Ali, Dec 11). Both are redacted on the laptop. While shared, Claude is asked on each host prompt to make that description say what the command changes and whether that can be undone, then "Why:" and why it runs the command now. #105: the plugin redacts the whole description, then splits it at its last `Why:` (`splitWhy`): the part before is `does`, the part after is `why`, on one line, up to 500 characters, shown as "Why", first. With no `Why:`, it's all `does`, as before.
 - No `/d/` link: viewers see it through the session they joined.
 - Its answer goes back only through the waiting hook, never through `claim_answers`.
 

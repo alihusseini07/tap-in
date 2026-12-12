@@ -13,7 +13,7 @@ const ASK_DESCRIPTION = `Turn a decision that belongs to someone else (a designe
 
 If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session, steer it, answer your questions to the host, and approve or deny actions you ask the host about. Give the host the brief link from the result to pass on.
 
-Write the brief for someone who hasn't seen this session and should decide in under a minute: one-line question, 2–3 options each with a one-line trade-off, your recommendation (one of the option labels) and why, what it affects and how hard it is to undo, and only the context the decision needs. Never include secrets.`;
+Write the brief for someone who hasn't seen this session and should decide in under a minute: one-line question, 2–3 options each with a one-line trade-off, your recommendation (one of the option labels) and why, what it affects and how hard it is to undo, and only the context the decision needs. For an approve-or-reject brief (no options), what saying yes does. Never include secrets.`;
 
 export const TOOLS = [
   {

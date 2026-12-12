@@ -141,3 +141,15 @@ test("only the two numbers are sent: no file text, no path, the page's pattern",
     assert.equal(step.content, undefined);
   }
 });
+
+test("#105: a Bash step with no command words it from the description, without its why", () => {
+  const event = {
+    session_id: SESSION,
+    cwd: CWD,
+    hook_event_name: "PreToolUse",
+    tool_name: "Bash",
+    tool_input: { description: "Push main to origin. Why: the preview deploys from main." },
+    tool_use_id: "toolu_fake_105",
+  };
+  assert.equal(stepFor(SESSION, "PreToolUse", event, asIs).summary, "Running: Push main to origin.");
+});

@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 4
+export const TERMS_VERSION = 5
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -42,6 +42,8 @@ export const CHANGES: Record<number, string[]> = {
     'A new tool, `set_context`: Claude keeps the task’s goal, the decisions so far and the constraints, on your laptop, and while you share they go with its questions and with briefs that have none of their own.',
     'A brief can say what saying yes does, and whether it can be undone.',
   ],
+  // #105: a "why" beside "What it does".
+  5: ['A permission prompt for a Bash command now also sends why Claude runs it: while you share, Tap In asks Claude to end its description of the command with why, and the page shows that part apart.'],
 }
 
 /** A line, or a line with its own list under it. */
@@ -132,7 +134,7 @@ export const SECTIONS: Section[] = [
         ],
       },
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
-      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
+      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, whether it can be undone, and why.',
       'Claude’s multiple-choice questions and their options, with the goal, decisions and constraints Claude keeps (`set_context`), and which options you picked if you answer in the terminal.',
       'Decision briefs (with what saying yes does, and Claude’s kept context when the brief has none of its own), and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
       'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',

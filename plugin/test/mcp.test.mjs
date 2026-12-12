@@ -255,6 +255,8 @@ test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and
   for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
+  assert.match(ask.description, /For an approve-or-reject brief \(no options\), what saying yes does\./, "#100, #105");
+  assert.equal(ask.inputSchema.properties.why, undefined, "#105: a why is for approval prompts only (Ali, Dec 12)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
   assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
@@ -435,6 +437,12 @@ test("#88: with no role or name, the brief is for a teammate, and no role is sen
   assert.match(text(res), /^Brief ready for a teammate\. Tap In notifies nobody: the host passes the brief link on\./);
   assert.equal("role" in /** @type {any} */ (requests[0]), false);
   assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
+});
+
+test("#105: the /ask-teammate skill asks for what it does on an approve-or-reject brief, and no why", () => {
+  const skill = readFileSync(join(dirname(mcpMjs), "..", "skills", "ask-teammate", "SKILL.md"), "utf8");
+  assert.match(skill, /approve-or-reject brief \(no options\), also set does \(/);
+  assert.doesNotMatch(skill, /\bwhy \(/);
 });
 
 test("#88: the /ask-teammate skill checks for the word the reply starts with, and never for \"Sent\"", () => {
@@ -643,7 +651,7 @@ test("input outside the schema is never sent", async () => {
   const mcp = startMcp();
   await mcp.call(
     "ask_teammate",
-    fullArgs({ extra: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
+    fullArgs({ extra: local, why: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
   );
   await mcp.close();
   assert.ok(!JSON.stringify(requests[0]).includes(local));

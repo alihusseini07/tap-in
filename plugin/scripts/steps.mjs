@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact, redactLines } from "./redact.mjs";
 import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
-import { cut, cutBlock, lineCount, str } from "./text.mjs";
+import { cut, cutBlock, lineCount, splitWhy, str } from "./text.mjs";
 
 // The text helpers live in text.mjs (#59), re-exported for this file's callers.
 export { cut, cutBlock, str };
@@ -161,11 +161,13 @@ function toolSummary(tool, input, cwd, clean) {
     case "NotebookEdit":
       return `Editing ${path("notebook_path") ?? "a notebook"}`;
     case "Bash": {
-      // The command itself (#6), else Claude's plain-English description.
+      // The command itself (#6), else Claude's plain-English description,
+      // without the why it may end with (#105: that's for approval cards).
       const command = text("command", 180);
       if (command) return `Running \`${command}\``;
       const description = text("description");
-      return description ? `Running: ${description}` : "Running a command";
+      const does = description ? splitWhy(description).does : null;
+      return does ? `Running: ${does}` : "Running a command";
     }
     case "Grep": {
       const pattern = text("pattern", 100);
