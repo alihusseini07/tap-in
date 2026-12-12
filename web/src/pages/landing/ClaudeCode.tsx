@@ -31,11 +31,11 @@ export default function ClaudeCode({ decision, phase }: { decision: SceneDecisio
               layout="position"
               initial={{ opacity: 0, y: 6 }}
               animate={{ opacity: 1, y: 0 }}
-              // The lines above slide up first, then the new one fades in;
-              // the answer arrives a beat after what Claude did meanwhile.
+              // The lines above slide up first, then the new one fades in,
+              // when its line says (scene.ts).
               transition={{
                 layout: { duration: 0.3, ease: 'easeOut' },
-                default: { duration: 0.25, ease: 'easeOut', delay: delayFor(line) },
+                default: { duration: 0.25, ease: 'easeOut', delay: line.delay ?? 0.3 },
               }}
             >
               <Row line={line} />
@@ -53,14 +53,6 @@ export default function ClaudeCode({ decision, phase }: { decision: SceneDecisio
       </div>
     </div>
   )
-}
-
-/** Lines that come in together come in one after another. */
-function delayFor(line: Line): number {
-  if (line.key === 'answer') return 1.1
-  if (line.key === 'sent' || line.key === 'work-1') return 0.9
-  if (line.key === 'ask' || line.key === 'work-0') return 0.6
-  return 0.3
 }
 
 function Row({ line }: { line: Line }) {

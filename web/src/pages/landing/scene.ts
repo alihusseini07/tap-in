@@ -133,24 +133,35 @@ export function typingIn(d: SceneDecision, phase: Phase): string | null {
   return null
 }
 
-/** A line of the conversation in Claude Code, shown from its phase. */
-export type Line =
-  | { key: string; from: Phase; kind: 'you'; text: string }
-  | { key: string; from: Phase; kind: 'tool'; call: string; result: string }
-  | { key: string; from: Phase; kind: 'claude'; text: string }
-  | { key: string; from: Phase; kind: 'block'; tone: 'blue' | 'magenta'; heading: string; lines: string[] }
+/**
+ * When a line shows: from its phase, `delay` seconds in (0.3 when unset). Lines
+ * that arrive in the same phase come in one after another.
+ */
+type Timing = { key: string; from: Phase; delay?: number }
+
+/** A line of the conversation in Claude Code. */
+export type Line = Timing &
+  (
+    | { kind: 'you'; text: string }
+    | { kind: 'tool'; call: string; result: string }
+    | { kind: 'claude'; text: string }
+    | { kind: 'block'; tone: 'blue' | 'magenta'; heading: string; lines: string[] }
+  )
 
 /** Sam's conversation with Claude for one decision. */
 export function conversationFor(d: SceneDecision): Line[] {
   return [
     { key: 'request', from: 'working', kind: 'you', text: d.request },
-    ...d.work.map(([call, result], i): Line => ({ key: `work-${i}`, from: 'working', kind: 'tool', call, result })),
+    ...d.work.map(
+      ([call, result], i): Line => ({ key: `work-${i}`, from: 'working', delay: 0.6 + 0.3 * i, kind: 'tool', call, result }),
+    ),
     { key: 'question', from: 'question', kind: 'claude', text: d.question },
     { key: 'command', from: 'asking', kind: 'you', text: `/tap-in:ask-teammate ${d.teammate.toLowerCase()}` },
-    { key: 'ask', from: 'asking', kind: 'tool', call: 'tap-in · ask_teammate', result: 'Brief ready' },
+    { key: 'ask', from: 'asking', delay: 0.6, kind: 'tool', call: 'tap-in · ask_teammate', result: 'Brief ready' },
     {
       key: 'sent',
       from: 'asking',
+      delay: 0.9,
       kind: 'block',
       tone: 'blue',
       heading: `Brief sent to ${d.teammate}`,
@@ -160,6 +171,8 @@ export function conversationFor(d: SceneDecision): Line[] {
     {
       key: 'answer',
       from: 'back',
+      // A beat after what Claude did meanwhile.
+      delay: 1.1,
       kind: 'block',
       tone: 'magenta',
       heading: `Decision answered · ${d.teammate}`,
