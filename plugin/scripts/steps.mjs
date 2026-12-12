@@ -11,15 +11,17 @@
 // Every value taken from the event goes through the redactor (redact.mjs)
 // first, so secrets arrive as [REDACTED]. If redaction fails, the step is
 // sent without any of them (fail closed).
-// Never sent: file bodies (Read, Write, Edit), other tools' input and output,
-// Claude's text between actions, <task-notification> text or the transcript.
+// Never sent here: file bodies (Read, Write, Edit), other tools' input and
+// output, Claude's text between actions, <task-notification> text or the
+// transcript. #100: a Write's or Edit's file change (its redacted diff and
+// whole file) is built separately, by files.mjs, and sent as its own request.
 // A new event field stays local until someone adds it here.
 
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
-import { head, knownValues, redact } from "./redact.mjs";
-import { ASK_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
-import { cut, cutBlock, str } from "./text.mjs";
+import { head, knownValues, redact, redactLines } from "./redact.mjs";
+import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
+import { cut, cutBlock, lineCount, str } from "./text.mjs";
 
 // The text helpers live in text.mjs (#59), re-exported for this file's callers.
 export { cut, cutBlock, str };
@@ -84,13 +86,29 @@ export function textCleaner(cwd) {
 }
 
 /**
+ * #100: the redaction for a whole file's text (files.mjs): the same rules
+ * and known values as a step's, with every line kept in place, then the home
+ * folder as ~. Returns null when the lines couldn't be kept: send no text.
+ * @param {unknown} cwd the project folder
+ * @returns {(text: string) => string | null}
+ */
+export function fileCleaner(cwd) {
+  /** @type {string[] | null} */
+  let known = null;
+  return (text) => {
+    const out = redactLines(text, (known ??= withDeviceKey(knownValues(projectDir(cwd), process.env))));
+    return out === null ? null : tildeHome(out);
+  };
+}
+
+/**
  * A path as viewers may see it: relative to the project when inside it,
  * otherwise the file name only (an absolute path carries the host's username).
  * Without a project folder, the file name only.
  * @param {string} path
  * @param {string | null} cwd
  */
-function shownPath(path, cwd) {
+export function shownPath(path, cwd) {
   if (!cwd) return basename(path) || ".";
   const full = resolve(cwd, path);
   const rel = relative(cwd, full);
@@ -106,7 +124,7 @@ function shownPath(path, cwd) {
  * @param {unknown} cwd
  * @returns {string | null}
  */
-function projectDir(cwd) {
+export function projectDir(cwd) {
   if (typeof cwd !== "string" || !isAbsolute(cwd)) return null;
   const dir = resolve(cwd);
   if (dir.split(/[\\/]/).filter(Boolean).length < 2) return null;
@@ -198,6 +216,9 @@ function toolSummary(tool, input, cwd, clean) {
       return "Writing a decision brief";
     case SET_PROMPT_TOOL:
       return "Changing when Tap In asks the host";
+    // #100, Stage 7: not the context itself; questions and briefs carry it.
+    case SET_CONTEXT_TOOL:
+      return "Updating the context for viewers";
   }
   const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
   if (mcp) return `Using \`${cut(mcp[2] ?? "", 60)}\` (\`${cut(mcp[1] ?? "", 60)}\`)`;
@@ -209,10 +230,6 @@ function count(/** @type {number} */ n, /** @type {string} */ noun) {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** A text's lines, not counting a final newline as one (#5, Stage 1). */
-function lineCount(/** @type {string} */ text) {
-  return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-}
 
 /**
  * A file change's "+N −M" from Edit's or Write's structuredPatch (#57): lines

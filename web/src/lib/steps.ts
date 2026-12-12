@@ -121,3 +121,6 @@ export function groupLabel(rows: Step[]): string {
   const line = parts.join(' · ')
   return line.charAt(0).toUpperCase() + line.slice(1)
 }
+
+/** A step's result as lines added and removed ("+24 −6" from Write and Edit, #57; a new file's "+38" has no removed), or null for any other result. */
+export const lineCounts = (detail: string | null) => (detail ? /^\+(\d+)(?: [−-](\d+))?$/.exec(detail) : null)

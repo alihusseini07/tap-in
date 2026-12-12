@@ -43,6 +43,11 @@
  *                             Each has a solid, a -soft background, a -border
  *                             and a -text colour. success and danger also have
  *                             an -outline: Approve and Reject's subtle edge.
+ *   syntax-*                  code colours in the file panel (#100): keyword,
+ *                             string, number, function, type, tag (and
+ *                             properties), comment, punctuation. Content, not
+ *                             brand or status; each at least 4.5:1 on the
+ *                             surface and the success and danger soft fills.
  *
  * Dark mode: data-theme on <html>, set before first paint by the script in
  * index.html (the saved choice, else the system setting). Dark lifts
@@ -102,6 +107,17 @@
   --danger-text: oklch(47% 0.18 27);
   --danger-outline: oklch(74% 0.12 27);
 
+  /* #100: syntax colours for the file panel's code; each at least 4.5:1 on
+     the surface and on the success and danger soft backgrounds. */
+  --syntax-keyword: oklch(47% 0.16 300);
+  --syntax-string: oklch(48% 0.14 148);
+  --syntax-number: oklch(50% 0.14 55);
+  --syntax-function: oklch(48% 0.14 250);
+  --syntax-type: oklch(47% 0.1 200);
+  --syntax-tag: oklch(50% 0.16 25);
+  --syntax-comment: oklch(52% 0.012 265);
+  --syntax-punctuation: oklch(48% 0.012 265);
+
   --attention: oklch(76% 0.15 75);
   --attention-soft: oklch(97% 0.035 85);
   --attention-border: oklch(87% 0.09 80);
@@ -158,6 +174,15 @@
   --danger-text: oklch(81% 0.1 27);
   --danger-outline: oklch(42% 0.11 27);
 
+  --syntax-keyword: oklch(78% 0.13 300);
+  --syntax-string: oklch(80% 0.12 155);
+  --syntax-number: oklch(80% 0.12 60);
+  --syntax-function: oklch(79% 0.11 240);
+  --syntax-type: oklch(80% 0.09 190);
+  --syntax-tag: oklch(76% 0.13 25);
+  --syntax-comment: oklch(65% 0.015 265);
+  --syntax-punctuation: oklch(72% 0.01 265);
+
   --attention: oklch(78% 0.15 80);
   --attention-soft: oklch(27% 0.045 75);
   --attention-border: oklch(43% 0.08 75);
@@ -208,6 +233,14 @@
   --color-danger-border: var(--danger-border);
   --color-danger-text: var(--danger-text);
   --color-danger-outline: var(--danger-outline);
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-number: var(--syntax-number);
+  --color-syntax-function: var(--syntax-function);
+  --color-syntax-type: var(--syntax-type);
+  --color-syntax-tag: var(--syntax-tag);
+  --color-syntax-comment: var(--syntax-comment);
+  --color-syntax-punctuation: var(--syntax-punctuation);
   --color-attention: var(--attention);
   --color-attention-soft: var(--attention-soft);
   --color-attention-border: var(--attention-border);

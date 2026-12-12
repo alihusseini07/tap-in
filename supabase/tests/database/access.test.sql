@@ -38,8 +38,8 @@ select is(
 select set_eq(
   $$select tablename::text from pg_publication_tables
      where pubname = 'supabase_realtime' and schemaname = 'public'$$,
-  array['sessions', 'steps', 'decisions', 'steers'],
-  'exactly the four watched tables are in supabase_realtime'
+  array['sessions', 'steps', 'decisions', 'steers', 'files'],
+  'exactly the five watched tables are in supabase_realtime (#100: files, never file_texts)'
 );
 
 -- ---------------------------------------------------------------------------

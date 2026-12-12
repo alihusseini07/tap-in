@@ -173,6 +173,13 @@ What we can't show: Claude Code's spinner words ("Hullabalooing"), or Claude's t
 - Overwriting a file (Write, `type: "update"`) has a patch like an Edit's.
 - The SDK's types also list an optional `gitDiff` (with `additions` and `deletions`) and `staged` (held for review, file unchanged); neither appeared in these runs. They have no MultiEdit tool.
 
+**The whole file from the event (#100, Stage 1; Claude Code 2.1.337, Haiku):** one `-p` run edited eight files, and a script compared `originalFile` with `structuredPatch` applied against the file on disk after each edit.
+
+- **It matched every time:** a line replaced by two, `replace_all` (seven lines), a file with no final newline, a Write over a file (`originalFile` applied with the patch, and `content`, both equal the disk), and edits in the middle of a 195 KB and a 1.47 MB file.
+- **Line endings come normalised.** For a CRLF file, `originalFile` and the patch lines have no `\r`, so the applied text equals the disk with `\r\n` turned into `\n`.
+- **Large files come whole.** `originalFile` held all 1.47 MB, the hook's stdin was 1.5 MB, and reading it took 3 ms. Edits to the 195 KB and 1.47 MB files also had `contentNotInModelContext` (Claude read only part of them).
+- **No empty patch on an Edit** in these runs. The types say an update's patch is empty when nothing changed, the diff timed out or the old file was too large; Tap In then sends counts only, since the new text can't be built.
+
 ## Plugin bundling
 
 ### Layout (manifest; tested with `claude plugin validate` and a real session)

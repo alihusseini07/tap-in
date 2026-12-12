@@ -99,6 +99,64 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"file_texts": {
+                  Row: {
+                    "file_id": number,"hunks": Json | null,"session_id": string,"text": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "file_id": number,"hunks"?: Json | null,"session_id": string,"text"?: string | null
+                  }
+                  Update: {
+                    "file_id"?: number,"hunks"?: Json | null,"session_id"?: string,"text"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "file_texts_file_id_fkey"
+      columns: ["file_id"]
+isOneToOne: true
+      referencedRelation: "files"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "file_texts_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"files": {
+                  Row: {
+                    "created": boolean,"created_at": string,"decision_id": string | null,"id": number,"path": string,"session_id": string,"step_id": number | null,"too_big": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created"?: boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: never,"path": string,"session_id": string,"step_id"?: number | null,"too_big"?: boolean
+                  }
+                  Update: {
+                    "created"?: boolean,"created_at"?: string,"decision_id"?: string | null,"id"?: never,"path"?: string,"session_id"?: string,"step_id"?: number | null,"too_big"?: boolean
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "files_decision_id_fkey"
+      columns: ["decision_id"]
+isOneToOne: false
+      referencedRelation: "decisions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "files_session_id_fkey"
+      columns: ["session_id"]
+isOneToOne: false
+      referencedRelation: "sessions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "files_step_id_fkey"
+      columns: ["step_id"]
+isOneToOne: true
+      referencedRelation: "steps"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"links": {
                   Row: {
                     "created_at": string,"decision_id": string | null,"revoked_at": string | null,"session_id": string,"token": string
@@ -590,6 +648,12 @@ isOneToOne: false
               "answer": string,"answered_by": string,"closed_reason": string,"decision_id": string,"note": string,"part": number,"picks": (string)[],"status": string
             }[]
                            },
+"record_brief_files":
+{ Args: { "p_claude_session_id": string,"p_decision_id": string,"p_files": Json }; Returns: number
+                           },
+"record_file":
+{ Args: { "p_claude_session_id": string,"p_created": boolean,"p_hunks": Json,"p_path": string,"p_text": string,"p_too_big": boolean,"p_tool_use_id": string }; Returns: number
+                           },
 "record_step":
 { Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: number
                            },
@@ -681,6 +745,9 @@ isOneToOne: false
 { Args: { "p_team_id": string }; Returns: {
               "created_at": string,"kind": string,"project": string,"question": string,"send_id": string,"sender_name": string,"token": string
             }[]
+                           },
+"valid_hunks":
+{ Args: { "p_hunks": Json }; Returns: boolean
                            },
 "valid_options":
 { Args: { "p_options": Json }; Returns: boolean

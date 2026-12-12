@@ -1,10 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import { Navigate, useMatch, useParams, useSearchParams } from 'react-router'
 import { setAccountName } from '../lib/account.ts'
 import { sendAnswer } from '../lib/answer.ts'
 import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
+import { attachedPath, changedFiles, entriesFor, fileOfStep } from '../lib/files.ts'
 import { sendSteer } from '../lib/steer.ts'
 import { skillsFrom } from '../lib/skills.ts'
 import type { Database } from '../lib/database.types.ts'
@@ -22,6 +23,8 @@ import AskBanner from './session/AskBanner.tsx'
 import DecisionItem from './session/DecisionItem.tsx'
 import DecisionsButton from './session/DecisionsButton.tsx'
 import DecisionPanel from './session/DecisionPanel.tsx'
+import FilesButton from './session/FilesButton.tsx'
+import { FilesContext, type FileLinks } from './session/filesContext.ts'
 import NameForm from './session/NameForm.tsx'
 import NoteBar from './session/NoteBar.tsx'
 import SharingLine from './session/SharingLine.tsx'
@@ -33,6 +36,10 @@ import { useNewAsk } from './session/useNewAsk.ts'
 import { useNow } from './session/useNow.ts'
 import { DecisionsContext } from './session/questionCall.ts'
 import { useStickToBottom } from './session/useStickToBottom.ts'
+
+// #100: the file panel (and Prism, for its syntax colours) loads only when a
+// file is first opened.
+const FilePanel = lazy(() => import('./session/FilePanel.tsx'))
 
 // The live session (#13): opened from the /collaborate link (/s/), or from a
 // decision's link (/d/), which opens the decision panel on it (#50).
@@ -83,6 +90,10 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [params, setParams] = useSearchParams()
   const [dismissed, setDismissed] = useState(false)
   const selectedId = params.get('decision') ?? (viaBrief && !dismissed ? state.decisionId : null)
+  // #100: the file panel opens on the left; from 1280 px both panels can be
+  // open, below that opening one closes the other (Ali, Dec 11).
+  const wide = useMediaQuery('(min-width: 1024px)')
+  const roomy = useMediaQuery('(min-width: 1280px)')
   const select = useCallback(
     (id: string | null, replace = false) =>
       setParams(
@@ -90,12 +101,46 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           const next = new URLSearchParams(current)
           if (id) next.set('decision', id)
           else next.delete('decision')
+          if (id && !roomy) next.delete('file')
           return next
         },
         { replace },
       ),
-    [setParams],
+    [setParams, roomy],
   )
+  // #100: the open file lives in the address too (?file=<path>; empty: the
+  // list of files), so a reload or a shared link keeps it.
+  const filePath = params.get('file')
+  const selectFile = useCallback(
+    (path: string | null, replace = false) => {
+      if (path !== null && !roomy) setDismissed(true)
+      setParams(
+        (current) => {
+          const next = new URLSearchParams(current)
+          if (path === null) next.delete('file')
+          else next.set('file', path)
+          if (path !== null && !roomy) next.delete('decision')
+          return next
+        },
+        { replace },
+      )
+    },
+    [setParams, roomy],
+  )
+  const fileOpener = useRef<HTMLElement | null>(null)
+  const openFile = useCallback(
+    (path: string) => {
+      if (document.activeElement instanceof HTMLElement && !document.activeElement.closest('[data-file-panel]')) {
+        fileOpener.current = document.activeElement
+      }
+      selectFile(path)
+    },
+    [selectFile],
+  )
+  const closeFile = useCallback(() => {
+    selectFile(null)
+    fileOpener.current?.focus()
+  }, [selectFile])
   const opener = useRef<HTMLElement | null>(null)
   const openPanel = useCallback(
     (id: string | null) => {
@@ -123,7 +168,19 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   useEffect(() => {
     if (unknown) select(null, true)
   }, [unknown, select])
-  const wide = useMediaQuery('(min-width: 1024px)')
+  // #100: the same for a file the session doesn't have.
+  const unknownFile = filePath ? state.status === 'live' && entriesFor(state.timeline, filePath).length === 0 : false
+  useEffect(() => {
+    if (!unknownFile) return
+    setParams(
+      (current) => {
+        const next = new URLSearchParams(current)
+        next.set('file', '')
+        return next
+      },
+      { replace: true },
+    )
+  }, [unknownFile, setParams])
   const reduced = useReducedMotion()
   // So an approval past its deadline (#16) drops out of the open count on its own.
   const now = useNow(5_000)
@@ -196,9 +253,35 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   }
   const answeringFor = (d: Decision): Answering => ({
     needsName: !viewer.trim(),
-    send: async (answer, note, given) =>
-      rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given),
+    send: async (answer, note, given) => {
+      const result = rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given)
+      if (result.ok) moveOnFrom(d)
+      return result
+    },
   })
+  /**
+   * After an answer, the panel moves on to the next ask that still needs one,
+   * in the order they were asked (wrapping round), once "Answer sent." has
+   * shown; the answered one keeps its place in the flip (Ali, Dec 12). Only
+   * if the panel is still open on it; with nothing else open it stays.
+   */
+  const moveOnFrom = (d: Decision) => {
+    const asked = [...open].sort(byAsked)
+    const at = asked.findIndex((x) => x.id === d.id)
+    const next = [...asked.slice(at + 1), ...asked.slice(0, Math.max(at, 0))].find((x) => x.id !== d.id)
+    if (!next) return
+    window.setTimeout(() => {
+      // Still open, and still on the one answered (a /d/ link's own decision has no ?decision=).
+      const shown = new URLSearchParams(window.location.search).get('decision')
+      if (!document.querySelector('[data-panel]') || (shown !== null && shown !== d.id)) return
+      flipTo(next.id)
+    }, MOVE_ON_MS)
+  }
+  /** Show a decision in the panel, and bring its card into view in the chat (flipping, and moving on after an answer). */
+  const flipTo = (id: string) => {
+    select(id, true)
+    document.getElementById(`decision-${id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
+  }
   // #14: a note to Claude, under the joined name, or a name asked for in the
   // note bar (a /d/ link with none), then remembered as an answer's is.
   // #78: or a request to run one of the project's skills.
@@ -215,15 +298,13 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   else if (newlyOpen.length > 0) setKept([...kept, ...newlyOpen])
   const inFlip = ordered.filter((d) => awaitingAnswer(d, now) || kept.includes(d.id)).sort(byAsked)
   const flipping = !selected ? [] : inFlip.some((d) => d.id === selected.id) ? inFlip : [selected]
-  const panel = selected && (
+  // #100: below 1280 px only one panel shows; the file panel wins.
+  const showDecision = selected !== undefined && (roomy || filePath === null)
+  const panel = showDecision && selected && (
     <DecisionPanel
       decisions={flipping}
       selectedId={selected.id}
-      onSelect={(id) => {
-        select(id, true)
-        // Bring the decision's card into view in the chat, too.
-        document.getElementById(`decision-${id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
-      }}
+      onSelect={flipTo}
       stopped={stopped}
       answeringFor={answeringFor}
       hostName={state.session?.host_name ?? null}
@@ -231,6 +312,18 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     />
   )
   const split = Boolean(panel && wide)
+  const filePanel = filePath !== null && (
+    <Suspense fallback={<p className="h-full bg-surface p-5 text-sm text-muted">Opening the file panel…</p>}>
+      <FilePanel client={client} timeline={state.timeline} path={filePath} stopped={stopped} onOpen={openFile} onClose={closeFile} />
+    </Suspense>
+  )
+  const fileSplit = Boolean(filePanel && wide)
+  const fileCount = changedFiles(state.timeline).length
+  const fileLinks: FileLinks = {
+    stepFile: (stepId) => fileOfStep(state.timeline, stepId)?.path ?? null,
+    attached: (decisionId, item) => attachedPath(state.timeline, decisionId, item),
+    open: openFile,
+  }
   // #80: the new ask, while it still needs an answer and isn't dismissed, and the panel is closed.
   const askNow = asked ? state.timeline.decisions.get(asked.id) : undefined
   const banner = !selected && !stopped && asked && asked.count !== dismissedAsk && askNow && awaitingAnswer(askNow, now) ? askNow : null
@@ -240,22 +333,46 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     // only where they meet (Ali, Dec 9).
     // #17: one of Claude's questions words its status from the rest of its call.
     <DecisionsContext.Provider value={state.timeline.decisions}>
-      <div className="flex h-dvh overflow-hidden bg-canvas">
+      <FilesContext.Provider value={fileLinks}>
+      {/* `relative`: screen-reader-only labels (absolutely positioned) inside the
+          scrolling panes are placed within the shell, never against the page,
+          which they'd stretch below the app (Ali, Dec 11, #100). */}
+      <div className="relative flex h-dvh overflow-hidden bg-canvas">
         {/* Key events, read out by screen readers (not every step: that would be noise). */}
         <p aria-live="polite" className="sr-only">
           {announcement}
         </p>
+        {/* #100: the file panel, on the left on desktop, as wide as the decision panel (Ali, Dec 11):
+            a third of the width, or 30% each when both are open, squeezing the chat. */}
+        <AnimatePresence initial={false}>
+          {fileSplit && (
+            <motion.aside
+              key="files"
+              initial={{ width: 0, opacity: 0 }}
+              animate={{ width: split ? '30vw' : '33.333vw', opacity: 1 }}
+              exit={{ width: 0, opacity: 0 }}
+              transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
+              className="h-full shrink-0 overflow-hidden"
+            >
+              {/* The right padding is the gap where the canvas shows between the panes. */}
+              <div className={`h-full pr-2 ${split ? 'w-[30vw]' : 'w-[33.333vw]'}`}>
+                <div className="h-full overflow-hidden rounded-r-card border-r border-border-strong">{filePanel}</div>
+              </div>
+            </motion.aside>
+          )}
+        </AnimatePresence>
         <div
-          // Behind the full-screen panel on phones, the chat can't be reached.
-          inert={Boolean(panel && !wide)}
+          // Behind a full-screen panel on phones, the chat can't be reached.
+          inert={Boolean((panel || filePanel) && !wide)}
           className={`flex min-w-0 flex-1 flex-col overflow-hidden bg-background transition-[border-radius] duration-200 ${
             split ? 'rounded-r-card border-r border-border-strong' : ''
-          }`}
+          } ${fileSplit ? 'rounded-l-card border-l border-border-strong' : ''}`}
         >
           <TopBar
             compact
             end={
               <>
+                {fileCount > 0 && <FilesButton active={filePath !== null} count={fileCount} onOpen={() => openFile('')} />}
                 {state.timeline.decisions.size > 0 && (
                   <DecisionsButton
                     active={selected !== undefined}
@@ -274,7 +391,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           >
             <Header state={state} />
           </TopBar>
-          <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto">
+          <div ref={scroller} onScroll={onScroll} className="relative min-h-0 flex-1 overflow-y-auto">
             {/* Full width on desktop: Claude on the left, people on the right (Ali, Dec 9). */}
             <main className="w-full px-4 pt-6 pb-4 sm:px-6 lg:px-10">
               {missing && <p className="mb-4 text-center text-sm font-medium text-muted">This decision isn't available.</p>}
@@ -326,19 +443,20 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
           </AnimatePresence>
           <NoteBar stopped={stopped} needsName={!viewer.trim()} skills={skills} send={sendNote} />
         </div>
-        {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9). */}
+        {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9);
+            30% beside the file panel (#100). */}
         <AnimatePresence initial={false}>
           {split && (
             <motion.aside
               key="panel"
               initial={{ width: 0, opacity: 0 }}
-              animate={{ width: '33.333vw', opacity: 1 }}
+              animate={{ width: fileSplit ? '30vw' : '33.333vw', opacity: 1 }}
               exit={{ width: 0, opacity: 0 }}
               transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
               className="h-full shrink-0 overflow-hidden"
             >
               {/* The left padding is the gap where the canvas shows between the panes. */}
-              <div className="h-full w-[33.333vw] pl-2">
+              <div className={`h-full pl-2 ${fileSplit ? 'w-[30vw]' : 'w-[33.333vw]'}`}>
                 <div className="h-full overflow-hidden rounded-l-card border-l border-border-strong">{panel}</div>
               </div>
             </motion.aside>
@@ -362,10 +480,32 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
             </motion.div>
           )}
         </AnimatePresence>
+        {/* #100: the file panel on phones and narrow windows, full screen like the decision panel. */}
+        <AnimatePresence>
+          {filePanel && !wide && (
+            <motion.div
+              key="file-sheet"
+              initial={{ opacity: 0, y: 24 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 24 }}
+              transition={{ duration: 0.2, ease: 'easeOut' }}
+              role="dialog"
+              aria-modal="true"
+              aria-label="Files"
+              className="fixed inset-0 z-20"
+            >
+              {filePanel}
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
+      </FilesContext.Provider>
     </DecisionsContext.Provider>
   )
 }
+
+/** How long "Answer sent." shows before the panel moves on to the next ask (Ali, Dec 12). */
+const MOVE_ON_MS = 900
 
 const entryKey = (entry: Entry) => (entry.type === 'group' ? `group-${entry.rows[0].id}` : `${entry.type}-${entry.row.id}`)
 

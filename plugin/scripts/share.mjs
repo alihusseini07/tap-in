@@ -40,6 +40,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 /** The plugin's MCP tools, as hooks see them (server "tapin", #8). */
 export const ASK_TOOL = "mcp__plugin_tap-in_tapin__ask_teammate";
 export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
+/** #100, Stage 7: the context Claude keeps for viewers' questions and briefs. */
+export const SET_CONTEXT_TOOL = "mcp__plugin_tap-in_tapin__set_context";
 
 /**
  * What's stored while a session is shared. `stop_pending` means sharing was
@@ -224,6 +226,15 @@ export function wakeOnNotes() {
   return (process.env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES ?? "").trim().toLowerCase() !== "off";
 }
 
+/**
+ * #100: whether a shared session sends the files Claude changes (each change
+ * and the whole file) and a brief's files (mcp.mjs). On unless the host set the
+ * `share_files` userConfig option to "off", which keeps counts only.
+ */
+export function shareFiles() {
+  return (process.env.CLAUDE_PLUGIN_OPTION_SHARE_FILES ?? "").trim().toLowerCase() !== "off";
+}
+
 /** What viewers can do, for the host's sharing message and ask_teammate's consent prompt. */
 export function viewersCan() {
   const steer = wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer";
@@ -243,8 +254,20 @@ export function viewersCan() {
 export const DESCRIBE_COMMANDS =
   "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they're asked to approve the command.";
 
-export const SHARED_WHAT =
-  "prompts, commands, command output, Claude's replies, and the names and descriptions of this project's skills Claude may run";
+/**
+ * #100, Stage 7 (Ali, Dec 12): for Claude only, beside DESCRIBE_COMMANDS: keep
+ * the context viewers see with Claude's questions and briefs up to date.
+ */
+export const KEEP_CONTEXT =
+  "While this session is shared through Tap In, call set_context with the task's goal, the decisions made so far and the constraints whenever one of them changes: viewers see it with your questions and briefs. Never include secrets.";
+
+/** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
+export function sharedWhat() {
+  const files = shareFiles()
+    ? "the files Claude changes (each change and the whole file) and a brief's files (never secret-named or gitignored files; turn off with share_files), "
+    : "";
+  return `prompts, commands, command output, Claude's replies, ${files}and the names and descriptions of this project's skills Claude may run`;
+}
 
 /**
  * What the host is told when sharing starts, by /collaborate or ask_teammate.
@@ -256,15 +279,16 @@ export const SHARED_WHAT =
  * @returns {{ host: string, claude: string }}
  */
 export function sharingMessage(url, share) {
+  const what = sharedWhat();
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
       `Anyone with it can ${viewersCan()}.`,
-      [dim(`Shared, with secrets redacted: ${SHARED_WHAT}.`)],
+      [dim(`Shared, with secrets redacted: ${what}.`)],
       [dim("Stop with /tap-in:stop-sharing")],
     ]),
-    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${SHARED_WHAT[0].toUpperCase()}${SHARED_WHAT.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   };
 }
 
@@ -392,6 +416,34 @@ export const readCall = (/** @type {unknown} */ toolUseId) => calls.read(toolUse
 /** @returns {boolean} whether it was written */
 export const writeCall = (/** @type {unknown} */ toolUseId, /** @type {CallRecord} */ record) => calls.write(toolUseId, record);
 export const deleteCall = (/** @type {unknown} */ toolUseId) => calls.remove(toolUseId);
+
+// ---------------------------------------------------------------------------
+// The context Claude keeps for viewers (#100, Stage 7)
+// ---------------------------------------------------------------------------
+
+/**
+ * set_context's latest context for a session (goal, decisions_so_far,
+ * constraints), redacted by the MCP server before it's kept. Local only:
+ * context/<session_id>.json (0600); sent only with the session's questions
+ * and briefs, while it's shared. Files over a day old are swept.
+ * @type {CallFiles<{ context: Record<string, unknown>, at: string }>}
+ */
+const contexts = callFiles("context");
+const CONTEXT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The session's context, or null when Claude kept none (or cleared it). */
+export function readContext(/** @type {unknown} */ sessionId) {
+  const context = contexts.read(sessionId)?.context;
+  return context !== null && typeof context === "object" && !Array.isArray(context) && Object.keys(context).length > 0
+    ? /** @type {Record<string, unknown>} */ (context)
+    : null;
+}
+
+/** Keeps `context` as the session's (an empty one clears it). @returns {boolean} whether it was written */
+export function writeContext(/** @type {unknown} */ sessionId, /** @type {Record<string, unknown>} */ context) {
+  contexts.sweep(CONTEXT_MAX_AGE_MS);
+  return contexts.write(sessionId, { context, at: new Date().toISOString() });
+}
 
 /** Delete call files left by calls that never ran, and old command files. */
 export function sweepCalls() {

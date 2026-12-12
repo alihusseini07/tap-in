@@ -1,6 +1,7 @@
 // Realtime access check (#3): live updates reach only browsers that joined
 // with a link, stopping sharing pushes `ended` to them (#13), and only they
-// can join the session's private presence channel (#15). pgTAP
+// can join the session's private presence channel (#15). #100: a file
+// change's `files` row reaches viewers too, without its text. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -97,7 +98,7 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
   if (token) must(await client.rpc("join_session", { p_token: token, p_display_name: name }), `${name}: join`);
 
   const channel = client.channel(`check-${name}`);
-  for (const table of ["sessions", "steps", "decisions", "steers"]) {
+  for (const table of ["sessions", "steps", "decisions", "steers", "files"]) {
     channel.on("postgres_changes", { event: "*", schema: "public", table }, (change) => {
       // Realtime sends every DELETE to every subscriber, RLS or not, with the
       // deleted row's id only (docs/data-model.md, "Realtime"), and the page
@@ -201,6 +202,23 @@ async function main() {
       "insert step A",
     );
     must(await server.from("steps").update({ status: "done", duration_ms: 12 }).eq("id", step.id), "update step A");
+    // #100: a file change, as the Edge Function's `file` action stores it.
+    must(
+      await server.from("steps").insert({ session_id: a.id, kind: "tool", tool_use_id: `toolu_fake_edit_${run}`, tool_name: "Edit", summary: "Editing src/signup.tsx", status: "done" }),
+      "insert edit step A",
+    );
+    must(
+      await server.rpc("record_file", {
+        p_claude_session_id: `fake-realtime-check-${run}-a`,
+        p_tool_use_id: `toolu_fake_edit_${run}`,
+        p_path: "src/signup.tsx",
+        p_created: false,
+        p_too_big: false,
+        p_hunks: [{ oldStart: 1, oldLines: 1, newStart: 1, newLines: 1, lines: ["-fake old line", "+fake new line"] }],
+        p_text: "fake new line\n",
+      }),
+      "record file A",
+    );
     must(
       await server.from("decisions").insert({ session_id: a.id, source: "claude", question: "One-step or two-step sign-up?" }),
       "insert decision A",
@@ -233,6 +251,12 @@ async function main() {
         viewer.events.every((e) => !("claude_session_id" in e.row)),
       );
       check(`${viewer.name}: gets nothing from session B`, !anyFrom(viewer, b.id));
+      // #100: the file change's metadata, never its text (file_texts isn't published).
+      check(`${viewer.name}: gets the file change`, got(viewer, "files", "INSERT", a.id));
+      check(
+        `${viewer.name}: the file change carries no text or hunks`,
+        viewer.events.filter((e) => e.table === "files").every((e) => !("text" in e.row) && !("hunks" in e.row)),
+      );
     }
     check(`${eve.name}: gets nothing at all`, eve.events.length === 0);
     check(`${omar.name}: gets session B's step`, got(omar, "steps", "INSERT", b.id));

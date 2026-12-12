@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { decisionStatus, firstPart, parseBrief, type Brief as BriefFields, type DecisionStatus } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
+import { useFileLinks } from '../session/filesContext.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import { useOtherQuestions } from '../session/questionCall.ts'
@@ -77,7 +78,7 @@ export function DigestInfo({
                 <ul className="flex flex-wrap gap-x-4 gap-y-1">
                   {brief.affects.map((item, i) => (
                     <li key={i} className="min-w-0">
-                      <code className="font-mono text-sm break-all text-muted">{item}</code>
+                      <Affected decisionId={decision.id} item={item} />
                     </li>
                   ))}
                 </ul>
@@ -239,5 +240,25 @@ function Context({ context }: { context: BriefFields['context'] }) {
         </dl>
       )}
     </Section>
+  )
+}
+
+/**
+ * An item the decision affects (#100, Stage 4): a file the brief attached
+ * opens in the file panel; anything else stays plain text.
+ */
+function Affected({ decisionId, item }: { decisionId: string; item: string }) {
+  const files = useFileLinks()
+  const path = files?.attached(decisionId, item) ?? null
+  if (!path || !files) return <code className="font-mono text-sm break-all text-muted">{item}</code>
+  return (
+    <button
+      type="button"
+      onClick={() => files.open(path)}
+      aria-label={`Open ${path}`}
+      className="rounded-md text-left font-mono text-sm break-all text-brand-text decoration-brand-text/50 underline-offset-2 hover:underline"
+    >
+      {item}
+    </button>
   )
 }

@@ -626,6 +626,20 @@ describe('the session page', () => {
     expect(sent).toEqual([{ token: 'fake-token', decisionId: decision({}).id, name: null, answer: 'Two-step', note: '' }])
   })
 
+  test('after an answer, the panel moves on to the next ask that needs one; the answered one stays in the flip (Ali, Dec 12)', async () => {
+    sent.length = 0
+    const second = decision({ id: '00000000-0000-4000-8000-0000000000d2', question: 'Which table for profiles?', created_at: '2026-12-09T10:05:00.000Z' })
+    show({ timeline: withRows({ decisions: [decision({}), second] }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Decisions, 2 need you' }))
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText(/1 of 2/)).toBeTruthy()
+    fireEvent.click(within(panel).getByRole('button', { name: /^Two-step/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Send: Two-step' }))
+    expect(await within(panel).findByText('Answer sent.')).toBeTruthy()
+    expect(await within(panel).findByText(/2 of 2/, undefined, { timeout: 3000 })).toBeTruthy()
+    expect(within(panel).getByRole('heading', { name: /Which table for profiles\?/ })).toBeTruthy()
+  })
+
   test("#17: Claude's question reads as such, with its header, and counts while it waits", () => {
     const soon = new Date(Date.now() + 240_000).toISOString()
     show({
