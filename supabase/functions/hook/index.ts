@@ -152,6 +152,12 @@ const MAX_BRIEF_JSON = 40_000;
 /** #100: a file change's whole text, and its hunks as JSON, at most (the plugin's caps). */
 const MAX_FILE_TEXT = 200_000;
 const MAX_FILE_HUNKS_JSON = 200_000;
+/**
+ * #100, Stage 7: a call's questions, as JSON, at most: each now carries the
+ * context Claude keeps (up to about 8,000 characters), so four at their
+ * limits pass the 40,000 a brief gets.
+ */
+const MAX_QUESTIONS_JSON = 80_000;
 /** #100, Stage 4: a brief's files, at most. */
 const MAX_BRIEF_FILES = 5;
 
@@ -601,7 +607,7 @@ export default {
         const questions = body.questions;
         const waitS = body.wait_s ?? 300;
         if (!toolUseId || !Array.isArray(questions) || questions.length < 1 || questions.length > 4) return badRequest();
-        if (!questions.every((q) => plainObject(q)) || JSON.stringify(questions).length > MAX_BRIEF_JSON) return badRequest();
+        if (!questions.every((q) => plainObject(q)) || JSON.stringify(questions).length > MAX_QUESTIONS_JSON) return badRequest();
         if (typeof waitS !== "number" || !Number.isInteger(waitS) || waitS < 10 || waitS > 600) return badRequest();
         const { data, error } = await db.rpc("create_questions", {
           p_claude_session_id: sessionId,

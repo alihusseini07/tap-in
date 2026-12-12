@@ -686,8 +686,10 @@ async function eventOutput(sessionId, name, event) {
   const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
   const sent = post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
   // #100: a Write's or Edit's diff and whole file, as its own request beside
-  // the step (the step row exists since PreToolUse), so a slow upload can't
-  // hold up the step or the delivery. Built once the step is on its way.
+  // the step (the step row exists since PreToolUse), so a failed upload
+  // can't lose the step or the delivery. Built once the step is on its way.
+  // A slow one can hold the hook's reply (and any answers or notes in it) up
+  // to its 5 s cap; the hook has to wait, or exiting would cut the upload.
   const file =
     name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
   const [reply] = await Promise.all([sent, file ? post(file, FILE_TIMEOUT_MS) : null]);

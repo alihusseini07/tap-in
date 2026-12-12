@@ -521,6 +521,7 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
   assert.match(reply, /started sharing this session/);
+  assert.match(reply, /your replies, the files Claude changes/, "names file changes among what's shared (#100, audit)");
   assert.match(reply, /\/tap-in:stop-sharing/);
   assert.ok(reply.includes(DESCRIBE_COMMANDS), "describe Bash calls from now on (#80)");
   assert.ok(reply.endsWith(KEEP_CONTEXT), "keep the context viewers see current (#100, Stage 7)");
