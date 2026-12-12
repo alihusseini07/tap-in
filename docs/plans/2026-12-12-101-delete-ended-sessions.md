@@ -51,7 +51,12 @@ Done (Dec 12). Migration `20261212203342_delete_ended_sessions.sql` as planned; 
   - `web/src/lib/database.types.ts` (regenerated).
 - Verify: `supabase db reset`, `supabase test db`, `node supabase/tests/realtime-check.mjs` (twice, back to back), `npm run db:types` leaves no diff after a second run, `npm run typecheck`, `npm test`.
 
-### Stage 2: what the page and the docs say
+### Stage 2: what the page and the docs say ✅
+
+Done (Dec 12). Ali looked at the screenshots (light, dark, desktop, 390 px), then `/clean-ui review` found three wording points, all fixed at Ali's pick: "keeps it" now says the 7 days start again at the next stop; the summary's "at once" became "as soon as it stops"; "7 days" uses a non-breaking space. `accessibility` found nothing (text only). Re-checked in both modes at 390 px (`scrollWidth` 390). `npm test -w web` (400) and `npm run lint` pass. The final wording:
+- summary: "When you stop it, quit, or after an hour with no activity. What was sent is deleted 7 days later; the text of files as soon as it stops."
+- item: "What was sent is kept on Tap In's server (Supabase, in Canada) until 7 days after sharing stops, then deleted. Once sharing stops, nobody can open it through a link. Sharing the same session again within those 7 days keeps it, and the 7 days start again when sharing next stops."
+
 
 - Goal: the Agree page, CLAUDE.md and `docs/data-model.md` say data is deleted 7 days after sharing stops.
 - Changes:
