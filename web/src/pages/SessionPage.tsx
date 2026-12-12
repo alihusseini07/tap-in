@@ -253,9 +253,39 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   }
   const answeringFor = (d: Decision): Answering => ({
     needsName: !viewer.trim(),
-    send: async (answer, note, given) =>
-      rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given),
+    send: async (answer, note, given) => {
+      const result = rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given)
+      if (result.ok) moveOnFrom(d)
+      return result
+    },
   })
+  /**
+   * After an answer, the panel moves on to the next ask that still needs one,
+   * in the order they were asked (wrapping round), once "Answer sent." has
+   * shown; the answered one keeps its place in the flip (Ali, Dec 12). Only
+   * if the panel is still open on it; with nothing else open it stays.
+   */
+  const moveOnFrom = (d: Decision) => {
+    const asked = [...open].sort(byAsked)
+    const at = asked.findIndex((x) => x.id === d.id)
+    const next = [...asked.slice(at + 1), ...asked.slice(0, Math.max(at, 0))].find((x) => x.id !== d.id)
+    if (!next) return
+    window.setTimeout(() => {
+      if (!document.querySelector('[data-panel]')) return
+      setParams(
+        (current) => {
+          const shown = current.get('decision')
+          if (shown !== null && shown !== d.id) return current
+          const moved = new URLSearchParams(current)
+          moved.set('decision', next.id)
+          return moved
+        },
+        { replace: true },
+      )
+      // As flipping does: bring its card into view in the chat.
+      document.getElementById(`decision-${next.id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
+    }, MOVE_ON_MS)
+  }
   // #14: a note to Claude, under the joined name, or a name asked for in the
   // note bar (a /d/ link with none), then remembered as an answer's is.
   // #78: or a request to run one of the project's skills.
@@ -481,6 +511,9 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     </DecisionsContext.Provider>
   )
 }
+
+/** How long "Answer sent." shows before the panel moves on to the next ask (Ali, Dec 12). */
+const MOVE_ON_MS = 900
 
 const entryKey = (entry: Entry) => (entry.type === 'group' ? `group-${entry.rows[0].id}` : `${entry.type}-${entry.row.id}`)
 
