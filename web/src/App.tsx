@@ -11,6 +11,8 @@ import WelcomePage from './pages/WelcomePage.tsx'
 import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 
 // Page URLs (#2):
+//   /           signed out, the homepage (#91); signed in, Home: team invites
+//               and what teammates sent you (#84)
 //   /s/<token>  live session, opened from the /collaborate link (#13)
 //   /d/<token>  a decision's link (#9): the live session with the decision
 //               panel open on it (#50)
