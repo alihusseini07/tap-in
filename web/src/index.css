@@ -37,6 +37,12 @@
  *                             never used for text), -wash (the top bar's and
  *                             the panel header's tint) and -selection.
  *   claude                    Claude's own orange (#d97757), for its mark only
+ *   terminal                  the homepage's drawing of the host's Claude Code
+ *                             (#91): dark in both modes, as terminals are,
+ *                             with -foreground, -muted, -border and the
+ *                             plugin's block colours (text.mjs's TONE):
+ *                             -green (sharing), -blue (something to do),
+ *                             -magenta (an answer)
  *   success / danger / attention / neutral
  *                             status: done / real failures / running, waiting
  *                             or needs you / cancelled, didn't finish, notices.
@@ -111,6 +117,15 @@
   --neutral-soft: oklch(96.4% 0.004 265);
   --neutral-border: oklch(91.6% 0.006 265);
   --neutral-text: oklch(44% 0.014 265);
+
+  /* The homepage's terminal (#91), the same in both modes but its edge. */
+  --terminal: oklch(20% 0.012 265);
+  --terminal-border: oklch(20% 0.012 265);
+  --terminal-foreground: oklch(94% 0.005 265);
+  --terminal-muted: oklch(70% 0.012 265);
+  --terminal-green: oklch(82% 0.17 150);
+  --terminal-blue: oklch(78% 0.12 250);
+  --terminal-magenta: oklch(78% 0.16 340);
 }
 
 [data-theme="dark"] {
@@ -167,6 +182,10 @@
   --neutral-soft: oklch(25.5% 0.008 265);
   --neutral-border: oklch(28.5% 0.008 265);
   --neutral-text: oklch(75% 0.01 265);
+
+  /* Darker than the page, with an edge so it doesn't melt into it. */
+  --terminal: oklch(13% 0.008 265);
+  --terminal-border: oklch(32% 0.01 265);
 }
 
 @theme inline {
@@ -216,6 +235,14 @@
   --color-neutral-soft: var(--neutral-soft);
   --color-neutral-border: var(--neutral-border);
   --color-neutral-text: var(--neutral-text);
+
+  --color-terminal: var(--terminal);
+  --color-terminal-border: var(--terminal-border);
+  --color-terminal-foreground: var(--terminal-foreground);
+  --color-terminal-muted: var(--terminal-muted);
+  --color-terminal-green: var(--terminal-green);
+  --color-terminal-blue: var(--terminal-blue);
+  --color-terminal-magenta: var(--terminal-magenta);
 }
 
 @theme {
@@ -234,6 +261,10 @@
   /* Type scale (size / line height): 12/16, 14/20, 16/24, 18/26, 20/28, 24/30. */
   --text-lg--line-height: calc(26 / 18);
   --text-2xl--line-height: calc(30 / 24);
+  /* text-display: the homepage's one headline (#91), 36px on phones up to
+     56px on wide screens. The rest of the app stays on the scale above. */
+  --text-display: clamp(2.25rem, 1.5rem + 2.4vw, 3.5rem);
+  --text-display--line-height: 1.1;
 }
 
 @layer base {
