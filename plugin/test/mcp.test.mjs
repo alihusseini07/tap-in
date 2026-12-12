@@ -252,9 +252,11 @@ test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and
   assert.deepEqual(names, ["ask_teammate", "set_ask_prompt", "set_context"]);
   const ask = tools[0];
   assert.deepEqual(ask.inputSchema.required, ["question"]);
-  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "context", "evidence", "blocking"]) {
+  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "why", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
+  assert.match(ask.description, /why you're asking now/, "the brief says why Claude asks (#105)");
+  assert.match(ask.inputSchema.properties.why.description, /approve-or-reject/, "asked for on approve-or-reject briefs (#105)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
   assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
@@ -401,6 +403,23 @@ test("#100: a brief with no context of its own carries the kept one, and sends `
   await mcp.close();
   assert.deepEqual(requests[0]?.brief, { context: { goal: "Add sign-up" }, does: "Adds the profiles table; dropping it undoes it." });
   assert.deepEqual(requests[1]?.brief, { context: { goal: "Its own goal" } });
+});
+
+test("#105: a brief sends why Claude is asking, beside what it does", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", {
+    question: "Run the migration on staging now?",
+    why: "  The sign-up tests need the profiles table on staging.  ",
+    does: "Adds the profiles table; dropping it undoes it.",
+  });
+  await mcp.close();
+  assert.deepEqual(requests[0]?.brief, {
+    why: "The sign-up tests need the profiles table on staging.",
+    does: "Adds the profiles table; dropping it undoes it.",
+  });
 });
 
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
@@ -609,6 +628,7 @@ test("secrets in any field arrive as [REDACTED]; the home folder becomes ~", asy
       recommendation: "Rotate",
       recommendation_reason: `because ${key}`,
       why_you: `token=${key}`,
+      why: `blocked on ${key}`,
       affects: [`${homedir()}/fake-project/src/a.ts`],
       context: { goal: key, decisions_so_far: [{ what: key, by: key }], constraints: [key] },
       evidence: [{ title: key, body: `export API_KEY=${key}\nsee ${homedir()}/fake-project/.env` }],
@@ -851,6 +871,8 @@ const BAD_INPUT = [
   ["undo that isn't easy or hard", { undo: "maybe" }, /undo/],
   ["blocking that isn't true or false", { blocking: "yes" }, /blocking/],
   ["an evidence body over 2,000 characters", { evidence: [{ title: "t", body: "b".repeat(2001) }] }, /evidence/],
+  ["a why over 500 characters (#105)", { why: "w".repeat(501) }, /why/],
+  ["a why that isn't text (#105)", { why: 42 }, /why/],
   ["options that aren't a list", { options: "One-step", recommendation: undefined }, /options/],
 ];
 for (const [name, extra, field] of BAD_INPUT) {
