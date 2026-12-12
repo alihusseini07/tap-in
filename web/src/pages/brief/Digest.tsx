@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { decisionStatus, firstPart, parseBrief, type Brief as BriefFields, type DecisionStatus } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { useFileLinks } from '../session/filesContext.ts'
@@ -123,19 +123,24 @@ const CLAIM_SHOWN = 300
 /**
  * Claude's own words on an ask: "What it does" (#80) or "Why" (#105). A long
  * one shows its first part, and its "…" (`more` names what it shows) shows
- * the rest (Ali, Dec 11). Keyed by the decision, so another card starts
- * short again.
+ * the rest (Ali, Dec 11). The "…" goes once pressed, so it hands keyboard
+ * focus to the text (#105 review). Keyed by the decision, so another card
+ * starts short again.
  */
-function Claim({ text, more: moreLabel }: { text: string; more: string }) {
+export function Claim({ text, more: moreLabel }: { text: string; more: string }) {
   const [whole, setWhole] = useState(false)
+  const textRef = useRef<HTMLParagraphElement>(null)
   const { shown, more } = firstPart(text, CLAIM_SHOWN)
   return (
-    <p className="break-words text-pretty">
+    <p ref={textRef} tabIndex={-1} className="break-words text-pretty">
       <Summary text={whole ? text : shown} />
       {more && !whole && (
         <button
           type="button"
-          onClick={() => setWhole(true)}
+          onClick={() => {
+            setWhole(true)
+            textRef.current?.focus()
+          }}
           aria-label={moreLabel}
           className="ml-0.5 rounded-md px-1 text-brand-text transition-colors duration-150 hover:bg-brand-soft"
         >
