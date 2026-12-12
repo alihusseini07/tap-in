@@ -1,6 +1,6 @@
 # Plan — Delete ended sessions after 7 days
 
-**Ticket:** [#101 Delete ended sessions after 30 days](https://github.com/alihusseini07/tap-in/issues/101) · **Milestone:** M6 · Dashboard + accounts · **Branch:** `feat/delete-ended-sessions`
+**Ticket:** [#101 Delete ended sessions after 7 days](https://github.com/alihusseini07/tap-in/issues/101) · **Milestone:** M6 · Dashboard + accounts · **Branch:** `feat/delete-ended-sessions`
 
 > Nothing a shared session sends is ever deleted (#98, Stage 1): `stop_sharing` only revokes the links, so `sessions`, `steps`, `decisions`, `steers`, `links`, `viewers` and `files` rows stay on the hosted project with no end date. This adds a daily `pg_cron` job, like #43's `end_idle_sessions`, that deletes every session that stopped sharing more than **7 days** ago (Ali, Dec 12, answering the issue's "30 days, or shorter (7)?") and everything in it. The Agree page then says when data is deleted.
 
@@ -117,3 +117,7 @@ Realtime (`realtime-check.mjs`, Stage 1): described above.
 ## Open questions
 
 - None.
+
+## Pre-PR audit
+
+- **Round 1 (Dec 12):** passed every section. One fix: this doc's ticket line still said "after 30 days" (the issue is retitled). Left for Ali: a #101 line in `docs/plan.md` for the 7-day decision (optional), and a note in the PR body that `realtime-check.mjs` is now 436 lines (one more phase in an existing check). No round 2: round 1 fixed only this doc.
