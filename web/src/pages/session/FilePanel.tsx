@@ -18,6 +18,7 @@ import { highlightLine, highlightLines, languageFor } from '../../lib/highlight.
 import type { Timeline } from '../../lib/timeline.ts'
 import { DiffTable, WholeText } from './CodeTable.tsx'
 import { Icon } from './icons.tsx'
+import { LineCounts } from './parts.tsx'
 import { useFileTexts, type TextState } from './useFileTexts.ts'
 import { useNow } from './useNow.ts'
 
@@ -242,18 +243,6 @@ function FileView({
   )
 }
 
-/** "+24 −6", added in green and removed in red, as on the row. */
-function Counts({ detail }: { detail: string | null }) {
-  const lines = detail ? /^\+(\d+)(?: [−-](\d+))?$/.exec(detail) : null
-  if (!lines) return null
-  return (
-    <span className="tabular-nums">
-      <span className="text-success-text">+{lines[1]}</span>
-      {lines[2] !== undefined && <span className="text-danger-text"> −{lines[2]}</span>}
-    </span>
-  )
-}
-
 function Change({
   path,
   entry,
@@ -276,7 +265,7 @@ function Change({
       <h3 className="flex flex-wrap items-baseline gap-x-2 text-xs text-subtle">
         <span className="font-medium text-muted">{word}</span>
         <span className="tabular-nums">{formatClock(entry.at, now)}</span>
-        <Counts detail={entry.detail} />
+        <LineCounts detail={entry.detail} />
       </h3>
       {entry.kind === 'attached' ? (
         <p className="text-sm text-muted">Nothing changed: this is the file as it was when the brief was written. See it under File.</p>

@@ -154,6 +154,15 @@ describe('marks and counts', () => {
     expect(linesOf('a\nb')).toEqual(['a', 'b'])
     expect(linesOf('')).toEqual([])
   })
+  test("affectsPath gives what the plugin's gives, so a brief's Touches link to the files it attached (#100, architecture review)", () => {
+    const plugin = Object.values(import.meta.glob('../../../plugin/scripts/files.mjs', { eager: true }))[0] as {
+      affectsPath: (item: string) => string
+    }
+    for (const item of [' `src/a.ts` ', "'./src/a.ts'", '"api/users.ts"', './README.md', 'supabase/migrations/', '`a.ts', 'the sign-up flow', '  ./`x`  ']) {
+      expect(affectsPath(item), item).toBe(plugin.affectsPath(item))
+    }
+  })
+
   test('affectsPath matches the plugin: backticks, quotes and ./ go', () => {
     expect(affectsPath(' `src/a.ts` ')).toBe('src/a.ts')
     expect(affectsPath("'./src/a.ts'")).toBe('src/a.ts')

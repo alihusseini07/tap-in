@@ -4,6 +4,8 @@
 // import steps.mjs or answers.mjs, which import it.
 //
 // - str, cut, cutBlock: trimming and cutting (from steps.mjs, #5, #6);
+// - lineCount: a text's lines, not counting a final newline (from steps.mjs,
+//   #5; shared with files.mjs, #100, architecture review);
 // - viewerText, viewerName: untrusted text made safe for the host's terminal
 //   (from answers.mjs, #10, #14), also used for an account's name and email
 //   from the server (#59);
@@ -192,4 +194,9 @@ export function block(tone, heading, lines = []) {
     ...lines.flatMap((line) => wrapPieces(pieces(line), blockWidth())),
   ];
   return `\n${rows.map((row) => `${bar} ${render(row)}`).join("\n")}`;
+}
+
+/** A text's lines, not counting a final newline as one (#5, Stage 1): Read's "N lines", and #100's whole-file cap. */
+export function lineCount(/** @type {string} */ text) {
+  return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
 }

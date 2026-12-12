@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact, redactLines } from "./redact.mjs";
 import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
-import { cut, cutBlock, str } from "./text.mjs";
+import { cut, cutBlock, lineCount, str } from "./text.mjs";
 
 // The text helpers live in text.mjs (#59), re-exported for this file's callers.
 export { cut, cutBlock, str };
@@ -230,10 +230,6 @@ function count(/** @type {number} */ n, /** @type {string} */ noun) {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }
 
-/** A text's lines, not counting a final newline as one (#5, Stage 1). */
-function lineCount(/** @type {string} */ text) {
-  return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
-}
 
 /**
  * A file change's "+N −M" from Edit's or Write's structuredPatch (#57): lines

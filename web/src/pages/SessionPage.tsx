@@ -271,20 +271,16 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     const next = [...asked.slice(at + 1), ...asked.slice(0, Math.max(at, 0))].find((x) => x.id !== d.id)
     if (!next) return
     window.setTimeout(() => {
-      if (!document.querySelector('[data-panel]')) return
-      setParams(
-        (current) => {
-          const shown = current.get('decision')
-          if (shown !== null && shown !== d.id) return current
-          const moved = new URLSearchParams(current)
-          moved.set('decision', next.id)
-          return moved
-        },
-        { replace: true },
-      )
-      // As flipping does: bring its card into view in the chat.
-      document.getElementById(`decision-${next.id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
+      // Still open, and still on the one answered (a /d/ link's own decision has no ?decision=).
+      const shown = new URLSearchParams(window.location.search).get('decision')
+      if (!document.querySelector('[data-panel]') || (shown !== null && shown !== d.id)) return
+      flipTo(next.id)
     }, MOVE_ON_MS)
+  }
+  /** Show a decision in the panel, and bring its card into view in the chat (flipping, and moving on after an answer). */
+  const flipTo = (id: string) => {
+    select(id, true)
+    document.getElementById(`decision-${id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
   }
   // #14: a note to Claude, under the joined name, or a name asked for in the
   // note bar (a /d/ link with none), then remembered as an answer's is.
@@ -308,11 +304,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     <DecisionPanel
       decisions={flipping}
       selectedId={selected.id}
-      onSelect={(id) => {
-        select(id, true)
-        // Bring the decision's card into view in the chat, too.
-        document.getElementById(`decision-${id}`)?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'center' })
-      }}
+      onSelect={flipTo}
       stopped={stopped}
       answeringFor={answeringFor}
       hostName={state.session?.host_name ?? null}

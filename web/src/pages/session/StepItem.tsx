@@ -1,12 +1,12 @@
 import { AnimatePresence, motion } from 'motion/react'
 import { useState } from 'react'
-import { didNotFinish, groupLabel, stepIcon, stepWords } from '../../lib/steps.ts'
+import { didNotFinish, groupLabel, lineCounts, stepIcon, stepWords } from '../../lib/steps.ts'
 import type { Step } from '../../lib/timeline.ts'
 import { formatDuration, formatElapsed } from './format.ts'
 import { Icon } from './icons.tsx'
 import Markdown from './Markdown.tsx'
 import { useFileLinks } from './filesContext.ts'
-import { Folded, Summary } from './parts.tsx'
+import { Folded, LineCounts, Summary } from './parts.tsx'
 import SharingLine from './SharingLine.tsx'
 import { useNow } from './useNow.ts'
 
@@ -116,19 +116,11 @@ function Meta({ step, status }: { step: Step; status: string }) {
   if (status === 'running') return <RunningFor since={step.started_at} />
   if (step.status === 'running') return <span>Still running when sharing stopped</span>
   const duration = step.duration_ms !== null && status !== 'unfinished' ? formatDuration(step.duration_ms) : null
-  // A file change's "+24 −6", or a new file's "+38": added lines green,
-  // removed lines red (Ali, Dec 9).
-  const lines = step.detail ? /^\+(\d+)(?: [−-](\d+))?$/.exec(step.detail) : null
-  if (lines) {
+  // A file change's "+24 −6", or a new file's "+38" (LineCounts).
+  if (lineCounts(step.detail)) {
     return (
       <span>
-        <span className="text-success-text">+{lines[1]}</span>
-        {lines[2] !== undefined && (
-          <>
-            {' '}
-            <span className="text-danger-text">−{lines[2]}</span>
-          </>
-        )}
+        <LineCounts detail={step.detail} />
         {duration && ` · ${duration}`}
       </span>
     )

@@ -28,6 +28,7 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { isAbsolute, relative, resolve, sep } from "node:path";
 import { tapInDir } from "./share.mjs";
 import { fileCleaner, projectDir } from "./steps.mjs";
+import { lineCount } from "./text.mjs";
 
 /** The tools whose changes are sent. NotebookEdit stays counts only. */
 export const FILE_TOOLS = new Set(["Write", "Edit", "MultiEdit"]);
@@ -231,8 +232,6 @@ function rebuild(hunks, oldLines, newLines) {
   return out;
 }
 
-/** A text's lines, not counting a final newline as one. */
-const lineCount = (/** @type {string} */ text) => (text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0));
 
 /**
  * The old and new texts of a Write or Edit, from its response, or null.

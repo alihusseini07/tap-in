@@ -1,3 +1,4 @@
+import { lineCounts } from '../../lib/steps.ts'
 import { codeSpans } from '../../lib/timeline.ts'
 import { Icon } from './icons.tsx'
 
@@ -63,5 +64,21 @@ export function Folded({ label, text, open = false }: { label: string; text: str
         {text}
       </pre>
     </details>
+  )
+}
+
+/**
+ * A file change's "+24 −6", or a new file's "+38" (#57): added lines green,
+ * removed lines red (Ali, Dec 9). Nothing for any other result. Used by the
+ * chat's rows and the file panel (#100).
+ */
+export function LineCounts({ detail }: { detail: string | null }) {
+  const lines = lineCounts(detail)
+  if (!lines) return null
+  return (
+    <span className="tabular-nums">
+      <span className="text-success-text">+{lines[1]}</span>
+      {lines[2] !== undefined && <span className="text-danger-text"> −{lines[2]}</span>}
+    </span>
   )
 }
