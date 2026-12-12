@@ -109,6 +109,11 @@ const DECISIONS = {
     brief: {
       why_you: "You approve changes to shared staging.",
       affects: ["staging database"],
+      // #105: a context too, so "Why" shows above it (Ali, Dec 12).
+      context: {
+        goal: "Add email sign-up to the fake demo app, with a display name and avatar.",
+        constraints: ["Staging is shared with the fake QA team"],
+      },
       undo: "hard",
       // #105: why Claude is asking now, shown above "What it does".
       why: "The sign-up end-to-end tests run against staging, and they fail until the profiles table is there.",

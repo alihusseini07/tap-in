@@ -8,15 +8,15 @@ import { useOtherQuestions } from '../session/questionCall.ts'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
- * `DigestInfo` (why you, where it stands, the host's note, then the context,
- * why Claude asks, what it does, what it affects and the evidence) scrolls, and `DecisionControls` (the
+ * `DigestInfo` (why you, where it stands, the host's note, then why Claude
+ * asks, the context, what it does, what it affects and the evidence) scrolls, and `DecisionControls` (the
  * choice, in DecisionControls.tsx) is pinned under it, so the choice is read after what it depends on. No filled
  * boxes: sections are separated by space and soft lines, and colour marks
  * status only (Ali, Dec 9). The panel's question is its h2, so section titles
  * are h3. Everything renders as React text, never HTML.
  */
 
-/** Everything but the choice: why you, the status, context, why (#105), what it does (#80), what it affects, evidence. */
+/** Everything but the choice: why you, the status, why (#105), context, what it does (#80), what it affects, evidence. */
 export function DigestInfo({
   decision,
   stopped,
@@ -52,15 +52,15 @@ export function DigestInfo({
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
       </div>
 
-      <Context context={brief.context} />
-
-      {/* #105: why Claude is asking now, in its own words, read before what
-          saying yes does. */}
+      {/* #105: why Claude is asking now, in its own words, read first, before the
+          context and what saying yes does (Ali, Dec 12). */}
       {brief.why && (
         <Section title="Why">
           <Claim key={decision.id} text={brief.why} more="Show the whole reason" />
         </Section>
       )}
+
+      <Context context={brief.context} />
 
       {/* #80: an approval's command in Claude's own words (its Bash
           description); the command itself stays open under Evidence. */}
