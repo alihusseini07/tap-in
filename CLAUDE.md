@@ -387,7 +387,7 @@ Every deploy happens on merge to `main`:
 3. **The functions:** `supabase functions deploy --project-ref felvhjsudefownltvgub --use-api`. It reads `verify_jwt = false` from `config.toml`; `supabase functions list --project-ref felvhjsudefownltvgub` shows it.
 4. **Its link base, once:** `supabase secrets set TAP_IN_WEB_URL=https://tap-in-live.vercel.app --project-ref felvhjsudefownltvgub`. It takes effect without a redeploy. The function gets `SUPABASE_URL` and `SUPABASE_SECRET_KEYS` from the platform.
 5. **Check it:**
-   - `supabase db query --linked "…"`: two presence policies on `realtime.messages`; `end-idle-sessions` in `cron.job`; `sessions`, `steps`, `decisions` and `steers` in the `supabase_realtime` publication;
+   - `supabase db query --linked "…"`: two presence policies on `realtime.messages`; `end-idle-sessions` in `cron.job`; `sessions`, `steps`, `decisions`, `steers` and (#100) `files` in the `supabase_realtime` publication (never `file_texts`);
    - a `start` for a random UUID returns a `https://tap-in-live.vercel.app/s/…` link, and `stop` revokes it. Run it from a session without the plugin, because the guard blocks commands that name the hook URL.
 
 **Settings made in the dashboards, not in code:**

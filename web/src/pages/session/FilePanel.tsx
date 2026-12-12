@@ -208,7 +208,8 @@ function FileView({
   // Syntax colours (Ali, Dec 11), from the file's extension.
   const language = languageFor(path)
 
-  if (entries.length === 0) return <p className="p-5 text-sm text-muted">This file isn't in the session.</p>
+  const newest = entries[0]
+  if (!newest) return <p className="p-5 text-sm text-muted">This file isn't in the session.</p>
   return (
     <div className="p-4 sm:p-5">
       {view === 'changes' ? (
@@ -229,12 +230,12 @@ function FileView({
       ) : (
         <WholeFile
           path={path}
-          entry={entries[0]!}
+          entry={newest}
           language={language}
           several={entries.length > 1}
-          state={get(entries[0]!.file.id)}
+          state={get(newest.file.id)}
           stopped={stopped}
-          onRetry={() => retry(entries[0]!.file.id)}
+          onRetry={() => retry(newest.file.id)}
         />
       )}
     </div>

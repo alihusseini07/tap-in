@@ -262,6 +262,21 @@ test("a file outside the project, or reached through a symlink out of it, sends 
   assert.equal(fileChangeFor(SESSION, event("Edit", { ...response, filePath: join(project, "link.txt") }), asIs), null);
 });
 
+test("#100, audit: a plainly named symlink to a secret-named or gitignored file sends nothing", () => {
+  freshProject();
+  put(".gitignore", "secret.txt\n");
+  put(".env", "NAME=fake-env-value\n");
+  put("secret.txt", "fake private line\n");
+  put("src/plain.ts", "export const a = 1\n");
+  symlinkSync(join(project, ".env"), join(project, "src", "alias.ts"));
+  symlinkSync(join(project, "secret.txt"), join(project, "src", "ign.ts"));
+  assert.deepEqual(briefFiles(["src/alias.ts", "src/ign.ts", "src/plain.ts"], project, asIs), [{ path: "src/plain.ts", text: "export const a = 1\n" }]);
+  for (const link of ["src/alias.ts", "src/ign.ts"]) {
+    const filePath = join(project, link);
+    assert.equal(fileChangeFor(SESSION, event("Write", { type: "create", filePath, content: "x\n", structuredPatch: [], originalFile: null }), asIs), null, link);
+  }
+});
+
 test("anything under Tap In's own folder sends nothing, even inside the project", () => {
   freshProject();
   const { response } = editLine5("tap-in-home/sharing/x.json");

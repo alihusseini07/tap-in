@@ -169,7 +169,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     if (unknown) select(null, true)
   }, [unknown, select])
   // #100: the same for a file the session doesn't have.
-  const unknownFile = Boolean(filePath) && state.status === 'live' && entriesFor(state.timeline, filePath!).length === 0
+  const unknownFile = filePath ? state.status === 'live' && entriesFor(state.timeline, filePath).length === 0 : false
   useEffect(() => {
     if (!unknownFile) return
     setParams(

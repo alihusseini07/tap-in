@@ -104,7 +104,7 @@ const inside = (/** @type {string} */ dir, /** @type {string} */ path) => {
  * otherwise (or when it can't be checked).
  * @param {unknown} cwd
  * @param {string} file
- * @returns {{ dir: string, rel: string } | null}
+ * @returns {{ dir: string, rel: string, realDir: string, realRel: string } | null}
  */
 export function projectFile(cwd, file) {
   const dir = projectDir(cwd);
@@ -124,10 +124,23 @@ export function projectFile(cwd, file) {
       // Not there yet: the plain path still counts.
     }
     if (inside(tapIn, full) || inside(realTapIn, real)) return null;
-    return { dir, rel: rel.split(sep).join("/") };
+    // #100, audit: also the file a symlink points to, for the never-sent checks.
+    return { dir, rel: rel.split(sep).join("/"), realDir, realRel: relative(realDir, real).split(sep).join("/") };
   } catch {
     return null;
   }
+}
+
+/**
+ * Whether a project file is on the never-sent list: secret-named or
+ * gitignored, as written or as the file a symlink points to (#100, audit: a
+ * plainly named link to `.env` or a gitignored file is never sent either).
+ * @param {{ dir: string, rel: string, realDir: string, realRel: string }} where
+ */
+function neverSent(where) {
+  if (secretFile(where.rel) || secretFile(where.realRel)) return true;
+  if (gitIgnored(where.dir, where.rel) !== false) return true;
+  return where.realRel !== where.rel && gitIgnored(where.realDir, where.realRel) !== false;
 }
 
 /**
@@ -284,7 +297,7 @@ function build(sessionId, event, clean) {
   if (!file) return null;
 
   const where = projectFile(event.cwd, file);
-  if (!where || secretFile(where.rel) || gitIgnored(where.dir, where.rel) !== false) return null;
+  if (!where || neverSent(where)) return null;
 
   const t = texts(tool, r);
   if (!t) return null;
@@ -361,7 +374,7 @@ export function briefFiles(affects, cwd, clean = fileCleaner(cwd)) {
       const full = resolve(where.dir, where.rel);
       const stat = statSync(full);
       if (!stat.isFile() || stat.size > MAX_LOOK) continue;
-      if (secretFile(where.rel) || gitIgnored(where.dir, where.rel) !== false) continue;
+      if (neverSent(where)) continue;
       const raw = readFileSync(full, "utf8");
       if (raw.includes("\0") || raw.includes("\uFFFD")) continue;
       // Line endings as Claude Code reports them for edits (#100, Stage 1).
