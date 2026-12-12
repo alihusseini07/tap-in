@@ -255,8 +255,8 @@ test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and
   for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "why", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
-  assert.match(ask.description, /why you're asking now/, "the brief says why Claude asks (#105)");
-  assert.match(ask.inputSchema.properties.why.description, /approve-or-reject/, "asked for on approve-or-reject briefs (#105)");
+  assert.match(ask.description, /approve-or-reject brief \(no options\), what saying yes does and why you're asking now/, "#105");
+  assert.match(ask.inputSchema.properties.why.description, /Only for an approve-or-reject brief/, "not for a brief with options (#105, Ali)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
   assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
@@ -405,7 +405,7 @@ test("#100: a brief with no context of its own carries the kept one, and sends `
   assert.deepEqual(requests[1]?.brief, { context: { goal: "Its own goal" } });
 });
 
-test("#105: a brief sends why Claude is asking, beside what it does", async () => {
+test("#105: an approve-or-reject brief sends why Claude is asking, beside what it does", async () => {
   fresh();
   seedShare(SESSION);
   seedCall(SESSION);
@@ -420,6 +420,17 @@ test("#105: a brief sends why Claude is asking, beside what it does", async () =
     why: "The sign-up tests need the profiles table on staging.",
     does: "Adds the profiles table; dropping it undoes it.",
   });
+});
+
+test("#105: a brief with options drops why (Ali: approve-or-reject briefs only), and still sends", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  const mcp = startMcp();
+  const res = await mcp.call("ask_teammate", fullArgs({ why: "The sign-up form waits on it." }));
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal("why" in /** @type {any} */ (requests[0]?.brief), false);
 });
 
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
@@ -454,6 +465,11 @@ test("#88: with no role or name, the brief is for a teammate, and no role is sen
   assert.match(text(res), /^Brief ready for a teammate\. Tap In notifies nobody: the host passes the brief link on\./);
   assert.equal("role" in /** @type {any} */ (requests[0]), false);
   assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
+});
+
+test("#105: the /ask-teammate skill asks for what it does and why on an approve-or-reject brief", () => {
+  const skill = readFileSync(join(dirname(mcpMjs), "..", "skills", "ask-teammate", "SKILL.md"), "utf8");
+  assert.match(skill, /approve-or-reject brief \(no options\), also set does .* and why/);
 });
 
 test("#88: the /ask-teammate skill checks for the word the reply starts with, and never for \"Sent\"", () => {

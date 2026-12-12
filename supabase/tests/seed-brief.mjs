@@ -57,8 +57,6 @@ const DECISIONS = {
       "Auth columns stay out of the API's reach, and it matches how the auth library stores users. The extra join is cheap at our size.",
     brief: {
       why_you: "You own the data model, and this sets the shape of every user record.",
-      // #105: why Claude is asking now (a decision with options may carry one too).
-      why: "The sign-up form is ready to save profiles, and the migration and the API's queries wait on where they live.",
       affects: ["supabase/migrations/", "api/users.ts", "src/signup/SignupForm.tsx"],
       undo: "hard",
       context: {

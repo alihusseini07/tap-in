@@ -13,7 +13,7 @@ const ASK_DESCRIPTION = `Turn a decision that belongs to someone else (a designe
 
 If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session, steer it, answer your questions to the host, and approve or deny actions you ask the host about. Give the host the brief link from the result to pass on.
 
-Write the brief for someone who hasn't seen this session and should decide in under a minute: one-line question, why you're asking now, 2–3 options each with a one-line trade-off, your recommendation (one of the option labels) and why, what it affects and how hard it is to undo, and only the context the decision needs. Never include secrets.`;
+Write the brief for someone who hasn't seen this session and should decide in under a minute: one-line question, 2–3 options each with a one-line trade-off, your recommendation (one of the option labels) and why, what it affects and how hard it is to undo, and only the context the decision needs. For an approve-or-reject brief (no options), what saying yes does and why you're asking now. Never include secrets.`;
 
 export const TOOLS = [
   {
@@ -53,7 +53,7 @@ export const TOOLS = [
         },
         why: {
           type: "string",
-          description: "Why you're asking now: what you're trying to do and what waits on the answer, in a sentence or two (at most 500 characters). Fill it for an approve-or-reject brief (no options).",
+          description: "Only for an approve-or-reject brief (no options): why you're asking now, what you're trying to do and what waits on the answer, in a sentence or two (at most 500 characters). Left out of a brief with options.",
         },
         context: {
           type: "object",
@@ -256,9 +256,11 @@ function check(args, clean) {
   // #100, Stage 7: what saying yes does (an approve-or-reject brief's "What it does").
   const does = text("does", a.does, 2000);
   if (does !== undefined) brief.does = does;
-  // #105: why Claude is asking now, shown as "Why" above "What it does".
+  // #105: why Claude is asking now, shown as "Why": approve-or-reject briefs
+  // only (Ali, Dec 12). Checked either way; dropped, not refused, on a brief
+  // with options, so Claude needn't call again for it.
   const why = text("why", a.why, 500);
-  if (why !== undefined) brief.why = why;
+  if (why !== undefined && options.length === 0) brief.why = why;
   const evidence = list("evidence", a.evidence, 5, (e, path) => {
     const item = object(path, e) ?? {};
     const title = text(`${path}.title`, item.title, 200);
