@@ -12,13 +12,13 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOST_NOTE_MAX, prepareAsk, prepareHostNote } from "../scripts/brief.mjs";
-import { DESCRIBE_COMMANDS } from "../scripts/share.mjs";
+import { HOST_NOTE_MAX, prepareAsk, prepareContext, prepareHostNote } from "../scripts/brief.mjs";
+import { DESCRIBE_COMMANDS, KEEP_CONTEXT } from "../scripts/share.mjs";
 
 const mcpMjs = fileURLToPath(new URL("../scripts/mcp.mjs", import.meta.url));
 
@@ -244,17 +244,19 @@ test("a line that isn't JSON: a parse error, and the server keeps going", async 
   await mcp.close();
 });
 
-test("tools/list: ask_teammate (only question required, #88) and set_ask_prompt", async () => {
+test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and set_context (#100)", async () => {
   fresh();
   const mcp = startMcp();
   const { tools } = (await mcp.request("tools/list")).result;
   const names = tools.map((/** @type {any} */ t) => t.name);
-  assert.deepEqual(names, ["ask_teammate", "set_ask_prompt"]);
+  assert.deepEqual(names, ["ask_teammate", "set_ask_prompt", "set_context"]);
   const ask = tools[0];
   assert.deepEqual(ask.inputSchema.required, ["question"]);
-  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "context", "evidence", "blocking"]) {
+  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
+  assert.match(ask.description, /For an approve-or-reject brief \(no options\), what saying yes does\./, "#100, #105");
+  assert.equal(ask.inputSchema.properties.why, undefined, "#105: a why is for approval prompts only (Ali, Dec 12)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
   assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
@@ -327,6 +329,82 @@ test("shared: one ask request holding every brief field; the reply says Brief re
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL });
 });
 
+test("#100: the project files the brief affects go with it, redacted, in `files`; with share_files off, none", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedCall(SESSION);
+  mkdirSync(join(project, "src"));
+  writeFileSync(join(project, "src", "signup.tsx"), `export const KEY = "${"sk-ant-api03-" + "m".repeat(93) + "AA"}";\n`);
+  writeFileSync(join(project, ".env"), "NAME=fake-env-value\n");
+  const args = { ...fullArgs(), affects: ["src/signup.tsx", ".env", "the sign-up flow"] };
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", args);
+  await mcp.close();
+  assert.deepEqual(requests[0]?.files, [{ path: "src/signup.tsx", text: 'export const KEY = "[REDACTED]";\n' }]);
+  assert.deepEqual(/** @type {any} */ (requests[0])?.brief?.affects, ["src/signup.tsx", ".env", "the sign-up flow"]);
+
+  requests = [];
+  seedCall(SESSION);
+  const off = startMcp({ env: { CLAUDE_PLUGIN_OPTION_SHARE_FILES: "off" } });
+  await off.call("ask_teammate", args);
+  await off.close();
+  assert.equal(requests[0]?.action, "ask");
+  assert.equal("files" in (requests[0] ?? {}), false);
+});
+
+// ---------------------------------------------------------------------------
+// #100, Stage 7: set_context, and a brief's `does`
+// ---------------------------------------------------------------------------
+
+const contextFile = (/** @type {string} */ id) => join(home, "context", `${id}.json`);
+
+test("#100: set_context keeps the context, redacted, for the call's session; nothing is sent", async () => {
+  fresh();
+  seedCall(SESSION, { mayStart: false });
+  const key = "sk-ant-api03-" + "c".repeat(93) + "AA";
+  const mcp = startMcp();
+  const res = await mcp.call("set_context", { goal: `Add sign-up (key ${key})`, decisions_so_far: [{ what: "Email and password", by: "Ali" }], constraints: ["Ship by Friday"], extra: "not kept" });
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.match(text(res), /^Context kept\./);
+  assert.equal(requests.length, 0);
+  const kept = JSON.parse(readFileSync(contextFile(SESSION), "utf8"));
+  assert.deepEqual(kept.context, { goal: "Add sign-up (key [REDACTED])", decisions_so_far: [{ what: "Email and password", by: "Ali" }], constraints: ["Ship by Friday"] });
+  assert.equal(statSync(contextFile(SESSION)).mode & 0o777, 0o600);
+  assert.equal(existsSync(callFile(TOOL_USE_ID)), false, "its call file is gone");
+});
+
+test("#100: set_context refuses a context over the limits, and an empty one clears it", async () => {
+  fresh();
+  seedCall(SESSION, { mayStart: false });
+  const mcp = startMcp();
+  const bad = await mcp.call("set_context", { goal: "x".repeat(501) });
+  assert.equal(bad.result.isError, true);
+  assert.match(text(bad), /goal is longer than 500 characters/);
+  seedCall(SESSION, { mayStart: false });
+  await mcp.call("set_context", { goal: "Add sign-up" });
+  seedCall(SESSION, { mayStart: false });
+  const cleared = await mcp.call("set_context", {});
+  await mcp.close();
+  assert.match(text(cleared), /^Context cleared\./);
+  assert.deepEqual(JSON.parse(readFileSync(contextFile(SESSION), "utf8")).context, {});
+});
+
+test("#100: a brief with no context of its own carries the kept one, and sends `does`", async () => {
+  fresh();
+  seedShare(SESSION);
+  mkdirSync(join(home, "context"), { recursive: true });
+  writeFileSync(contextFile(SESSION), JSON.stringify({ context: { goal: "Add sign-up" }, at: "2026-12-12T00:00:00.000Z" }));
+  seedCall(SESSION);
+  const mcp = startMcp();
+  await mcp.call("ask_teammate", { question: "Run the migration now?", does: "Adds the profiles table; dropping it undoes it." });
+  seedCall(SESSION);
+  await mcp.call("ask_teammate", { question: "Which table?", context: { goal: "Its own goal" } });
+  await mcp.close();
+  assert.deepEqual(requests[0]?.brief, { context: { goal: "Add sign-up" }, does: "Adds the profiles table; dropping it undoes it." });
+  assert.deepEqual(requests[1]?.brief, { context: { goal: "Its own goal" } });
+});
+
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
   fresh();
   seedShare(SESSION);
@@ -359,6 +437,12 @@ test("#88: with no role or name, the brief is for a teammate, and no role is sen
   assert.match(text(res), /^Brief ready for a teammate\. Tap In notifies nobody: the host passes the brief link on\./);
   assert.equal("role" in /** @type {any} */ (requests[0]), false);
   assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
+});
+
+test("#105: the /ask-teammate skill asks for what it does on an approve-or-reject brief, and no why", () => {
+  const skill = readFileSync(join(dirname(mcpMjs), "..", "skills", "ask-teammate", "SKILL.md"), "utf8");
+  assert.match(skill, /approve-or-reject brief \(no options\), also set does \(/);
+  assert.doesNotMatch(skill, /\bwhy \(/);
 });
 
 test("#88: the /ask-teammate skill checks for the word the reply starts with, and never for \"Sent\"", () => {
@@ -445,8 +529,10 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
   assert.match(reply, /started sharing this session/);
+  assert.match(reply, /your replies, the files Claude changes/, "names file changes among what's shared (#100, audit)");
   assert.match(reply, /\/tap-in:stop-sharing/);
-  assert.ok(reply.endsWith(DESCRIBE_COMMANDS), "describe Bash calls from now on (#80)");
+  assert.ok(reply.includes(DESCRIBE_COMMANDS), "describe Bash calls from now on (#80)");
+  assert.ok(reply.endsWith(KEEP_CONTEXT), "keep the context viewers see current (#100, Stage 7)");
   const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: SHARE_URL });
 });
@@ -565,7 +651,7 @@ test("input outside the schema is never sent", async () => {
   const mcp = startMcp();
   await mcp.call(
     "ask_teammate",
-    fullArgs({ extra: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
+    fullArgs({ extra: local, why: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
   );
   await mcp.close();
   assert.ok(!JSON.stringify(requests[0]).includes(local));
@@ -789,6 +875,15 @@ for (const [name, extra, field] of BAD_INPUT) {
     assert.equal(requests.length, 0);
   });
 }
+
+test("#100: prepareContext checks and redacts like a brief's context, and fails closed", () => {
+  const upper = (/** @type {string} */ t) => t.toUpperCase();
+  assert.deepEqual(prepareContext({ goal: "add sign-up", constraints: ["by friday"], other: "dropped" }, upper), {
+    context: { goal: "ADD SIGN-UP", constraints: ["BY FRIDAY"] },
+  });
+  assert.deepEqual(prepareContext("not an object", upper), { context: {} });
+  assert.deepEqual(prepareContext({ goal: "x" }, () => { throw new Error("boom"); }), { problems: ["Tap In couldn't check the brief for secrets"] });
+});
 
 test("fail closed: if redaction throws, nothing is prepared to send", () => {
   const prepared = prepareAsk(fullArgs(), () => {

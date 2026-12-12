@@ -24,6 +24,12 @@
       "title": "Notes wake Claude",
       "description": "While a session is shared, a viewer's note or a teammate's answer wakes Claude when it's idle, so it acts on it without waiting for your next prompt. Leave empty to keep this on; \"off\" turns it off, and notes then wait for your next prompt.",
       "default": ""
+    },
+    "share_files": {
+      "type": "string",
+      "title": "Share file changes",
+      "description": "While a session is shared, each file Claude writes or edits sends its changes and the whole file (redacted; never secret-named, gitignored or outside files), and a brief sends the files it affects, so viewers can open them. Leave empty to keep this on; \"off\" sends only line counts.",
+      "default": ""
     }
   }
 }

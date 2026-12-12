@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { groupLabel, groupMinorSteps, pastTense, stepIcon, stepWords } from './steps.ts'
+import { groupLabel, groupMinorSteps, lineCounts, pastTense, stepIcon, stepWords } from './steps.ts'
 import type { Step, TimelineItem } from './timeline.ts'
 
 // All data is fake.
@@ -100,5 +100,15 @@ describe('groupLabel', () => {
     )
     expect(groupLabel([step({ tool_name: 'Grep' }), step({ tool_name: 'Glob' })])).toBe('Searched the code once · found files once')
     expect(groupLabel([step({}), step({ tool_name: 'Glob' })])).toBe('Read 1 file · found files once')
+  })
+})
+
+describe('lineCounts (#57, #100)', () => {
+  test("a file change's lines added and removed, or a new file's added; nothing for any other result", () => {
+    expect(lineCounts('+24 −6')?.slice(1, 3)).toEqual(['24', '6'])
+    expect(lineCounts('+24 -6')?.slice(1, 3)).toEqual(['24', '6'])
+    expect(lineCounts('+38')?.slice(1, 3)).toEqual(['38', undefined])
+    expect(lineCounts('3 lines')).toBeNull()
+    expect(lineCounts(null)).toBeNull()
   })
 })

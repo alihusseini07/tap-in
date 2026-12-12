@@ -222,6 +222,22 @@ test("questionsFor: each question, header, labels and descriptions, nothing else
   });
 });
 
+test("#100, Stage 7: each question carries the context Claude keeps (set_context)", () => {
+  freshHome();
+  mkdirSync(join(home, "context"), { recursive: true });
+  const context = { goal: "Add sign-up", constraints: ["Ship by Friday"] };
+  writeFileSync(join(home, "context", `${SESSION}.json`), JSON.stringify({ context, at: "2026-12-12T00:00:00.000Z" }));
+  const saved = process.env.TAP_IN_HOME;
+  process.env.TAP_IN_HOME = home;
+  try {
+    const built = questionsFor({ session_id: SESSION, cwd: CWD, tool_input: { questions: QUESTIONS } });
+    assert.deepEqual(built?.questions.map((q) => q.brief), [{ header: "Sign-up", context }, { header: "Fields", context }]);
+  } finally {
+    if (saved === undefined) delete process.env.TAP_IN_HOME;
+    else process.env.TAP_IN_HOME = saved;
+  }
+});
+
 test("questionsFor: secrets are redacted in every field", () => {
   const key = fakeKey();
   const built = questionsFor({

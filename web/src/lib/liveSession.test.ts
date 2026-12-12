@@ -46,7 +46,7 @@ function fakeClient(
   let signedIn = opts.signedIn ?? false
   const calls = { signIn: 0, join: [] as unknown[], loads: 0 }
   const channels: FakeChannel[] = []
-  const rows: Record<string, unknown[]> = { sessions: [session], steps: [], decisions: [], steers: [] }
+  const rows: Record<string, unknown[]> = { sessions: [session], steps: [], decisions: [], steers: [], files: [] }
   let release: (() => void)[] = []
 
   const query = (table: string) => {
@@ -186,6 +186,7 @@ describe('connectLiveSession', () => {
       `steps session_id=eq.${SESSION_ID}`,
       `decisions session_id=eq.${SESSION_ID}`,
       `steers session_id=eq.${SESSION_ID}`,
+      `files session_id=eq.${SESSION_ID}`,
     ])
 
     f.live().status?.('SUBSCRIBED')
@@ -219,6 +220,19 @@ describe('connectLiveSession', () => {
     expect(w.last().timeline.steps.get(1)?.status).toBe('done')
     f.live().change('steps', 'DELETE', {}, { id: 99 })
     expect(w.last().timeline.steps.size).toBe(1)
+  })
+
+  test("#100: loads the session's file changes and merges new ones live", async () => {
+    const f = fakeClient()
+    const edit = { id: 7, session_id: SESSION_ID, step_id: 1, decision_id: null, path: 'src/app.ts', created: false, too_big: false, created_at: '2026-12-11T10:00:00.000Z' }
+    f.rows.files = [edit]
+    const w = watch(f.client)
+    await f.flush()
+    f.live().status?.('SUBSCRIBED')
+    await f.releaseLoads()
+    expect([...w.last().timeline.files.values()]).toEqual([edit])
+    f.live().change('files', 'INSERT', { ...edit, id: 8, path: 'src/new.ts', created: true })
+    expect(w.last().timeline.files.get(8)?.path).toBe('src/new.ts')
   })
 
   test('a reconnect loads the rows again', async () => {

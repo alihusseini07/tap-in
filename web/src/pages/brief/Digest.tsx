@@ -1,21 +1,22 @@
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { decisionStatus, firstPart, parseBrief, type Brief as BriefFields, type DecisionStatus } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
+import { useFileLinks } from '../session/filesContext.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import { useOtherQuestions } from '../session/questionCall.ts'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
- * `DigestInfo` (why you, where it stands, the host's note, then the context,
- * what it does, what it affects and the evidence) scrolls, and `DecisionControls` (the
+ * `DigestInfo` (why you, where it stands, the host's note, then why Claude
+ * asks, the context, what it does, what it affects and the evidence) scrolls, and `DecisionControls` (the
  * choice, in DecisionControls.tsx) is pinned under it, so the choice is read after what it depends on. No filled
  * boxes: sections are separated by space and soft lines, and colour marks
  * status only (Ali, Dec 9). The panel's question is its h2, so section titles
  * are h3. Everything renders as React text, never HTML.
  */
 
-/** Everything but the choice: why you, the status, context, what it does (#80), what it affects, evidence. */
+/** Everything but the choice: why you, the status, why (#105), context, what it does (#80), what it affects, evidence. */
 export function DigestInfo({
   decision,
   stopped,
@@ -51,13 +52,21 @@ export function DigestInfo({
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
       </div>
 
+      {/* #105: an approval's why, in Claude's own words, read first (Ali,
+          Dec 12). Only approvals send one. */}
+      {brief.why && (
+        <Section title="Why">
+          <Claim key={decision.id} text={brief.why} more="Show the whole reason" />
+        </Section>
+      )}
+
       <Context context={brief.context} />
 
       {/* #80: an approval's command in Claude's own words (its Bash
           description); the command itself stays open under Evidence. */}
       {brief.does && (
         <Section title="What it does">
-          <Does key={decision.id} text={brief.does} />
+          <Claim key={decision.id} text={brief.does} more="Show the full description" />
         </Section>
       )}
 
@@ -77,7 +86,7 @@ export function DigestInfo({
                 <ul className="flex flex-wrap gap-x-4 gap-y-1">
                   {brief.affects.map((item, i) => (
                     <li key={i} className="min-w-0">
-                      <code className="font-mono text-sm break-all text-muted">{item}</code>
+                      <Affected decisionId={decision.id} item={item} />
                     </li>
                   ))}
                 </ul>
@@ -108,25 +117,31 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** Longest part of "What it does" shown before its "…" (#80). */
-const DOES_SHOWN = 300
+/** Longest part of "Why" or "What it does" shown before its "…" (#80). */
+const CLAIM_SHOWN = 300
 
 /**
- * An approval's "What it does" (#80): a long one shows its first part, and
- * its "…" shows the rest (Ali, Dec 11). Keyed by the decision, so another
- * card starts short again.
+ * Claude's own words on an ask: "What it does" (#80) or "Why" (#105). A long
+ * one shows its first part, and its "…" (`more` names what it shows) shows
+ * the rest (Ali, Dec 11). The "…" goes once pressed, so it hands keyboard
+ * focus to the text (#105 review). Keyed by the decision, so another card
+ * starts short again.
  */
-function Does({ text }: { text: string }) {
+export function Claim({ text, more: moreLabel }: { text: string; more: string }) {
   const [whole, setWhole] = useState(false)
-  const { shown, more } = firstPart(text, DOES_SHOWN)
+  const textRef = useRef<HTMLParagraphElement>(null)
+  const { shown, more } = firstPart(text, CLAIM_SHOWN)
   return (
-    <p className="break-words text-pretty">
+    <p ref={textRef} tabIndex={-1} className="break-words text-pretty">
       <Summary text={whole ? text : shown} />
       {more && !whole && (
         <button
           type="button"
-          onClick={() => setWhole(true)}
-          aria-label="Show the full description"
+          onClick={() => {
+            setWhole(true)
+            textRef.current?.focus()
+          }}
+          aria-label={moreLabel}
           className="ml-0.5 rounded-md px-1 text-brand-text transition-colors duration-150 hover:bg-brand-soft"
         >
           …
@@ -239,5 +254,25 @@ function Context({ context }: { context: BriefFields['context'] }) {
         </dl>
       )}
     </Section>
+  )
+}
+
+/**
+ * An item the decision affects (#100, Stage 4): a file the brief attached
+ * opens in the file panel; anything else stays plain text.
+ */
+function Affected({ decisionId, item }: { decisionId: string; item: string }) {
+  const files = useFileLinks()
+  const path = files?.attached(decisionId, item) ?? null
+  if (!path || !files) return <code className="font-mono text-sm break-all text-muted">{item}</code>
+  return (
+    <button
+      type="button"
+      onClick={() => files.open(path)}
+      aria-label={`Open ${path}`}
+      className="rounded-md text-left font-mono text-sm break-all text-brand-text decoration-brand-text/50 underline-offset-2 hover:underline"
+    >
+      {item}
+    </button>
   )
 }

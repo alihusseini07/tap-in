@@ -4,6 +4,8 @@
 // import steps.mjs or answers.mjs, which import it.
 //
 // - str, cut, cutBlock: trimming and cutting (from steps.mjs, #5, #6);
+// - lineCount: a text's lines, not counting a final newline (from steps.mjs,
+//   #5; shared with files.mjs, #100, architecture review);
 // - viewerText, viewerName: untrusted text made safe for the host's terminal
 //   (from answers.mjs, #10, #14), also used for an account's name and email
 //   from the server (#59);
@@ -192,4 +194,28 @@ export function block(tone, heading, lines = []) {
     ...lines.flatMap((line) => wrapPieces(pieces(line), blockWidth())),
   ];
   return `\n${rows.map((row) => `${bar} ${render(row)}`).join("\n")}`;
+}
+
+/** A text's lines, not counting a final newline as one (#5, Stage 1): Read's "N lines", and #100's whole-file cap. */
+export function lineCount(/** @type {string} */ text) {
+  return text === "" ? 0 : text.split("\n").length - (text.endsWith("\n") ? 1 : 0);
+}
+
+/**
+ * #105: a Bash description split at its last "Why:" (capitalised, at the
+ * start or after a space), as DESCRIBE_COMMANDS asks Claude to write it:
+ * what the command does before it, why Claude runs it now after. Separators
+ * left at the end of what it does go. No marker: all of it is what it does.
+ * Run it on redacted text: the split must never cut a secret in two (#11).
+ * @param {string} text
+ * @returns {{ does: string | null, why: string | null }}
+ */
+export function splitWhy(text) {
+  const t = text.trim();
+  let at = -1;
+  for (const m of t.matchAll(/(?:^|\s)Why:/g)) at = m.index + m[0].length - "Why:".length;
+  if (at < 0) return { does: t || null, why: null };
+  const does = t.slice(0, at).replace(/[\s;,:\u2013\u2014-]+$/, "");
+  const why = t.slice(at + "Why:".length).trim();
+  return { does: does || null, why: why || null };
 }

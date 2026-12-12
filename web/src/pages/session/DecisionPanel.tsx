@@ -60,6 +60,8 @@ export default function DecisionPanel({
       const target = event.target instanceof HTMLElement ? event.target : null
       const typing = target?.closest('input, textarea, [contenteditable]') ?? null
       if (event.key === 'Escape') {
+        // #100: Escape in the file panel is the file panel's.
+        if (target?.closest('[data-file-panel]')) return
         // In a text field, Escape only leaves it, so a half-written answer
         // isn't lost; a second Escape closes the panel (#50 audit).
         if (typing instanceof HTMLElement) typing.blur()

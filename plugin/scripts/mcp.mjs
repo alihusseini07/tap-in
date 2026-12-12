@@ -24,27 +24,40 @@
 // - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
 //   sends `source: "host"` and the host's note as `brief.host_note`,
 //   redacted and cut to 280 characters (prepareHostNote); and (#84) the
-//   teammate the host named (`to`, `team_id`) with the device key.
+//   teammate the host named (`to`, `team_id`) with the device key;
+// - (#100, Stage 4) attaches the current text of up to 5 project files the
+//   brief's `affects` names (briefFiles, files.mjs: redacted, never secret-
+//   named, gitignored or outside files), unless the host set share_files off.
 // set_ask_prompt: changes when the hook asks the host (settings.json).
+// set_context (#100, Stage 7): keeps the context viewers see with Claude's
+// questions and briefs, redacted, for the call's session (readContext);
+// ask_teammate falls back to it when its brief has no context of its own.
 
 import { createInterface } from "node:readline";
-import { TOOLS, isObject, prepareAsk, prepareHostNote } from "./brief.mjs";
+import { TOOLS, isObject, prepareAsk, prepareContext, prepareHostNote } from "./brief.mjs";
 import {
   COMMAND_TIMEOUT_MS,
   DESCRIBE_COMMANDS,
+  KEEP_CONTEXT,
   UUID,
+  deleteCall,
   forWhom,
   httpUrl,
   liveShare,
   post,
   readCall,
+  readContext,
   readDeviceKey,
   recipientFrom,
   setAskPrompt,
+  shareFiles,
+  sharedWhat,
   startShare,
   writeCall,
+  writeContext,
 } from "./share.mjs";
 import { textCleaner } from "./steps.mjs";
+import { briefFiles } from "./files.mjs";
 import { projectSkills } from "./skills.mjs";
 import { teammateLabel } from "./teammates.mjs";
 
@@ -84,10 +97,13 @@ async function askTeammate(args, toolUseId) {
   if (!("note" in hostNote)) return result(`Not sent: ${hostNote.problems.join("; ")}. ${NOT_YOURS}`, true);
   if (hostNote.note !== undefined) fields.brief.host_note = hostNote.note;
 
-  const fromCall = call?.session_id;
-  const fromEnv = process.env.CLAUDE_CODE_SESSION_ID;
-  const sessionId = typeof fromCall === "string" && UUID.test(fromCall) ? fromCall : fromEnv && UUID.test(fromEnv) ? fromEnv : null;
+  const sessionId = sessionOf(call);
   if (!sessionId) return result(`Not sent: Tap In couldn't tell which Claude Code session this is. ${NOT_YOURS}`, true);
+  // #100, Stage 7: a brief with no context of its own carries the one Claude keeps.
+  if (fields.brief.context === undefined) {
+    const kept = readContext(sessionId);
+    if (kept) fields.brief.context = kept;
+  }
 
   /** @type {string | null} */
   let started = null;
@@ -115,6 +131,9 @@ async function askTeammate(args, toolUseId) {
   // key lets the server check they're on a team with the host.
   const to = fromHost ? recipientFrom(call?.to) : null;
   const deviceKey = to ? readDeviceKey() : null;
+  // #100: the affected files' current text, from Claude's raw `affects`
+  // (each item is checked against the project, then redacted).
+  const files = shareFiles() && isObject(args) ? briefFiles(args.affects, projectDir) : [];
   const reply = await post(
     {
       action: "ask",
@@ -122,6 +141,7 @@ async function askTeammate(args, toolUseId) {
       tool_use_id: typeof toolUseId === "string" && toolUseId.length <= 200 ? toolUseId : undefined,
       source: fromHost ? "host" : "claude",
       ...fields,
+      ...(files.length ? { files } : {}),
       ...(to && deviceKey ? { ...(to.whole ? {} : { to: to.user_id }), team_id: to.team_id, device_key: deviceKey } : {}),
     },
     COMMAND_TIMEOUT_MS,
@@ -158,12 +178,46 @@ async function askTeammate(args, toolUseId) {
       ];
   if (started) {
     lines.push(
-      `Tap In started sharing this session for the brief: ${started}. Tell the host that prompts, commands, command output, your replies and the names and descriptions of this project's skills are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
+      `Tap In started sharing this session for the brief: ${started}. Tell the host that ${sharedWhat().replace("Claude's replies", "your replies")} are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
       // #80: the host's next prompt says it too; this covers the rest of this turn.
       DESCRIBE_COMMANDS,
+      KEEP_CONTEXT,
     );
   }
   return result(lines.join("\n"));
+}
+
+/**
+ * The call's session: from the call file the PreToolUse hook wrote, else the
+ * server's own id (stale after /clear, #8 Stage 1). Null when neither is one.
+ * @param {{ session_id?: unknown } | null} call
+ */
+function sessionOf(call) {
+  const fromCall = call?.session_id;
+  const fromEnv = process.env.CLAUDE_CODE_SESSION_ID;
+  return typeof fromCall === "string" && UUID.test(fromCall) ? fromCall : fromEnv && UUID.test(fromEnv) ? fromEnv : null;
+}
+
+/**
+ * #100, Stage 7: keep the context viewers see with Claude's questions and
+ * briefs. Checked and redacted like a brief's, then kept locally for the
+ * call's session; nothing is sent here.
+ * @param {unknown} args
+ * @param {unknown} toolUseId
+ */
+function setContextTool(args, toolUseId) {
+  const prepared = prepareContext(args, textCleaner(process.env.CLAUDE_PROJECT_DIR || process.cwd()));
+  if (!("context" in prepared)) return result(`Not kept: ${prepared.problems.join("; ")}. Fix it and call set_context again.`, true);
+  const sessionId = sessionOf(readCall(toolUseId));
+  deleteCall(toolUseId);
+  if (!sessionId || !writeContext(sessionId, prepared.context)) {
+    return result("Not kept: Tap In couldn't tell which Claude Code session this is.", true);
+  }
+  return result(
+    Object.keys(prepared.context).length
+      ? "Context kept. While this session is shared, viewers see it with your questions, and with briefs that have no context of their own."
+      : "Context cleared.",
+  );
 }
 
 /** @param {unknown} args */
@@ -208,6 +262,7 @@ async function reply(message) {
       const meta = isObject(params._meta) ? params._meta : {};
       if (params.name === "ask_teammate") return ok(await askTeammate(params.arguments, meta["claudecode/toolUseId"]));
       if (params.name === "set_ask_prompt") return ok(setAskPromptTool(params.arguments));
+      if (params.name === "set_context") return ok(setContextTool(params.arguments, meta["claudecode/toolUseId"]));
       return fail(-32602, "Unknown tool");
     }
     default:

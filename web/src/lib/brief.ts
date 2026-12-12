@@ -32,6 +32,8 @@ export interface Brief {
   header: string | null
   /** An approval's "What it does" (#80): Claude's own description of a Bash command, so Claude's claim. */
   does: string | null
+  /** An approval's "Why" (#105): why Claude runs the Bash command now, from the end of its description. Claude's claim. */
+  why: string | null
 }
 
 type JsonObject = { [key: string]: Json | undefined }
@@ -80,12 +82,13 @@ export function parseBrief(brief: unknown): Brief {
     hostNote: text(b.host_note),
     header: text(b.header),
     does: text(b.does),
+    why: text(b.why),
   }
 }
 
 /**
  * The first part of a long text, for a "…" that shows the rest (#80: an
- * approval's "What it does", Ali, Dec 11). Cut at the last space within
+ * approval's "What it does", Ali, Dec 11; #105: its "Why"). Cut at the last space within
  * `max`, unless that would drop over a fifth of it: then mid-word.
  */
 export function firstPart(text: string, max: number): { shown: string; more: boolean } {

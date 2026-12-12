@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 3
+export const TERMS_VERSION = 5
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -34,6 +34,16 @@ export const CHANGES: Record<number, string[]> = {
     'Teams: members have roles, and can be invited by email.',
     'Teams: your teammates see your account’s name.',
   ],
+  // #100: file changes, sent while shared, for the live page's file panel.
+  4: [
+    'While you share, the files Claude writes or edits in your project are sent: each change and the whole file after it, redacted, so viewers can open them. Secret-named files, gitignored files and files outside the project never are. Turn it off with `share_files`.',
+    'A decision brief also sends the current text of up to 5 project files it says it affects, with the same rules.',
+    'The text of those files is deleted from Tap In’s server when sharing stops.',
+    'A new tool, `set_context`: Claude keeps the task’s goal, the decisions so far and the constraints, on your laptop, and while you share they go with its questions and with briefs that have none of their own.',
+    'A brief can say what saying yes does, and whether it can be undone.',
+  ],
+  // #105: a "why" beside "What it does".
+  5: ['A permission prompt for a Bash command now also sends why Claude runs it: while you share, Tap In asks Claude to end its description of the command with why, and the page shows that part apart.'],
 }
 
 /** A line, or a line with its own list under it. */
@@ -75,6 +85,7 @@ export const SECTIONS: Section[] = [
           '`listeners/`: the background listener’s lock;',
           '`wakes/`: after the live page wakes Claude, who sent what (their notes included), until your next prompt;',
           '`settings.json`: whether you’re asked before every brief;',
+          '`context/`: the goal, decisions and constraints Claude keeps with `set_context`, for a day;',
           '`device.json`: the device key, once you connect an account.',
         ],
       },
@@ -93,6 +104,7 @@ export const SECTIONS: Section[] = [
         items: [
           '`ask_teammate` writes a decision brief. Claude can call it on its own. If the session isn’t shared yet, you’re asked first, even in auto mode. Once it’s shared, Claude writes briefs without asking, unless you’ve asked to be asked every time.',
           '`set_ask_prompt` chooses when you’re asked before a brief. Claude can make it ask more on its own; asking less needs your OK.',
+          '`set_context` keeps the task’s goal, the decisions so far and the constraints, on your laptop, so viewers see them with Claude’s questions and briefs. While you share, Tap In asks Claude to keep it up to date.',
         ],
       },
     ],
@@ -100,7 +112,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'sent',
     title: 'When you share: what’s sent',
-    summary: 'A line per action, the text of your prompts and Claude’s replies, and what you’re asked to decide.',
+    summary: 'A line per action, the text of your prompts and Claude’s replies, the files Claude changes, and what you’re asked to decide.',
     items: [
       {
         text: 'One line per action (“Reading `src/signup.tsx`”, “Running `npm test`”), with counts (“3 lines”, “+24 −6”), timings and ids. A line can hold:',
@@ -113,19 +125,28 @@ export const SECTIONS: Section[] = [
         ],
       },
       'The full text of your prompts, Bash output, a failed tool’s error, and Claude’s final reply each turn.',
+      {
+        text: 'The files Claude writes or edits in the project, so viewers can open them: each change (the lines added and removed, with 3 lines around them) and the whole file after it. Turn it off with `share_files`.',
+        items: [
+          'never secret-named files (`.env` files, keys, certificates, credentials), gitignored files, or files outside the project;',
+          'a file over 200 KB or 5,000 lines sends its change only, and one over 1 MB nothing;',
+          'files Claude only reads are never sent.',
+        ],
+      },
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
-      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes and whether it can be undone.',
-      'Claude’s multiple-choice questions and their options, and which options you picked if you answer in the terminal.',
-      'Decision briefs, and your note from `/tap-in:ask-teammate`.',
+      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, whether it can be undone, and why.',
+      'Claude’s multiple-choice questions and their options, with the goal, decisions and constraints Claude keeps (`set_context`), and which options you picked if you answer in the terminal.',
+      'Decision briefs (with what saying yes does, and Claude’s kept context when the brief has none of its own), and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
       'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
     ],
   },
   {
     id: 'never-sent',
     title: 'Never sent',
-    summary: 'File contents, your transcript, or Claude’s text between actions.',
+    summary: 'Files Claude only reads, secret and gitignored files, your transcript, or Claude’s text between actions.',
     items: [
-      'File contents.',
+      'The text of files Claude only reads.',
+      'Secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa` and the like), gitignored files and files outside the project, even when Claude changes them.',
       'Your transcript.',
       'Claude’s text between actions.',
       'Other tools’ full input and output.',
@@ -138,6 +159,7 @@ export const SECTIONS: Section[] = [
     summary: 'Everything is redacted on your laptop before it’s sent.',
     items: [
       'Key shapes, tokens, private keys, passwords in web addresses, `.env` values and secret-named environment variables become `[REDACTED]`. Your home folder becomes `~`.',
+      'Files Claude changes are redacted the same way, each as a whole. Secret-named and gitignored files are never sent at all.',
       'Redaction is best effort. The short list of fields that can be sent at all is the main protection.',
     ],
   },
@@ -168,11 +190,12 @@ export const SECTIONS: Section[] = [
   {
     id: 'stops',
     title: 'When sharing stops',
-    summary: 'When you stop it, quit, or after an hour with no activity. What was sent is kept.',
+    summary: 'When you stop it, quit, or after an hour with no activity. What was sent is kept, except the text of files.',
     items: [
       'You run `/tap-in:stop-sharing`, quit, `/clear` or `/resume`; or 60 minutes pass with no activity from your Claude Code.',
       'Every link stops working at once. If Tap In’s server can’t be reached just then, the links stay open until the stop goes through (run `/tap-in:stop-sharing` again, or it’s retried when Claude Code next starts) or the hour runs out.',
       'What was sent is kept on Tap In’s server (Supabase, in Canada), with no end date for now. Once sharing stops, nobody can open it through a link.',
+      'The text of the files Claude changed is deleted from the server when sharing stops; the line counts stay.',
     ],
   },
   {
@@ -211,7 +234,7 @@ export const SECTIONS: Section[] = [
     title: 'Your controls',
     summary: 'Settings, stopping, and removing it.',
     items: [
-      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes` and `server_url`.',
+      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
       'Removing it: `/plugin uninstall tap-in@tap-in`, then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
@@ -235,12 +258,13 @@ export const PINNED = {
     PermissionRequest: 'permission prompts',
     Stop: 'when Claude finishes a turn',
   },
-  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'wake_on_notes'],
-  tools: ['ask_teammate', 'set_ask_prompt'],
+  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
+  tools: ['ask_teammate', 'set_ask_prompt', 'set_context'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [
     'calls/',
     'commands/',
+    'context/',
     'device.json',
     'listeners/',
     'notices/',

@@ -41,6 +41,7 @@ describe('parseBrief', () => {
       hostNote: null,
       header: null,
       does: null,
+      why: null,
     })
   })
 
@@ -60,6 +61,13 @@ describe('parseBrief', () => {
     for (const value of ['   ', 42, ['words'], { text: 'words' }, null]) expect(parseBrief({ does: value }).does).toBeNull()
   })
 
+  test("why Claude is asking (#105): Claude's words, trimmed; blank or not text is none", () => {
+    expect(parseBrief({ why: '  The sign-up tests need the table on staging.  ' }).why).toBe(
+      'The sign-up tests need the table on staging.',
+    )
+    for (const value of ['   ', 42, ['words'], { text: 'words' }, null]) expect(parseBrief({ why: value }).why).toBeNull()
+  })
+
   test('an empty brief has nothing in it', () => {
     expect(parseBrief({})).toEqual({
       whyYou: null,
@@ -70,6 +78,7 @@ describe('parseBrief', () => {
       hostNote: null,
       header: null,
       does: null,
+      why: null,
     })
   })
 
