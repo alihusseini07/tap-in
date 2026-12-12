@@ -174,7 +174,7 @@ For each Write and Edit while shared, the plugin sends the redacted diff and the
 }
 ```
 
-`undo` is `easy` or `hard`. `does` (#80) is an approval's Bash command in Claude's words (see "Approvals" below), or (#100, Stage 7) a brief's "what saying yes does", which `ask_teammate` takes on any brief and asks for on approve-or-reject ones (up to 2,000 characters, refused, not cut, over that). `why` (#105) is why Claude is asking now (what it's trying to do and what waits on the answer), Claude's claim like `does`: `ask_teammate` takes it on approve-or-reject briefs only (Ali, Dec 12): checked either way (up to 500 characters, refused over that), and dropped on the laptop from a brief with options; the panel shows it as "Why", first, above the context and "What it does". It's distinct from `why_you` (why this person is asked) and `recommendation_reason` (why Claude picks an option). `context` (#100, Stage 7) is also the context Claude keeps with its `set_context` tool, attached to a brief that has none of its own and to each of Claude's questions (never to approvals); same shape and limits. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
+`undo` is `easy` or `hard`. `does` (#80) is an approval's Bash command in Claude's words (see "Approvals" below), or (#100, Stage 7) a brief's "what saying yes does", which `ask_teammate` takes on any brief and asks for on approve-or-reject ones (up to 2,000 characters, refused, not cut, over that). `why` (#105) is why Claude runs an approval's Bash command now, from the end of Claude's description (see "Approvals" below), shown as "Why" above the rest; approvals only (Ali, Dec 12): `ask_teammate` has no `why`. It's distinct from `why_you` (why this person is asked). `context` (#100, Stage 7) is also the context Claude keeps with its `set_context` tool, attached to a brief that has none of its own and to each of Claude's questions (never to approvals); same shape and limits. `host_note` (#11) is the host's own words from `/ask-teammate`, not Claude's: the decision panel shows it as a speech bubble marked "From <host>" (#50). The issues that fill each field (#8, #20, #21) may add keys; record them here when they do. The decision panel (#9, #50) shows each field only if it has this type, and ignores unknown keys; a `context` written as plain text shows as a paragraph.
 
 **What `ask_teammate` (#8) puts in a decision.** It sends only these fields, redacted on the laptop, and refuses a brief over these limits rather than cutting it (the table has no limits inside `brief`; the Edge Function refuses one over 40,000 characters of JSON):
 
@@ -190,8 +190,7 @@ For each Write and Edit while shared, the plugin sends the redacted diff and the
 - `brief.context.decisions_so_far`: up to 10 items (`what` up to 300, `by` up to 100);
 - `brief.context.constraints`: up to 10 items of 300;
 - `brief.evidence`: up to 5 items (`title` up to 200, `body` up to 2,000);
-- `brief.does`: up to 2,000 (#100, Stage 7);
-- `brief.why`: up to 500, approve-or-reject briefs only (#105).
+- `brief.does`: up to 2,000 (#100, Stage 7).
 
 Empty fields are left out.
 

@@ -52,8 +52,8 @@ export function DigestInfo({
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
       </div>
 
-      {/* #105: why Claude is asking now, in its own words, read first, before the
-          context and what saying yes does (Ali, Dec 12). */}
+      {/* #105: an approval's why, in Claude's own words, read first (Ali,
+          Dec 12). Only approvals send one. */}
       {brief.why && (
         <Section title="Why">
           <Claim key={decision.id} text={brief.why} more="Show the whole reason" />

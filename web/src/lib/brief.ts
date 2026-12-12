@@ -32,7 +32,7 @@ export interface Brief {
   header: string | null
   /** An approval's "What it does" (#80): Claude's own description of a Bash command, so Claude's claim. */
   does: string | null
-  /** Why Claude is asking now (#105): what it's trying to do and what waits on the answer. Claude's claim. */
+  /** An approval's "Why" (#105): why Claude runs the Bash command now, from the end of its description. Claude's claim. */
   why: string | null
 }
 

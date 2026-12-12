@@ -252,11 +252,11 @@ test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and
   assert.deepEqual(names, ["ask_teammate", "set_ask_prompt", "set_context"]);
   const ask = tools[0];
   assert.deepEqual(ask.inputSchema.required, ["question"]);
-  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "why", "context", "evidence", "blocking"]) {
+  for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "context", "evidence", "blocking"]) {
     assert.ok(ask.inputSchema.properties[key], `schema has ${key}`);
   }
-  assert.match(ask.description, /approve-or-reject brief \(no options\), what saying yes does and why you're asking now/, "#105");
-  assert.match(ask.inputSchema.properties.why.description, /Only for an approve-or-reject brief/, "not for a brief with options (#105, Ali)");
+  assert.match(ask.description, /For an approve-or-reject brief \(no options\), what saying yes does\./, "#100, #105");
+  assert.equal(ask.inputSchema.properties.why, undefined, "#105: a why is for approval prompts only (Ali, Dec 12)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
   assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
@@ -405,33 +405,7 @@ test("#100: a brief with no context of its own carries the kept one, and sends `
   assert.deepEqual(requests[1]?.brief, { context: { goal: "Its own goal" } });
 });
 
-test("#105: an approve-or-reject brief sends why Claude is asking, beside what it does", async () => {
-  fresh();
-  seedShare(SESSION);
-  seedCall(SESSION);
-  const mcp = startMcp();
-  await mcp.call("ask_teammate", {
-    question: "Run the migration on staging now?",
-    why: "  The sign-up tests need the profiles table on staging.  ",
-    does: "Adds the profiles table; dropping it undoes it.",
-  });
-  await mcp.close();
-  assert.deepEqual(requests[0]?.brief, {
-    why: "The sign-up tests need the profiles table on staging.",
-    does: "Adds the profiles table; dropping it undoes it.",
-  });
-});
 
-test("#105: a brief with options drops why (Ali: approve-or-reject briefs only), and still sends", async () => {
-  fresh();
-  seedShare(SESSION);
-  seedCall(SESSION);
-  const mcp = startMcp();
-  const res = await mcp.call("ask_teammate", fullArgs({ why: "The sign-up form waits on it." }));
-  await mcp.close();
-  assert.equal(res.result.isError, undefined, text(res));
-  assert.equal("why" in /** @type {any} */ (requests[0]?.brief), false);
-});
 
 test("without an assignee: Brief ready for the team lead; only set fields are sent", async () => {
   fresh();
@@ -467,9 +441,10 @@ test("#88: with no role or name, the brief is for a teammate, and no role is sen
   assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
 });
 
-test("#105: the /ask-teammate skill asks for what it does and why on an approve-or-reject brief", () => {
+test("#105: the /ask-teammate skill asks for what it does on an approve-or-reject brief, and no why", () => {
   const skill = readFileSync(join(dirname(mcpMjs), "..", "skills", "ask-teammate", "SKILL.md"), "utf8");
-  assert.match(skill, /approve-or-reject brief \(no options\), also set does .* and why/);
+  assert.match(skill, /approve-or-reject brief \(no options\), also set does \(/);
+  assert.doesNotMatch(skill, /\bwhy \(/);
 });
 
 test("#88: the /ask-teammate skill checks for the word the reply starts with, and never for \"Sent\"", () => {
@@ -644,7 +619,6 @@ test("secrets in any field arrive as [REDACTED]; the home folder becomes ~", asy
       recommendation: "Rotate",
       recommendation_reason: `because ${key}`,
       why_you: `token=${key}`,
-      why: `blocked on ${key}`,
       affects: [`${homedir()}/fake-project/src/a.ts`],
       context: { goal: key, decisions_so_far: [{ what: key, by: key }], constraints: [key] },
       evidence: [{ title: key, body: `export API_KEY=${key}\nsee ${homedir()}/fake-project/.env` }],
@@ -679,7 +653,7 @@ test("input outside the schema is never sent", async () => {
   const mcp = startMcp();
   await mcp.call(
     "ask_teammate",
-    fullArgs({ extra: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
+    fullArgs({ extra: local, why: local, context: { goal: "Add sign-up", other: local }, evidence: [{ title: "t", body: "b", path: local }] }),
   );
   await mcp.close();
   assert.ok(!JSON.stringify(requests[0]).includes(local));
@@ -887,8 +861,6 @@ const BAD_INPUT = [
   ["undo that isn't easy or hard", { undo: "maybe" }, /undo/],
   ["blocking that isn't true or false", { blocking: "yes" }, /blocking/],
   ["an evidence body over 2,000 characters", { evidence: [{ title: "t", body: "b".repeat(2001) }] }, /evidence/],
-  ["a why over 500 characters (#105)", { why: "w".repeat(501) }, /why/],
-  ["a why that isn't text (#105)", { why: 42 }, /why/],
   ["options that aren't a list", { options: "One-step", recommendation: undefined }, /options/],
 ];
 for (const [name, extra, field] of BAD_INPUT) {
