@@ -47,6 +47,10 @@ export const TOOLS = [
           description: "Files or areas the decision touches. Give project files as their path (e.g. src/api/users.ts): Tap In attaches up to 5 of them, redacted, so they can open them.",
         },
         undo: { type: "string", enum: ["easy", "hard"], description: "How hard it is to undo." },
+        does: {
+          type: "string",
+          description: "What saying yes does, and whether it can be undone, in a sentence or two (at most 2,000 characters). Fill it for an approve-or-reject brief (no options).",
+        },
         context: {
           type: "object",
           description: "Only what the decision needs.",
@@ -81,6 +85,23 @@ export const TOOLS = [
       type: "object",
       properties: { prompt: { type: "string", enum: ["always", "start"] } },
       required: ["prompt"],
+    },
+  },
+  {
+    name: "set_context",
+    description:
+      "Keep the context viewers of this shared session see with your questions and briefs: the task's goal, the decisions made so far (and by whom), and the constraints. Call it when one of them changes; each call replaces the last, and an empty call clears it. Briefs with their own context keep theirs. Local until the session is shared. Never include secrets.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        goal: { type: "string", description: "The task's goal (at most 500 characters)." },
+        decisions_so_far: {
+          type: "array",
+          maxItems: 10,
+          items: { type: "object", properties: { what: { type: "string" }, by: { type: "string" } }, required: ["what"] },
+        },
+        constraints: { type: "array", maxItems: 10, items: { type: "string" } },
+      },
     },
   },
 ];
@@ -228,6 +249,9 @@ function check(args, clean) {
     if (constraints?.length) c.constraints = constraints;
     if (Object.keys(c).length) brief.context = c;
   }
+  // #100, Stage 7: what saying yes does (an approve-or-reject brief's "What it does").
+  const does = text("does", a.does, 2000);
+  if (does !== undefined) brief.does = does;
   const evidence = list("evidence", a.evidence, 5, (e, path) => {
     const item = object(path, e) ?? {};
     const title = text(`${path}.title`, item.title, 200);
@@ -251,6 +275,22 @@ function check(args, clean) {
   if (recommendation !== undefined) fields.recommendation = recommendation;
   if (recommendationReason !== undefined) fields.recommendation_reason = recommendationReason;
   return { fields };
+}
+
+/**
+ * #100, Stage 7: set_context's arguments, checked and redacted exactly as a
+ * brief's `context` is (the same limits), so they can go with a question or
+ * a brief. An empty context clears it. If the redactor throws, nothing is
+ * returned to keep (fail closed).
+ * @param {unknown} args
+ * @param {(text: string) => string} clean the redactor
+ * @returns {{ context: Record<string, unknown> } | { problems: string[] }}
+ */
+export function prepareContext(args, clean) {
+  const prepared = prepareAsk({ question: "context", context: isObject(args) ? args : {} }, clean);
+  if (!("fields" in prepared)) return { problems: prepared.problems.map((p) => p.replace(/^context\./, "")) };
+  const context = prepared.fields.brief.context;
+  return { context: isObject(context) ? context : {} };
 }
 
 // ---------------------------------------------------------------------------

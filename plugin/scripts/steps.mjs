@@ -20,7 +20,7 @@
 import { homedir } from "node:os";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { head, knownValues, redact, redactLines } from "./redact.mjs";
-import { ASK_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
+import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, readDeviceKey } from "./share.mjs";
 import { cut, cutBlock, str } from "./text.mjs";
 
 // The text helpers live in text.mjs (#59), re-exported for this file's callers.
@@ -216,6 +216,9 @@ function toolSummary(tool, input, cwd, clean) {
       return "Writing a decision brief";
     case SET_PROMPT_TOOL:
       return "Changing when Tap In asks the host";
+    // #100, Stage 7: not the context itself; questions and briefs carry it.
+    case SET_CONTEXT_TOOL:
+      return "Updating the context for viewers";
   }
   const mcp = /^mcp__(.+)__([^_].*)$/.exec(tool);
   if (mcp) return `Using \`${cut(mcp[2] ?? "", 60)}\` (\`${cut(mcp[1] ?? "", 60)}\`)`;

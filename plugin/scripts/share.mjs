@@ -40,6 +40,8 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 /** The plugin's MCP tools, as hooks see them (server "tapin", #8). */
 export const ASK_TOOL = "mcp__plugin_tap-in_tapin__ask_teammate";
 export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
+/** #100, Stage 7: the context Claude keeps for viewers' questions and briefs. */
+export const SET_CONTEXT_TOOL = "mcp__plugin_tap-in_tapin__set_context";
 
 /**
  * What's stored while a session is shared. `stop_pending` means sharing was
@@ -252,6 +254,13 @@ export function viewersCan() {
 export const DESCRIBE_COMMANDS =
   "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone: viewers see it when they're asked to approve the command.";
 
+/**
+ * #100, Stage 7 (Ali, Dec 12): for Claude only, beside DESCRIBE_COMMANDS: keep
+ * the context viewers see with Claude's questions and briefs up to date.
+ */
+export const KEEP_CONTEXT =
+  "While this session is shared through Tap In, call set_context with the task's goal, the decisions made so far and the constraints whenever one of them changes: viewers see it with your questions and briefs. Never include secrets.";
+
 /** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
 export function sharedWhat() {
   const files = shareFiles()
@@ -407,6 +416,34 @@ export const readCall = (/** @type {unknown} */ toolUseId) => calls.read(toolUse
 /** @returns {boolean} whether it was written */
 export const writeCall = (/** @type {unknown} */ toolUseId, /** @type {CallRecord} */ record) => calls.write(toolUseId, record);
 export const deleteCall = (/** @type {unknown} */ toolUseId) => calls.remove(toolUseId);
+
+// ---------------------------------------------------------------------------
+// The context Claude keeps for viewers (#100, Stage 7)
+// ---------------------------------------------------------------------------
+
+/**
+ * set_context's latest context for a session (goal, decisions_so_far,
+ * constraints), redacted by the MCP server before it's kept. Local only:
+ * context/<session_id>.json (0600); sent only with the session's questions
+ * and briefs, while it's shared. Files over a day old are swept.
+ * @type {CallFiles<{ context: Record<string, unknown>, at: string }>}
+ */
+const contexts = callFiles("context");
+const CONTEXT_MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+/** The session's context, or null when Claude kept none (or cleared it). */
+export function readContext(/** @type {unknown} */ sessionId) {
+  const context = contexts.read(sessionId)?.context;
+  return context !== null && typeof context === "object" && !Array.isArray(context) && Object.keys(context).length > 0
+    ? /** @type {Record<string, unknown>} */ (context)
+    : null;
+}
+
+/** Keeps `context` as the session's (an empty one clears it). @returns {boolean} whether it was written */
+export function writeContext(/** @type {unknown} */ sessionId, /** @type {Record<string, unknown>} */ context) {
+  contexts.sweep(CONTEXT_MAX_AGE_MS);
+  return contexts.write(sessionId, { context, at: new Date().toISOString() });
+}
 
 /** Delete call files left by calls that never ran, and old command files. */
 export function sweepCalls() {

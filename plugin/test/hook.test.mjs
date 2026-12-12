@@ -12,7 +12,7 @@
 // never touched. All data is fake.
 import { after, afterEach, before, test } from "node:test";
 import { stepFor } from "../scripts/steps.mjs";
-import { DESCRIBE_COMMANDS } from "../scripts/share.mjs";
+import { DESCRIBE_COMMANDS, KEEP_CONTEXT } from "../scripts/share.mjs";
 import { unwrap } from "./blocks.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
@@ -452,7 +452,9 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   // #80: a short marker, not the link line (Ali's phone test, Dec 10); /tap-in:collaborate shows the link again.
   assert.equal(o.systemMessage, "● Tap In sharing · stop with /tap-in:stop-sharing");
   // #80: Claude gets one sentence: describe each Bash call's effect, for approval cards.
-  assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: DESCRIBE_COMMANDS });
+  // #100, Stage 7: and keep the context viewers see current.
+  assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}` });
+  assert.match(KEEP_CONTEXT, /call set_context/);
   assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
 });
@@ -924,6 +926,19 @@ test("shared: a file upload that never answers doesn't hold up the step or the d
   assert.match(r.stdout, /fake note while uploading/);
   assert.ok(r.ms < 7000, `took ${r.ms} ms`);
   assert.ok(requests.some((q) => q.body.action === "ack"));
+});
+
+test("#100, Stage 7: set_context's PreToolUse records its session for the MCP server, prompts nobody, sends nothing", async () => {
+  freshHome();
+  const tool = "mcp__plugin_tap-in_tapin__set_context";
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: tool, tool_input: { goal: "fake goal" }, tool_use_id: "toolu_ctx_1" }));
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+  assert.equal(JSON.parse(readFileSync(join(home, "calls", "toolu_ctx_1.json"), "utf8")).session_id, SESSION);
+  seedShare(SESSION);
+  await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: tool, tool_input: { goal: "fake goal" }, tool_use_id: "toolu_ctx_2" }));
+  assert.equal(requests.at(-1)?.body.summary, "Updating the context for viewers");
+  assert.equal(JSON.stringify(requests).includes("fake goal"), false, "the context itself goes only with questions and briefs");
 });
 
 test("shared, server never answers: an event gives up in about 3 s, exits 0", async () => {
@@ -1773,7 +1788,7 @@ test("the host's prompt delivers too: the answer block instead of the marker, pl
   );
   assert.equal(o.hookSpecificOutput.hookEventName, "UserPromptSubmit");
   assert.match(o.hookSpecificOutput.additionalContext, /Two-step/);
-  assert.ok(o.hookSpecificOutput.additionalContext.endsWith(`\n\n${DESCRIBE_COMMANDS}`), "after the answer (#80)");
+  assert.ok(o.hookSpecificOutput.additionalContext.endsWith(`\n\n${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`), "after the answer (#80, #100)");
 });
 
 test("approve and reject are spelled out: with options, approve means Claude's recommendation", async () => {

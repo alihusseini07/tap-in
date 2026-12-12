@@ -69,6 +69,8 @@
 
 import {
   ASK_TOOL,
+  KEEP_CONTEXT,
+  SET_CONTEXT_TOOL,
   SET_PROMPT_TOOL,
   UUID,
   askPrompt,
@@ -353,6 +355,8 @@ function askHost(/** @type {string} */ reason) {
  * - ask_teammate, PostToolUse: show the host the brief link (and the share
  *   link, if the call started sharing), then forget the call.
  * - set_ask_prompt, PreToolUse: loosening the setting needs the host's OK.
+ * - set_context (#100, Stage 7), PreToolUse: record the call's session for
+ *   the MCP server, as for ask_teammate. Nothing is sent.
  * @param {string} sessionId
  * @param {string} name
  * @param {Record<string, unknown>} event
@@ -363,6 +367,13 @@ function tapInTool(sessionId, name, event) {
   if (event.tool_name === SET_PROMPT_TOOL) {
     if (name !== "PreToolUse" || input.prompt !== "start") return null;
     return askHost("Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.");
+  }
+  if (event.tool_name === SET_CONTEXT_TOOL) {
+    if (name === "PreToolUse") {
+      sweepCalls();
+      writeCall(event.tool_use_id, { session_id: sessionId });
+    } else deleteCall(event.tool_use_id);
+    return null;
   }
   if (event.tool_name !== ASK_TOOL) return null;
 
@@ -704,6 +715,8 @@ async function eventOutput(sessionId, name, event) {
   if (hostPrompt && lines.length === 0) lines.push(SHARING_MARKER);
   // #80: so a Bash call's description says what it changes, for approval cards.
   if (hostPrompt) context.push(DESCRIBE_COMMANDS);
+  // #100, Stage 7: so viewers see the task's context with Claude's questions and briefs.
+  if (hostPrompt) context.push(KEEP_CONTEXT);
 
   /** @type {{ systemMessage?: string, hookSpecificOutput?: object }} */
   const output = {};

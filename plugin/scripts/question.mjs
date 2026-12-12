@@ -25,7 +25,7 @@
 // terminal. Answers are mapped back by position to Claude's own text: the
 // page's labels are never sent to Claude as the answer.
 
-import { callFiles, post } from "./share.mjs";
+import { callFiles, post, readContext } from "./share.mjs";
 import { cut, str, textCleaner } from "./steps.mjs";
 import { answeredBlock, viewerName, viewerText } from "./answers.mjs";
 import { findCall } from "./gate.mjs";
@@ -84,6 +84,7 @@ export function questionsFor(event, cleaner = textCleaner) {
     const qs = originals(obj(event.tool_input));
     if (qs.length < 1 || qs.length > 4) return null;
     const clean = cleaner(typeof event.cwd === "string" ? event.cwd : null);
+    const context = readContext(event.session_id);
     const line = (/** @type {string} */ text) => clean(text).replace(/\s+/g, " ").trim();
     /** @type {Record<string, unknown>[]} */
     const questions = [];
@@ -117,7 +118,8 @@ export function questionsFor(event, cleaner = textCleaner) {
         question,
         options: sent,
         multi_select: q.multiSelect === true,
-        brief: shownHeader ? { header: shownHeader } : {},
+        // #100, Stage 7: the context Claude keeps (set_context), already redacted.
+        brief: { ...(shownHeader ? { header: shownHeader } : {}), ...(context ? { context } : {}) },
       });
       labels.push(shown);
     }

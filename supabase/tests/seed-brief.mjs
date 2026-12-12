@@ -104,7 +104,13 @@ const DECISIONS = {
     options: [],
     recommendation: "approve",
     recommendation_reason: "It only adds a table; nothing existing changes.",
-    brief: { why_you: "You approve changes to shared staging.", affects: ["staging database"], undo: "hard" },
+    brief: {
+      why_you: "You approve changes to shared staging.",
+      affects: ["staging database"],
+      undo: "hard",
+      // #100, Stage 7: an approve-or-reject brief's "What it does".
+      does: "Adds the fake profiles table to the shared staging database; dropping the table undoes it, but anyone using staging sees it at once.",
+    },
     blocking: true,
   },
 };
@@ -826,6 +832,13 @@ async function answerApproval(server, answer, note) {
   console.log(`${answer === "approve" ? "Approved" : "Denied"} "${waiting.question}" as Noor.`);
 }
 
+/** #100, Stage 7: the context set_context keeps, as Claude's questions carry it. Fake. */
+const QUESTION_CONTEXT = {
+  goal: "Add email sign-up to the fake demo app, with a display name and avatar.",
+  decisions_so_far: [{ what: "Two-step form", by: "Jordan" }, { what: "Avatars as a URL for now", by: "Sam" }],
+  constraints: ["Use the existing auth library", "Ship by Friday"],
+};
+
 /** One of Claude's questions on the page (#17), part `part` of the call `callId`, open for the plugin's 5 minutes. */
 function questionRow(sessionId, callId, part, created, question, header, options, extra = {}) {
   return waitedRow(sessionId, "question", 300_000, created, question, {
@@ -833,7 +846,8 @@ function questionRow(sessionId, callId, part, created, question, header, options
     part,
     options,
     multi_select: false,
-    brief: { header },
+    // #100, Stage 7: the context Claude keeps with set_context.
+    brief: { header, context: QUESTION_CONTEXT },
     picks: null,
     ...extra,
   });
