@@ -43,7 +43,14 @@ test('commands show what to type, with their fields outlined', () => {
 
 test('only commands to run as they are have Copy (Ali, Dec 12); made-up examples are shown without it', () => {
   show()
-  expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(5)
+  // Each Copy is named for its command, so a screen reader can tell them apart (the review).
+  expect(screen.getAllByRole('button', { name: /^Copy / }).map((b) => b.getAttribute('aria-label'))).toEqual([
+    'Copy claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in',
+    'Copy /tap-in:connect',
+    'Copy /tap-in:collaborate',
+    'Copy /tap-in:stop-sharing',
+    'Copy /tap-in:ask-teammate',
+  ])
   expect(screen.getByText('/tap-in:collaborate Noor')).toBeTruthy()
 })
 
@@ -59,7 +66,10 @@ test('a field in a command line jumps to what it means (Ali, Dec 12)', () => {
   show()
   const who = screen.getAllByRole('link', { name: /^<who>\s*\(what it means\)$/ })[0]!
   fireEvent.click(who)
+  // A real link to the explanation, so a middle-click or a new tab lands there too.
+  expect(who.getAttribute('href')).toMatch(/^#.+-field-who$/)
   const row = document.activeElement as HTMLElement
+  expect(`#${row.id}`).toBe(who.getAttribute('href'))
   expect(row.textContent).toContain('<who>')
   expect(row.textContent).toContain('a teammate’s name')
 })

@@ -22,11 +22,13 @@ const MORE = [
 /**
  * A button in the bar (Ali, Dec 12): a Pool outline on hover, and the current
  * page in a stronger Pool fill, so it's plain which one you're on; its text
- * keeps the usual colour.
+ * keeps the usual colour, in semibold (a cue that isn't colour, the review).
  */
 const barItem = (current: boolean) =>
-  `flex min-h-10 items-center gap-1 rounded-control border px-3 text-sm font-medium transition-colors duration-150 ${
-    current ? 'border-brand-border bg-brand-selection text-foreground' : 'border-transparent text-muted hover:border-brand-border hover:text-foreground'
+  `flex min-h-10 items-center gap-1 rounded-control border px-3 text-sm transition-colors duration-150 ${
+    current
+      ? 'border-brand-border bg-brand-selection font-semibold text-foreground'
+      : 'border-transparent font-medium text-muted hover:border-brand-border hover:text-foreground'
   }`
 
 /**

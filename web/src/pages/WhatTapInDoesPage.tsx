@@ -16,7 +16,7 @@ export default function WhatTapInDoesPage() {
   return <SignedInAware>{(signedIn) => <Page nav={signedIn} />}</SignedInAware>
 }
 
-function Page({ nav }: { nav: boolean }) {
+function Page({ nav }: { nav: boolean | null }) {
   return (
     <Layout title="What Tap In does" nav={nav}>
       <p className="text-muted">

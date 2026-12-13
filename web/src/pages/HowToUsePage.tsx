@@ -24,7 +24,7 @@ const field = 'rounded-md border border-brand-border px-1 font-mono text-brand-t
 /** A command or an example, as you'd type it. */
 const commandBlock = 'rounded-control bg-fill px-3 py-2 font-mono text-base break-words'
 
-function Page({ nav }: { nav: boolean }): ReactNode {
+function Page({ nav }: { nav: boolean | null }): ReactNode {
   const ids = SECTIONS.map((s) => s.id)
   const [active, setActive] = useActiveSection(ids)
 
@@ -138,7 +138,17 @@ function Legend() {
  * A command line with its fields outlined: `/tap-in:collaborate [<who>]`. A
  * field that's explained below is a link to its explanation (Ali, Dec 12).
  */
-function Usage({ text, explained, onField }: { text: string; explained: string[]; onField: (name: string, event: MouseEvent) => void }) {
+function Usage({
+  text,
+  explained,
+  hrefFor,
+  onField,
+}: {
+  text: string
+  explained: string[]
+  hrefFor: (name: string) => string
+  onField: (name: string, event: MouseEvent) => void
+}) {
   return (
     <code translate="no" className={`${commandBlock} inline-block text-sm`}>
       {text.split(/(<[^>]+>)/).map((part, i) =>
@@ -147,7 +157,7 @@ function Usage({ text, explained, onField }: { text: string; explained: string[]
         ) : explained.includes(part) ? (
           <a
             key={i}
-            href="#"
+            href={hrefFor(part)}
             onClick={(event) => onField(part, event)}
             className={`${field} transition-colors duration-150 hover:bg-brand-soft`}
           >
@@ -196,7 +206,12 @@ function EntryItem({ entry }: { entry: Entry }) {
         </h3>
         {usage && (
           <p>
-            <Usage text={usage} explained={(entry.fields ?? []).map((f) => f.name)} onField={showField} />
+            <Usage
+              text={usage}
+              explained={(entry.fields ?? []).map((f) => f.name)}
+              hrefFor={(name) => `#${fieldId(name)}`}
+              onField={showField}
+            />
           </p>
         )}
       </div>
@@ -228,19 +243,21 @@ function EntryItem({ entry }: { entry: Entry }) {
       )}
       {/* Run as it is: with Copy. */}
       {entry.copy?.map((command) => (
-        <CommandBox key={command} command={command} copiedMessage={`Copied: ${command}`} />
+        <CommandBox key={command} command={command} copiedMessage={`Copied: ${command}`} copyName={`Copy ${command}`} />
       ))}
       {/* Made-up names, roles or codes: shown, not copied (Ali, Dec 12). */}
       {examples.length > 0 && (
         <div className="space-y-2">
           <p className="text-sm font-medium text-muted">{examples.length === 1 ? 'For example' : 'For example, any of'}</p>
-          {examples.map((example) => (
-            <p key={example}>
-              <code translate="no" className={`${commandBlock} block`}>
-                {example}
-              </code>
-            </p>
-          ))}
+          <ul className="space-y-2">
+            {examples.map((example) => (
+              <li key={example}>
+                <code translate="no" className={`${commandBlock} block`}>
+                  {example}
+                </code>
+              </li>
+            ))}
+          </ul>
         </div>
       )}
       {entry.notes && (
