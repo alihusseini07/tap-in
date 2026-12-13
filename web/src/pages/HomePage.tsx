@@ -3,13 +3,15 @@ import { Link } from 'react-router'
 import type { Database } from '../lib/database.types.ts'
 import { getSupabase } from '../lib/supabase.ts'
 import { useAccount } from '../lib/useAccount.ts'
-import SentToYou from './home/SentToYou.tsx'
+import Dashboard from './home/Dashboard.tsx'
+import Invitations from './home/Invitations.tsx'
 import { secondaryButton } from './home/styles.ts'
 import Landing from './landing/Landing.tsx'
 import Layout from './Layout.tsx'
 
 // The home page. Signed out, what Tap In is (#91, landing/).
-// Signed in, team invites and what teammates sent you (#84), until #60 makes it the dashboard.
+// Signed in, the dashboard (#60): team invites (#84), what needs you, and your
+// live sessions with who's watching, kept live.
 export default function HomePage() {
   const client = getSupabase()
   if ('missing' in client) return <Landing showSignIn={false} />
@@ -29,7 +31,7 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
     return (
       <Layout title="Home">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-pretty text-muted">Team invites, and what teammates sent you while they're sharing.</p>
+          <p className="text-pretty text-muted">What needs you, and the live sessions you're in, as they happen.</p>
           <div className="flex gap-2">
             <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
               Teams
@@ -39,8 +41,9 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
             </Link>
           </div>
         </div>
-        <div className="pt-4">
-          <SentToYou client={client} />
+        <div className="space-y-10 pt-4">
+          <Invitations client={client} />
+          <Dashboard client={client} />
         </div>
       </Layout>
     )
