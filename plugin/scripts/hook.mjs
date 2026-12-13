@@ -501,7 +501,7 @@ function tapInTool(sessionId, name, event) {
       return askHost(
         named
           ? `Tap In: send a brief to ${named}?\n• It shows on their Tap In pages, and their browser can notify them.${withNote}`
-          : `Tap In: make a brief for ${who}?\n• Nobody is notified: you pass its link on.${withNote}`,
+          : `Tap In: make a brief for ${who}?\n• It goes to nobody: you pass its link on. Anyone watching may get a notification.${withNote}`,
       );
     }
     return null;
@@ -527,11 +527,12 @@ function tapInTool(sessionId, name, event) {
         ]),
       );
     } else {
-      // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
-      // Only a brief sent to someone the host named can notify them (#121).
+      // Ready, not sent: Tap In sends it to nobody; the host passes it on (#88).
+      // #121: anyone already watching may get a desktop notification, but a
+      // share this brief just started has nobody watching yet.
       // #80: a blue block, something for the host to do.
       const who = typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate";
-      lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim("Nobody is notified: you pass it on.")]]));
+      lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim(sessionUrl ? "Nobody is notified: you pass it on." : "It goes to nobody: you pass it on. Anyone watching may get a notification.")]]));
     }
     return { systemMessage: lines.join("\n") };
   }

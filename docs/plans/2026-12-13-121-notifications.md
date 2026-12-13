@@ -185,6 +185,12 @@ Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
   - `docs/status.md` said `/account`; it's `/settings`;
   - this plan said `TERMS_VERSION` stays 6 (it's 7 on `main`), named `newNotifications`, and still asked about the nudge.
 - **Ali's call:** "Nobody is notified" for a brief with no recipient. Item 1's "briefs that need you" includes a new brief in a session you joined, so watchers who turned notifications on are notified.
+- **Ali's call, decided (Dec 13): reword.**
+  - A brief with no recipient in a session that's already shared now says "It goes to nobody: you pass it on. Anyone watching may get a notification." That covers the always-ask prompt and the "Brief ready" block.
+  - Where the brief starts sharing, nobody is watching yet, so the prompt and block keep "Nobody is notified".
+  - `ask_teammate`'s description and result say Tap In "sends it to nobody", the Agree page says so for a new brief, and CLAUDE.md gains a sub-bullet. No `TERMS_VERSION` bump: nothing new leaves the laptop.
+  - "Goes to", not "sent to": `NOT_SENT_TO` in `hook.test.mjs` keeps briefs from claiming they were sent (#88).
+  - Plugin 481, web 553, lint and typecheck clean.
 - **Not acted on:** `notifications.test.ts` is 433 lines, a test file just over the ~400 guideline.
 
 

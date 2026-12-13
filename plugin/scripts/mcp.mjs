@@ -175,7 +175,7 @@ async function askTeammate(args, toolUseId) {
     : [
         to
           ? `Brief ready, but Tap In couldn't send it to the teammate the host named; the host passes the brief link on. ${after}`
-          : `Brief ready for ${who}. Tap In notifies nobody: the host passes the brief link on. ${after}`,
+          : `Brief ready for ${who}. Tap In sends it to nobody: the host passes the brief link on. ${after}`,
         `Give the host this brief link to pass on: ${briefUrl}`,
       ];
   if (started) {

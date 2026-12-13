@@ -1586,7 +1586,7 @@ test("ask_teammate PreToolUse, shared, ask_prompt always: forces the prompt for 
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
-  assert.equal(o.hookSpecificOutput.permissionDecisionReason, "Tap In: make a brief for Maya (designer)?\n• Nobody is notified: you pass its link on.");
+  assert.equal(o.hookSpecificOutput.permissionDecisionReason, "Tap In: make a brief for Maya (designer)?\n• It goes to nobody: you pass its link on. Anyone watching may get a notification.");
   assert.equal(requests.length, 1, "the step is still sent");
 });
 
@@ -1636,7 +1636,7 @@ test("ask_teammate PostToolUse: shows the host the brief link, then deletes the 
     "",
     "▌ Brief ready for Maya (designer)",
     `▌ Send them this link: ${BRIEF_URL}`,
-    "▌ Nobody is notified: you pass it on.",
+    "▌ It goes to nobody: you pass it on. Anyone watching may get a notification.",
   ]);
   assert.doesNotMatch(out(r.stdout).systemMessage, NOT_SENT_TO);
   assert.equal(existsSync(callFile(ASK_ID)), false);
@@ -1842,7 +1842,7 @@ test("the forced prompt says the note goes with the brief, only when there is on
   writeSettings({ ask_prompt: "always" });
   await runHook("UserPromptSubmit", askCommand());
   const always = out((await runHook("PreToolUse", askEvent("PreToolUse"))).stdout).hookSpecificOutput;
-  assert.match(always.permissionDecisionReason, /make a brief for Maya \(designer\)\?\n• Nobody is notified: you pass its link on\.\n• Your note goes with it\.$/);
+  assert.match(always.permissionDecisionReason, /make a brief for Maya \(designer\)\?\n• It goes to nobody: you pass its link on\. Anyone watching may get a notification\.\n• Your note goes with it\.$/);
 });
 
 test("command files over a day old are swept at the next ask_teammate PreToolUse", async () => {
@@ -2060,7 +2060,7 @@ test("ask_teammate's own PostToolUse keeps its brief line next to an answer", as
       "",
       "▌ Brief ready for Maya (designer)",
       `▌ Send them this link: ${BRIEF_URL}`,
-      "▌ Nobody is notified: you pass it on.",
+      "▌ It goes to nobody: you pass it on. Anyone watching may get a notification.",
     ],
     ...answerLines("Two-step"),
   ]);
