@@ -355,6 +355,16 @@ test("#100: the project files the brief affects go with it, redacted, in `files`
   await off.close();
   assert.equal(requests[0]?.action, "ask");
   assert.equal("files" in (requests[0] ?? {}), false);
+
+  // #117: the account's settings (kept with the share) turn them off too.
+  requests = [];
+  seedShare(SESSION, { account: { files_off: true, wake_off: false, ask_every_brief: false, gated_default: false, gated_extra: [] } });
+  seedCall(SESSION);
+  const account = startMcp();
+  await account.call("ask_teammate", args);
+  await account.close();
+  assert.equal(requests[0]?.action, "ask");
+  assert.equal("files" in (requests[0] ?? {}), false);
 });
 
 // ---------------------------------------------------------------------------

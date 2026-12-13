@@ -114,6 +114,9 @@ let ackHangs = false;
 let fileHangs = false;
 /** #107: how long an `event` waits before its answer (ms). */
 let eventDelayMs = 0;
+/** #117: added to `start`'s reply, e.g. a linked host and their settings. */
+/** @type {Record<string, unknown>} */
+let startExtra = {};
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -137,7 +140,7 @@ const server = createServer((req, res) => {
     }
     const reply =
       body.action === "start"
-        ? { url: FAKE_URL, reused: false }
+        ? { url: FAKE_URL, reused: false, ...startExtra }
         : body.action === "stop"
           ? { links_revoked: 1 }
           : body.action === "ack"
@@ -175,6 +178,7 @@ afterEach(() => {
   ackHangs = false;
   fileHangs = false;
   eventDelayMs = 0;
+  startExtra = {};
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
 });
@@ -983,6 +987,73 @@ test("shared: share_files=off, or a .env file, sends the step only", async () =>
   await runHook("PostToolUse", edit(".env"));
   assert.deepEqual(requests.map((q) => q.body.action), ["event", "event"]);
   assert.equal(JSON.stringify(requests).includes("NAME=two"), false);
+});
+
+// ---------------------------------------------------------------------------
+// #117: Claude Code settings from the Settings page
+// ---------------------------------------------------------------------------
+
+/** #117: a linked Claude Code, whose account's settings come with `start`. */
+function linkedWith(/** @type {Record<string, unknown>} */ settings) {
+  writeFileSync(join(home, "device.json"), JSON.stringify({ key: "k".repeat(43), created_at: "2026-12-13T00:00:00.000Z" }));
+  startExtra = {
+    linked: true,
+    host_name: "Ali (fake)",
+    settings: { files_off: false, wake_off: false, ask_every_brief: false, gated_default: false, gated_extra: [], ...settings },
+  };
+}
+
+test("#117: start keeps the account's settings with the share, and the host is told what they changed", async () => {
+  freshHome();
+  linkedWith({ files_off: true, gated_extra: ["fly deploy"] });
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.deepEqual(readShareFile(SESSION).account, {
+    files_off: true,
+    wake_off: false,
+    ask_every_brief: false,
+    gated_default: false,
+    gated_extra: ["fly deploy"],
+  });
+  const message = unwrap(out(r.stdout).systemMessage);
+  assert.equal(message.includes("files Claude changes"), false, "the sharing message follows the account");
+  assert.match(message, /From your Tap In settings: no file contents; 1 more command asks first\./);
+  assert.equal(out(r.stdout).hookSpecificOutput.additionalContext.includes("From your Tap In settings"), false, "the account line is the host's");
+});
+
+test("#117: an unlinked start keeps no account settings, even if the reply has some", async () => {
+  freshHome();
+  startExtra = { settings: { files_off: true, wake_off: true, ask_every_brief: true, gated_default: true, gated_extra: [] } };
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.equal("account" in readShareFile(SESSION), false);
+});
+
+test("#117: the account's files_off sends the step only, with Claude Code's share_files on", async () => {
+  freshHome();
+  linkedWith({ files_off: true });
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  requests = [];
+  const { edit } = editedProject();
+  await runHook("PostToolUse", edit("src/app.ts"));
+  assert.deepEqual(requests.map((q) => q.body.action), ["event"]);
+});
+
+test("#117: the account's extra command asks the host, even with gated_commands none", async () => {
+  freshHome();
+  seedShare(SESSION, { account: { files_off: false, wake_off: false, ask_every_brief: false, gated_default: false, gated_extra: ["fly deploy"] } });
+  const event = sampleEvent("PreToolUse", { tool_name: "Bash", tool_input: { command: "fly deploy --app fake", description: "Deploy" }, tool_use_id: "toolu_117" });
+  const r = await runHook("PreToolUse", event, { env: { CLAUDE_PLUGIN_OPTION_GATED_COMMANDS: "none" } });
+  assert.equal(out(r.stdout).hookSpecificOutput.permissionDecision, "ask");
+  assert.match(out(r.stdout).hookSpecificOutput.permissionDecisionReason, /`fly deploy`/);
+});
+
+test("#117: the account's ask_every_brief asks before a brief in a shared session", async () => {
+  freshHome();
+  seedShare(SESSION, { account: { files_off: false, wake_off: false, ask_every_brief: true, gated_default: false, gated_extra: [] } });
+  const r = await runHook(
+    "PreToolUse",
+    sampleEvent("PreToolUse", { tool_name: "mcp__plugin_tap-in_tapin__ask_teammate", tool_use_id: "toolu_117b", tool_input: { question: "Fake?" } }),
+  );
+  assert.equal(out(r.stdout).hookSpecificOutput.permissionDecision, "ask");
 });
 
 test("shared: a file upload that never answers doesn't hold up the step or the delivery", async () => {

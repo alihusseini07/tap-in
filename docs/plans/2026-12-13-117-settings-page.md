@@ -171,6 +171,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 2: The plugin — merging and reading the account's values
 
+**Done (Dec 13).**
+- `npm test -w plugin`: 479 pass, including the new `settings.test.mjs` (the merge rules, the reply's checks, the host's line) and #117 tests in `hook`, `listen` and `mcp`. Five of the six new hook and listen tests fail against the committed scripts; the sixth (an unlinked start) passed before too.
+- `npm run typecheck -w plugin` and `npm run validate:plugin` pass.
+- Node 20 isn't installed here, so CI's `plugin-node20` job covers it.
+- **Real runs on the local stack** (`claude -p --model haiku`, stream-json input, so `/tap-in:collaborate` and an Edit share one session; a scratch `TAP_IN_HOME` and project):
+  - **linked, account `files-off`:** shared "as Ali (fake)" with "From your Tap In settings: no file contents.", the Edit step sent (+1 −1), and no `files` row;
+  - **linked, account all off:** one `files` row, and no account line;
+  - **unlinked, `CLAUDE_PLUGIN_OPTION_SHARE_FILES=off`:** no `files` row, as before.
+- **Deviation:** `whyAsked` is unchanged. An extra command from the account reads "It’s on Tap In’s list (matched …)", the same as one in the host's own `gated_commands` today, so a new wording would have split two cases the host sees as one.
+- The readers take the session (`shareFiles(sessionId)`, `wakeOnNotes(sessionId)`, `askPrompt(sessionId)`), built on pure `filesOn`, `wakesOn` and `askPromptFor`. `sharedWhat` and `viewersCan` take the account.
+
 - **Goal:** a linked host's share follows the stricter of the account and `/plugin`.
 - **Changes:** `share.mjs` (`accountSettingsFrom`, `Share.account`, the readers, the sharing message's line), `gate.mjs`, `listen.mjs`, `hook.mjs`, `mcp.mjs`; tests in `plugin/test/`.
 - **Verify:**

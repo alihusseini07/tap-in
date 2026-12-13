@@ -40,6 +40,7 @@ import {
   DESCRIBE_COMMANDS,
   KEEP_CONTEXT,
   UUID,
+  accountOf,
   deleteCall,
   forWhom,
   httpUrl,
@@ -134,7 +135,7 @@ async function askTeammate(args, toolUseId) {
   const deviceKey = to ? readDeviceKey() : null;
   // #100: the affected files' current text, from Claude's raw `affects`
   // (each item is checked against the project, then redacted).
-  const files = shareFiles() && isObject(args) ? briefFiles(args.affects, projectDir) : [];
+  const files = shareFiles(sessionId) && isObject(args) ? briefFiles(args.affects, projectDir) : [];
   const reply = await post(
     {
       action: "ask",
@@ -179,7 +180,7 @@ async function askTeammate(args, toolUseId) {
       ];
   if (started) {
     lines.push(
-      `Tap In started sharing this session for the brief: ${started}. Tell the host that ${sharedWhat().replace("Claude's replies", "your replies")} are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
+      `Tap In started sharing this session for the brief: ${started}. Tell the host that ${sharedWhat(accountOf(sessionId)).replace("Claude's replies", "your replies")} are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
       // #80: so Claude describes Bash calls from now on. #107: once per share,
       // so the host's next prompt doesn't repeat them.
       DESCRIBE_COMMANDS,

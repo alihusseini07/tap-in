@@ -475,6 +475,9 @@ function tapInTool(sessionId, name, event) {
     const named = host?.to ? teammateLabel(host.to) : null;
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
+      // #117: from Claude Code's own settings only, since the account's come
+      // with `start`. They can only make sharing send less, so this never
+      // says less than what's sent.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
         [
@@ -488,7 +491,7 @@ function tapInTool(sessionId, name, event) {
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
-    if (askPrompt() === "always") {
+    if (askPrompt(sessionId) === "always") {
       return askHost(
         named
           ? `Tap In: send a brief to ${named}?\n• It shows on their Tap In pages.${withNote}`
@@ -792,7 +795,7 @@ async function eventOutput(sessionId, name, event) {
   // detached sender once the step is recorded (record_file needs its row), so
   // the upload never holds the hook up.
   const file =
-    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
+    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles(sessionId) ? fileChangeFor(sessionId, event) : null;
   if (file) detached.push({ body: file, timeoutMs: FILE_TIMEOUT_MS });
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 
