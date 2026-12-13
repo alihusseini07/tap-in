@@ -7,13 +7,13 @@
 -- Fake ids:
 --   users            ali 121a1 (account, host), noor 121a2 (account),
 --                    sam 121a3 (account, email not confirmed),
---                    viewer 121a4 (anonymous)
+--                    viewer 121a4 (anonymous), omar 121a5 (account)
 --   Claude sessions  fake-nt-a (Ali's)
 
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(30);
+select plan(32);
 
 select has_table('public', 'notification_settings', 'notification_settings exists');
 select has_function('public', 'set_notification_settings',
@@ -30,7 +30,10 @@ insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-0000000121a1', false),
   ('00000000-0000-4000-8000-0000000121a2', false),
   ('00000000-0000-4000-8000-0000000121a3', false),
-  ('00000000-0000-4000-8000-0000000121a4', true);
+  ('00000000-0000-4000-8000-0000000121a4', true),
+  ('00000000-0000-4000-8000-0000000121a5', false);
+update auth.users set email = 'fake-omar-121@example.com', email_confirmed_at = now()
+ where id = '00000000-0000-4000-8000-0000000121a5';
 update auth.users set email = 'fake-ali-121@example.com', email_confirmed_at = now()
  where id = '00000000-0000-4000-8000-0000000121a1';
 update auth.users set email = 'fake-noor-121@example.com', email_confirmed_at = now()
@@ -183,6 +186,21 @@ reset role;
 select pg_temp.hints_are('00000000-0000-4000-8000-0000000121a2', 2, 'a new brief hints an account that joined the session');
 select pg_temp.hints_are('00000000-0000-4000-8000-0000000121a1', 0, 'but not the host''s own account');
 select pg_temp.hints_are('00000000-0000-4000-8000-0000000121a4', 0, 'nor an anonymous viewer');
+
+-- #71: Omar joined too, then Ali sent the session's link to Noor alone, so it
+-- no longer opens for Omar. A new brief hints Noor, never Omar.
+select pg_temp.as_user('00000000-0000-4000-8000-0000000121a5');
+set local role authenticated;
+select public.join_session(current_setting('test.a')::json ->> 'token', 'Omar (fake)');
+reset role;
+insert into public.sends (recipient, sender, link_token)
+values ('00000000-0000-4000-8000-0000000121a2', '00000000-0000-4000-8000-0000000121a1',
+        current_setting('test.a')::json ->> 'token');
+set local role service_role;
+select public.create_decision('fake-nt-a', 'Fake: which font?');
+reset role;
+select pg_temp.hints_are('00000000-0000-4000-8000-0000000121a5', 0, 'a viewer a sent link no longer opens for is never hinted');
+select pg_temp.hints_are('00000000-0000-4000-8000-0000000121a2', 4, 'the recipient still is (the send hinted her too)');
 
 select * from finish();
 rollback;

@@ -193,11 +193,22 @@ Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
   - Plugin 481, web 553, lint and typecheck clean.
 - **Not acted on:** `notifications.test.ts` is 433 lines, a test file just over the ~400 guideline.
 
+**Pre-PR audit, round 2 (Dec 13).** All gates passed; nothing blocking.
+- **Fixed:**
+  - `hint_new_brief` now skips a viewer a sent link no longer opens for (#71's `link_open_to`). They got an empty hint and could read nothing, but it's cleaner. `notifications.test.sql` gains 2 tests (32), the new one failing before the fix; pgTAP 1039 passes.
+  - Wording leftovers:
+    - `/tap-in:collaborate <who>`'s "Sent to" block now says their browser can notify them;
+    - the `ask-teammate` skill and `mcp.mjs`'s comment say "sends it to nobody";
+    - `share_with`'s result lost a double "and";
+    - `docs/plan.md`'s two quotes and this plan's "Tests first" name are corrected.
+  - **Status order:** `docs/status.md`'s #121 line moved after #117's (the union merge had put it above).
+- **Results:** plugin 481, web 553, Realtime 74.
+
 
 ## Tests first
 
 - pgTAP (Stage 1) and the two Realtime checks, seen failing before the migration.
-- `notifications.test.ts` (Stage 2): the pure `newNotifications` cases, seen failing before the code.
+- `notifications.test.ts` (Stage 2): the pure `candidates` and `newNotices` cases, seen failing before the code.
 - The section's tests (Stage 3).
 - The done-when itself, in a real browser: no test can show a system notification.
 

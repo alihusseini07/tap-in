@@ -131,6 +131,8 @@ begin
             and s.status = 'live'
             and w.user_id is distinct from s.host_user
             and coalesce(u.is_anonymous, false) = false
+            -- #71: not someone a sent link no longer opens for.
+            and public.link_open_to(w.link_token, w.user_id)
        ) v;
   exception
     when others then null; -- a hint must never break the brief

@@ -279,7 +279,7 @@ async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
   return sent
     ? withHostLine(
         hookEventName,
-        `${message.host}\n${block(TONE.todo, `Sent to ${teammateLabel(to)}`, [`It's on their Tap In home page at ${origin}.`])}`,
+        `${message.host}\n${block(TONE.todo, `Sent to ${teammateLabel(to)}`, [`It's on their Tap In home page at ${origin}, and their browser can notify them.`])}`,
         `${message.claude}\nTap In also sent the link to the teammate the host named; it's in their Tap In list, and their browser can notify them.`,
       )
     : withHostLine(

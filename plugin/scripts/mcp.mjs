@@ -18,7 +18,8 @@
 //   (`may_start`). The hook can fail open, so the server checks;
 // - sends the brief to the Edge Function, and says "Brief ready" only when
 //   the server confirms the decision. Fields outside the schema are never
-//   sent. It never says the brief went to anyone, Tap In notifies nobody,
+//   sent. It never says the brief went to anyone, Tap In sends it to nobody (only
+//   people already watching may get a desktop notification, #121),
 //   and the host passes the link on (#88), except a brief the host sent to
 //   a teammate by name, once the server put it in their list (#84);
 // - in the host's /tap-in:ask-teammate turn (the call file says so, #11),
@@ -255,7 +256,7 @@ async function shareWithTool(toolUseId) {
   });
   if (open) return result("Done: anyone with this session's link can open it now, until the host stops sharing.");
   return started.sent === true
-    ? result("Done: Tap In sent the session to the teammate or team the host approved; it's on their Tap In pages, and their browser can notify them, and they can open the link.")
+    ? result("Done: Tap In sent the session to the teammate or team the host approved; it's on their Tap In pages, where they can open the link, and their browser can notify them.")
     : result("Not sent: Tap In couldn't send the session to them (they may have left the team, or this Claude Code was disconnected). Nothing changed. Tell the host.", true);
 }
 

@@ -263,7 +263,7 @@ test("/tap-in:collaborate Noor Khan: looks up with the device key only, then sha
   const host = out(r.stdout).systemMessage;
   assert.match(host, /Tap In is sharing this session as Ali \(fake\)/);
   assert.match(host, /Sent to Noor Khan, Designer \(Design\)/);
-  assert.match(host, /It's on their Tap In home page at http:\/\/localhost:5173\./);
+  assert.match(host, /It's on their Tap In home page at http:\/\/localhost:5173, and their browser can notify them\./);
   assert.match(forClaude(r.stdout), /sent the link to the teammate the host named/);
   assert.match(forClaude(r.stdout), new RegExp(SHARE_URL.replace(/[/.]/g, "\\$&")));
   noNames(forClaude(r.stdout));
