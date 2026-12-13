@@ -29,69 +29,76 @@ function Page({ nav }: { nav: boolean | null }): ReactNode {
   const [active, setActive] = useActiveSection(ids)
 
   return (
-    <Layout title="How to use Tap In" wide nav={nav} large>
-      <div className="grid grid-cols-1 gap-y-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
-        <nav aria-label="On this page" className="lg:sticky lg:top-24 lg:self-start lg:pr-8">
-          <p className="text-sm font-medium text-muted">On this page</p>
-          <ul className="mt-2 flex flex-wrap gap-2 lg:flex-col lg:gap-0.5">
-            {SECTIONS.map((section) => {
-              const here = section.id === active
-              return (
-                <li key={section.id}>
-                  <a
-                    href={`#${section.id}`}
-                    aria-current={here ? 'location' : undefined}
-                    onClick={() => setActive(section.id)}
-                    className={`flex min-h-9 items-center rounded-control border px-3 text-sm transition-colors duration-150 lg:border-0 lg:px-2.5 ${
-                      here
-                        ? 'border-brand-border bg-brand-soft font-medium text-brand-text'
-                        : 'border-border text-muted hover:bg-brand-soft/50 hover:text-foreground'
-                    }`}
-                  >
+    // Centred and wider, as Settings is (#87, Ali, Dec 13): the title, the
+    // list and the text as one block, the text filling its column. The page
+    // places its own <h1>, so it lines up with the block.
+    <Layout title="How to use Tap In" wide bare nav={nav}>
+      <div className="mx-auto w-full max-w-[76rem]">
+        <h1 className="text-2xl font-semibold text-balance break-words sm:text-3xl">How to use Tap In</h1>
+        <div className="mt-8 grid grid-cols-1 gap-y-8 lg:grid-cols-[13rem_minmax(0,1fr)]">
+          <nav aria-label="On this page" className="lg:sticky lg:top-24 lg:self-start lg:pr-8">
+            <p className="text-sm font-medium text-muted">On this page</p>
+            <ul className="mt-2 flex flex-wrap gap-2 lg:flex-col lg:gap-0.5">
+              {SECTIONS.map((section) => {
+                const here = section.id === active
+                return (
+                  <li key={section.id}>
+                    <a
+                      href={`#${section.id}`}
+                      aria-current={here ? 'location' : undefined}
+                      onClick={() => setActive(section.id)}
+                      className={`flex min-h-9 items-center rounded-control border px-3 text-sm transition-colors duration-150 lg:border-0 lg:px-2.5 ${
+                        here
+                          ? 'border-brand-border bg-brand-soft font-medium text-brand-text'
+                          : 'border-border text-muted hover:bg-brand-soft/50 hover:text-foreground'
+                      }`}
+                    >
+                      {section.title}
+                    </a>
+                  </li>
+                )
+              })}
+            </ul>
+          </nav>
+
+          {/* The rule between the list and the text (Ali, Dec 12). */}
+          <div className="min-w-0 space-y-12 lg:border-l lg:border-border lg:pl-12">
+            <div className="space-y-5">
+              {/* Prose keeps a readable line length; the entries below use the width. */}
+              <p className="max-w-[46rem] text-pretty text-muted">
+                Every command, what to type after it, and what teammates can do on the live page. For what Tap In sends, and
+                when, see{' '}
+                <Link to="/what-tap-in-does" className="font-medium text-brand-text underline">
+                  What Tap In does
+                </Link>
+                . New here?{' '}
+                <Link to="/welcome" className="font-medium text-brand-text underline">
+                  Set up Tap In
+                </Link>
+                .
+              </p>
+              <Legend />
+            </div>
+
+            {SECTIONS.map((section) => (
+              <section key={section.id} aria-labelledby={section.id} className="space-y-5">
+                <div className="space-y-1.5">
+                  {/* The "On this page" links land here, clear of the sticky top bar. */}
+                  <h2 id={section.id} className="scroll-mt-24 text-2xl font-semibold text-balance text-brand-text">
                     {section.title}
-                  </a>
-                </li>
-              )
-            })}
-          </ul>
-        </nav>
-
-        {/* The rule between the list and the text (Ali, Dec 12). */}
-        <div className="min-w-0 space-y-12 lg:border-l lg:border-border lg:pl-12">
-          <div className="max-w-[46rem] space-y-5">
-            <p className="text-pretty text-muted">
-              Every command, what to type after it, and what teammates can do on the live page. For what Tap In sends, and
-              when, see{' '}
-              <Link to="/what-tap-in-does" className="font-medium text-brand-text underline">
-                What Tap In does
-              </Link>
-              . New here?{' '}
-              <Link to="/welcome" className="font-medium text-brand-text underline">
-                Set up Tap In
-              </Link>
-              .
-            </p>
-            <Legend />
+                  </h2>
+                  <p className="max-w-[46rem] text-pretty text-muted">
+                    <Summary text={section.intro} wrap="words" />
+                  </p>
+                </div>
+                <ul className="divide-y divide-border border-y border-border">
+                  {section.entries.map((entry) => (
+                    <EntryItem key={entry.title} entry={entry} />
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
-
-          {SECTIONS.map((section) => (
-            <section key={section.id} aria-labelledby={section.id} className="max-w-[46rem] space-y-5">
-              <div className="space-y-1.5">
-                {/* The "On this page" links land here, clear of the sticky top bar. */}
-                <h2 id={section.id} className="scroll-mt-24 text-2xl font-semibold text-balance text-brand-text">
-                  {section.title}
-                </h2>
-                <p className="text-pretty text-muted">
-                  <Summary text={section.intro} wrap="words" />
-                </p>
-              </div>
-              <ul className="divide-y divide-border border-y border-border">
-                {section.entries.map((entry) => (
-                  <EntryItem key={entry.title} entry={entry} />
-                ))}
-              </ul>
-            </section>
-          ))}
         </div>
       </div>
     </Layout>

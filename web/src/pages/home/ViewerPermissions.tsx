@@ -85,10 +85,11 @@ export default function ViewerPermissions({
     <section aria-labelledby="viewers-heading" className="space-y-4 py-8">
       <div className="space-y-1">
         <h2 id="viewers-heading" className="text-lg font-semibold text-brand-text">
-          What viewers can do
+          Live sessions
         </h2>
+        {/* The heading is the category's name (#87 review: the page says what was clicked). */}
         <p className="text-pretty text-muted">
-          On the live page of every session you share from a linked Claude Code. A change reaches sessions you're sharing now
+          What viewers can do on the live page of every session you share from a linked Claude Code. A change reaches sessions you're sharing now
           too. You can always do all of this yourself, signed in here.
         </p>
       </div>

@@ -20,7 +20,7 @@ export default function Switch({
   checked: boolean
   busy: boolean
   disabled: boolean
-  /** Drawn fainter (the label and hint stay readable): it doesn't take effect yet (#87). */
+  /** Drawn quieter, on with a light fill (the edge, label and hint keep their contrast): it doesn't take effect yet (#87). */
   quiet?: boolean
   onChange: () => void
 }) {
@@ -52,14 +52,19 @@ export default function Switch({
       />
       <span
         aria-hidden
-        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-60 ${quiet ? 'opacity-50' : ''} ${
+        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-60 ${
           // On, it's filled with Pool, so its focus ring is the text colour, as for filled buttons (accentFill).
-          checked ? 'border-accent bg-accent peer-focus-visible:outline-foreground' : 'border-border-input bg-transparent peer-focus-visible:outline-ring'
+          // Quiet and on (#87 review): a light fill inside the same Pool edge, which keeps its 3:1 (WCAG 1.4.11).
+          checked
+            ? quiet
+              ? 'border-accent bg-brand-soft peer-focus-visible:outline-ring'
+              : 'border-accent bg-accent peer-focus-visible:outline-foreground'
+            : 'border-border-input bg-transparent peer-focus-visible:outline-ring'
         }`}
       >
         <span
           className={`size-5 rounded-full transition-transform duration-150 motion-reduce:transition-none ${
-            checked ? 'translate-x-5 bg-accent-foreground' : 'translate-x-0 bg-border-input'
+            checked ? `translate-x-5 ${quiet ? 'bg-accent' : 'bg-accent-foreground'}` : 'translate-x-0 bg-border-input'
           }`}
         />
       </span>

@@ -211,9 +211,9 @@ describe('#87: the categories', () => {
     expect(within(nav).getByRole('link', { name: 'Account' }).getAttribute('aria-current')).toBe('page')
     // By role, which skips hidden categories (label queries don't).
     expect(screen.getByRole('textbox', { name: 'Full name' })).toBeTruthy()
-    expect(screen.queryByRole('heading', { name: 'What viewers can do' })).toBeNull()
+    expect(screen.queryByRole('heading', { name: 'Live sessions' })).toBeNull()
     fireEvent.click(within(nav).getByRole('link', { name: 'Live sessions' }))
-    expect(await screen.findByRole('heading', { name: 'What viewers can do' })).toBeTruthy()
+    expect(await screen.findByRole('heading', { name: 'Live sessions' })).toBeTruthy()
     expect(screen.queryByRole('textbox', { name: 'Full name' })).toBeNull()
     expect(within(nav).getByRole('link', { name: 'Live sessions' }).getAttribute('aria-current')).toBe('page')
   })

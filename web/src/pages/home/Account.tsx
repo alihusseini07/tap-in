@@ -99,25 +99,20 @@ export default function Account({
 }
 
 /**
- * The categories (#87): a list beside the page from 1024 px, and a row of
- * tabs above it on smaller screens, scrolling sideways if it must. Each is a
+ * The categories (#87): a list beside the page from 1024 px, and tabs
+ * above it on smaller screens, wrapping onto a second row if they must. Each is a
  * link (`?section=`), so Back, a new tab and a shared link all work.
  */
 function SectionList({ current, marked }: { current: SettingsSection; marked: SettingsSection | null }) {
-  // On phones the row scrolls sideways: keep the current tab in view.
-  const currentLink = useRef<HTMLAnchorElement>(null)
-  useEffect(() => {
-    currentLink.current?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' })
-  }, [current])
   return (
-    <nav aria-label="Settings sections" className="-mx-4 mt-4 overflow-x-auto px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:mt-6 lg:px-0">
-      <ul className="flex gap-1 lg:flex-col">
+    // Phones: the tabs wrap onto a second row, so none is cut off (#87 review).
+    <nav aria-label="Settings sections" className="mt-4 lg:mt-6">
+      <ul className="flex flex-wrap gap-1 lg:flex-col">
         {SETTINGS_SECTIONS.map(({ id, label }) => {
           const here = id === current
           return (
             <li key={id}>
               <Link
-                ref={id === current ? currentLink : undefined}
                 to={{ search: `?section=${id}` }}
                 aria-current={here ? 'page' : undefined}
                 className={`relative flex min-h-11 items-center gap-2 rounded-control border px-3 text-sm whitespace-nowrap transition-colors duration-150 lg:min-h-10 ${
@@ -156,7 +151,8 @@ function PulseDot() {
           transition={{ duration: 1.2, ease: 'easeOut', repeat: Infinity, repeatDelay: 2.4 }}
         />
       )}
-      <span className="relative size-2 rounded-full bg-attention" />
+      {/* A darker amber edge: the dot alone is 2.1:1 on the light page (#87 review, WCAG 1.4.11). */}
+      <span className="relative size-2 rounded-full bg-attention ring-1 ring-attention-text" />
     </span>
   )
 }
