@@ -351,6 +351,23 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **`CLAUDE.md`:** a line at a time (#115). The browser function, the tool and no roles, Key behaviours (widening, the switches, sessions sent to someone), the pgTAP list, Realtime checks, the seed's `limit`, `start`'s reply and the repo layout.
   - **The other docs:** `docs/data-model.md`, the line in `docs/plan.md`, and `docs/status.md`.
   - **Not checked in a real session:** whether disabling the plugin takes effect in a session already open. So the page says to start a new session afterwards, and to stop sharing first.
+- **Final `/clean-ui review` (Dec 13), across the whole change:** How to use in light and dark, at desktop and 390 px (no sideways scroll). Two minor findings, for Ali to pick:
+  1. How to use's Settings section names only the plugin's options; the account switches sit under "Your dashboard and teams".
+  2. A long command wraps at a hyphen on phones (`tap-` / `in@tap-in`).
+- **Pre-PR audit, round 1 (Dec 13):** every invariant, test and gate passed, and the merge with `main` is clean.
+  - **Fixed:** the `CLAUDE.md` lines this change made stale (roles, the MCP server's tools, `teammates.mjs`, `share.mjs`, a link sent to someone, the seed's `limit`), as new bullets per #115; the status line shortened to 302 characters.
+  - **Merged `origin/main` locally** (#112, #118: no conflicts, no new migrations). On the merge, all of these passed:
+    - plugin 464 tests and web 492;
+    - typecheck, lint and build;
+    - `validate:plugin`;
+    - pgTAP, 982 tests across 26 files, on a fresh `db reset` of `tap-in-71`;
+    - `realtime-check.mjs`, 69 checks.
+  - **Ali's call:**
+    - whether `share_with`'s several-matches refusal should name the matches;
+    - a PR-description line for the 453-line viewer permissions migration (mostly copied function bodies);
+    - `hook.mjs` grew to about 860 lines (`shareWithPre` and `shareWithRan` could move out).
+  - **No round 2:** round 1 fixed only `CLAUDE.md` and the status line, and the merge brought in `main`'s own reviewed code, rechecked by every gate above.
+  - **Still open:** an interactive `share_with` run, whether disabling the plugin takes effect in an open session, and the hook benchmark.
 - **Verify:**
   - `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `supabase test db`, `realtime-check.mjs`;
   - `/clean-ui review` across the whole change;
