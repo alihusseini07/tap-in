@@ -175,7 +175,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
       - A step's summary never carries the why.
       - Approvals only (Ali, Dec 12): briefs and Claude's questions have no why, since their context already says it.
       - Since #112 it's shown under Tap In's reason, as "Claude says".
-    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host): describe what each Bash command changes (naming what it deletes or overwrites) and whether that can be undone, then "Why:" and the goal it serves, not who asked (#105; #112's wording spike).
+    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host): describe what each Bash command changes (naming what it deletes or overwrites) and whether that can be undone, then "Why:" and the reason, as a full sentence, left out when the only reason is that the host asked (#105; #112, Ali's real test and its wording spikes).
       - Once per share since #107: with the first host prompt while shared (the share file's `instructed` mark), and again after a compaction (SessionStart `compact`).
       - `ask_teammate` adds it when it starts sharing.
       - It has to come before the call: Claude writes the description before any hook sees it.

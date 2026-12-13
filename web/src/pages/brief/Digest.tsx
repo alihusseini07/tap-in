@@ -154,13 +154,16 @@ function ApprovalWhy({ brief }: { brief: BriefFields }) {
         )}
         {brief.why && (
           <Row label="Claude says">
-            <Claim text={brief.why} more="Show the whole reason" />
+            <Claim text={sentence(brief.why)} more="Show the whole reason" />
           </Row>
         )}
       </dl>
     </Section>
   )
 }
+
+/** Claude's why as a sentence: its first letter capitalised (Ali's real test, #112). */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Longest part of "Why" or "What it does" shown before its "…" (#80). */
 const CLAIM_SHOWN = 300

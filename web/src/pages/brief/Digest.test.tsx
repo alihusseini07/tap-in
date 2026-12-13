@@ -93,6 +93,11 @@ describe('an approval’s Why (#112)', () => {
     expect(screen.getAllByText('Hard to undo')).toHaveLength(1)
   })
 
+  test('Claude’s why starts with a capital, whatever Claude wrote (Ali’s real test, Dec 13)', () => {
+    card({ brief: { why_you: LISTED, undo: 'hard', why: 'to see whether the fake tmp folder holds scratch output.' } })
+    expect(screen.getByText('To see whether the fake tmp folder holds scratch output.')).toBeTruthy()
+  })
+
   test('a brief keeps its small “why you” line and its Undo row', () => {
     card({ kind: 'choice', question: 'One table or two?', brief: { why_you: 'You own the fake data model.', undo: 'hard' } })
     expect(screen.queryByText('Why it’s asked')).toBeNull()
