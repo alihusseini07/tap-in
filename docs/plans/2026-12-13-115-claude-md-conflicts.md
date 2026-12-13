@@ -86,6 +86,23 @@ Why not union on `CLAUDE.md`, or moving more lists to their own union files: the
   - the check script: nothing over 400 characters, no words lost;
   - a read-through of the rendered Markdown, to check that the nesting still reads in order;
   - `npm test` (nothing reads `CLAUDE.md`, but `whatTapInDoes.test.ts` pins plugin facts, so a run costs little).
+- **Done (Dec 13).**
+  - 43 lines split. A script split each one at sentence ends (never at a dot inside code or brackets): the first sentence stays on the bullet, and each later sentence becomes a sub-bullet. Ten lines whose first sentence was still over 400 characters were split by hand at their own lists:
+    - what's never sent;
+    - Bash's part of an approval;
+    - when `DESCRIBE_COMMANDS` is given;
+    - the print and ack;
+    - the block colours;
+    - `share.mjs`, `text.mjs`, `brief.ts`, `landing/` and `home/`.
+  - Where the split left another file's entry as a sub-bullet (`highlight.ts`, `AccountPage.tsx`, `sends.ts`, `time.ts`, `connection.tsx`), it's a sibling instead.
+  - The paragraph under CI ("To check locally…") became a sentence and three bullets.
+  - Two small rewordings:
+    - "and for Bash **the whole command**" became "and for Bash:" with the command as a child;
+    - the `DESCRIBE_COMMANDS` bullet now says what the sentence asks first, and when it's given second.
+  - The check script, against Stage 2: no words missing or added, no line over 400 characters (the longest is exactly 400). `CLAUDE.md` went from 451 lines to 723.
+  - Against `main` (the whole change): nothing missing beyond Stage 2's list glue.
+  - `npm test`: plugin 440 passed, web 456 passed.
+  - The done-when merge, run again on the final file: clean by `merge` and `rebase`; two bullets in the same gap still conflict.
 
 ## Tests first
 

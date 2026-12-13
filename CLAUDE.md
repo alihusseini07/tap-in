@@ -23,7 +23,9 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
 - **Tap In plugin (Claude Code plugin):**
   - **Local command hooks, one small Node script** (decided in #1): SessionStart, UserPromptSubmit, PreToolUse, PermissionRequest (#16), PostToolUse, PostToolUseFailure, Stop, SessionEnd (#43); and a second Stop hook, `Listen`, that runs in the background (`asyncRewake`, #78).
     - For each event, the script reads the event on stdin, redacts secrets, adds transcript context, POSTs to a Supabase Edge Function, and prints the reply back to Claude Code.
-    - **Requests whose reply nothing needs don't hold the hook (#107):** PreToolUse's step, a Write's or Edit's file change and the ack go to a detached `hook.mjs --send` (`scripts/send.mjs`), on its stdin (never its command line, where `ps` would show the session id). The hook exits once the sender has them; the sender posts them in order. Claude Code waits for every hook, and each request to the hosted function is a round trip of about 170–260 ms.
+    - **Requests whose reply nothing needs don't hold the hook (#107):** PreToolUse's step, a Write's or Edit's file change and the ack go to a detached `hook.mjs --send` (`scripts/send.mjs`), on its stdin (never its command line, where `ps` would show the session id).
+      - The hook exits once the sender has them; the sender posts them in order.
+      - Claude Code waits for every hook, and each request to the hosted function is a round trip of about 170–260 ms.
     - It fails open: if anything goes wrong, it prints nothing and exits 0.
     - Not HTTP hooks: they send the raw event, so we couldn't redact it, and they don't run on SessionStart.
   - **`/collaborate` slash command:** turns sharing on for this session and prints the link. **`/tap-in:stop-sharing`** turns it off and revokes every link (#4). An approved `ask_teammate` call also turns sharing on (#8, below).
@@ -46,7 +48,8 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
     - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown in the decision panel as a speech bubble with "From <host>" above it (#50). A forced prompt says the note goes with the brief.
   - **`/tap-in:connect` (#59)** links this Claude Code to the host's Tap In account (`scripts/account.mjs`). It's the one command that calls the server before sharing.
-    - **From the terminal:** the hook makes a device key and sends it with `link_start`; the server keeps only its SHA-256 hash. The host's line, behind a blue bar (`NO_COLOR` leaves the colour out), shows the link on a line of its own, copied to the clipboard (Ali, Dec 10; `pbcopy`, `wl-copy`/`xclip`/`xsel` or `clip`, best effort; `TAP_IN_CLIPBOARD` replaces it in tests), and a code; they sign in on the page, check the code and approve.
+    - **From the terminal:** the hook makes a device key and sends it with `link_start`; the server keeps only its SHA-256 hash.
+      - The host's line, behind a blue bar (`NO_COLOR` leaves the colour out), shows the link on a line of its own, copied to the clipboard (Ali, Dec 10; `pbcopy`, `wl-copy`/`xclip`/`xsel` or `clip`, best effort; `TAP_IN_CLIPBOARD` replaces it in tests), and a code; they sign in on the page, check the code and approve.
     - **From the web:** the account page gives a one-time code, and the host types `/tap-in:connect <code>` (`link_claim`). The host's line names the account and its email, since someone else's code would link the laptop to their account.
     - **The key** is kept in `~/.claude/tap-in/device.json` (0600) only once the server took it. `startShare` sends it with `start`, so the session records its host, and the sharing message names the account ("sharing this session as Ali").
     - **The link, code and email reach the host only** (`systemMessage`), never Claude's context. The prompt is never sent as a step, and while shared that turn's reply isn't sent either (`command_prompt_id`): a viewer who got the link could approve it as themselves.
@@ -69,7 +72,11 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - `/tap-in:collaborate <words>` doesn't start sharing when it can't send: not linked, no match, or the lookup failed.
       - `/tap-in:ask-teammate <words>` keeps the old behaviour (all the words are the note), and says why when the host may have meant someone.
   - **Plugin commands and tools carry the plugin's name:**
-    - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`, `/tap-in:connect` (#59). In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1). In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2). The skill sets `disable-model-invocation`, so Claude can't run it. Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
+    - commands: `/tap-in:collaborate`, `/tap-in:ask-teammate`, `/tap-in:connect` (#59).
+      - In an interactive session, typing the plain name (`/collaborate`) and Tab picks it from the autocomplete; a shorter prefix can pick another skill (#11, Stage 1).
+      - In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2).
+      - The skill sets `disable-model-invocation`, so Claude can't run it.
+      - Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
     - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8), and `mcp__plugin_tap-in_tapin__set_context` (#100, Stage 7).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
     - **`server_url` defaults to the hosted hook function** (#32). A default never reaches hooks (#1), so `share.mjs` repeats it as `DEFAULT_SERVER_URL`, and `server-url.test.mjs` keeps the two the same. `plugin.json`'s `network.hosts` names the host, for `validate` to list; it limits nothing.
@@ -120,7 +127,11 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - `/welcome` (setting up Claude Code, #98)
   - `/what-tap-in-does` (everything the plugin does and sends, readable signed out, #98)
   - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
-  - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name). Live only: a stop takes a session off at once. Realtime on `sessions`, `decisions` and `steps` (RLS-filtered), #13's `session:<id>` stop topics, and a private Broadcast topic `inbox:<user id>` where triggers hint a send or a sent brief closing, which RLS can't carry; only that account may listen. Each live session's presence is joined listening only, never tracked. Details: `docs/data-model.md`.
+  - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
+    - Live only: a stop takes a session off at once.
+    - Realtime on `sessions`, `decisions` and `steps` (RLS-filtered), #13's `session:<id>` stop topics, and a private Broadcast topic `inbox:<user id>` where triggers hint a send or a sent brief closing, which RLS can't carry; only that account may listen.
+    - Each live session's presence is joined listening only, never tracked.
+    - Details: `docs/data-model.md`.
   - **Hosted on Vercel at https://tap-in-live.vercel.app** (#32): a static Vite build of `web/`, deployed on every push to `main`, with a preview for every branch. Previews need a Vercel login; production is public.
   - `web/vercel.json` serves `index.html` for every path, so `/s/` and `/d/` links open and reload, and sends `Referrer-Policy: no-referrer`, since links carry their token in the path.
   - Vercel holds only `VITE_SUPABASE_URL` and the publishable key, never the secret key.
@@ -129,7 +140,9 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 
 ## Key behaviours (don't break these)
 
-- **Nothing is sent until sharing starts:** the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8, Ali, Dec 9). Before that, the hooks do nothing remote, except `/tap-in:connect` (#59), which the host types to link this Claude Code to their account; it sends only the device key, the platform (`macos`, `linux`, `windows`), and a code from the web, never session content. And (#84) a linked host's `/tap-in:collaborate <words>` or `/tap-in:ask-teammate <words>`, which sends only the device key to fetch the teammates and teams to match the name, role or team against on the laptop.
+- **Nothing is sent until sharing starts:** the host runs `/collaborate`, or approves an `ask_teammate` call that starts it (#8, Ali, Dec 9).
+  - Before that, the hooks do nothing remote, except `/tap-in:connect` (#59), which the host types to link this Claude Code to their account; it sends only the device key, the platform (`macos`, `linux`, `windows`), and a code from the web, never session content.
+  - And (#84) a linked host's `/tap-in:collaborate <words>` or `/tap-in:ask-teammate <words>`, which sends only the device key to fetch the teammates and teams to match the name, role or team against on the laptop.
   - A call that would start sharing makes Claude Code ask the host first, even in auto mode. The prompt says what sharing means.
   - The other exception: when a shared session ends (quit, `/clear`, `/resume`) or is resumed, its share is stopped on the server (session id only).
   - A shared session sends only a step per event, built on the laptop from an allowed list of fields (`stepFor` in `plugin/scripts/steps.mjs`, #5, #6):
@@ -137,44 +150,96 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - a count-only result ("3 lines", "Failed (exit 1)", a Write's or Edit's lines added and removed, "+24 −6" (#57), counted from its diff on the laptop), ids and the duration;
     - as `content`, the host's prompt, Bash output, a failed tool's error text (not Write's or Edit's, which can quote the file), and Claude's final reply for each turn (at Stop).
     - `/tap-in:collaborate` also sends the project's folder name. Its own turn's reply (Claude repeating the link) isn't sent.
-    - **Starting sharing also sends the project's skills (#78, Ali, Dec 10):** the name and description of each skill in the project's `.claude/skills/` that Claude may invoke (`projectSkills` in `plugin/scripts/skills.mjs`), redacted and cut to 300 characters, at most 30, so viewers can pick one on the page. Skills that set `disable-model-invocation` are never sent, and the host's personal skills and plugins' skills are never read. A viewer's pick is a steer with `skill` set. The hook checks it again against the project's skills before Claude sees it, and words it as that viewer's request, under #14's steer rule. Tap In's commands and Claude Code's built-ins can't be sent from the page.
+    - **Starting sharing also sends the project's skills (#78, Ali, Dec 10):** the name and description of each skill in the project's `.claude/skills/` that Claude may invoke (`projectSkills` in `plugin/scripts/skills.mjs`), redacted and cut to 300 characters, at most 30, so viewers can pick one on the page.
+      - Skills that set `disable-model-invocation` are never sent, and the host's personal skills and plugins' skills are never read.
+      - A viewer's pick is a steer with `skill` set.
+      - The hook checks it again against the project's skills before Claude sees it, and words it as that viewer's request, under #14's steer rule.
+      - Tap In's commands and Claude Code's built-ins can't be sent from the page.
   - **File changes (#100, Ali, Dec 11): a Write's or Edit's diff and the whole file after it** (`fileChangeFor` in `plugin/scripts/files.mjs`), at PostToolUse, as its own `file` request, so a failed upload never loses the step or delivery. Since #107 the detached sender posts it, after the step is recorded (`record_file` needs the step row), so it never holds the hook up.
     - **Built from the event only:** Write's `content`, or Edit's `originalFile` with its `structuredPatch` applied and checked (#100, Stage 1 found it equals the disk; CRLF comes as LF). Never read again from disk.
     - **Redacted whole, every line kept** (`redactLines`): the old and new texts are each redacted as one text, and the hunks sent are rebuilt from them at the patch's positions, so the diff, the whole file and their line numbers agree. If redaction throws or can't keep the lines, nothing is sent.
-    - **Never sent:** secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa*` and the like, and anything under `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`), gitignored files (`git check-ignore`; any file when git can't say), files outside the project or reached through a symlink out of it, anything under `~/.claude/tap-in`, a change held for review (`staged`), binary files, a diff over 200,000 characters, a file over 1,000,000 characters. NotebookEdit sends counts only.
+    - **Never sent:**
+      - secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa*` and the like, and anything under `.ssh/`, `.aws/`, `.gnupg/`, `.docker/`, `.kube/`),
+      - gitignored files (`git check-ignore`; any file when git can't say),
+      - files outside the project or reached through a symlink out of it,
+      - anything under `~/.claude/tap-in`,
+      - a change held for review (`staged`),
+      - binary files,
+      - a diff over 200,000 characters,
+      - a file over 1,000,000 characters.
+      - NotebookEdit sends counts only.
     - **Caps:** the whole file up to 200,000 characters or 5,000 lines; over that, the diff only (`too_big`).
     - **A brief's files** (`briefFiles`, Stage 4): the current text of up to 5 project files `ask_teammate`'s `affects` names, read from disk with the same rules, sent with `ask` as `files`.
     - **`share_files`** (`userConfig`): `off` sends counts only, for both. Hooks read `CLAUDE_PLUGIN_OPTION_SHARE_FILES`; `.mcp.json` passes it to the MCP server. The sharing message and `ask_teammate`'s consent prompt name file changes unless it's off.
     - **On the server,** `files` (pushed by Realtime, no text) and `file_texts` (fetched when a viewer opens a file), both read through `can_view_session`; `stop_sharing` deletes a session's `file_texts` (Ali, Dec 11). Details: `docs/data-model.md`.
   - **`ask_teammate` sends only its schema's fields** (`prepareAsk` in `plugin/scripts/brief.mjs`, #8). They're redacted the same way, then checked against the limits in `docs/data-model.md`; a brief over a limit is refused, not cut.
     - **The one addition is the host's note** from `/ask-teammate` (#11), taken from the hook's local command file, never from Claude's arguments: redacted the same way, then cut (not refused) to 280 characters.
-  - **A permission prompt sends only its approval** (`approvalFor` in `plugin/scripts/gate.mjs`, #16): a question from the step's summary, why the host is asked, and for Bash **the whole command**, redacted, up to 2,000 characters, and what it does: Claude's own `description` of the command, redacted, on one line, up to 2,000 characters, shown as "What it does": the first 300, and a "…" that shows the rest (#80). For Write and Edit only the path, never the text.
-    - **And why (#105, Ali, Dec 12):** the description is redacted whole, then split at its last `Why:` (`splitWhy` in `text.mjs`): the part after it is `brief.why`, on one line, up to 500 characters, shown as "Why", first. With no `Why:`, it's all "What it does", as before. A step's summary never carries the why. Approvals only (Ali, Dec 12): briefs and Claude's questions have no why, since their context already says it.
-    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host), once per share since #107: with the first host prompt while shared (the share file's `instructed` mark), and again after a compaction (SessionStart `compact`): describe what each Bash command changes and whether that can be undone, then "Why:" and why Claude runs it now (#105). `ask_teammate` adds it when it starts sharing. It has to come before the call: Claude writes the description before any hook sees it. If redaction fails, it fails closed: a Bash prompt isn't posted (the prompt stays terminal-only), and another tool's card goes without event values, as a step does.
-  - **The context Claude keeps (#100, Stage 7, Ali, Dec 12):** Claude's `set_context` tool keeps the task's goal, the decisions so far and the constraints, checked and redacted like a brief's (`prepareContext`), locally per session (`~/.claude/tap-in/context/<session_id>.json`, swept after a day). It's sent only with Claude's questions (each card's `brief.context`) and with a brief that has no context of its own, never with approvals. While shared, Claude is asked, once per share beside `DESCRIBE_COMMANDS`, to call it just before `AskUserQuestion` or `ask_teammate`, if the context changed, and not at other times (`KEEP_CONTEXT`, #107: called after every change, it cost a ToolSearch and a `set_context` call in every shared run). Its step reads "Updating the context for viewers"; the context isn't in it. `ask_teammate` also takes `does` (what saying yes does), for approve-or-reject briefs, shown as "What it does" like an approval's.
-  - **A question Claude asks sends only its questions** (`questionsFor` in `plugin/scripts/question.mjs`, #17): each question, its header, and its options' labels and descriptions, redacted, and (#100, Stage 7) the context Claude keeps. It fails closed (the question stays terminal-only) if redaction throws, a question or label is over the table's limits, or two labels match once redacted. Answers go back to Claude in Claude's own words, mapped by position, never the page's text. When the host answers in the terminal, only picks that are the options' labels are sent, never text the host typed.
-  - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`. The host's home folder becomes `~`. Redact the raw text, then cut it. If redaction throws, the step goes without any event values (fail closed).
+  - **A permission prompt sends only its approval** (`approvalFor` in `plugin/scripts/gate.mjs`, #16): a question from the step's summary, why the host is asked, and for Bash:
+    - **the whole command**, redacted, up to 2,000 characters, and what it does: Claude's own `description` of the command, redacted, on one line, up to 2,000 characters, shown as "What it does": the first 300, and a "…" that shows the rest (#80).
+    - For Write and Edit only the path, never the text.
+    - **And why (#105, Ali, Dec 12):** the description is redacted whole, then split at its last `Why:` (`splitWhy` in `text.mjs`): the part after it is `brief.why`, on one line, up to 500 characters, shown as "Why", first.
+      - With no `Why:`, it's all "What it does", as before.
+      - A step's summary never carries the why.
+      - Approvals only (Ali, Dec 12): briefs and Claude's questions have no why, since their context already says it.
+    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host): describe what each Bash command changes and whether that can be undone, then "Why:" and why Claude runs it now (#105).
+      - Once per share since #107: with the first host prompt while shared (the share file's `instructed` mark), and again after a compaction (SessionStart `compact`).
+      - `ask_teammate` adds it when it starts sharing.
+      - It has to come before the call: Claude writes the description before any hook sees it.
+      - If redaction fails, it fails closed: a Bash prompt isn't posted (the prompt stays terminal-only), and another tool's card goes without event values, as a step does.
+  - **The context Claude keeps (#100, Stage 7, Ali, Dec 12):** Claude's `set_context` tool keeps the task's goal, the decisions so far and the constraints, checked and redacted like a brief's (`prepareContext`), locally per session (`~/.claude/tap-in/context/<session_id>.json`, swept after a day).
+    - It's sent only with Claude's questions (each card's `brief.context`) and with a brief that has no context of its own, never with approvals.
+    - While shared, Claude is asked, once per share beside `DESCRIBE_COMMANDS`, to call it just before `AskUserQuestion` or `ask_teammate`, if the context changed, and not at other times (`KEEP_CONTEXT`, #107: called after every change, it cost a ToolSearch and a `set_context` call in every shared run).
+    - Its step reads "Updating the context for viewers"; the context isn't in it.
+    - `ask_teammate` also takes `does` (what saying yes does), for approve-or-reject briefs, shown as "What it does" like an approval's.
+  - **A question Claude asks sends only its questions** (`questionsFor` in `plugin/scripts/question.mjs`, #17): each question, its header, and its options' labels and descriptions, redacted, and (#100, Stage 7) the context Claude keeps.
+    - It fails closed (the question stays terminal-only) if redaction throws, a question or label is over the table's limits, or two labels match once redacted.
+    - Answers go back to Claude in Claude's own words, mapped by position, never the page's text.
+    - When the host answers in the terminal, only picks that are the options' labels are sent, never text the host typed.
+  - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`.
+    - The host's home folder becomes `~`.
+    - Redact the raw text, then cut it.
+    - If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies outside a file change (#100, above): Read's file text, a failed Write's or Edit's error, or a Write or Edit of a file on the never-sent list. Never other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.
 - **Only the host, in their own terminal, can start or stop sharing (#14).** Steers bring viewers' text to Claude, so four locks keep sharing in the host's hands, each pinned by tests:
-  - Tap In's commands act only in the host's own prompt (UserPromptSubmit), never in a tool call, a reply or a `<task-notification>`. The one follow-on (#84): after `/tap-in:collaborate <who>` matched several teammates, the host's own answer to the pick question starts sharing, at that question's PostToolUse. It counts only from a question shown in the terminal with no answers filled in (PreToolUse clears the mark for each new call), and only if it's one of the matches;
+  - Tap In's commands act only in the host's own prompt (UserPromptSubmit), never in a tool call, a reply or a `<task-notification>`.
+    - The one follow-on (#84): after `/tap-in:collaborate <who>` matched several teammates, the host's own answer to the pick question starts sharing, at that question's PostToolUse.
+    - It counts only from a question shown in the terminal with no answers filled in (PreToolUse clears the mark for each new call), and only if it's one of the matches;
   - every plugin skill sets `disable-model-invocation`;
   - the server needs Claude's session id, which browsers never see;
-  - **the guard** (`plugin/scripts/guard.mjs`): every PreToolUse, shared or not, subagents included, denies a call that names `~/.claude/tap-in` (or `TAP_IN_HOME`) or the server URL, with a reason for Claude and a line for the host. It checks Bash's whole command, the file tools' paths and WebFetch's URL; for Write and Edit only the path, never what they write. Best effort; the other three don't depend on it. While working on Tap In with the plugin loaded, Claude can't run a Bash command whose text names the folder or the hook URL, even one that only mentions it: a `curl` to the function (the hosted one, by default, since #32), `ls ~/.claude/tap-in`, a `grep` for the path, or a commit or PR message that quotes it (Ali chose "always on", Dec 9). Use a session without the plugin for that.
+  - **the guard** (`plugin/scripts/guard.mjs`): every PreToolUse, shared or not, subagents included, denies a call that names `~/.claude/tap-in` (or `TAP_IN_HOME`) or the server URL, with a reason for Claude and a line for the host.
+    - It checks Bash's whole command, the file tools' paths and WebFetch's URL; for Write and Edit only the path, never what they write.
+    - Best effort; the other three don't depend on it.
+    - While working on Tap In with the plugin loaded, Claude can't run a Bash command whose text names the folder or the hook URL, even one that only mentions it: a `curl` to the function (the hosted one, by default, since #32), `ls ~/.claude/tap-in`, a `grep` for the path, or a commit or PR message that quotes it (Ali chose "always on", Dec 9).
+    - Use a session without the plugin for that.
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - **It also deletes the session's file texts** (#100, Ali, Dec 11): whole files are a bigger thing to keep than steps. The `files` rows and the steps' counts stay, so a re-share shows those edits with counts only. The idle end deletes them too.
-  - **Everything else is deleted 7 days after sharing stops** (#101, Ali, Dec 12): `delete_ended_sessions`, run daily by `pg_cron` (`delete-ended-sessions`, 04:00 UTC; the 7 days are only in that call). It counts from the last stop (a re-share clears `ended_at`), deletes the session's row and every row in it by cascade, and never touches a live session. Sharing the same Claude Code session again after that starts a new row. Realtime sends the deletes id-only; the live page's filters drop other sessions' (#101, pinned by `realtime-check.mjs`).
+  - **Everything else is deleted 7 days after sharing stops** (#101, Ali, Dec 12): `delete_ended_sessions`, run daily by `pg_cron` (`delete-ended-sessions`, 04:00 UTC; the 7 days are only in that call).
+    - It counts from the last stop (a re-share clears `ended_at`), deletes the session's row and every row in it by cascade, and never touches a live session.
+    - Sharing the same Claude Code session again after that starts a new row.
+    - Realtime sends the deletes id-only; the live page's filters drop other sessions' (#101, pinned by `realtime-check.mjs`).
   - If the server can't be reached, the stop is kept pending locally: nothing more is sent, and `/tap-in:stop-sharing` or the next launch of Claude Code retries it.
-  - **A crash or `kill -9` runs no hook,** so the server ends a live session its host's plugin hasn't written to for 60 minutes (Ali, Dec 9, #43): `end_idle_sessions`, run by `pg_cron` every 5 minutes. A teammate's answer or steer doesn't count as the host being there, so an idle host waiting on a brief loses its links after an hour. Since #78, one that wakes Claude does start a turn on the host's laptop, and that turn's steps count: they show the host's Claude Code is still running.
+  - **A crash or `kill -9` runs no hook,** so the server ends a live session its host's plugin hasn't written to for 60 minutes (Ali, Dec 9, #43): `end_idle_sessions`, run by `pg_cron` every 5 minutes.
+    - A teammate's answer or steer doesn't count as the host being there, so an idle host waiting on a brief loses its links after an hour.
+    - Since #78, one that wakes Claude does start a turn on the host's laptop, and that turn's steps count: they show the host's Claude Code is still running.
   - The next event for a share the server ended gets `{"live": false}`, and the hook drops its share and tells the host. Answers and steers that came in meanwhile aren't lost: `claim_answers` and `claim_steers` need a live session, so they reach Claude once the host shares again, and the host's line says so; unless 7 days pass first, when they're deleted with the session (#101).
   - Revoking hides the session's update to `ended` from viewers' Realtime subscriptions, so open pages get no table event for a stop (#13). A trigger on `sessions` pushes `ended` on the Broadcast topic `session:<id>` instead.
   - That topic is public, so anyone can send `ended` on it. The page treats it only as a hint: it reloads its session row, and shows "The host stopped sharing" only if the row is gone (links revoked) or `ended`.
-  - **Every start and stop is a `sharing` step (#79, Ali, Dec 10).** A share started again reuses its session row and keeps its steps, so `sessions.created_at` is only the first start. `start_sharing` writes "The host started sharing" when it creates or revives a session; `stop_sharing` writes "The host stopped sharing" when it ends a live one, or "Sharing ended: no activity for an hour" for `end_idle_sessions` (`p_idle`). The text is the server's, never the laptop's. A page open at the stop never gets its stop step (access goes in the same transaction, pinned by `realtime-check.mjs`), so it ends with its own line, timed when it heard (`stoppedAt`); a later link shows the real one.
+  - **Every start and stop is a `sharing` step (#79, Ali, Dec 10).** A share started again reuses its session row and keeps its steps, so `sessions.created_at` is only the first start.
+    - `start_sharing` writes "The host started sharing" when it creates or revives a session; `stop_sharing` writes "The host stopped sharing" when it ends a live one, or "Sharing ended: no activity for an hour" for `end_idle_sessions` (`p_idle`).
+    - The text is the server's, never the laptop's.
+    - A page open at the stop never gets its stop step (access goes in the same transaction, pinned by `realtime-check.mjs`), so it ends with its own line, timed when it heard (`stoppedAt`); a later link shows the real one.
 - **Viewers see each action while it's happening.**
-  - **The file panel (#100):** a Write or Edit row's file name, a brief's attached file, or the Files button opens it on the left (the decision panel's width; both open from 1280 px, one at a time below; full screen on phones), with `?file=<path>` in the address (empty: the list). Changes is a unified diff per edit, newest first; File is the whole file with the newest change's lines marked; both with syntax colours (Prism tokens rendered as React text, never HTML). The text is fetched from `file_texts` when a file opens, never pushed by Realtime.
+  - **The file panel (#100):** a Write or Edit row's file name, a brief's attached file, or the Files button opens it on the left (the decision panel's width; both open from 1280 px, one at a time below; full screen on phones), with `?file=<path>` in the address (empty: the list).
+    - Changes is a unified diff per edit, newest first; File is the whole file with the newest change's lines marked; both with syntax colours (Prism tokens rendered as React text, never HTML).
+    - The text is fetched from `file_texts` when a file opens, never pushed by Realtime.
   - PreToolUse posts a running step ("Reading `src/signup.tsx`"); PostToolUse marks it done, with a short result; PostToolUseFailure marks it failed.
   - A denied or interrupted tool gets no event at all, not even Stop. So Stop, or the host's next prompt, closes the main agent's steps still running as "Didn't finish". The next prompt only closes earlier prompts' steps (by `prompt_id`): a prompt queued while a tool runs keeps that turn's `prompt_id` (#5).
   - Show the concrete action (file, URL, search, command), not spinner text.
-  - **The live page (#13):** signs in anonymously (once per browser), joins with the link's token and the viewer's name, subscribes, then loads the rows, and loads again on every reconnect. Rows merge by id; a finished step never goes back to running. Summaries and content render as text, never HTML. Claude's replies render a safe Markdown subset (#80, `Markdown.tsx`: `react-markdown` and `remark-gfm`, no `rehype-raw`): React elements only, raw HTML shown as its own text, links only if `http(s)` (new tab, no opener or referrer), and images as links, never `<img>`; a single line break shows as one, as in the terminal. Host prompts and viewers' notes stay plain text.
+  - **The live page (#13):** signs in anonymously (once per browser), joins with the link's token and the viewer's name, subscribes, then loads the rows, and loads again on every reconnect.
+    - Rows merge by id; a finished step never goes back to running.
+    - Summaries and content render as text, never HTML.
+    - Claude's replies render a safe Markdown subset (#80, `Markdown.tsx`: `react-markdown` and `remark-gfm`, no `rehype-raw`): React elements only, raw HTML shown as its own text, links only if `http(s)` (new tab, no opener or referrer), and images as links, never `<img>`; a single line break shows as one, as in the terminal.
+    - Host prompts and viewers' notes stay plain text.
   - **New asks get a banner (#80, Ali, Dec 11):** an approval, decision or question that arrives while the page is open shows in `AskBanner` above the note bar, at every width: "Answer" opens the panel on it, × dismisses it until the next ask. Nothing opens by itself or takes focus. Not on the first load, nor while the panel is open (`newAsk` in `brief.ts`, `useNewAsk`).
   - **Who's watching (#15):** each page tracks `{ name }` under its user id on the private Realtime channel `presence:<session id>`. Two policies on `realtime.messages` (`can_view_session`) let only viewers with a live link join it.
     - Set a `presence` listener before `subscribe()`: without one, supabase-js joins with presence off and Realtime refuses the private channel.
@@ -185,10 +250,30 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - Never on a subagent's event (`agent_id` set): that context goes to the subagent, not the main agent (#10, Stage 1).
   - In practice that's within seconds, after the current step.
   - They can't interrupt Claude mid-step or mid-thought.
-  - **Leased, printed, then acknowledged (#10, #14):** the server leases pending answers (`claim_answers`, at most 5) and steers (`claim_steers`, at most 3) under one claim id, each one statement, so parallel hooks can't take the same one; the hook prints them, then acks once (`ack_answers`, `ack_steers`; since #107 the detached sender posts the ack, after the hook's output is written), and only then is `delivered_at` set. On an event, the step and both claims are one database call (`record_and_claim`, #107). One whose ack is lost comes again after 60 s, labelled as possibly seen already. Nothing is lost; a rare duplicate is labelled. Answers and steers share one text under Claude Code's 10,000 characters; long notes are cut and say so. On a question's PostToolUse (#17), the line saying who answered it is cut first, so the answers and steers stay whole.
+  - **Leased, printed, then acknowledged (#10, #14):** the server leases pending answers (`claim_answers`, at most 5) and steers (`claim_steers`, at most 3) under one claim id, each one statement, so parallel hooks can't take the same one.
+    - The hook prints them, then acks once (`ack_answers`, `ack_steers`; since #107 the detached sender posts the ack, after the hook's output is written), and only then is `delivered_at` set.
+    - On an event, the step and both claims are one database call (`record_and_claim`, #107).
+    - One whose ack is lost comes again after 60 s, labelled as possibly seen already.
+    - Nothing is lost; a rare duplicate is labelled.
+    - Answers and steers share one text under Claude Code's 10,000 characters; long notes are cut and say so.
+    - On a question's PostToolUse (#17), the line saying who answered it is cut first, so the answers and steers stay whole.
   - Claude is told an answer comes from a teammate through Tap In's page, not from the host, and to use it only for that decision.
-  - **A steer is a named viewer's note, not the host's (#14, Ali, Dec 9).** Claude acts on it when it fits the host's task. When it contradicts the host or changes their plan, Claude stops before that part and asks the host whether to follow it. Viewers can't start, stop or change sharing. The host sees a line per note. Since #78 (Stage 7), those lines stand out in the terminal: a cyan-barred block per note or skill request ("▌ Noor · note to Claude from Tap In's live page", then the words in bold), and a magenta "Decision answered" block per teammate's answer (Q, A and their note), so the two can't be confused; `NO_COLOR` leaves the colours out. Control characters are stripped from viewer text, and names stay on one line.
-  - **Every Tap In message in the host's terminal is a block (#80, Ali, Dec 11):** `block` in `text.mjs`, a bar on every line and a bold heading in one colour per meaning (`TONE`): green when sharing starts, blue for something to do (a brief's link, `/tap-in:connect`), cyan for a viewer (notes, an approval), magenta for an answer (a decision, Claude's questions, with what was picked), yellow when something needs a look (the server unreachable or ending a share, the guard), light red when sharing stops. The hook wraps lines itself, to the host's terminal width (read from `/dev/tty`, less 8; 100 if there's no terminal), so Claude Code doesn't wrap them without the bar. Under each later prompt, a quieter marker: a green dot, "Tap In" in plain cyan, then "sharing · stop with /tap-in:stop-sharing". Claude's copy of a message (`additionalContext`) stays plain words, and consent prompts stay plain: they show in Claude Code's permission dialog.
+  - **A steer is a named viewer's note, not the host's (#14, Ali, Dec 9).** Claude acts on it when it fits the host's task.
+    - When it contradicts the host or changes their plan, Claude stops before that part and asks the host whether to follow it.
+    - Viewers can't start, stop or change sharing.
+    - The host sees a line per note.
+    - Since #78 (Stage 7), those lines stand out in the terminal: a cyan-barred block per note or skill request ("▌ Noor · note to Claude from Tap In's live page", then the words in bold), and a magenta "Decision answered" block per teammate's answer (Q, A and their note), so the two can't be confused; `NO_COLOR` leaves the colours out.
+    - Control characters are stripped from viewer text, and names stay on one line.
+  - **Every Tap In message in the host's terminal is a block (#80, Ali, Dec 11):** `block` in `text.mjs`, a bar on every line and a bold heading in one colour per meaning (`TONE`):
+    - green when sharing starts,
+    - blue for something to do (a brief's link, `/tap-in:connect`),
+    - cyan for a viewer (notes, an approval),
+    - magenta for an answer (a decision, Claude's questions, with what was picked),
+    - yellow when something needs a look (the server unreachable or ending a share, the guard),
+    - light red when sharing stops.
+    - The hook wraps lines itself, to the host's terminal width (read from `/dev/tty`, less 8; 100 if there's no terminal), so Claude Code doesn't wrap them without the bar.
+    - Under each later prompt, a quieter marker: a green dot, "Tap In" in plain cyan, then "sharing · stop with /tap-in:stop-sharing".
+    - Claude's copy of a message (`additionalContext`) stays plain words, and consent prompts stay plain: they show in Claude Code's permission dialog.
   - **Claude idle: the listener wakes it (#78, Ali, Dec 10).** While shared, every main-agent Stop also starts `hook.sh Listen` in the background (`asyncRewake`, `listen.mjs`).
     - **What it does:** it polls the Edge Function's `listen` (the same lease, no step, so polling never counts as the host being there, #43). On a claim it prints it with the same labels, acks it and exits 2, which wakes Claude.
     - **What the host sees:** a fixed line, "Tap In: the live page woke Claude" (a note or an answer can wake it). The woken turn's UserPromptSubmit then says who sent what.
@@ -220,8 +305,15 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Rules
 
 - Teammates never use anyone's Claude login or subscription. They only send text to our app; the host runs their own Claude Code with our plugin.
-- **The Agree page is the plugin's consent (#98):** `web/src/lib/whatTapInDoes.ts` says everything the plugin does on the host's laptop and sends, and accounts agree to its `TERMS_VERSION`. Update it whenever a hook, tool, setting, local file or "what's sent" rule changes, and raise `TERMS_VERSION` (with a line in `CHANGES`) when the change adds to what the plugin does or sends, so every account is asked again. `whatTapInDoes.test.ts` fails when the plugin has a hook event, `userConfig` key, MCP tool, slash command or folder under `~/.claude/tap-in/` the page doesn't name. Agreeing is informed consent, not a lock: the plugin is public.
-- Privacy: sharing is off until the host runs `/collaborate` or approves an `ask_teammate` call that starts it, and the message says what's shared. Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent (`redact.mjs`, #6). Redaction is best effort, so the allowed list of fields stays the first line of defence. File changes (#100) are the widest thing sent, so their never-sent list (secret-named, gitignored, outside the project) comes before redaction, and `share_files=off` turns them off. A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
+- **The Agree page is the plugin's consent (#98):** `web/src/lib/whatTapInDoes.ts` says everything the plugin does on the host's laptop and sends, and accounts agree to its `TERMS_VERSION`.
+  - Update it whenever a hook, tool, setting, local file or "what's sent" rule changes, and raise `TERMS_VERSION` (with a line in `CHANGES`) when the change adds to what the plugin does or sends, so every account is asked again.
+  - `whatTapInDoes.test.ts` fails when the plugin has a hook event, `userConfig` key, MCP tool, slash command or folder under `~/.claude/tap-in/` the page doesn't name.
+  - Agreeing is informed consent, not a lock: the plugin is public.
+- Privacy: sharing is off until the host runs `/collaborate` or approves an `ask_teammate` call that starts it, and the message says what's shared.
+  - Redact secrets (keys, tokens, passwords, .env values) on the host's laptop before anything is sent (`redact.mjs`, #6).
+  - Redaction is best effort, so the allowed list of fields stays the first line of defence.
+  - File changes (#100) are the widest thing sent, so their never-sent list (secret-named, gitignored, outside the project) comes before redaction, and `share_files=off` turns them off.
+  - A decision brief shows only what that decision needs; its link also opens the live session for more context (Ali, Dec 8).
 - Demo and test data must be fake. No real client data, keys or tokens in commits, screenshots or recordings.
 - Tests build fake keys at runtime (e.g. `'sk-ant-api03-' + 'x'.repeat(93) + 'AA'`), never as one literal. CI's secret scan has no allowlist, so a key-shaped literal anywhere fails the PR, and a real key pasted into a test is still caught (#31).
 - The host's laptop must stay awake; only the host runs the agent.
@@ -229,7 +321,10 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
 ## Working agreement (Ali)
 
 - **Never commit or push without Ali's explicit go-ahead.** Ali makes most commits and pushes. When a chunk of work is ready, stop, summarise what changed, and suggest a commit message; don't run `git commit` or `git push` until Ali says so. The same goes for branches, PRs, tags and anything else on GitHub.
-- **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the "Tap In" GitHub Project (https://github.com/users/alihusseini07/projects/2), one milestone per schedule day. Columns: Backlog → Ready → In progress → In review → Done. Move an issue to In progress when starting it and In review when it's ready for Ali; only Ali moves it to Done. Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
+- **Work in stages, one GitHub issue at a time.** Work is tracked as issues on the "Tap In" GitHub Project (https://github.com/users/alihusseini07/projects/2), one milestone per schedule day.
+  - Columns: Backlog → Ready → In progress → In review → Done.
+  - Move an issue to In progress when starting it and In review when it's ready for Ali; only Ali moves it to Done.
+  - Pick up only the issue Ali names, keep the change scoped to it, and stop at its "done when" line for Ali's review before starting the next one.
 - **One branch and one PR per issue.** Branch off `main` as `<type>/<short-slug>`, where type is `spike`, `feat`, `fix`, `docs` or `chore` (e.g. `spike/hook-approach`, `feat/brief-page`); no issue number in the branch name (the PR's `Closes #<n>` links it); never commit to `main` directly. The PR body says `Closes #<n>` and includes the plan doc; Ali opens and merges PRs.
 - **Plan first, in a plan doc.** Before coding an issue, agree on the approach and write a plan doc to `docs/plans/YYYY-MM-DD-<issue#>-<feature>.md`, starting from `docs/plans/TEMPLATE.md`. Keep it current: if a stage changes the plan, update the doc. The plan doc is committed with the work.
 - **Add to this file and the status a line at a time, never by extending a sentence (#115).** Branches that each finish an issue change these files at the same time, and git merges whole lines.
@@ -268,7 +363,10 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - **End every UI stage with a "see it yourself" walkthrough.** Give fresh seeded links (`node supabase/tests/seed-brief.mjs`), the window size, what to click and what it should show, and what isn't done yet.
 - **Keep the house style (#50):**
   - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill; a multi-select tick box keeps `rounded-sm`, or it would look like a radio button, Ali, Dec 10, #17);
-  - Pool, the one brand colour (#89, Ali, Dec 10), scattered across the app, quiet but visible: the Tee drop mark, the top bar's diagonal tint, filled primary buttons, field edges, the side panel's header, viewers' and the host's bubbles, the selected option, the open card's outline, light Pool on hover, selection and the focus ring (the `brand` tokens, `accent` and `border-input` in `index.css`). Real links (not text buttons) use `text-brand-text`. Status keeps its own colours: the Live pill stays green, and "Sharing stopped" is red (#80). Claude's orange only for its own mark; the account page's Sign out is a button with a red accent (Ali, Dec 10, #59);
+  - Pool, the one brand colour (#89, Ali, Dec 10), scattered across the app, quiet but visible: the Tee drop mark, the top bar's diagonal tint, filled primary buttons, field edges, the side panel's header, viewers' and the host's bubbles, the selected option, the open card's outline, light Pool on hover, selection and the focus ring (the `brand` tokens, `accent` and `border-input` in `index.css`).
+    - Real links (not text buttons) use `text-brand-text`.
+    - Status keeps its own colours: the Live pill stays green, and "Sharing stopped" is red (#80).
+    - Claude's orange only for its own mark; the account page's Sign out is a button with a red accent (Ali, Dec 10, #59);
   - no filled boxes for structure: space and soft lines instead;
   - sentence case;
   - motion through `motion/react`, short and eased, and instant under reduced motion.
@@ -285,10 +383,15 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - `.gitattributes` — `docs/status.md merge=union` (#115), so two branches' new status lines are both kept. Never `CLAUDE.md`: there, union would keep both versions of an edited line.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest: `userConfig` (`server_url`, defaulting to the hosted function since #32; `gated_commands`; `wake_on_notes`, #78; `share_files`, #100) and `network.hosts`.
-  - `hooks/hooks.json` — the eight hooks, each running `scripts/hook.sh <Event>`. PermissionRequest's `timeout` is 360 s, for its 3-minute wait for a permission prompt (#16) and 5-minute wait for Claude's question (#17). SessionEnd has no `timeout`: a plugin's can't raise its 1.5 s budget. Stop has a second entry, `Listen` (#78), with `asyncRewake`, `rewakeMessage`, `rewakeSummary` (equal to `steps.mjs`'s `WAKE_SUMMARY`, by a test) and a 3600 s timeout.
+  - `hooks/hooks.json` — the eight hooks, each running `scripts/hook.sh <Event>`.
+    - PermissionRequest's `timeout` is 360 s, for its 3-minute wait for a permission prompt (#16) and 5-minute wait for Claude's question (#17).
+    - SessionEnd has no `timeout`: a plugin's can't raise its 1.5 s budget.
+    - Stop has a second entry, `Listen` (#78), with `asyncRewake`, `rewakeMessage`, `rewakeSummary` (equal to `steps.mjs`'s `WAKE_SUMMARY`, by a test) and a 3600 s timeout.
   - `scripts/hook.sh` — checks for Node (message at SessionStart only), then runs `hook.mjs`.
   - `scripts/hook.mjs` — the one hook script. Fails open.
-  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs`, `steps.mjs`, `gate.mjs` and `question.mjs`: share files, `startShare`, `settings.json` and `forWhom` (#8), `/ask-teammate`'s command files (#11), and `callFiles`, the one store for per-call files (ask_teammate's `calls/`, #8; #16's prompt notes in `prompts/`; #17's question files in `questions/`); #59's device key (`device.json`), `postStatus` for a reply whose status matters, and (#100, Stage 7) the context Claude keeps (`readContext`, `writeContext`, in `context/`), `KEEP_CONTEXT` and `shareFiles`.
+  - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs`, `steps.mjs`, `gate.mjs` and `question.mjs`:
+    - share files, `startShare`, `settings.json` and `forWhom` (#8), `/ask-teammate`'s command files (#11), and `callFiles`, the one store for per-call files (ask_teammate's `calls/`, #8; #16's prompt notes in `prompts/`; #17's question files in `questions/`);
+    - #59's device key (`device.json`), `postStatus` for a reply whose status matters, and (#100, Stage 7) the context Claude keeps (`readContext`, `writeContext`, in `context/`), `KEEP_CONTEXT` and `shareFiles`.
   - `scripts/account.mjs` — `/tap-in:connect` (#59): from the terminal (`link_start`) or with a code from the web (`link_claim`); the link, code and email go to the host's line only. The device key file itself is in `share.mjs` (`readDeviceKey`, `newDeviceKey`, `saveDeviceKey`).
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
@@ -302,8 +405,15 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `scripts/wait.mjs` — PermissionRequest's wait for the page (`waitForPage`): poll, step aside when sharing stops or the server is down, close on time-out; and `closeOnStop`, the close when the host's No or Esc ends the hook. Used by `gate.mjs` and `question.mjs`.
   - `scripts/send.mjs` — the detached sender (#107): `sendDetached` hands a hook's requests nobody waits for (PreToolUse's step, a file change, the ack) to `hook.mjs --send` on its stdin; `sendAll` posts them in order (`hook.mjs` reads its stdin, as for every event). Used by `hook.mjs`.
   - `scripts/skills.mjs` — the project's skills (#78): `projectSkills` (what `start` sends) and `allowedSkill` (the check before a skill request reaches Claude), read from `.claude/skills/*/SKILL.md` frontmatter. Used by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
-  - `scripts/text.mjs` — text helpers with no imports of their own (Node's aside: #80 reads the terminal's width), so any script can use them without an import cycle (#59): `str`, `cut`, `cutBlock`, `lineCount` (#100: `steps.mjs` and `files.mjs`); `viewerText` and `viewerName` (untrusted text made safe for the host's terminal: viewers' notes and names, and an account's name and email from the server); `styled` (terminal colour; `NO_COLOR` leaves it out); `block`, `TONE`, `bold` and `dim` (#80: the host's coloured blocks, wrapped with the bar on every line); `splitWhy` (#105: a Bash description's "Why:", for `gate.mjs` and `steps.mjs`). `steps.mjs` and `answers.mjs` re-export what they used to define.
-  - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names, roles and teams, on the laptop), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`. Imported by `hook.mjs` and `mcp.mjs`.
+  - `scripts/text.mjs` — text helpers with no imports of their own (Node's aside: #80 reads the terminal's width), so any script can use them without an import cycle (#59):
+    - `str`, `cut`, `cutBlock`, `lineCount` (#100: `steps.mjs` and `files.mjs`);
+    - `viewerText` and `viewerName` (untrusted text made safe for the host's terminal: viewers' notes and names, and an account's name and email from the server);
+    - `styled` (terminal colour; `NO_COLOR` leaves it out);
+    - `block`, `TONE`, `bold` and `dim` (#80: the host's coloured blocks, wrapped with the bar on every line);
+    - `splitWhy` (#105: a Bash description's "Why:", for `gate.mjs` and `steps.mjs`).
+    - `steps.mjs` and `answers.mjs` re-export what they used to define.
+  - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names, roles and teams, on the laptop), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`.
+    - Imported by `hook.mjs` and `mcp.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`; and (#100) `redactLines`, a whole file with every line kept. Used by `steps.mjs` and `share.mjs`.
   - `scripts/files.mjs` — file changes (#100): `fileChangeFor` (a Write's or Edit's redacted diff and whole file), `briefFiles` (a brief's affected files), `secretFile`, `gitIgnored`, `projectFile`, `applyHunks`, `affectsPath`. Used by `hook.mjs` and `mcp.mjs`; `steps.mjs` gives it `fileCleaner`.
   - `skills/collaborate/` — `/collaborate`; `skills/stop-sharing/` — `/tap-in:stop-sharing`. Both only repeat the hook's result.
@@ -391,14 +501,25 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `/welcome` (setting up Claude Code, #98)
   - `/what-tap-in-does` (the Agree page, readable signed out, #98)
   - `vercel.json` — the Vercel deploy (#32): the install command (`cd .. && npm ci -w web`, which skips the root's Claude Code CLI), the rewrite to `index.html`, and the `Referrer-Policy` header.
-  - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale, with `text-display` for the homepage's headline and the `terminal` colours for its drawing of Claude Code (#91). Components use only these, never palette classes or `dark:`, so a restyle is a token change. `index.html` sets the theme before first paint; `src/lib/theme.ts` keeps it and the browser bar in step.
+  - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale, with `text-display` for the homepage's headline and the `terminal` colours for its drawing of Claude Code (#91).
+    - Components use only these, never palette classes or `dark:`, so a restyle is a token change.
+    - `index.html` sets the theme before first paint; `src/lib/theme.ts` keeps it and the browser bar in step.
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
   - `src/lib/supabase.ts` — the browser's client (publishable key only), made on first use so tests and CI need no `VITE_` settings.
   - `src/lib/liveSession.ts` — `connectLiveSession`: sign in, join, subscribe, load (#13); keeps the decision a `/d/` link opens (#9), and when this page heard that sharing stopped (`stoppedAt`, #79). Plain functions, tested with a fake client. `useLiveSession.ts` wraps it for React.
-  - `src/lib/account.ts` — accounts (#59): `sendCode` and `verifyCode` (with the move ticket that keeps a browser's joins), `currentAccount`, `setAccountName`, `signOut`, the account's devices (`listDevices`, `disconnectDevice`), the approve page's `deviceLinkInfo` and `approveDeviceLink`, `createDeviceCode`, and (#98) `agreedVersion` and `agreeToTerms`. Plain functions, tested with a fake client. `useAccount.ts` wraps it for React, with `useIdentityGeneration`, which makes the live page connect again when the browser's user changes under it.
+  - `src/lib/account.ts` — accounts (#59): `sendCode` and `verifyCode` (with the move ticket that keeps a browser's joins), `currentAccount`, `setAccountName`, `signOut`, the account's devices (`listDevices`, `disconnectDevice`), the approve page's `deviceLinkInfo` and `approveDeviceLink`, `createDeviceCode`, and (#98) `agreedVersion` and `agreeToTerms`.
+    - Plain functions, tested with a fake client.
+    - `useAccount.ts` wraps it for React, with `useIdentityGeneration`, which makes the live page connect again when the browser's user changes under it.
   - `src/lib/presence.ts` — `connectPresence` (joins the session's private presence channel and tracks the viewer's name) and `othersFrom` (the other viewers, cleaned up) (#15). `usePresence.ts` wraps it; the page connects it only while live.
-  - `src/lib/files.ts` — the file panel's logic (#100): `diffRows` (line numbers, gaps folded and expanded from the whole file), `addedLines`, `entriesFor`, `changedFiles`, `attachedPath`, `fileOfStep`, `hunksFrom`. `src/lib/highlight.ts` — syntax colours (#100): `languageFor`, `highlightLines`, `tokenClass` (the theme's `syntax-*` tokens), through `prism-react-renderer`; imported only by the lazily loaded panel.
-  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), words its status line (#9), and orders decisions for the panel (`decisionOrder`, #50; `byAsked` keeps a call's questions in Claude's order, #17); what each kind is called (`kindName`, #16, #17); an approval's status and whether it still awaits an answer (`awaitingAnswer`, #16); a question's status, from the rest of its call (#17); `formatClock`, a time in the viewer's clock (deadlines, and #79's sharing lines); an approval's `does` (#80) and (#105) `why`, and `firstPart`, their first 300 characters before a "…"; `newAsk`, an ask that just arrived (#80).
+  - `src/lib/files.ts` — the file panel's logic (#100): `diffRows` (line numbers, gaps folded and expanded from the whole file), `addedLines`, `entriesFor`, `changedFiles`, `attachedPath`, `fileOfStep`, `hunksFrom`.
+  - `src/lib/highlight.ts` — syntax colours (#100): `languageFor`, `highlightLines`, `tokenClass` (the theme's `syntax-*` tokens), through `prism-react-renderer`; imported only by the lazily loaded panel.
+  - `src/lib/brief.ts` — reads a decision's `brief` and `options` JSON safely (a malformed field drops out), words its status line (#9), and orders decisions for the panel (`decisionOrder`, #50; `byAsked` keeps a call's questions in Claude's order, #17);
+    - what each kind is called (`kindName`, #16, #17);
+    - an approval's status and whether it still awaits an answer (`awaitingAnswer`, #16);
+    - a question's status, from the rest of its call (#17);
+    - `formatClock`, a time in the viewer's clock (deadlines, and #79's sharing lines);
+    - an approval's `does` (#80) and (#105) `why`, and `firstPart`, their first 300 characters before a "…";
+    - `newAsk`, an ask that just arrived (#80).
   - `src/lib/steps.ts` — how the page words and groups steps (#50): past tense once finished (`pastTense`), an icon per tool, and runs of finished reads and searches folded into one row (`groupMinorSteps`).
   - `src/lib/answer.ts` — `sendAnswer`: joins again with a name given at answer time, then `answer_decision`, or for Claude's question its picks through `answer_question` (#17); maps each error to a reason (#10).
   - `src/lib/steer.ts` — `sendSteer`: the note bar's send; joins again with a name given at send time, then `send_steer`; maps each error to a reason (#14). With `skill`, a request to run a project skill (#78).
@@ -422,8 +543,11 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - the `useAnnouncements` and `useStickToBottom` hooks
     - `useFileTexts` (#100; fetches `file_texts` on open)
     - `ViewerMenu` (the top bar's; name, theme, and everyone else watching, with the `Watchers` avatars that open it, #15)
-  - `src/pages/SignInPage.tsx` — `/sign-in` (#59; Ali, Dec 10, after a Mobbin look): a centred column (`auth/AuthFrame.tsx`) with the email, six code boxes (`auth/CodeBoxes.tsx`, paste and auto-submit), then a new account's name; `auth/next.ts` keeps `?next=` on this site. `src/pages/AccountPage.tsx` is `/account`, and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
-  - `src/lib/teams.ts` — teams (#84): `myTeams`, `createTeam`, `inviteLink` (copy or reset), `inviteInfo`, `joinTeam`, `leaveTeam`, `removeMember`, `deleteTeam`, `setMemberRole`, `inviteByEmail` (the `invite` function), `pendingInvites`, `cancelInvite`, `myInvitations`, `answerInvitation`. `src/lib/sends.ts` — what was sent to a team (`teamSends`, `sentLine`; what was sent to you is the dashboard's, #60). `src/lib/time.ts` — `timeAgo` and `timeLeft`. Plain functions, tested with a fake client.
+  - `src/pages/SignInPage.tsx` — `/sign-in` (#59; Ali, Dec 10, after a Mobbin look): a centred column (`auth/AuthFrame.tsx`) with the email, six code boxes (`auth/CodeBoxes.tsx`, paste and auto-submit), then a new account's name; `auth/next.ts` keeps `?next=` on this site.
+  - `src/pages/AccountPage.tsx` is `/account`, and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
+  - `src/lib/teams.ts` — teams (#84): `myTeams`, `createTeam`, `inviteLink` (copy or reset), `inviteInfo`, `joinTeam`, `leaveTeam`, `removeMember`, `deleteTeam`, `setMemberRole`, `inviteByEmail` (the `invite` function), `pendingInvites`, `cancelInvite`, `myInvitations`, `answerInvitation`.
+  - `src/lib/sends.ts` — what was sent to a team (`teamSends`, `sentLine`; what was sent to you is the dashboard's, #60).
+  - `src/lib/time.ts` — `timeAgo` and `timeLeft`. Plain functions, tested with a fake client.
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
     - team tabs (`?team=<id>`, wrapping on phones) and "New team";
     - `TeamSection`: the open team's header, with Invite and the owner's Delete; its members with roles and a "…" menu each (`RowMenu`: Change role, Remove, Leave); pending invites; and "Sent to this team";
@@ -444,12 +568,23 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
   - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
   - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/account`; `AgreeStep` is also the account page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
-  - `src/pages/landing/` — the homepage, signed out (#91): `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer), `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place), `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
-  - `src/pages/home/` — the account page's parts (#59): `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version), `Devices` (linked Claude Code, Disconnect after one confirm), `ConnectCode` (a web code, waiting for it to be used), `CommandBox` (a command with Copy, #98), and `styles.ts`.
-  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10). `src/pages/connection.tsx` — the settings check and connection messages.
+  - `src/pages/landing/` — the homepage, signed out (#91):
+    - `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer),
+    - `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place),
+    - `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
+  - `src/pages/home/` — the account page's parts (#59):
+    - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
+    - `Devices` (linked Claude Code, Disconnect after one confirm),
+    - `ConnectCode` (a web code, waiting for it to be used),
+    - `CommandBox` (a command with Copy, #98),
+    - and `styles.ts`.
+  - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10).
+  - `src/pages/connection.tsx` — the settings check and connection messages.
 - `README.md` — what Tap In is, the link to what it does, and how to install it (#98).
 - `docs/` — plan and reference docs.
-- `scripts/bench/` — benchmarks of what Tap In adds to a session (#107), not shipped: `hooks.mjs` times each hook as Claude Code runs it (fake server, local stack or hosted), `session.mjs` runs a fixed task in a fake project (`fixture/`) with and without the plugin and reports time, model requests and tokens. See its README; results go to `results/` (gitignored). Hosted runs are the host's own, outside Claude Code: the guard blocks them here.
+- `scripts/bench/` — benchmarks of what Tap In adds to a session (#107), not shipped: `hooks.mjs` times each hook as Claude Code runs it (fake server, local stack or hosted), `session.mjs` runs a fixed task in a fake project (`fixture/`) with and without the plugin and reports time, model requests and tokens.
+  - See its README; results go to `results/` (gitignored).
+  - Hosted runs are the host's own, outside Claude Code: the guard blocks them here.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it. An optional `.env.hosted` (gitignored, like every `.env.*`) points the local web app at the hosted project with `--mode hosted` (#32).
 
 ## Commands
@@ -540,7 +675,9 @@ Every deploy happens on merge to `main`:
     - the "Magic Link" and "Confirm signup" templates: subject `Your Tap In sign-in code`, body from `supabase/templates/sign_in.html`;
     - **#84, the "Invite user" template:** subject `You're invited to a team on Tap In`, body from `supabase/templates/invite.html`. The `invite` function sends it, through the same custom SMTP and its hourly limit;
     - Authentication → Providers → Email: "Email OTP Length" 6 and "Email OTP Expiration" 3600 s, as the local stack and the email's "works for one hour" assume (the page takes 6 to 10 digits).
-- **Vercel** (project `tap-in`, Hobby): Root Directory `web`, with files outside it included (the lockfile is at the root); Vite preset; Node.js 24.x; `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview; Vercel Authentication on Standard Protection. Vercel's Supabase integration stays off: it would copy the secret key into Vercel. The production domain is `tap-in-live.vercel.app`; `tap-in-indol.vercel.app` redirects to it.
+- **Vercel** (project `tap-in`, Hobby): Root Directory `web`, with files outside it included (the lockfile is at the root); Vite preset; Node.js 24.x; `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` for Production and Preview; Vercel Authentication on Standard Protection.
+  - Vercel's Supabase integration stays off: it would copy the secret key into Vercel.
+  - The production domain is `tap-in-live.vercel.app`; `tap-in-indol.vercel.app` redirects to it.
 
 **CI** (`.github/workflows/ci.yml`) runs on every PR to `main` and every push to `main`. All jobs except `changes` and `actionlint` are required to merge by branch protection on `main` (#31; `edge-functions` since #42). The deploy workflow (`deploy-supabase.yml`, see "Deploying") isn't a check: it runs only after a merge, and `actionlint` lints it.
 
@@ -568,7 +705,10 @@ Every deploy happens on merge to `main`:
   - `--no-lock`: no `deno.lock` is written or committed, so the imports' ranges in `deno.json` resolve fresh, as on deploy (`supabase functions deploy`, see "Deploying"). A new upstream release can fail it with no code change; pin that import in `deno.json` if so.
 - **`actionlint`:** lints the workflow files. PRs only, and only when `.github/workflows/` changed.
 
-To check locally before pushing, run the commands above. The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change. For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included). For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh`.
+To check locally before pushing, run the commands above.
+- The Realtime check (`node supabase/tests/realtime-check.mjs`) isn't in CI, since it needs the full stack, so run it locally when access rules or Realtime change.
+- For the secret scan: `docker run --rm -v "$PWD":/repo zricethezav/gitleaks:v8.30.1 git /repo --log-opts="origin/main..HEAD"` (drop `--log-opts` to scan the full history, merge commits included).
+- For the Edge Functions without Deno installed: `docker run --rm -v "$PWD":/repo:ro -w /repo denoland/deno:2.1.4 sh supabase/tests/check-functions.sh`.
 
 ## Docs
 
