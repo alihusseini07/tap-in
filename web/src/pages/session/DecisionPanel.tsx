@@ -81,7 +81,7 @@ export default function DecisionPanel({
   return (
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
       {/* Tinted like the top bar beside it, with its title in Pool (#89). */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-brand-wash px-5">
+      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-brand-wash-bar px-5">
         <div className="flex items-center gap-3">
           <p className="text-sm font-medium text-brand-text">{kindName(decision.kind)?.title ?? 'Decision'}</p>
           {decisions.length > 1 && (

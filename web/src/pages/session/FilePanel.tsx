@@ -80,7 +80,7 @@ export default function FilePanel({
   return (
     <section ref={root} aria-label="Files" data-file-panel className="flex h-full flex-col bg-surface">
       {/* Tinted like the decision panel's header (#89). */}
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-brand-wash px-3">
+      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-brand-wash-bar px-3">
         {path && files.length > 1 && <IconButton label="All files" onClick={() => onOpen('')} path="M15 6l-6 6 6 6" />}
         <div className={`min-w-0 flex-1 ${path && files.length > 1 ? '' : 'pl-2'}`}>
           <h2 ref={heading} tabIndex={-1} className="truncate text-sm font-medium text-brand-text outline-none">

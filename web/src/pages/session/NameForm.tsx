@@ -2,6 +2,13 @@ import { useState, type FormEvent } from 'react'
 import Layout from '../Layout.tsx'
 import { primaryButton, textInput } from '../ui/styles.ts'
 
+/**
+ * Only with a mouse or trackpad: on a phone, focusing the field opens the
+ * keyboard over half the page before the viewer has read it (#87 review).
+ * matchMedia is missing in jsdom (tests), hence the `?.`.
+ */
+const finePointer = () => window.matchMedia?.('(pointer: fine)').matches ?? false
+
 /** Asks a viewer of the live session for a name before joining (#13). */
 export default function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string) => void }) {
   const [value, setValue] = useState(initial)
@@ -20,7 +27,7 @@ export default function NameForm({ initial, onJoin }: { initial: string; onJoin:
             className={textInput}
             value={value}
             maxLength={60}
-            autoFocus
+            autoFocus={finePointer()}
             // A display name, not a login: keep password managers out of it.
             autoComplete="off"
             data-1p-ignore

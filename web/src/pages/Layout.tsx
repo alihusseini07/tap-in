@@ -15,9 +15,11 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
     // A slight Pool tint in each mode: a light diagonal gradient from the
     // logo (#89, Ali), kept even across the bar (#87, Ali: its end was
     // nearly white in light mode), with the bottom corners slightly rounded.
-    // The browser bar (theme.ts) has the bar's end colour.
-    <header className="sticky top-0 z-10 rounded-b-control border-b border-border bg-brand-wash-bar bg-linear-[160deg] from-brand-wash-strong from-15% to-brand-wash-bar">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2 sm:px-6">
+    // The browser bar (theme.ts) has the bar's end colour. The header itself
+    // is page-coloured, so what scrolls under the bar doesn't show through
+    // its rounded corners (#87 review).
+    <header className="sticky top-0 z-10 bg-background">
+      <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-b-control border-b border-border bg-brand-wash-bar bg-linear-[160deg] from-brand-wash-strong from-15% to-brand-wash-bar px-4 py-2 sm:px-6">
         {/* Compact on phones, just the mark (Ali, Dec 9, #15). The link is
             named "Tap In" for screen readers, and the tap area stays 44 px. */}
         <Link

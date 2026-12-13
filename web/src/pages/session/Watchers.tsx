@@ -46,12 +46,12 @@ export default function Watchers({ others, open, onToggle }: { others: Watcher[]
         <AnimatePresence initial={false}>
           {shown.map((watcher, i) => (
             <motion.span key={watcher.userId} title={watcher.name} className="relative" {...fade}>
-              <Initials name={watcher.name} small className="border border-brand/70 ring-2 ring-brand-wash" />
+              <Initials name={watcher.name} small className="border border-brand/70 ring-2 ring-brand-wash-bar" />
               {/* Phones: the rest as a small badge on the one avatar's corner (Ali, Dec 9). */}
               {!wide && i === 0 && rest.length > 0 && (
                 <span
                   aria-hidden
-                  className="absolute -right-2.5 -bottom-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-strong px-0.5 text-[10px]/4 font-semibold text-foreground tabular-nums ring-2 ring-brand-wash"
+                  className="absolute -right-2.5 -bottom-2 flex h-4 min-w-4 items-center justify-center rounded-full bg-fill-strong px-0.5 text-[10px]/4 font-semibold text-foreground tabular-nums ring-2 ring-brand-wash-bar"
                 >
                   +{rest.length}
                 </span>
@@ -62,7 +62,7 @@ export default function Watchers({ others, open, onToggle }: { others: Watcher[]
             <motion.span key="more" title={rest.map((w) => w.name).join(', ')} {...fade}>
               <span
                 aria-hidden
-                className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-brand-wash"
+                className="flex size-7 items-center justify-center rounded-full bg-fill text-xs font-medium text-muted tabular-nums ring-2 ring-brand-wash-bar"
               >
                 +{rest.length}
               </span>
