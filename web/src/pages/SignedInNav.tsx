@@ -21,11 +21,12 @@ const MORE = [
 
 /**
  * A button in the bar (Ali, Dec 12): a Pool outline on hover, and the current
- * page in a stronger Pool fill, so it's plain which one you're on.
+ * page in a stronger Pool fill, so it's plain which one you're on; its text
+ * keeps the usual colour.
  */
 const barItem = (current: boolean) =>
   `flex min-h-10 items-center gap-1 rounded-control border px-3 text-sm font-medium transition-colors duration-150 ${
-    current ? 'border-brand-border bg-brand-selection text-brand-text' : 'border-transparent text-muted hover:border-brand-border hover:text-foreground'
+    current ? 'border-brand-border bg-brand-selection text-foreground' : 'border-transparent text-muted hover:border-brand-border hover:text-foreground'
   }`
 
 /**
@@ -119,7 +120,7 @@ function MoreMenu() {
                   onClick={() => setOpen(false)}
                   className={({ isActive }) =>
                     `flex min-h-10 w-full items-center rounded-control px-3 text-sm transition-colors duration-150 ${
-                      isActive ? 'bg-brand-selection font-medium text-brand-text' : 'text-foreground hover:bg-brand-soft/60'
+                      isActive ? 'bg-brand-selection font-medium text-foreground' : 'text-foreground hover:bg-brand-soft/60'
                     }`
                   }
                 >
@@ -192,7 +193,7 @@ function MenuButton() {
                       end
                       onClick={() => setOpen(false)}
                       className={({ isActive }) =>
-                        `${item} ${isActive ? 'bg-brand-selection font-medium text-brand-text' : 'text-foreground'}`
+                        `${item} ${isActive ? 'bg-brand-selection font-medium text-foreground' : 'text-foreground'}`
                       }
                     >
                       {link.label}
