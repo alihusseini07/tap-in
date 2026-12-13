@@ -117,8 +117,8 @@ export interface Notice {
 
 /** Names and other teammates' text cut to one line, without control or bidi characters. */
 function oneLine(value: string, max: number): string {
-  // eslint-disable-next-line no-control-regex
-  const flat = value.replace(/[\u0000-\u001f\u007f-\u009f​-‏‪-‮⁦-⁩]+/g, ' ').replace(/\s+/g, ' ').trim()
+  // eslint-disable-next-line no-control-regex -- control characters are exactly what this strips
+  const flat = value.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2066-\u2069]+/g, ' ').replace(/\s+/g, ' ').trim()
   return flat.length > max ? `${flat.slice(0, max - 1).trimEnd()}…` : flat
 }
 

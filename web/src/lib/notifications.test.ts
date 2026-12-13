@@ -164,10 +164,10 @@ describe('candidates', () => {
 
   test('teammates’ text stays on one line and is cut', () => {
     const [c] = candidates(
-      lists({ needs: [need({ senderName: `Noor\n(fake)‮`, question: `Fake: ${'very '.repeat(60)}long?\r\nSecond line` })] }),
+      lists({ needs: [need({ senderName: `Noor\n(fake)\u202e`, question: `Fake: ${'very '.repeat(60)}long?\r\nSecond line` })] }),
     )
     expect(c.title).toBe('Noor (fake) sent you a brief')
-    expect(c.body).not.toMatch(/[\n\r‮]/)
+    expect(c.body).not.toMatch(/[\n\r\u202e]/)
     expect(c.body.length).toBeLessThanOrEqual(160)
     expect(c.body.endsWith('… · app-a')).toBe(true)
   })

@@ -55,7 +55,7 @@
 
 **Reused from elsewhere in the company:** axl-exchange's email outbox (`backend/src/email/outbox.ts`, Eda Nur Yilmaz) uses a unique constraint as the never-twice guard. It doesn't apply now that there's no email, but it's the pattern for Web Push's send queue.
 
-**"What Tap In does":** nothing new leaves the laptop or the browser, so `TERMS_VERSION` stays at 6. That also avoids a version clash with #117, which raises it. Its "no email or other notification goes out" sentence changes wording only.
+**"What Tap In does":** nothing new leaves the laptop or the browser, so this branch doesn't raise `TERMS_VERSION` (6 when planned; #117 made it 7 on `main`), and there's no version clash with #117. Its "no email or other notification goes out" sentence changes wording only.
 
 ## Stages
 
@@ -83,7 +83,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 - Goal: with permission already granted in the browser, a send, a brief or an invite shows a desktop notification, and a click opens it.
 - Changes:
-  - `web/src/lib/notifications.ts`: `newNotifications(seen, lists, settings)` (pure: keys, filters, texts, links), `connectNotifier(client, …)` (lock, inbox subscription, load on `SUBSCRIBED` and on each hint, gathered like the dashboard's 800 ms), and the seen-key store.
+  - `web/src/lib/notifications.ts`: `newNotices(seen, candidates, settings, first)` with `candidates(lists)` (pure: keys, filters, texts, links), `connectNotifier(client, …)` (lock, inbox subscription, load on `SUBSCRIBED` and on each hint, gathered like the dashboard's 800 ms), and the seen-key store.
   - `useNotifier.ts`, mounted in `App` for a signed-in account.
   - `seed-brief.mjs` gets an `invite` mode: invite Noor's fake email to "Design (fake)". `sent` and `dashboard` already cover sessions and briefs.
 - Verify:
@@ -167,12 +167,26 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Done (Dec 13).**
   - **Plugin:** a brief or session sent to a teammate or team the host named now says "…, and their browser can notify them". This covers the consent prompts, the host's lines, `mcp.mjs`'s results and `share_with`'s. `ask_teammate`'s description says Tap In notifies nobody unless the host named a teammate or team. Briefs with no recipient keep "Nobody is notified: you pass it on".
   - **Docs:**
-    - "What Tap In does": only its "notifies nobody" item, and `TERMS_VERSION` stays 6, since nothing new is sent.
+    - "What Tap In does": only its "notifies nobody" item, and `TERMS_VERSION` isn't raised, since nothing new is sent (it's 7 after merging #117).
     - How to use gains a "Desktop notifications" entry.
     - CLAUDE.md as new bullets (#115), plus `docs/plan.md`'s notifications line and `docs/status.md`'s line.
   - **Results:** plugin 464 passed (Node 26), web 535 passed, typecheck, lint, build and `validate:plugin` clean.
 
 Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
+
+**Merged `main` (#117, Dec 13).**
+- The section sits on `/settings`, under Claude Code's settings (Ali: for now), using #117's shared `Switch.tsx`; the nudge links to `/settings`.
+- Types were regenerated with both migrations.
+- Plugin 481, web 553, pgTAP 1037 and Realtime 74 all pass.
+
+**Pre-PR audit, round 1 (Dec 13).** All gates passed (lint, typecheck, tests, build, `validate:plugin`, pgTAP, Realtime, types, gitleaks).
+- **Fixed:**
+  - the regex in `notifications.ts` and its test held literal zero-width and bidi characters (the Write tool's known problem); they're now `\u` escapes, and the lint-disable gives its reason;
+  - `docs/status.md` said `/account`; it's `/settings`;
+  - this plan said `TERMS_VERSION` stays 6 (it's 7 on `main`), named `newNotifications`, and still asked about the nudge.
+- **Ali's call:** "Nobody is notified" for a brief with no recipient. Item 1's "briefs that need you" includes a new brief in a session you joined, so watchers who turned notifications on are notified.
+- **Not acted on:** `notifications.test.ts` is 433 lines, a test file just over the ~400 guideline.
+
 
 ## Tests first
 
@@ -203,5 +217,5 @@ Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
 ## Open questions
 
 - **The issue still says email:** should I update #121's body on GitHub to say desktop notifications, with Web Push as the follow-up?
-- **A dashboard nudge:** should the dashboard show a one-time "Get notified when something needs you · Turn on" line until notifications are on or dismissed? Without it, people only find the switch on `/account`.
+- ~~**A dashboard nudge**~~: built (Ali, Dec 13: yes), `NotifyNudge.tsx`.
 - **Web Push:** draft its follow-up issue now, or after this one is in review?
