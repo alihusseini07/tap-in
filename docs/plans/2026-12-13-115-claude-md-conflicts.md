@@ -9,7 +9,7 @@
 1. `CLAUDE.md` has no line over about 400 characters (counted in characters, not bytes: `—` and `−` are one each).
 2. The status lives in `docs/status.md`, one line per issue, and `.gitattributes` has `docs/status.md merge=union`.
 3. A test merge of two branches, each adding an issue's status line and a pgTAP bullet, goes through with no conflict, by `git merge` and by `git rebase`. It runs in a scratch clone of this repo.
-4. Every fact is kept. A word-level check of the old file against the new `CLAUDE.md` plus `docs/status.md` finds nothing missing except list glue ("of", "and", ";"). The status's 34 clauses map one to one to the status file's lines.
+4. Every fact is kept. A word-level check of the old file against the new `CLAUDE.md` plus `docs/status.md` finds nothing missing except list glue ("of", "and", ";"). The status's 32 clauses map one to one to the status file's lines (33: #80 and #84 were run together).
 5. The working agreement says how to add to the status and to a list.
 
 ## What a scratch test already showed (Stage 0)
@@ -56,8 +56,12 @@ Why not union on `CLAUDE.md`, or moving more lists to their own union files: the
 - Goal: the status lives in `docs/status.md` with union merges; `CLAUDE.md` line 3 is one sentence.
 - Changes: `docs/status.md` (new), `.gitattributes` (new), `CLAUDE.md` (the status sentence, the working-agreement bullet, Repo layout and Docs entries).
 - Verify:
-  - the check script: 34 clauses mapped to 35 lines (#80 and #84 split), no words lost;
+  - the check script: 32 clauses mapped to 33 lines (#80 and #84 split), no words lost;
   - in a scratch clone, two branches each append a status line: `merge` and `rebase` are clean, both lines kept.
+- **Done (Dec 13).**
+  - The check script: no words missing; 33 status lines, in the old order, #80 and #84 split. The status clause count was 32, not the 34 this plan first said.
+  - The scratch clone: two branches each appending a status line merged clean by `merge` and by `rebase`, both lines kept. The control, the same merge with `merge=text`, conflicted.
+  - The working-agreement bullet already says lists are sorted by name; Stage 2 makes that true.
 
 ### Stage 2: the named lists
 
