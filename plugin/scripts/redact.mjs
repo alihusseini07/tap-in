@@ -217,8 +217,8 @@ const FOLDER_VARIABLES = new Set(["PWD", "OLDPWD"]);
 /**
  * The literal values to hide wherever they appear, longest first: every
  * value worth hiding in the project folder's .env files, and the values of
- * secret-named environment variables, but never the working folder's. Never throws: what can't be read is
- * skipped, and the patterns still apply.
+ * secret-named environment variables, but never the working folder's (#118).
+ * Never throws: what can't be read is skipped, and the patterns still apply.
  * @param {string | null} dir the project folder (steps.mjs's projectDir), or null
  * @param {Record<string, string | undefined>} env
  * @returns {string[]}
