@@ -1,13 +1,10 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
-import type { Database } from '../lib/database.types.ts'
 import { SECTIONS, type Entry } from '../lib/howToUse.ts'
-import { getSupabase } from '../lib/supabase.ts'
-import { useAccount } from '../lib/useAccount.ts'
 import CommandBox from './home/CommandBox.tsx'
 import Layout from './Layout.tsx'
+import SignedInAware from './SignedInAware.tsx'
 import { Summary } from './session/parts.tsx'
 
 /**
@@ -19,14 +16,7 @@ import { Summary } from './session/parts.tsx'
  * phones it sits on top. Signed in, the top bar has the signed-in pages' links.
  */
 export default function HowToUsePage() {
-  const client = getSupabase()
-  if ('missing' in client) return <Page nav={false} />
-  return <WithAccount client={client} />
-}
-
-function WithAccount({ client }: { client: SupabaseClient<Database> }) {
-  const [account] = useAccount(client)
-  return <Page nav={account.status === 'signed-in'} />
+  return <SignedInAware>{(signedIn) => <Page nav={signedIn} />}</SignedInAware>
 }
 
 /** A field to fill in, like `<who>`: a light outline, so it reads apart from what you type as is. */
