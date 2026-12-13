@@ -72,7 +72,7 @@ export const SECTIONS: Section[] = [
         fields: [
           {
             name: '<who>',
-            means: 'Optional, once Claude Code is linked: a teammate’s name, a role (“designer”) or a team’s name. The session then shows on their dashboard too, so you don’t pass the link around. A unique first name is enough; if several people match, Claude asks you which one.',
+            means: 'Optional, once Claude Code is linked: a teammate’s name or a team’s name (never a role: someone you didn’t mean may have it). The session then shows on their dashboard too, so you don’t pass the link around. A unique first name is enough; if several people match, Claude asks you which one.',
           },
         ],
         copy: ['/tap-in:collaborate'],
@@ -111,7 +111,7 @@ export const SECTIONS: Section[] = [
         fields: [
           {
             name: '<who>',
-            means: 'Optional, once Claude Code is linked: a teammate’s name, a role or a team’s name. The brief then shows on their dashboard as “for you”.',
+            means: 'Optional, once Claude Code is linked: a teammate’s name or a team’s name. The brief then shows on their dashboard as “for you”.',
           },
           { name: '<note>', means: 'Optional: anything you want them to read first. Up to 280 characters; secrets are hidden.' },
         ],
@@ -151,7 +151,7 @@ export const SECTIONS: Section[] = [
       },
       {
         title: 'Teams',
-        does: 'Make a team, invite people by link or email, and give each person a role. Hosts send sessions and decisions by name, role or team.',
+        does: 'Make a team, invite people by link or email, and give each person a role. Hosts send sessions and decisions to a teammate by name, or to a team.',
       },
     ],
   },

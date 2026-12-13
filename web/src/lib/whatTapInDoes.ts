@@ -93,7 +93,7 @@ export const SECTIONS: Section[] = [
       '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
-        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a name, a role (“designer”) or a team:',
+        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a teammate’s name or a team’s name (never a role):',
         items: [
           'only what you type there counts, never Claude’s or a viewer’s words;',
           'when a brief sent this way asks you first (it starts sharing, or you chose to be asked before every brief), the prompt names the teammate or team;',

@@ -221,7 +221,7 @@ function stoppedMessage(/** @type {boolean} */ confirmed, /** @type {string} */ 
  * @param {Record<string, unknown>} event
  */
 async function startSharing(sessionId, event, words = "") {
-  // #84: a name or role after the command sends the session to that
+  // #84: a teammate's or a team's name (never a role, #71) after the command sends the session to that
   // teammate. It's matched on the laptop; if it can't be, sharing doesn't
   // start, and when several match, Claude asks the host which one first.
   // #71: `anyone` opens the link to anyone with it, even once it was sent to
@@ -627,7 +627,7 @@ async function promptOutput(sessionId, event) {
  */
 async function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
-  // #84: a teammate's name or role first sends the brief to them; the rest is
+  // #84: a teammate's or a team's name (never a role, #71) first sends the brief to them; the rest is
   // the note. Several matches: Claude asks the host which one first.
   const named = await askRecipient(words);
   // Kept whole: textCleaner caps raw text safely (head) before redacting it.

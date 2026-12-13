@@ -74,18 +74,9 @@ test("matchTeammate: a leading @ is allowed", () => {
   assert.equal(m.match.user_id, KAI);
 });
 
-test("matchTeammate: a role, as a whole name; the rest is the note", () => {
-  const m = matchTeammate("lead dev: tabs or spaces?", TEAMMATES);
-  assert.ok("match" in m);
-  assert.equal(m.match.user_id, SAM);
-  assert.equal(m.rest, "tabs or spaces?");
-});
-
-test("matchTeammate: a role two people have is ambiguous, with the rest kept", () => {
-  const m = matchTeammate("Designer one page or a wizard?", TEAMMATES);
-  assert.ok("ambiguous" in m);
-  assert.deepEqual(m.ambiguous.map((t) => t.user_id).sort(), [NOOR_A, NOOR_K].sort());
-  assert.equal(m.rest, "one page or a wizard?");
+test("#71: matchTeammate never matches a role (Ali, Dec 13: someone else may have it)", () => {
+  assert.deepEqual(matchTeammate("lead dev: tabs or spaces?", TEAMMATES), { none: true });
+  assert.deepEqual(matchTeammate("Designer one page or a wizard?", TEAMMATES), { none: true });
 });
 
 test("matchTeammate: a first name two people share is ambiguous", () => {
@@ -484,12 +475,12 @@ const questionEvent = (/** @type {string} */ name, /** @type {Record<string, unk
 const picked = (/** @type {string} */ label) =>
   questionEvent("PostToolUse", { tool_response: { questions: pickInput().questions, answers: { "Which teammate did you mean?": label } } });
 
-test("/tap-in:collaborate designer: two designers, so Claude is told to ask the host, with exactly their labels; no share yet", async () => {
+test("/tap-in:collaborate noor: two Noors, so Claude is told to ask the host, with exactly their labels; no share yet", async () => {
   freshHome();
-  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   assert.deepEqual(requests.map((b) => b.action), ["teammates"]);
   assert.equal(existsSync(shareFile()), false);
-  assert.match(out(r.stdout).systemMessage, /More than one teammate matches “designer”: Noor Khan, Designer \(Design\), Noor Ali, Designer \(Eng\)\. Claude will ask you which one/);
+  assert.match(out(r.stdout).systemMessage, /More than one teammate matches “noor”: Noor Khan, Designer \(Design\), Noor Ali, Designer \(Eng\)\. Claude will ask you which one/);
   const claude = forClaude(r.stdout);
   assert.match(claude, /AskUserQuestion/);
   for (const label of PICK_LABELS) assert.ok(claude.includes(`"${label}"`), label);
@@ -500,7 +491,7 @@ test("/tap-in:collaborate designer: two designers, so Claude is told to ask the 
 
 test("the pick question is kept off the live page, and the host's terminal answer starts sharing and sends to that teammate", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   requests = [];
   const pr = await runHook("PermissionRequest", questionEvent("PermissionRequest"));
   assert.equal(pr.stdout, "", "nothing answers it: it's the host's");
@@ -519,7 +510,7 @@ test("the pick question is kept off the live page, and the host's terminal answe
 test("the pick question while shared: still kept off the page", async () => {
   freshHome();
   seedShare();
-  await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate designer one page?"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate noor one page?"));
   requests = [];
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
   assert.equal(requests.some((b) => b.action === "question"), false);
@@ -527,7 +518,7 @@ test("the pick question while shared: still kept off the page", async () => {
 
 test("a pick question Claude answered itself (answers in its input) picks no one", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   await runHook("PermissionRequest", questionEvent("PermissionRequest", { tool_input: pickInput({ answers: { "Which teammate did you mean?": PICK_LABELS[0] } }) }));
   requests = [];
   const r = await runHook("PostToolUse", picked(PICK_LABELS[0] ?? ""));
@@ -537,7 +528,7 @@ test("a pick question Claude answered itself (answers in its input) picks no one
 
 test("a pick never shown to the host (no PermissionRequest) picks no one", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   const r = await runHook("PostToolUse", picked(PICK_LABELS[1] ?? ""));
   assert.equal(requests.some((b) => b.action === "start"), false);
   assert.match(out(r.stdout).systemMessage, /no teammate was picked/);
@@ -545,17 +536,17 @@ test("a pick never shown to the host (no PermissionRequest) picks no one", async
 
 test("an answer that isn't one of the matches (typed in the terminal) picks no one", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
   const r = await runHook("PostToolUse", picked("Sam Lee, Lead dev (Design)"));
   assert.equal(requests.some((b) => b.action === "start"), false);
   assert.match(out(r.stdout).systemMessage, /wasn't one of the teammates Tap In listed/);
 });
 
-test("/tap-in:ask-teammate designer <note>: the pick becomes who the brief goes to", async () => {
+test("/tap-in:ask-teammate noor <note>: the pick becomes who the brief goes to", async () => {
   freshHome();
   seedShare();
-  const r1 = await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate designer one page or a wizard?"));
+  const r1 = await runHook("UserPromptSubmit", prompt("/tap-in:ask-teammate noor one page or a wizard?"));
   assert.match(forClaude(r1.stdout), /write the brief and call ask_teammate/);
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).note, "one page or a wizard?");
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
@@ -568,7 +559,7 @@ test("/tap-in:ask-teammate designer <note>: the pick becomes who the brief goes 
 
 test("a question with other options in that turn isn't the pick question: synced as usual, picks no one", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   const other = { questions: [{ question: "Tabs or spaces?", header: "Style", multiSelect: false, options: [{ label: "Tabs" }, { label: "Spaces" }] }] };
   await runHook("PermissionRequest", questionEvent("PermissionRequest", { tool_input: other }));
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).asked, undefined);
@@ -609,7 +600,7 @@ test("/tap-in:ask-teammate eng <note>: the brief goes to the whole team; the cal
 
 test("audit: shown, then Esc, then the same question again with answers filled in by Claude picks no one", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   // Shown to the host, who presses Esc: no PostToolUse.
   await runHook("PreToolUse", questionEvent("PreToolUse"));
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
@@ -624,7 +615,7 @@ test("audit: shown, then Esc, then the same question again with answers filled i
 
 test("audit: a pre-answered call that does reach PermissionRequest clears the mark too", async () => {
   freshHome();
-  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate designer"));
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate noor"));
   await runHook("PermissionRequest", questionEvent("PermissionRequest"));
   const preAnswered = pickInput({ answers: { "Which teammate did you mean?": PICK_LABELS[0] } });
   await runHook("PermissionRequest", questionEvent("PermissionRequest", { tool_input: preAnswered }));

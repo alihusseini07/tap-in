@@ -10,13 +10,12 @@ import Layout from '../Layout.tsx'
  */
 export default function TeamOnly({ path, email }: { path: string; email: string | null }) {
   return (
-    <Layout title="This session is shared with a team">
+    <Layout title="Only the people the host sent this to can watch it">
       <div className="max-w-prose space-y-4">
         {email === null ? (
           <>
             <p className="text-pretty">
-              The host sent it to a team or to particular people, so only they can watch it. If that's you, sign in with your Tap In
-              account.
+              The host sent this session to a team or to people by name. If you're one of them, sign in with your Tap In account.
             </p>
             <Link to={signInPath(path)} className={`${primaryButton} inline-flex items-center justify-center`}>
               Sign in to watch
@@ -25,8 +24,8 @@ export default function TeamOnly({ path, email }: { path: string; email: string 
         ) : (
           <>
             <p className="text-pretty">
-              The host sent it to a team or to particular people, and your account (<span className="break-words">{email}</span>) isn't one
-              of them. Ask the host to send it to you.
+              You're signed in as <span className="break-words">{email}</span>, and the host didn't send this session to you or to a team
+              you're on. Ask them to send it to you.
             </p>
             <Link to="/" className={`${secondaryButton} inline-flex items-center justify-center`}>
               Go to your dashboard

@@ -42,6 +42,7 @@
   - **Scope:** it's in #71, as its own stages.
   - **Not covered:** a brief's `/d/` link sent with `/tap-in:ask-teammate <who>` keeps today's rule (anyone with the link).
 - **Already there:** `/tap-in:collaborate <team name>` already sends to a whole team (#84, Stage 9b). One exception: a team whose only member is the host can't be sent to.
+- **Never by role (Ali, Dec 13, Stage 4):** `<who>` in `/tap-in:collaborate` and `/tap-in:ask-teammate` matches only a teammate's name or a team's name, since people the host didn't mean may have a role. Roles still show in labels ("Noor Khan, Designer (Design)").
 - **Widening while live:**
   - **Adding people:** a send adds to who can open the link; it never removes anyone.
   - **`anyone`:** `/tap-in:collaborate anyone` opens the link to anyone who has it. It stays open until sharing stops: a later send adds the person to the dashboard but doesn't limit the link again.
@@ -263,9 +264,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `sharingMessage` says "Only everyone on Design, Mia and you can open it", and how to open it to anyone; Claude's copy never names them.
     - `/tap-in:collaborate anyone` is matched before teammates' names.
   - **Found in the browser:** the seed script's links are `/d/` links (its "Live session" line opens `/s/` with the `/d/` token). A viewer who joined that way keeps watching a team-only session through it, which is the `/d/` gap Ali accepted. The check used a real `/s/` link.
+  - **Ali's look (Dec 13):**
+    - **The refused page, reworded:** "Only the people the host sent this to can watch it", which also fits a send to one person.
+    - **No more matching by role** (`matchTeammate`), changed in the two commands' skills, How to use and "What Tap In does". The pick tests now use a shared first name.
   - **Verified:**
     - Vitest: 485 tests (5 new).
-    - `node --test`: 445 tests (5 new).
+    - `node --test`: 444 tests after dropping roles (the two role tests became one).
     - Typecheck, lint and build.
     - In the browser on `tap-in-71`: an anonymous viewer's open page switched to "This session is shared with a team" within seconds of the send, without a reload; the host's account still sees everything. Light and dark, desktop and 390 px.
 

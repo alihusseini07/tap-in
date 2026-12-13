@@ -1053,7 +1053,7 @@ describe('what the host lets viewers do (#71)', () => {
 
   test('a session sent to a team: signed out, it says so and offers sign-in, back to this link', () => {
     show({ status: 'team-only' })
-    expect(screen.getByRole('heading', { name: 'This session is shared with a team' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Only the people the host sent this to can watch it' })).toBeTruthy()
     const signIn = screen.getByRole('link', { name: 'Sign in to watch' })
     expect(signIn.getAttribute('href')).toBe(`/sign-in?next=${encodeURIComponent('/s/fake-token')}`)
     expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
@@ -1063,7 +1063,7 @@ describe('what the host lets viewers do (#71)', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'kai@example.com', name: 'Kai' } }
     show({ status: 'team-only' })
     expect(screen.getByText(/kai@example.com/)).toBeTruthy()
-    expect(screen.getByText(/Ask the host to send it to you/)).toBeTruthy()
+    expect(screen.getByText(/Ask them to send it to you/)).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Sign in to watch' })).toBeNull()
   })
 
