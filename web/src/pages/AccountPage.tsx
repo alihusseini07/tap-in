@@ -8,11 +8,22 @@ import Account from './home/Account.tsx'
 import Layout from './Layout.tsx'
 
 /**
- * The account (#59): its name, its linked Claude Code, and signing out.
- * Signed out, it sends you to sign in and back.
+ * Settings (#59, renamed from Account in #117): the account's name, its
+ * linked Claude Code, what viewers can do, Claude Code's settings, teams,
+ * and signing out. Signed out, it sends you to sign in and back.
  */
 export default function AccountPage() {
-  return <WithSupabase title="Your account">{(client) => <AccountView client={client} />}</WithSupabase>
+  return <WithSupabase title="Settings">{(client) => <AccountView client={client} />}</WithSupabase>
+}
+
+/**
+ * #117: /account was this page until it became /settings. Old links and
+ * bookmarks land here; the query, hash and router state (sign-in's `moved`)
+ * come along.
+ */
+export function AccountRedirect() {
+  const location = useLocation()
+  return <Navigate to={{ pathname: '/settings', search: location.search, hash: location.hash }} state={location.state} replace />
 }
 
 function AccountView({ client }: { client: SupabaseClient<Database> }) {
@@ -28,15 +39,15 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
 
   if (state.status === 'loading') {
     return (
-      <Layout title="Your account" nav>
+      <Layout title="Settings" nav>
         <p className="text-muted">Checking whether you're signed in…</p>
       </Layout>
     )
   }
-  if (state.status === 'signed-out') return <Navigate to={signInPath('/account')} replace />
+  if (state.status === 'signed-out') return <Navigate to={signInPath('/settings')} replace />
 
   return (
-    <Layout title="Account" nav>
+    <Layout title="Settings" nav>
       <Account
         client={client}
         account={state.account}

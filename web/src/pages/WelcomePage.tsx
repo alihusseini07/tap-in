@@ -15,7 +15,7 @@ const TITLE = 'Set up Tap In'
 /**
  * /welcome (#98): a new account's setup, right after signing up (SignInPage
  * sends it here; Ali, Dec 11: the first sign-in only), or opened by hand.
- * Agree, install, connect, try it; Skip goes to the account page, which has
+ * Agree, install, connect, try it; Skip goes to the Settings page, which has
  * the same steps for later.
  */
 export default function WelcomePage() {
@@ -63,10 +63,10 @@ function Welcome({ client }: { client: SupabaseClient<Database> }) {
         userId={account.account.userId}
         agreed={setup.agreed}
         linked={setup.linked}
-        onSkip={() => navigate('/account')}
+        onSkip={() => navigate('/settings')}
         finish={
-          <Link to="/account" className={`${primaryButton} inline-flex items-center`}>
-            Go to your account
+          <Link to="/settings" className={`${primaryButton} inline-flex items-center`}>
+            Go to Settings
           </Link>
         }
       />

@@ -197,6 +197,20 @@ isOneToOne: false
                   Relationships: [
                     
                   ]
+                },"plugin_settings": {
+                  Row: {
+                    "ask_every_brief": boolean,"files_off": boolean,"gated_default": boolean,"gated_extra": (string)[],"updated_at": string,"user_id": string,"wake_off": boolean
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ask_every_brief"?: boolean,"files_off"?: boolean,"gated_default"?: boolean,"gated_extra"?: (string)[],"updated_at"?: string,"user_id": string,"wake_off"?: boolean
+                  }
+                  Update: {
+                    "ask_every_brief"?: boolean,"files_off"?: boolean,"gated_default"?: boolean,"gated_extra"?: (string)[],"updated_at"?: string,"user_id"?: string,"wake_off"?: boolean
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"display_name": string,"updated_at": string,"user_id": string
@@ -789,6 +803,22 @@ isOneToOne: false
                           SetofOptions: {
         from: "*"
         to: "notification_settings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
+"set_plugin_settings":
+{ Args: { "p_ask_every_brief": boolean,"p_files_off": boolean,"p_gated_default": boolean,"p_gated_extra": (string)[],"p_wake_off": boolean }; Returns: {
+              "ask_every_brief": boolean,
+"files_off": boolean,
+"gated_default": boolean,
+"gated_extra": (string)[],
+"updated_at": string,
+"user_id": string,
+"wake_off": boolean
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "plugin_settings"
         isOneToOne: true
         isSetofReturn: false
       } },

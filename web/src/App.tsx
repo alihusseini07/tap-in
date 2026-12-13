@@ -1,6 +1,6 @@
 import { Route, Routes } from 'react-router'
 import { useNotifier } from './lib/useNotifier.ts'
-import AccountPage from './pages/AccountPage.tsx'
+import AccountPage, { AccountRedirect } from './pages/AccountPage.tsx'
 import ConnectPage from './pages/ConnectPage.tsx'
 import HomePage from './pages/HomePage.tsx'
 import HowToUsePage from './pages/HowToUsePage.tsx'
@@ -20,7 +20,9 @@ import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 //               panel open on it (#50)
 //   /sign-in    sign in or sign up with an email code, then back to ?next=
 //               (#59)
-//   /account    the account: its name, linked Claude Code, sign out (#59)
+//   /settings   the account's settings: its name, linked Claude Code, what
+//               viewers can do (#71), Claude Code's settings (#117), teams,
+//               sign out (#59; /account until #117, which redirects here)
 //   /connect/<token>  /tap-in:connect's link: approve linking Claude Code to
 //               your account (#59)
 //   /welcome    setting up Claude Code: agree, install, connect, try it;
@@ -42,7 +44,8 @@ export default function App() {
       <Route path="/s/:token" element={<SessionPage key="s" />} />
       <Route path="/d/:token" element={<SessionPage key="d" />} />
       <Route path="/sign-in" element={<SignInPage />} />
-      <Route path="/account" element={<AccountPage />} />
+      <Route path="/settings" element={<AccountPage />} />
+      <Route path="/account" element={<AccountRedirect />} />
       <Route path="/connect/:token" element={<ConnectPage />} />
       <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/what-tap-in-does" element={<WhatTapInDoesPage />} />

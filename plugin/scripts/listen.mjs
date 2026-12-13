@@ -111,15 +111,17 @@ export async function listen(event) {
   const sessionId = event.session_id;
   if (typeof sessionId !== "string" || !UUID.test(sessionId)) return 0;
   // A subagent's stop isn't Claude going idle; neither is a headless run's.
-  if (event.agent_id || headless() || !wakeOnNotes()) return 0;
+  if (event.agent_id || headless() || !wakeOnNotes(sessionId)) return 0;
   if (!liveShare(sessionId)) return 0;
 
   locks.sweep(LEFTOVER_MAX_AGE_MS);
   wakes.sweep(LEFTOVER_MAX_AGE_MS);
+  // /exit sends SIGTERM (#78, Stage 1): leave quietly. Set before the lock is
+  // written, so a SIGTERM that comes once the lock shows always exits 0 (a
+  // race that failed CI on Node 20 in #117's PR).
+  process.once("SIGTERM", () => process.exit(0));
   const token = randomUUID();
   locks.write(sessionId, { token, pid: process.pid, started_at: new Date().toISOString() });
-  // /exit sends SIGTERM (#78, Stage 1): leave quietly.
-  process.once("SIGTERM", () => process.exit(0));
 
   const ours = () => locks.read(sessionId)?.token === token;
   const deadline = Date.now() + MAX_RUN_MS;

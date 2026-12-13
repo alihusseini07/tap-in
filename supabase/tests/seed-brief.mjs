@@ -22,6 +22,7 @@
 //   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers and Ali (fake) watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
 //   node supabase/tests/seed-brief.mjs invite    # "Ali (fake)" invites "Noor (fake)" to the fake team "Research (fake)", a new invite each run, for her desktop notification and dashboard (#121)
 //   node supabase/tests/seed-brief.mjs limit [prompts] [questions] [notes] # turns those viewer actions off on the newest live session, and the rest on; none named: all on (#71)
+//   node supabase/tests/seed-brief.mjs settings [files-off] [wake-off] [ask-always] [list] ["cmd, cmd"] # sets "Ali (fake)"'s Claude Code settings, as the Settings page does; those named on, the rest off; other words are extra commands that always ask (#117)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
@@ -1192,6 +1193,30 @@ async function limit(server, actions) {
   );
 }
 
+/**
+ * #117: "Ali (fake)"'s Claude Code settings, as the Settings page sets them
+ * (set_plugin_settings): the flags named on, the rest off; any other words,
+ * split at commas, are extra commands that always ask. They apply from the
+ * next share of a Claude Code linked to that account (approve-device).
+ */
+async function pluginSettings(server, args) {
+  const flags = { "files-off": "files_off", "wake-off": "wake_off", "ask-always": "ask_every_brief", list: "gated_default" };
+  const on = args.filter((a) => a in flags);
+  const extra = args
+    .filter((a) => !(a in flags))
+    .join(",")
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+  const userId = await fakeHost(server, true);
+  const row = { user_id: userId, gated_extra: extra, updated_at: new Date().toISOString() };
+  for (const [flag, column] of Object.entries(flags)) row[column] = on.includes(flag);
+  must(await server.from("plugin_settings").upsert(row), "set plugin settings");
+  console.log(
+    `Ali (fake)'s Claude Code settings: ${on.length ? on.join(", ") : "nothing turned on"}${extra.length ? `; also ask before ${extra.join(", ")}` : ""}. They apply from the next share.`,
+  );
+}
+
 /** Stops sharing the newest live session the way the plugin does (#79): links revoked, open pages told. */
 async function stop(server) {
   const latest = await newestLiveSession(server, "this script without arguments");
@@ -1202,7 +1227,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "limit", "stop", "invite"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "limit", "settings", "stop", "invite"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -1217,6 +1242,7 @@ async function main() {
   else if (arg === "questions") await seedQuestions(server);
   else if (arg === "stop") await stop(server);
   else if (arg === "limit") await limit(server, process.argv.slice(3).map((a) => a.trim()).filter(Boolean));
+  else if (arg === "settings") await pluginSettings(server, process.argv.slice(3).map((a) => a.trim()).filter(Boolean));
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else if (arg === "approve-device") await approveDevice(server);
   else if (arg === "team") await seedTeam(server);

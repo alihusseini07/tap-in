@@ -52,7 +52,7 @@ export const SECTIONS: Section[] = [
         fields: [
           {
             name: '<code>',
-            means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your account page and type it here.',
+            means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your Settings page and type it here.',
           },
         ],
         copy: ['/tap-in:connect'],
@@ -172,36 +172,51 @@ export const SECTIONS: Section[] = [
       },
       {
         title: 'Desktop notifications',
-        does: 'On your account page (or the dashboard’s prompt), turn them on for this browser. While a Tap In tab is open, even in the background, your computer shows a notification when a brief needs you, a session is sent to you or your team, or you’re invited to a team. Choose which there; sent to your teams is off at first.',
+        does: 'On your Settings page (or the dashboard’s prompt), turn them on for this browser. While a Tap In tab is open, even in the background, your computer shows a notification when a brief needs you, a session is sent to you or your team, or you’re invited to a team. Choose which there; sent to your teams is off at first.',
       },
       {
         title: 'What viewers can do',
-        does: 'On your account page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
+        does: 'On your Settings page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
       },
     ],
   },
   {
     id: 'settings',
     title: 'Settings',
-    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults. What viewers can do (answer permission prompts and Claude’s questions, send notes) is on your account page instead.',
+    intro: 'Two ways: under `/plugin` in Claude Code, or on your Settings page. The stricter of the two wins.',
     entries: [
+      {
+        title: 'Two ways to set them',
+        does: 'In Claude Code: `/plugin`, then Tap In’s options; leave them empty for the defaults. On your Settings page, with a linked Claude Code: “Claude Code settings”, for every Claude Code you link.',
+        notes: [
+          'The Settings page’s apply from the next time you start sharing. To apply them to a session you’re sharing now, type `/tap-in:collaborate` in it again.',
+          'What viewers can do is on your Settings page only.',
+        ],
+      },
       {
         title: 'Hard-to-undo commands: `gated_commands`',
         does: 'While shared, Bash commands that contain one of these always ask you first, even in auto mode, and you or a viewer can answer. Comma-separated; empty for Tap In’s own list; `none` turns it off.',
         examples: ['git push, rm -rf'],
+        notes: ['On your Settings page: “Always use Tap In’s hard-to-undo list” keeps it on even if this says `none`, and “Also ask before” adds more. Both add to this list, never take from it.'],
       },
       {
         title: 'Notes wake Claude: `wake_on_notes`',
         does: 'On by default: a viewer’s note or a teammate’s answer wakes Claude when it’s idle. `off` makes them wait for your next prompt.',
+        notes: ['On your Settings page: “Notes wait for my next prompt”.'],
       },
       {
         title: 'Share file changes: `share_files`',
         does: 'On by default: viewers can open the files Claude changes. `off` sends only line counts.',
+        notes: ['On your Settings page: “Don’t send file contents”.'],
       },
-      { title: 'Server: `server_url`', does: 'Tap In’s hosted server by default. Change it only to run your own.' },
+      {
+        title: 'Server: `server_url`',
+        does: 'Tap In’s hosted server by default. Change it only to run your own. Only in Claude Code: your account lives on a server, so it can’t say which one to use.',
+      },
       {
         title: 'When briefs ask you first: `set_ask_prompt`',
         does: 'By default Claude Code asks you only when a brief would start sharing. Tell Claude “ask me before every brief” to change it, or “only when it starts sharing” to change it back.',
+        notes: ['On your Settings page: “Ask me before every brief”.'],
       },
     ],
   },
@@ -222,7 +237,7 @@ export const SECTIONS: Section[] = [
         copy: ['claude plugin uninstall tap-in@tap-in', 'claude plugin marketplace remove tap-in'],
         notes: [
           'Tap In keeps a few files on your laptop in `~/.claude/tap-in`: this Claude Code’s link to your account, your choice for `set_ask_prompt`, and notes about sessions. Delete that folder to remove them.',
-          'On your account page, Disconnect this Claude Code, so its link to your account stops working.',
+          'On your Settings page, Disconnect this Claude Code, so its link to your account stops working.',
         ],
       },
     ],

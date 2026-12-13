@@ -56,7 +56,9 @@ export const SHARE_TOOL = "mcp__plugin_tap-in_tapin__share_with";
  * (#107): Claude has been given DESCRIBE_COMMANDS and KEEP_CONTEXT for this
  * share, so the host's prompts don't repeat them.
  * @typedef {{ prompts: boolean, questions: boolean, notes: boolean }} ViewerSwitches
- * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string, instructed?: boolean, viewers?: ViewerSwitches }} Share
+ * #117: `account` is the linked host's settings from the Settings page, as
+ * `start` returned them; each only makes the plugin stricter.
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string, instructed?: boolean, viewers?: ViewerSwitches, account?: AccountSettings }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -239,6 +241,10 @@ export async function startShare(sessionId, cwd, { promptId, skills = [], to, op
   if (viewers) share.viewers = viewers;
   if (deviceKey && reply?.linked === true) {
     share.linked = true;
+    // #117: the account's Claude Code settings, from every start (a share
+    // started again reloads them).
+    const account = accountSettingsFrom(reply.settings);
+    if (account) share.account = account;
     const name = viewerName(reply.host_name, 60);
     if (name) share.host_name = name;
   }
@@ -279,22 +285,121 @@ export function audienceLine(limitedTo) {
   return `${shown.join(", ")} and you`;
 }
 
+// ---------------------------------------------------------------------------
+// Claude Code settings from the Settings page (#117)
+// ---------------------------------------------------------------------------
+
 /**
- * #78: whether a viewer's note or a teammate's answer wakes Claude when it's
- * idle (listen.mjs). On unless the host set the `wake_on_notes` userConfig
- * option to "off" (Ali, Dec 10: on by default).
+ * #117: the plugin settings a linked host set on the Settings page, as
+ * `start` returns them and the share keeps them. Each can only make the
+ * plugin stricter than Claude Code's own setting (Ali, Dec 13): no file
+ * contents, notes that wait, a prompt before every brief, Tap In's list kept
+ * on, and more commands that always ask.
+ * @typedef {{ files_off: boolean, wake_off: boolean, ask_every_brief: boolean, gated_default: boolean, gated_extra: string[] }} AccountSettings
  */
-export function wakeOnNotes() {
-  return (process.env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES ?? "").trim().toLowerCase() !== "off";
+
+/** The most extra commands the plugin takes from the account, as the server allows. */
+const MAX_EXTRA = 20;
+
+/**
+ * The server's `settings`, checked: null when it's missing or malformed, so
+ * only Claude Code's own settings apply. Extra commands are cleaned like the
+ * host's own `gated_commands` (one line, no commas), since a matched one is
+ * shown in the host's prompt and on the approval card.
+ * @returns {AccountSettings | null}
+ */
+export function accountSettingsFrom(/** @type {unknown} */ v) {
+  if (!isRecord(v)) return null;
+  const { files_off, wake_off, ask_every_brief, gated_default, gated_extra } = v;
+  const flags = [files_off, wake_off, ask_every_brief, gated_default];
+  if (!flags.every((f) => typeof f === "boolean") || !Array.isArray(gated_extra)) return null;
+  /** @type {string[]} */
+  const extra = [];
+  for (const item of gated_extra) {
+    if (extra.length >= MAX_EXTRA) break;
+    if (typeof item !== "string") continue;
+    const clean = item
+      .replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029,]/g, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 80)
+      .trim();
+    if (clean) extra.push(clean);
+  }
+  return {
+    files_off: /** @type {boolean} */ (files_off),
+    wake_off: /** @type {boolean} */ (wake_off),
+    ask_every_brief: /** @type {boolean} */ (ask_every_brief),
+    gated_default: /** @type {boolean} */ (gated_default),
+    gated_extra: extra,
+  };
+}
+
+/** The account's settings kept with this session's live share, or null (not shared, not linked, or an older server). */
+export function accountOf(/** @type {string | null | undefined} */ sessionId) {
+  return (sessionId && liveShare(sessionId)?.account) || null;
+}
+
+/** "off" in a userConfig option, any case or spacing. */
+const optionOff = (/** @type {string | undefined} */ value) => (value ?? "").trim().toLowerCase() === "off";
+
+/**
+ * #100: whether file contents are sent: the files Claude changes (each change
+ * and the whole file) and a brief's files. On unless `share_files` is "off"
+ * (counts only) or, #117, the account turned them off.
+ * @param {AccountSettings | null} account
+ */
+export function filesOn(account, env = process.env) {
+  return !optionOff(env.CLAUDE_PLUGIN_OPTION_SHARE_FILES) && !account?.files_off;
 }
 
 /**
- * #100: whether a shared session sends the files Claude changes (each change
- * and the whole file) and a brief's files (mcp.mjs). On unless the host set the
- * `share_files` userConfig option to "off", which keeps counts only.
+ * #78: whether a viewer's note or a teammate's answer wakes Claude when it's
+ * idle (listen.mjs). On (Ali, Dec 10) unless `wake_on_notes` is "off" or,
+ * #117, the account turned it off.
+ * @param {AccountSettings | null} account
  */
-export function shareFiles() {
-  return (process.env.CLAUDE_PLUGIN_OPTION_SHARE_FILES ?? "").trim().toLowerCase() !== "off";
+export function wakesOn(account, env = process.env) {
+  return !optionOff(env.CLAUDE_PLUGIN_OPTION_WAKE_ON_NOTES) && !account?.wake_off;
+}
+
+/**
+ * #8: when ask_teammate asks the host first, from the laptop's choice
+ * (`set_ask_prompt`), or "always" when (#117) the account asks for it.
+ * @param {AccountSettings | null} account
+ * @param {"start" | "always"} local
+ * @returns {"start" | "always"}
+ */
+export function askPromptFor(account, local) {
+  return local === "always" || account?.ask_every_brief ? "always" : "start";
+}
+
+/** Whether this session's notes wake Claude (Claude Code's setting, and #117 the account's). */
+export function wakeOnNotes(/** @type {string | null} */ sessionId = null) {
+  return wakesOn(accountOf(sessionId));
+}
+
+/** Whether this session sends file contents (Claude Code's setting, and #117 the account's). */
+export function shareFiles(/** @type {string | null} */ sessionId = null) {
+  return filesOn(accountOf(sessionId));
+}
+
+/**
+ * #117: one line for the host's sharing message, naming what the account
+ * made stricter, or null when it changed nothing.
+ * @param {AccountSettings | null | undefined} account
+ */
+export function accountLine(account) {
+  if (!account) return null;
+  const parts = [];
+  if (account.files_off) parts.push("no file contents");
+  if (account.wake_off) parts.push("notes wait for your next prompt");
+  if (account.ask_every_brief) parts.push("you're asked before every brief");
+  const n = account.gated_extra.length;
+  const more = `${n} more ${n === 1 ? "command" : "commands"}`;
+  if (account.gated_default) parts.push(n ? `Tap In's hard-to-undo list and ${more} ask first` : "Tap In's hard-to-undo list asks first");
+  else if (n) parts.push(`${more} ${n === 1 ? "asks" : "ask"} first`);
+  return parts.length ? `From your Tap In settings: ${parts.join("; ")}.` : null;
 }
 
 /** #71: the server's `viewers` (the session's switches), or null when it's missing or malformed. */
@@ -308,12 +413,14 @@ export function switchesFrom(/** @type {unknown} */ v) {
  * What viewers can do, for the host's sharing message and ask_teammate's
  * consent prompt. #71: with the session's switches (from the host's account
  * page), only what they allow; without them (not shared yet, or an older
- * server), everything, which errs on the side of saying more.
+ * server), everything, which errs on the side of saying more. #117: whether
+ * a note wakes Claude follows the account's settings too, once shared.
  * @param {ViewerSwitches | null} [can]
+ * @param {AccountSettings | null} [account]
  */
-export function viewersCan(can = null) {
+export function viewersCan(can = null, account = null) {
   const parts = ["watch"];
-  if (!can || can.notes) parts.push(wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer");
+  if (!can || can.notes) parts.push(wakesOn(account) ? "steer (a note wakes Claude when it's idle)" : "steer");
   if (!can || can.questions) parts.push("answer Claude's questions");
   if (!can || can.prompts) parts.push("approve or deny actions Claude asks you about");
   if (parts.length === 1) return "watch";
@@ -354,9 +461,13 @@ export const KEEP_CONTEXT =
 /** #107: both instructions, as Claude gets them: once per share, and again after a compaction. */
 export const INSTRUCTIONS = `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`;
 
-/** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
-export function sharedWhat() {
-  const files = shareFiles()
+/**
+ * #100: what sharing sends, for the host's messages; file changes unless
+ * `share_files` is off or (#117) the account turned them off.
+ * @param {AccountSettings | null} [account]
+ */
+export function sharedWhat(account = null) {
+  const files = filesOn(account)
     ? "the files Claude changes (each change and the whole file) and a brief's files (never secret-named or gitignored files; turn off with share_files), "
     : "";
   return `prompts, commands, command output, Claude's replies, ${files}and the names and descriptions of this project's skills Claude may run`;
@@ -373,7 +484,7 @@ export function sharedWhat() {
  * @returns {{ host: string, claude: string }}
  */
 export function sharingMessage(url, share, limitedTo = []) {
-  const what = sharedWhat();
+  const what = sharedWhat(share?.account);
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
   // #71: once sent to a team or a person, only they (and the host) can open
   // it. Their names go on the host's line only; Claude's says who in general.
@@ -381,14 +492,18 @@ export function sharingMessage(url, share, limitedTo = []) {
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
-      limited ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan(share?.viewers)}.` : `Anyone with it can ${viewersCan(share?.viewers)}.`,
+      limited
+        ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan(share?.viewers, share?.account)}.`
+        : `Anyone with it can ${viewersCan(share?.viewers, share?.account)}.`,
       ...(limited ? [[dim("To let anyone with the link in: /tap-in:collaborate anyone")]] : []),
       [dim(`Shared, with secrets redacted: ${what}.`)],
+      // #117: what the Settings page made stricter, so the host knows where it came from.
+      ...(accountLine(share?.account) ? [[dim(/** @type {string} */ (accountLine(share?.account)))]] : []),
       [dim("Stop with /tap-in:stop-sharing")],
     ]),
     claude: limited
       ? `Tap In is sharing this session${as}. Only the teams and people the host sent it to, and the host, can open this link: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`
-      : `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan(share?.viewers)}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+      : `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan(share?.viewers, share?.account)}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   };
 }
 
@@ -705,11 +820,12 @@ export function endAskCommand(/** @type {string} */ sessionId, /** @type {unknow
 /**
  * When Tap In forces the host's permission prompt for ask_teammate (Ali,
  * Dec 9): "start" (the default) only when the call would start sharing;
- * "always" for every brief.
+ * "always" for every brief. #117: "always" too when the account asks for it
+ * (the share's settings from the Settings page).
  * @returns {"start" | "always"}
  */
-export function askPrompt() {
-  return readSettings().ask_prompt === "always" ? "always" : "start";
+export function askPrompt(/** @type {string | null} */ sessionId = null) {
+  return askPromptFor(accountOf(sessionId), readSettings().ask_prompt === "always" ? "always" : "start");
 }
 
 /** Keeps any other settings already in the file. */

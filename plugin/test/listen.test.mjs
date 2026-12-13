@@ -182,6 +182,15 @@ test("the host turned waking off (wake_on_notes \"off\"): exits 0 and asks nothi
   assert.equal(requests.length, 0);
 });
 
+test("#117: the account turned waking off (kept with the share): exits 0 and asks nothing", async () => {
+  freshHome();
+  const account = { files_off: false, wake_off: true, ask_every_brief: false, gated_default: false, gated_extra: [] };
+  writeFileSync(join(home, "sharing", `${SESSION}.json`), JSON.stringify({ url: FAKE_URL, started_at: new Date().toISOString(), account }));
+  const r = await run("Listen", stopEvent());
+  assert.equal(r.status, 0);
+  assert.equal(requests.length, 0);
+});
+
 test("a stop-pending share counts as not shared", async () => {
   freshHome();
   writeFileSync(join(home, "sharing", `${SESSION}.json`), JSON.stringify({ url: FAKE_URL, started_at: "x", stop_pending: true }));

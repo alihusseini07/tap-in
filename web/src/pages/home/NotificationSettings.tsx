@@ -9,7 +9,7 @@ import {
 } from '../../lib/notifications.ts'
 import { askPermission, usePermission, type PermissionState } from '../../lib/useNotifier.ts'
 import { primaryButton, quietButton } from './styles.ts'
-import { Switch } from './ViewerPermissions.tsx'
+import Switch from './Switch.tsx'
 
 /** The five switches, in the order they're asked about most. */
 const SWITCHES: { key: NoticeKind; label: string; hint: string }[] = [

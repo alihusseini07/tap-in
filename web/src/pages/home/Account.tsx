@@ -11,13 +11,16 @@ import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
 import NotificationSettings from './NotificationSettings.tsx'
+import PluginSettings from './PluginSettings.tsx'
 import ViewerPermissions from './ViewerPermissions.tsx'
 import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
  * the name edited in place, connecting inline): Profile, Claude Code, what
- * viewers can do (#71), desktop notifications (#121), teams, and signing
+ * viewers can do (#71), Claude Code's settings (#117, once one is linked;
+ * Ali, Dec 13: below what viewers can do), desktop notifications (#121;
+ * Ali, Dec 13: under Claude Code's settings for now), teams, and signing
  * out, as sections with soft lines between them.
  */
 export default function Account({
@@ -34,6 +37,11 @@ export default function Account({
   onChange: () => Promise<void>
   onSignOut: () => void
 }) {
+  // How many Claude Code are linked, from the Claude Code section's list
+  // (undefined: loading; null: it couldn't load). #117: kept here, so their
+  // settings show only once there's one to apply to (architecture review:
+  // one owner, not a copy synced by a callback).
+  const [count, setCount] = useState<number | null | undefined>(undefined)
   return (
     <div className="divide-y divide-border pt-4">
       {notice && (
@@ -42,8 +50,9 @@ export default function Account({
         </p>
       )}
       <Profile client={client} account={account} onSaved={onChange} />
-      <ClaudeCode client={client} userId={account.userId} />
+      <ClaudeCode client={client} userId={account.userId} count={count} setCount={setCount} />
       <ViewerPermissions client={client} />
+      {typeof count === 'number' && count > 0 && <PluginSettings client={client} />}
       <NotificationSettings client={client} />
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
@@ -198,14 +207,24 @@ const laterKey = (userId: string) => `tap-in:agree-later:${userId}:${TERMS_VERSI
  *   Tap In does", a notice asking it to (Ali, Dec 11: "Not now" hides it in
  *   this browser for this version; nothing stops working meanwhile).
  */
-function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; userId: string }) {
+function ClaudeCode({
+  client,
+  userId,
+  count,
+  setCount,
+}: {
+  client: SupabaseClient<Database>
+  userId: string
+  /** How many are linked, from the list; the page owns it (#117). */
+  count: number | null | undefined
+  setCount: (count: number | null | undefined) => void
+}) {
   const [connecting, setConnecting] = useState(false)
   // Bumped when the page links a Claude Code, so the list loads again.
   const [linked, setLinked] = useState(0)
   const reload = useCallback(() => setLinked((n) => n + 1), [])
-  // How many are linked (from the list), and the version agreed to (null: never; undefined: loading).
-  // null: the list couldn't load (it offers Try again; Connect stays, as before #98).
-  const [count, setCount] = useState<number | null | undefined>(undefined)
+  // The version agreed to (null: never; undefined: loading). A count of null
+  // means the list couldn't load (it offers Try again; Connect stays, as before #98).
   const [agreed, setAgreed] = useState<number | null | undefined>(undefined)
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')

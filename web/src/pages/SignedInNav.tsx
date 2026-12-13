@@ -10,7 +10,7 @@ import ThemeToggle from './ThemeToggle.tsx'
 const LINKS = [
   { to: '/', label: 'Dashboard' },
   { to: '/teams', label: 'Teams' },
-  { to: '/account', label: 'Account' },
+  { to: '/settings', label: 'Settings' },
 ] as const
 
 /** Under More (Ali, Dec 12): the pages about Tap In itself. */

@@ -25,7 +25,7 @@
 // and the prompt stays terminal-only.
 
 import { createHash } from "node:crypto";
-import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, SHARE_TOOL, callFiles, post } from "./share.mjs";
+import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, SHARE_TOOL, accountOf, callFiles, post } from "./share.mjs";
 import { cut, cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { TONE, block, splitWhy } from "./text.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
@@ -91,17 +91,31 @@ const NOTE_MAX_AGE_MS = 3600 * 1000;
 /**
  * The host's list: `CLAUDE_PLUGIN_OPTION_GATED_COMMANDS` (a userConfig
  * default never reaches hooks, #1), comma-separated; empty means the
- * defaults, `none` means no list.
+ * defaults, `none` means no list. #117: the account (the Settings page) only
+ * adds to it: Tap In's list if it keeps it on, then its extra commands, each
+ * once (ignoring case).
+ * @param {import("./share.mjs").AccountSettings | null} [account]
  * @returns {string[]}
  */
-export function gatedPatterns(env = process.env) {
+export function gatedPatterns(env = process.env, account = null) {
   const raw = (env.CLAUDE_PLUGIN_OPTION_GATED_COMMANDS ?? "").trim();
-  if (!raw) return DEFAULT_GATED;
-  if (raw.toLowerCase() === "none") return [];
-  return raw
-    .split(",")
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const local = !raw
+    ? DEFAULT_GATED
+    : raw.toLowerCase() === "none"
+      ? []
+      : raw
+          .split(",")
+          .map((p) => p.trim())
+          .filter(Boolean);
+  if (!account) return local;
+  const all = [...local, ...(account.gated_default ? DEFAULT_GATED : []), ...account.gated_extra];
+  const seen = new Set();
+  return all.filter((p) => {
+    const key = p.toLowerCase().replace(/\s+/g, " ");
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /**
@@ -163,7 +177,7 @@ export function gatePreToolUse(sessionId, event) {
   // Notes left by calls that never finished (denied, interrupted).
   notes.sweep(NOTE_MAX_AGE_MS);
   const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
-  const gated = event.tool_name === "Bash" ? gatedBy(input.command, gatedPatterns()) : null;
+  const gated = event.tool_name === "Bash" ? gatedBy(input.command, gatedPatterns(process.env, accountOf(sessionId))) : null;
   notes.write(event.tool_use_id, {
     session_id: sessionId,
     agent_id: typeof event.agent_id === "string" ? event.agent_id : null,

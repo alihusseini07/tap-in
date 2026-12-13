@@ -1,10 +1,13 @@
 /**
  * Where to go after signing in (#59): a path on this site from `?next=`, or
- * the account page. Anything else (another site, `//host`, a backslash) is
- * ignored, so a link can't send someone off-site after they sign in.
+ * the Settings page. Anything else (another site, `//host`, a backslash) is
+ * ignored, so a link can't send someone off-site after they sign in. #117:
+ * an old `/account` is the Settings page too, so a first sign-in from an old
+ * link still reaches /welcome.
  */
 export function safeNext(next: string | null | undefined): string {
-  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/account'
+  if (!next || !next.startsWith('/') || next.startsWith('//') || next.includes('\\')) return '/settings'
+  if (next === '/account' || next.startsWith('/account?') || next.startsWith('/account#')) return `/settings${next.slice('/account'.length)}`
   return next
 }
 

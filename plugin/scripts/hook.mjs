@@ -73,6 +73,7 @@ import {
   SET_PROMPT_TOOL,
   SHARE_TOOL,
   UUID,
+  accountOf,
   askPrompt,
   audienceFrom,
   audienceLine,
@@ -447,7 +448,12 @@ function tapInTool(sessionId, name, event) {
   const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
   if (event.tool_name === SET_PROMPT_TOOL) {
     if (name !== "PreToolUse" || input.prompt !== "start") return null;
-    return askHost("Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.");
+    // #117 (pre-PR audit): the Settings page can still ask before every brief,
+    // and it wins, so the prompt mustn't promise fewer prompts.
+    const still = accountOf(sessionId)?.ask_every_brief
+      ? "\n• Your Tap In Settings page still asks before every brief, so you'll keep being asked until you turn that off there."
+      : "";
+    return askHost(`Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.${still}`);
   }
   // #71: share_with's PreToolUse is async (shareWithPre, from handle).
   if (event.tool_name === SHARE_TOOL) return name === "PreToolUse" ? null : shareWithRan(name, event);
@@ -475,6 +481,9 @@ function tapInTool(sessionId, name, event) {
     const named = host?.to ? teammateLabel(host.to) : null;
     if (!liveShare(sessionId)) {
       // The only way the MCP server may start sharing: the host is asked.
+      // #117: from Claude Code's own settings only, since the account's come
+      // with `start`. They can only make sharing send less, so this never
+      // says less than what's sent.
       writeCall(event.tool_use_id, { session_id: sessionId, may_start: true, ...host });
       return askHost(
         [
@@ -488,7 +497,7 @@ function tapInTool(sessionId, name, event) {
       );
     }
     writeCall(event.tool_use_id, { session_id: sessionId, ...host });
-    if (askPrompt() === "always") {
+    if (askPrompt(sessionId) === "always") {
       return askHost(
         named
           ? `Tap In: send a brief to ${named}?\n• It shows on their Tap In pages, and their browser can notify them.${withNote}`
@@ -793,7 +802,7 @@ async function eventOutput(sessionId, name, event) {
   // detached sender once the step is recorded (record_file needs its row), so
   // the upload never holds the hook up.
   const file =
-    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
+    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles(sessionId) ? fileChangeFor(sessionId, event) : null;
   if (file) detached.push({ body: file, timeoutMs: FILE_TIMEOUT_MS });
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 

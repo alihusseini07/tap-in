@@ -1,8 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import { myViewerPermissions, setViewerPermissions, type ViewerCan } from '../../lib/permissions.ts'
 import { quietButton } from './styles.ts'
+import Switch from './Switch.tsx'
 
 /** The three switches, in the order the live page shows them. */
 const SWITCHES: { key: keyof ViewerCan; label: string; hint: string }[] = [
@@ -118,67 +119,5 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
         </>
       )}
     </section>
-  )
-}
-
-/**
- * One switch: a native checkbox with the switch role, drawn as a track and
- * a knob from the theme's tokens. Off, the track keeps a 3:1 edge (WCAG
- * 1.4.11); on, it fills with Pool.
- */
-export function Switch({
-  label,
-  hint,
-  checked,
-  busy,
-  disabled,
-  onChange,
-}: {
-  label: string
-  hint: string
-  checked: boolean
-  busy: boolean
-  disabled: boolean
-  onChange: () => void
-}) {
-  // Named by the label alone; the hint is its description (clean-ui review).
-  const labelId = useId()
-  const hintId = useId()
-  return (
-    <label
-      className={`relative flex min-h-11 items-start justify-between gap-4 py-3 ${disabled ? (busy ? 'cursor-progress' : 'cursor-not-allowed') : 'cursor-pointer'}`}
-    >
-      <span className="min-w-0">
-        <span id={labelId} className="block font-medium">
-          {label}
-        </span>
-        <span id={hintId} className="mt-0.5 block text-sm text-pretty text-muted">
-          {hint}
-        </span>
-      </span>
-      <input
-        type="checkbox"
-        role="switch"
-        checked={checked}
-        disabled={disabled}
-        aria-labelledby={labelId}
-        aria-describedby={hintId}
-        aria-busy={busy || undefined}
-        onChange={onChange}
-        className="peer sr-only"
-      />
-      <span
-        aria-hidden
-        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:opacity-60 ${
-          checked ? 'border-accent bg-accent' : 'border-border-input bg-transparent'
-        }`}
-      >
-        <span
-          className={`size-5 rounded-full transition-transform duration-150 motion-reduce:transition-none ${
-            checked ? 'translate-x-5 bg-accent-foreground' : 'translate-x-0 bg-border-input'
-          }`}
-        />
-      </span>
-    </label>
   )
 }

@@ -19,7 +19,7 @@ const dismissedBefore = () => {
  * The dashboard's one-time nudge (#121, Ali, Dec 13): while this browser
  * hasn't been asked about notifications, a quiet line offers to turn them on.
  * Gone once they're on, blocked, or dismissed (kept in localStorage). Right
- * after Turn on, it says what happened (on, with a link to the account page's
+ * after Turn on, it says what happened (on, with a link to the Settings page's
  * switches, or blocked), until dismissed or the page is left.
  */
 export default function NotifyNudge() {
@@ -55,7 +55,7 @@ export default function NotifyNudge() {
         {outcome === 'on' ? (
           <>
             Desktop notifications are on.{' '}
-            <Link ref={link} to="/account" className="font-medium text-brand-text underline">
+            <Link ref={link} to="/settings" className="font-medium text-brand-text underline">
               Choose what notifies you
             </Link>
           </>

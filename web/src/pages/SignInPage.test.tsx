@@ -73,7 +73,7 @@ function show(path = '/sign-in?next=%2Fconnect%2Ffake-token', state?: unknown) {
       <Routes>
         <Route path="/sign-in" element={<SignInPage />} />
         <Route path="/connect/:token" element={<p>Approve page</p>} />
-        <Route path="/account" element={<p>Account page</p>} />
+        <Route path="/settings" element={<p>Settings page</p>} />
         <Route path="/welcome" element={<p>Welcome page</p>} />
         <Route path="/s/:token" element={<p>Session page</p>} />
       </Routes>
@@ -150,7 +150,7 @@ test('already signed in with a name: straight on to where it was going', async (
   expect(await screen.findByText('Approve page')).toBeTruthy()
 })
 
-test('after signing out on the account page, the sign-in page says so', async () => {
+test('after signing out on the Settings page, the sign-in page says so', async () => {
   show('/sign-in', { signedOut: true })
   expect((await screen.findByRole('status')).textContent).toBe('You signed out of this browser.')
 })
@@ -180,27 +180,33 @@ describe('after signing in (#98)', () => {
     expect(await screen.findByText('Welcome page')).toBeTruthy()
   })
 
-  test('a next other than the account page goes first', async () => {
+  test('a next other than the Settings page goes first', async () => {
     fake.user = newAccount
     show('/sign-in?next=%2Fs%2Ffake-token')
     expect(await screen.findByText('Session page')).toBeTruthy()
   })
 
-  test('a returning account goes to its account page, even if it skipped setup', async () => {
-    fake.user = returning
-    show('/sign-in')
-    expect(await screen.findByText('Account page')).toBeTruthy()
+  test('#117: an old next of /account is the Settings page too, so a new account still goes to /welcome', async () => {
+    fake.user = newAccount
+    show('/sign-in?next=%2Faccount')
+    expect(await screen.findByText('Welcome page')).toBeTruthy()
   })
 
-  test('a new account that already has Claude Code linked, or agreed, goes to its account page', async () => {
+  test('a returning account goes to its Settings page, even if it skipped setup', async () => {
+    fake.user = returning
+    show('/sign-in')
+    expect(await screen.findByText('Settings page')).toBeTruthy()
+  })
+
+  test('a new account that already has Claude Code linked, or agreed, goes to its Settings page', async () => {
     fake.user = newAccount
     fake.devices = [{ id: 'd1' }]
     show('/sign-in')
-    expect(await screen.findByText('Account page')).toBeTruthy()
+    expect(await screen.findByText('Settings page')).toBeTruthy()
     cleanup()
     fake.devices = []
     fake.agreement = { terms_version: TERMS_VERSION }
     show('/sign-in')
-    expect(await screen.findByText('Account page')).toBeTruthy()
+    expect(await screen.findByText('Settings page')).toBeTruthy()
   })
 })
