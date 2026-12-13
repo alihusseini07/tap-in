@@ -90,7 +90,7 @@ export const TOOLS = [
   {
     name: "set_context",
     description:
-      "Keep the context viewers of this shared session see with your questions and briefs: the task's goal, the decisions made so far (and by whom), and the constraints. Call it when one of them changes; each call replaces the last, and an empty call clears it. Briefs with their own context keep theirs. Local until the session is shared. Never include secrets.",
+      "Keep the context viewers of this shared session see with your questions and briefs: the task's goal, the decisions made so far (and by whom), and the constraints. Call it just before you ask the host a question (AskUserQuestion) or call ask_teammate, and only if one of them changed since your last call; each call replaces the last, and an empty call clears it. Briefs with their own context keep theirs. Local until the session is shared. Never include secrets.",
     inputSchema: {
       type: "object",
       properties: {

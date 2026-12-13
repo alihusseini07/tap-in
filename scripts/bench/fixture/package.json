@@ -1,0 +1,7 @@
+{
+  "name": "bench-fake-project",
+  "private": true,
+  "type": "module",
+  "description": "A fake project for Tap In's end-to-end bench (#107). Not real code.",
+  "scripts": { "test": "node --test" }
+}

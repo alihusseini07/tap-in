@@ -19,6 +19,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { platformName } from "../scripts/account.mjs";
 import { unwrap } from "./blocks.mjs";
+import { sendLog, sendersDone } from "./senders.mjs";
 
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 
@@ -120,6 +121,8 @@ function runHook(/** @type {string} */ name, /** @type {string} */ input, url = 
       env: {
         ...process.env,
         TAP_IN_HOME: tapInHome,
+        // #107: so the requests a hook leaves to its detached sender are in before the test looks.
+        TAP_IN_SEND_LOG: sendLog(tapInHome),
         TAP_IN_CLIPBOARD: join(tapInHome, "clipboard.sh"),
         // Plain text by default, so the tests read the words; one test checks the colour.
         NO_COLOR: "1",
@@ -130,7 +133,7 @@ function runHook(/** @type {string} */ name, /** @type {string} */ input, url = 
     });
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
-    child.on("close", (status) => resolve({ status, stdout }));
+    child.on("close", (status) => sendersDone(sendLog(tapInHome)).then(() => resolve({ status, stdout })));
     child.stdin.end(input);
   });
 }

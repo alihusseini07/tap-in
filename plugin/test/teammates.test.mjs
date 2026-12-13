@@ -20,6 +20,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanTeammates, matchTeammate, teammateList } from "../scripts/teammates.mjs";
+import { sendLog, sendersDone } from "./senders.mjs";
 
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 
@@ -216,13 +217,15 @@ const prompt = (/** @type {string} */ text) => event("UserPromptSubmit", { promp
 /** @returns {Promise<{ status: number | null, stdout: string }>} */
 function runHook(/** @type {string} */ name, /** @type {string} */ input) {
   return new Promise((resolve) => {
+    const tapInHome = home || freshHome();
     const child = spawn(process.execPath, [hookMjs, name], {
       // #80's blocks wrap at the terminal's width: wide, so a line stays whole here.
-      env: { ...process.env, TAP_IN_HOME: home || freshHome(), NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484" },
+      // #107: TAP_IN_SEND_LOG, so the requests a hook leaves to its detached sender are in before the test looks.
+      env: { ...process.env, TAP_IN_HOME: tapInHome, TAP_IN_SEND_LOG: sendLog(tapInHome), NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484" },
     });
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
-    child.on("close", (status) => resolve({ status, stdout }));
+    child.on("close", (status) => sendersDone(sendLog(tapInHome)).then(() => resolve({ status, stdout })));
     child.stdin.end(input);
   });
 }

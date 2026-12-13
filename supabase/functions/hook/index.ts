@@ -38,7 +38,8 @@
 //     With "deliver": true on UserPromptSubmit, PostToolUse,
 //     PostToolUseFailure or Stop, without agent_id (#10, #14): also leases
 //     the session's pending answers (claim_answers) and viewers' steers
-//     (claim_steers), under one claim id, and returns them:
+//     (claim_steers), under one claim id, and returns them; #107: the step
+//     and both claims in one database call (record_and_claim):
 //     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
 //         "answer", "note", "answered_by", "recommendation", "options",
 //         "repeat"}], "steers": [{"steer_id", "body", "author_name",
@@ -331,28 +332,16 @@ export default {
     };
 
     /**
-     * #10, #14, #78: lease the session's pending answers (claim_answers) and
-     * viewers' steers (claim_steers) under one claim id. The claim to send,
-     * null when there's nothing, or a server error.
+     * #10, #14, #78: a lease of the session's pending answers and viewers'
+     * steers under one claim id, as the database returns it (claim_delivery,
+     * or record_and_claim with the step): the claim to send, or null when
+     * nothing was claimed. #107: "one claim for both" lives in SQL only.
      */
-    const claimDelivery = async (where: string) => {
-      const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
-      if (claimed.error) return serverError(`${where}:claim`, claimed.error);
-      const rows = claimed.data ?? [];
-      // One claim for both, so the hook sends one ack: the answers' id, or a new one.
-      const claimId: string = rows[0]?.claim_id ?? crypto.randomUUID();
-      const steered = await db.rpc("claim_steers", { p_claude_session_id: sessionId, p_claim_id: claimId });
-      // Answers already leased still go out; the steers come at a later hook.
-      if (steered.error) console.error(JSON.stringify({ where: `${where}:claim_steers`, code: steered.error.code ?? "unknown" }));
-      const steers = steered.error ? [] : (steered.data ?? []);
-      if (rows.length === 0 && steers.length === 0) return null;
-      console.log(JSON.stringify({ action: "claim", from: where, claim: claimId, answers: rows.length, steers: steers.length }));
-      // claim_answers' columns are what goes out; the claim id once, not per answer.
-      return {
-        claim_id: claimId,
-        answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
-        steers,
-      };
+    type Lease = { live?: boolean; step?: number | null; claim_id?: string; answers?: unknown[]; steers?: unknown[] };
+    const claimOf = (where: string, lease: Lease) => {
+      if (!lease.claim_id) return null;
+      console.log(JSON.stringify({ action: "claim", from: where, claim: lease.claim_id, answers: lease.answers?.length ?? 0, steers: lease.steers?.length ?? 0 }));
+      return { claim_id: lease.claim_id, answers: lease.answers ?? [], steers: lease.steers ?? [] };
     };
 
     switch (body.action) {
@@ -404,11 +393,10 @@ export default {
         if (!event || !EVENTS.has(event)) return badRequest();
         if (!STEP_EVENTS.has(event)) return Response.json({});
         // record_step decides which kind fits which event (22023 -> 400 below).
-        const kind = shortString(body, "kind");
-        const { data, error } = await db.rpc("record_step", {
+        const step = {
           p_claude_session_id: sessionId,
           p_event: event,
-          p_kind: kind,
+          p_kind: shortString(body, "kind"),
           p_summary: shortString(body, "summary", 500),
           p_detail: shortString(body, "result", 500),
           p_tool_use_id: shortString(body, "tool_use_id"),
@@ -417,7 +405,24 @@ export default {
           p_prompt_id: shortString(body, "prompt_id", 100),
           p_duration_ms: durationMs(body),
           p_content: shortString(body, "content", 10000),
-        });
+        };
+
+        // #10, #14: lease pending answers and steers, on events whose
+        // context reaches the main agent (never a subagent's: its context
+        // stays in the subagent). #107: in the same database call as the
+        // step (record_and_claim), not three in a row.
+        const deliver = body.deliver === true && DELIVERY_EVENTS.has(event) && (body.agent_id === undefined || body.agent_id === null);
+        if (deliver) {
+          const { data, error } = await db.rpc("record_and_claim", step);
+          if (error?.code === "22023") return badRequest();
+          if (error) return serverError("event", error);
+          const lease = (data ?? {}) as Lease;
+          console.log(JSON.stringify({ action: "event", event, step: lease.step ?? null }));
+          if (lease.live === false) return Response.json({ live: false });
+          return Response.json(claimOf("event", lease) ?? {});
+        }
+
+        const { data, error } = await db.rpc("record_step", step);
         // 22023: the event is missing what its step needs, or has the wrong kind.
         if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
@@ -428,13 +433,7 @@ export default {
           const stopped = await notLive("event");
           if (stopped) return stopped;
         }
-
-        // #10, #14: lease pending answers and steers, on events whose
-        // context reaches the main agent (never a subagent's: its context
-        // stays in the subagent).
-        if (body.deliver !== true || !DELIVERY_EVENTS.has(event) || (body.agent_id !== undefined && body.agent_id !== null)) return Response.json({});
-        const claim = await claimDelivery("event");
-        return claim instanceof Response ? claim : Response.json(claim ?? {});
+        return Response.json({});
       }
 
       case "file": {
@@ -473,8 +472,11 @@ export default {
         if (stopped) return stopped;
         const until = Date.now() + waitS * 1000;
         for (;;) {
-          const claim = await claimDelivery("listen");
-          if (claim) return claim instanceof Response ? claim : Response.json(claim);
+          // #107: one database call per look (claim_delivery), not two.
+          const { data, error } = await db.rpc("claim_delivery", { p_claude_session_id: sessionId });
+          if (error) return serverError("listen:claim", error);
+          const claim = claimOf("listen", (data ?? {}) as Lease);
+          if (claim) return Response.json(claim);
           const left = until - Date.now();
           if (left <= 0) return Response.json({});
           await new Promise((resolve) => setTimeout(resolve, Math.min(LISTEN_STEP_MS, left)));

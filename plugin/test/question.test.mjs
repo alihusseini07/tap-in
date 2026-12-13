@@ -18,6 +18,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { answersFrom, hostPicks, questionsFor } from "../scripts/question.mjs";
+import { sendLog, sendersDone } from "./senders.mjs";
 
 const hookMjs = process.env.TAP_IN_HOOK_UNDER_TEST || fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 
@@ -149,10 +150,13 @@ const files = () => (existsSync(join(home, "questions")) ? readdirSync(join(home
  */
 function runHook(name, event, { env = {}, onSpawn } = {}) {
   return new Promise((resolve) => {
+    const tapInHome = home || freshHome();
     const child = spawn(process.execPath, [hookMjs, name], {
       env: {
         ...process.env,
-        TAP_IN_HOME: home || freshHome(),
+        TAP_IN_HOME: tapInHome,
+        // #107: so the requests a hook leaves to its detached sender are in before the test looks.
+        TAP_IN_SEND_LOG: sendLog(tapInHome),
         CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl,
         CLAUDE_PLUGIN_OPTION_GATED_COMMANDS: "",
         TAP_IN_QUESTION_WAIT_MS: "2000",
@@ -165,7 +169,7 @@ function runHook(name, event, { env = {}, onSpawn } = {}) {
     const killer = setTimeout(() => child.kill("SIGKILL"), 15000);
     child.on("close", (status) => {
       clearTimeout(killer);
-      resolve({ status, stdout, out: stdout ? JSON.parse(stdout) : null });
+      sendersDone(sendLog(tapInHome)).then(() => resolve({ status, stdout, out: stdout ? JSON.parse(stdout) : null }));
     });
     child.stdin.end(JSON.stringify(event));
     onSpawn?.(child);

@@ -50,8 +50,10 @@ export const SET_CONTEXT_TOOL = "mcp__plugin_tap-in_tapin__set_context";
  * the /tap-in:collaborate prompt's turn, whose reply (Claude repeating the
  * link) isn't sent, nor (#59) a /tap-in:connect turn's while shared.
  * `linked` (#59): the server found this Claude Code's account when sharing
- * started; `host_name` is that account's name, if it has one.
- * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string }} Share
+ * started; `host_name` is that account's name, if it has one. `instructed`
+ * (#107): Claude has been given DESCRIBE_COMMANDS and KEEP_CONTEXT for this
+ * share, so the host's prompts don't repeat them.
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string, instructed?: boolean }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -99,6 +101,16 @@ export function writePrivate(/** @type {string} */ path, /** @type {unknown} */ 
 
 export function writeShare(/** @type {string} */ sessionId, /** @type {Share} */ share) {
   writePrivate(sharePath(sessionId), share);
+}
+
+/**
+ * #107: Claude has had this share's instructions (DESCRIBE_COMMANDS and
+ * KEEP_CONTEXT), so the host's later prompts don't repeat them. A share
+ * started again is a new file, without the mark.
+ */
+export function markInstructed(/** @type {string} */ sessionId) {
+  const share = liveShare(sessionId);
+  if (share && !share.instructed) writeShare(sessionId, { ...share, instructed: true });
 }
 
 export function deleteShare(/** @type {string} */ sessionId) {
@@ -258,9 +270,15 @@ export const DESCRIBE_COMMANDS =
 /**
  * #100, Stage 7 (Ali, Dec 12): for Claude only, beside DESCRIBE_COMMANDS: keep
  * the context viewers see with Claude's questions and briefs up to date.
+ * #107, Stage 5 (Ali, Dec 12): only just before a question or a brief, where
+ * viewers see it, so other turns make no Tap In call (each was a ToolSearch
+ * and a set_context call, in every shared run).
  */
 export const KEEP_CONTEXT =
-  "While this session is shared through Tap In, call set_context with the task's goal, the decisions made so far and the constraints whenever one of them changes: viewers see it with your questions and briefs. Never include secrets.";
+  "While this session is shared through Tap In, viewers see the context you keep with set_context (the task's goal, the decisions made so far and the constraints) beside your questions to the host and your briefs. Just before you call AskUserQuestion or ask_teammate, call set_context first if any of those changed since you last set it. Don't call it at other times. Never include secrets.";
+
+/** #107: both instructions, as Claude gets them: once per share, and again after a compaction. */
+export const INSTRUCTIONS = `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`;
 
 /** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
 export function sharedWhat() {
