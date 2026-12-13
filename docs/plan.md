@@ -48,7 +48,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
   - **The host chooses when Tap In asks:** only when a brief would start sharing (the default), or before every brief. For now they ask Claude to switch it (`set_ask_prompt`). Later, a web page could introduce Tap In and set this up.
   - The host is told what's shared, as with `/collaborate`.
 - **Until Slack delivery (#23), the host passes the brief link on.** Claude repeats it, and Tap In shows it as a line under the call.
-- **A brief can name the teammate (`assignee`):** "Brief ready for Maya (designer)". It's ready, not sent: Tap In notifies nobody, and the host passes the link on (#88). With no role or name, it's for "a teammate".
+- **A brief can name the teammate (`assignee`):** "Brief ready for Maya (designer)". It's ready, not sent: Tap In sends it to nobody, and the host passes the link on (#88); since #121, people already watching may get a desktop notification. With no role or name, it's for "a teammate".
 
 **Also decided Dec 9 (Ali, during #9):**
 
@@ -95,7 +95,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 ## Tovi's check-in notes (Dec 8)
 
 - A dashboard of collaborators and sessions.
-- Notifications for "my intervention is needed".
+- Notifications for "my intervention is needed". #121: desktop notifications while a Tap In tab is open, for briefs that need you, sessions sent to you or your team, and team invites; Web Push (tabs closed) is a follow-up.
 - A visually rich experience for someone coming in. #50 addresses this: the live chat with the decision panel, in light and dark.
 - Managing multiple sessions.
 
@@ -175,7 +175,7 @@ Friction rules: reaches them where they are (Slack DM or a link), readable on a 
 
 ## Avoiding deadlock while waiting
 
-1. **Don't block by default.** `ask_teammate` returns at once: "Brief ready for Maya. Tap In notifies nobody: the host passes the brief link on. Don't make this decision yourself; continue with work that doesn't depend on it." Her answer arrives later through the PostToolUse reply (`additionalContext`), the same path as steers.
+1. **Don't block by default.** `ask_teammate` returns at once: "Brief ready for Maya. Tap In sends it to nobody: the host passes the brief link on. Don't make this decision yourself; continue with work that doesn't depend on it." Her answer arrives later through the PostToolUse reply (`additionalContext`), the same path as steers.
 2. **If nothing else can proceed:** Claude says so and stops. The Stop hook can wait a few minutes for an answer; otherwise the host is notified when it arrives and resumes.
 3. **Deadline + fallback, set by the host:** after N minutes, go with Claude's recommendation marked *provisional, reviewer can overturn*, or escalate to a backup person.
 4. **Only hard-to-undo actions truly wait** (e.g. running a migration), for the host's permission prompt. While shared, that prompt also shows on the page, and the host or a viewer answers it (#16, below). Tap In's hard-to-undo list always prompts, even in auto mode.

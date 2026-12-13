@@ -6,7 +6,9 @@
 // #60: a send hints the recipient's private `inbox:<id>` topic and nobody
 // else's, and the dashboard's presence join listens without tracking. #71: a
 // host's switch reaches an open page as an update to its session, and a
-// session sent to someone stops reaching anyone else. pgTAP
+// session sent to someone stops reaching anyone else. #121: a new brief hints
+// the accounts that joined its session (not its host), and a team invite
+// hints the invitee, for desktop notifications. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -171,6 +173,8 @@ async function main() {
   const browsers = [];
   /** @type {string[]} */
   const sessionIds = [];
+  /** @type {string[]} */
+  const teamIds = [];
 
   try {
     // --- The server sets up two fake sessions with links --------------------
@@ -556,6 +560,36 @@ async function main() {
     const noorPresenceC = await joinPresence(noor, c.id);
     check(`${noor.name}: joins C's presence`, noorPresenceC.status === "SUBSCRIBED");
 
+    // --- Phase 8: desktop notifications (#121) --------------------------------
+    // Sam hosts session C, which Noor joined (and Sam too, as hosts do). A new
+    // brief hints Noor's inbox, never the host's; a permission prompt hints
+    // nobody. Then Sam invites Noor's email to a team: her inbox hears it.
+    must(await server.from("sessions").update({ host_user: sam.userId }).eq("id", c.id), "sam hosts C");
+    must(await sam.client.rpc("join_session", { p_token: sessionLinkC, p_display_name: sam.name }), "sam: join C");
+    await sleep(1000);
+    const noorBefore = noorHints.length;
+    const samBefore = samHints.length;
+    must(
+      await server.from("decisions").insert({ session_id: c.id, kind: "approval", source: "claude", question: "Fake: run `npm test`?" }),
+      "approval in C",
+    );
+    await sleep(SETTLE_MS);
+    check(`${noor.name}: a permission prompt hints nobody`, noorHints.length === noorBefore);
+    must(await server.from("decisions").insert({ session_id: c.id, source: "claude", question: "Fake: one page or a wizard?" }), "brief in C");
+    await sleep(SETTLE_MS);
+    check(`${noor.name}: a new brief in a session she joined hints her inbox`, noorHints.length === noorBefore + 1);
+    check(`${sam.name}: the host's own inbox hears nothing`, samHints.length === samBefore);
+
+    const [team] = must(await sam.client.rpc("create_team", { p_name: `Design (fake ${run})` }), "sam: create team");
+    teamIds.push(team.team_id);
+    must(
+      await sam.client.rpc("invite_to_team", { p_team_id: team.team_id, p_email: `fake-dash-${run}-noor@example.com` }),
+      "sam: invite Noor",
+    );
+    await sleep(SETTLE_MS);
+    check(`${noor.name}: a team invite to her email hints her inbox`, noorHints.length === noorBefore + 2);
+    check(`${sam.name}: the inviter's inbox hears nothing`, samHints.length === samBefore && snoopHints.length === 0);
+
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     for (const note of notes) console.log(`note    ${note}`);
     const failed = results.filter((r) => !r.ok).length;
@@ -567,6 +601,8 @@ async function main() {
   } finally {
     // --- Clean up everything this run created ------------------------------
     await server.removeAllChannels();
+    // An owner can't be deleted while they own a team (#84).
+    if (teamIds.length) await server.from("teams").delete().in("id", teamIds);
     for (const browser of browsers) {
       await browser.client.removeAllChannels();
       await server.auth.admin.deleteUser(browser.userId);

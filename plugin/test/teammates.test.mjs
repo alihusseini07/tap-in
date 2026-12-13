@@ -263,7 +263,7 @@ test("/tap-in:collaborate Noor Khan: looks up with the device key only, then sha
   const host = out(r.stdout).systemMessage;
   assert.match(host, /Tap In is sharing this session as Ali \(fake\)/);
   assert.match(host, /Sent to Noor Khan, Designer \(Design\)/);
-  assert.match(host, /It's on their Tap In home page at http:\/\/localhost:5173\./);
+  assert.match(host, /It's on their Tap In home page at http:\/\/localhost:5173, and their browser can notify them\./);
   assert.match(forClaude(r.stdout), /sent the link to the teammate the host named/);
   assert.match(forClaude(r.stdout), new RegExp(SHARE_URL.replace(/[/.]/g, "\\$&")));
   noNames(forClaude(r.stdout));
@@ -414,7 +414,7 @@ test("a named brief with ask_prompt always: the prompt names the teammate and te
   const r = await runHook("PreToolUse", askEvent("PreToolUse"));
   const hso = out(r.stdout).hookSpecificOutput;
   assert.equal(hso.permissionDecision, "ask");
-  assert.equal(hso.permissionDecisionReason, "Tap In: send a brief to Kai (Design)?\n• It shows on their Tap In pages.\n• Your note goes with it.");
+  assert.equal(hso.permissionDecisionReason, "Tap In: send a brief to Kai (Design)?\n• It shows on their Tap In pages, and their browser can notify them.\n• Your note goes with it.");
 });
 
 test("a named brief that starts sharing: the prompt names the teammate and says it starts sharing", async () => {

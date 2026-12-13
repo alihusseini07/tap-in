@@ -184,7 +184,7 @@ export const SECTIONS: Section[] = [
     items: [
       'Anyone with the link, with no sign-in.',
       'Once you send a session to a team or to people by name (`/tap-in:collaborate <who>`, or Claude’s `share_with` after you approve it), only they and you can open its link, signed in; anyone else watching is cut off. Sending it again adds people. `/tap-in:collaborate anyone` opens it to anyone with the link again, until you stop sharing. A brief’s own link still opens for anyone with it.',
-      'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page); no email or other notification goes out.',
+      'Tap In sends links to nobody you didn’t name: you pass them on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page). If they turned on desktop notifications, an open Tap In tab in their browser also shows a notification on their computer, and so does a new brief for anyone already watching the session, from what their page already loads. No email goes out, and nothing more leaves your laptop.',
     ],
   },
   {

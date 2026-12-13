@@ -263,7 +263,7 @@ test("tools/list: ask_teammate (only question required, #88), set_ask_prompt, sh
   assert.match(ask.description, /For an approve-or-reject brief \(no options\), what saying yes does\./, "#100, #105");
   assert.equal(ask.inputSchema.properties.why, undefined, "#105: a why is for approval prompts only (Ali, Dec 12)");
   assert.match(ask.description, /starts sharing/i, "the description says a call shares the session");
-  assert.match(ask.description, /notifies nobody/, "the description says the host passes the link on (#88)");
+  assert.match(ask.description, /sends it to nobody/, "the description says the host passes the link on (#88)");
   assert.doesNotMatch(ask.description, /^Send /, "the brief isn't sent to anyone (#88)");
   assert.deepEqual(tools[1].inputSchema.properties.prompt.enum, ["always", "start"]);
   await mcp.close();
@@ -322,7 +322,7 @@ test("shared: one ask request holding every brief field; the reply says Brief re
   });
 
   const reply = text(res);
-  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In sends it to nobody: the host passes the brief link on\./);
   assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(BRIEF_URL), "the reply carries the brief link");
   assert.match(reply, /Don't make this decision yourself; continue with work that doesn't depend on it\./);
@@ -449,7 +449,7 @@ test("#88: with no role or name, the brief is for a teammate, and no role is sen
   const res = await mcp.call("ask_teammate", { question: "Ship it?" });
   await mcp.close();
   assert.equal(res.result.isError, undefined);
-  assert.match(text(res), /^Brief ready for a teammate\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.match(text(res), /^Brief ready for a teammate\. Tap In sends it to nobody: the host passes the brief link on\./);
   assert.equal("role" in /** @type {any} */ (requests[0]), false);
   assert.equal(JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).sent.who, "a teammate");
 });
@@ -540,7 +540,7 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.ok(!Number.isNaN(Date.parse(share.started_at)));
 
   const reply = text(res);
-  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In notifies nobody: the host passes the brief link on\./);
+  assert.match(reply, /^Brief ready for Maya \(designer\)\. Tap In sends it to nobody: the host passes the brief link on\./);
   assert.doesNotMatch(reply, NOT_SENT_TO, "nobody was sent anything (#88)");
   assert.ok(reply.includes(SHARE_URL), "the reply carries the session link");
   assert.match(reply, /started sharing this session/);

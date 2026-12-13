@@ -97,6 +97,12 @@ All are in `public`, with RLS on. Timestamps are `timestamptz`. The migration ha
 
 One row per account (`user_id`, `answer_prompts`, `answer_questions`, `send_notes`, `updated_at`), written only by `set_viewer_permissions`; an account reads its own. No row means everything on. Deleted with the account.
 
+### `notification_settings`: which desktop notifications an account gets (#121)
+
+One row per account (`user_id`, `sessions_to_me`, `sessions_to_team`, `briefs_to_me`, `briefs_to_team`, `invites`, `updated_at`), written only by `set_notification_settings`; an account reads its own. Deleted with the account. Plan: `docs/plans/2026-12-13-121-notifications.md`.
+- **No row means the defaults** (Ali, Dec 13): sent to you by name on, sent to your team off, team invites on. Briefs in sessions you joined count as "for you".
+- **Read by the page, not the server:** while a Tap In tab is open, the page notifies from the inbox hint (Realtime, below) and filters by these switches. The browser's own notification permission stays per browser.
+
 ### `plugin_settings`: Claude Code settings, per host account (#117)
 
 One row per account (`user_id`, `files_off`, `wake_off`, `ask_every_brief`, `gated_default`, `gated_extra text[]`, `updated_at`), written only by `set_plugin_settings`; an account reads its own. No row means nothing made stricter. The hook function's `start` reads a linked host's row with the secret key and returns it as `settings`; the plugin keeps it with the share, and the stricter of it and Claude Code's own setting wins. Never copied onto `sessions`, so viewers never read it; they see only a matched extra command, on its approval card, as with `gated_commands`. Deleted with the account.
@@ -342,6 +348,7 @@ Each runs with the owner's rights and checks the caller itself.
 | `team_sends_for(p_team_id)` | #84, Stage 9b. What was sent to the whole team, live only, newest first, for its members: `send_id`, `kind`, `token`, `sender_name`, `project`, `question`, `created_at`. | `28000`; `P0002` not on the team |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 | `set_viewer_permissions(p_answer_prompts, p_answer_questions, p_send_notes)` | #71. Sets the account's three switches; the host's live sessions follow at once (a trigger). Returns the row. | `28000` not an account; `22023` a switch missing |
+| `set_notification_settings(p_sessions_to_me, p_sessions_to_team, p_briefs_to_me, p_briefs_to_team, p_invites)` | #121. Sets the account's five notification switches. Returns the row. | `28000` not an account; `22023` a switch missing |
 | `set_plugin_settings(p_files_off, p_wake_off, p_ask_every_brief, p_gated_default, p_gated_extra)` | #117. Sets the account's Claude Code settings; they reach a linked Claude Code at its next `start`. Extra commands are stored trimmed. Returns the row. | `28000` not an account; `22023` a setting missing, or extra commands over 20, over 80 characters, with a comma or control character, or repeated ignoring case |
 | `link_status(p_token)` | #71. `ok`, `team-only` or `invalid`: may the caller use this link? Writes nothing, so the page can refuse before asking a name. | none |
 
@@ -436,8 +443,9 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 - **The inbox hint (#60)** reaches the dashboard where RLS can't: a send to an account that hasn't joined the session (`sends` and `team_sends` are server-only and unpublished), and a sent brief that someone else answered.
   - Triggers (`hint_send` on `sends`, `hint_team_send` on `team_sends`, every member but the sender, and `hint_decision_closed` on `decisions` when a brief stops being `open`, to everyone its `/d/` link was sent to) call `notify_inbox`, which sends an empty `sent` Broadcast on the **private** topic `inbox:<user id>`. Without `realtime.send()` (CI) it does nothing, as #13's.
   - **Private, so only the account listens:** one policy on `realtime.messages`, "accounts receive their inbox hints", lets a signed-in, non-anonymous browser receive (`select`) Broadcast only on `inbox:<its own id>`. No `insert` policy: no browser can send on it. User ids aren't secret to teammates (`my_teams` returns them), so a public topic would show a teammate when someone is sent things.
+  - **Two more hints (#121),** for desktop notifications: `hint_invitation` on `team_invitations` insert, to the account whose confirmed email it's for (none for an address with no account; inviting again updates the invite and hints nobody), and `hint_new_brief` on `decisions` insert of an open brief (`kind = 'choice'`), to every account that joined its live session through a live link, never the host's. Approvals and Claude's questions hint nobody. Both swallow their own errors, so a hint never breaks an invite or a brief.
   - The page treats it as a hint and reloads `my_sessions` and `needs_me`. It also reloads on `session:<id>` (#13) for each listed session, on changes to `sessions` and `decisions` (RLS-filtered), and when the tab comes back.
-  - pgTAP (`dashboard.test.sql`) checks the triggers and the policy; `realtime-check.mjs` checks the hint end to end.
+  - pgTAP (`dashboard.test.sql`, and #121's `notifications.test.sql`) checks the triggers and the policy; `realtime-check.mjs` checks the hint end to end.
 - **Presence (#15)** uses Realtime Presence on a private channel, not a table.
   - **The topic is `presence:<session id>`,** separate from #13's channels. Each page tracks `{ name }` under its anonymous user id as the presence key, so one browser with several tabs counts once.
   - **Private, so only viewers get in.** Two policies on `realtime.messages` (migration `presence_access`) let a signed-in browser receive (`select`) and track (`insert`) presence on `presence:<uuid>` only when `can_view_session(<uuid>)` is true: the same rule as every table. Anyone else is refused at join, including a browser that knows the session id but has no live link. pgTAP (`presence.test.sql`) and `realtime-check.mjs` check it.
@@ -468,6 +476,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #60 dashboard | `my_sessions` and `needs_me`; Realtime on `sessions`, `decisions` and `steps` (unfiltered, RLS applies), the private `inbox:<user id>` hint, #13's `session:<id>` topics, and listen-only presence on each live session |
 | #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/settings`); `create_device_code` and `devices` (#59) for the Connect step |
 | #117 Claude Code settings | `plugin_settings` through `set_plugin_settings` (the Settings page), read by the Edge Function's `start` for a linked host |
+| #121 desktop notifications | `notification_settings` through `set_notification_settings` (the Settings page); `my_sessions`, `needs_me` and `my_invitations`, reloaded on the private `inbox:<user id>` hint, with #121's invite and new-brief hints |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
 
@@ -478,7 +487,7 @@ Approvals (#16) are decisions of kind `approval`. Storage for question cards (#1
 | `supabase db reset` | the migrations apply to a fresh local database |
 | `supabase test db` | the access rules: pgTAP tests in `supabase/tests/database/` |
 | `node supabase/tests/account-check.mjs` | #59. Signing in with an emailed code keeps a browser's joins, on a second browser too, and a stop still cuts the account off. Local stack only; reads the codes from Mailpit; uses 2 anonymous sign-ins and 2 emails per run, and cleans up after itself. |
-| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13); a file change's `files` row reaches viewers, without text (#100); a send hints only the recipient's private inbox, and the dashboard's presence join doesn't count as watching (#60). Local stack only; uses 4 anonymous sign-ins and 2 admin-made fake accounts per run, and cleans up after itself. |
+| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13); a file change's `files` row reaches viewers, without text (#100); a send hints only the recipient's private inbox, and the dashboard's presence join doesn't count as watching (#60); a new brief hints the accounts that joined its session but not its host, and a team invite hints the invitee (#121). Local stack only; uses 4 anonymous sign-ins and 2 admin-made fake accounts per run, and cleans up after itself. |
 
 All test data is fake.
 

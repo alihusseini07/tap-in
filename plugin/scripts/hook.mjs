@@ -279,8 +279,8 @@ async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
   return sent
     ? withHostLine(
         hookEventName,
-        `${message.host}\n${block(TONE.todo, `Sent to ${teammateLabel(to)}`, [`It's on their Tap In home page at ${origin}.`])}`,
-        `${message.claude}\nTap In also sent the link to the teammate the host named; it's in their Tap In list.`,
+        `${message.host}\n${block(TONE.todo, `Sent to ${teammateLabel(to)}`, [`It's on their Tap In home page at ${origin}, and their browser can notify them.`])}`,
+        `${message.claude}\nTap In also sent the link to the teammate the host named; it's in their Tap In list, and their browser can notify them.`,
       )
     : withHostLine(
         hookEventName,
@@ -388,7 +388,7 @@ async function shareWithPre(sessionId, event) {
   return askHost(
     "open" in found
       ? "Tap In: open this live session to anyone with its link?\n• Anyone with the link can then watch it until you stop sharing, even if you sent it to someone."
-      : `Tap In: let ${teammateLabel(found.to)} open this live session?\n• It's sent to them and shows on their Tap In pages.\n• Anyone you sent it to before keeps access; if anyone with the link could open it, from now on only the people you sent it to and you can.`,
+      : `Tap In: let ${teammateLabel(found.to)} open this live session?\n• It's sent to them: it shows on their Tap In pages, and their browser can notify them.\n• Anyone you sent it to before keeps access; if anyone with the link could open it, from now on only the people you sent it to and you can.`,
   );
 }
 
@@ -417,7 +417,7 @@ function shareWithRan(name, event) {
   const limited = audienceFrom(shared.limited_to);
   return {
     systemMessage: block(TONE.todo, `Sent to ${toName}`, [
-      "It's on their Tap In pages.",
+      "It's on their Tap In pages, and their browser can notify them.",
       ...(limited.length ? [`Only ${audienceLine(limited)} can open the link.`] : []),
     ]),
   };
@@ -492,7 +492,7 @@ function tapInTool(sessionId, name, event) {
             : `Tap In: making a brief for ${who} will start sharing this session.`,
           `• Anyone with its link can ${viewersCan()}.`,
           `• Shared, with secrets redacted: ${sharedWhat()}.`,
-          named ? "• The brief shows on their Tap In pages." : "• Nobody is notified: you pass the brief's link on.",
+          named ? "• The brief shows on their Tap In pages, and their browser can notify them." : "• Nobody is notified: you pass the brief's link on.",
         ].join("\n") + withNote,
       );
     }
@@ -500,8 +500,8 @@ function tapInTool(sessionId, name, event) {
     if (askPrompt(sessionId) === "always") {
       return askHost(
         named
-          ? `Tap In: send a brief to ${named}?\n• It shows on their Tap In pages.${withNote}`
-          : `Tap In: make a brief for ${who}?\n• Nobody is notified: you pass its link on.${withNote}`,
+          ? `Tap In: send a brief to ${named}?\n• It shows on their Tap In pages, and their browser can notify them.${withNote}`
+          : `Tap In: make a brief for ${who}?\n• It goes to nobody: you pass its link on. Anyone watching may get a notification.${withNote}`,
       );
     }
     return null;
@@ -518,7 +518,7 @@ function tapInTool(sessionId, name, event) {
     const toName = typeof sent.to_name === "string" ? sent.to_name.slice(0, 130) : null;
     if (toName && sent.delivered === true) {
       // #84: sent to a teammate or team the host named, on their pages now.
-      lines.push(block(TONE.todo, `Brief sent to ${toName}`, [["It's on their Tap In pages. You can also pass on this link: ", bold(briefUrl)]]));
+      lines.push(block(TONE.todo, `Brief sent to ${toName}`, [["It's on their Tap In pages, and their browser can notify them. You can also pass on this link: ", bold(briefUrl)]]));
     } else if (toName) {
       lines.push(
         block(TONE.warn, `Brief ready, but it couldn't be sent to ${toName}`, [
@@ -527,10 +527,12 @@ function tapInTool(sessionId, name, event) {
         ]),
       );
     } else {
-      // Ready, not sent: Tap In notifies nobody; the host passes it on (#88).
+      // Ready, not sent: Tap In sends it to nobody; the host passes it on (#88).
+      // #121: anyone already watching may get a desktop notification, but a
+      // share this brief just started has nobody watching yet.
       // #80: a blue block, something for the host to do.
       const who = typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate";
-      lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim("Nobody is notified: you pass it on.")]]));
+      lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim(sessionUrl ? "Nobody is notified: you pass it on." : "It goes to nobody: you pass it on. Anyone watching may get a notification.")]]));
     }
     return { systemMessage: lines.join("\n") };
   }

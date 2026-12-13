@@ -20,6 +20,7 @@
 //   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
 //   node supabase/tests/seed-brief.mjs dashboard # "Noor (fake)"'s dashboard at / (#60): a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her, and her own (runs `team` first)
 //   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers and Ali (fake) watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
+//   node supabase/tests/seed-brief.mjs invite    # "Ali (fake)" invites "Noor (fake)" to the fake team "Research (fake)", a new invite each run, for her desktop notification and dashboard (#121)
 //   node supabase/tests/seed-brief.mjs limit [prompts] [questions] [notes] # turns those viewer actions off on the newest live session, and the rest on; none named: all on (#71)
 //   node supabase/tests/seed-brief.mjs settings [files-off] [wake-off] [ask-always] [list] ["cmd, cmd"] # sets "Ali (fake)"'s Claude Code settings, as the Settings page does; those named on, the rest off; other words are extra commands that always ask (#117)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
@@ -419,6 +420,35 @@ async function sendToNoor(server) {
     if (id) sent += 1;
   }
   console.log(`Sent ${sent} link(s) from "${latest.project ?? "(no project)"}" to Noor (fake). Sign in at ${webUrl("/sign-in")} as ${FAKE_NOOR_EMAIL} (the code is in the local inbox) and open ${webUrl("/")}.`);
+}
+
+/**
+ * #121: "Ali (fake)" invites "Noor (fake)" to a second fake team, "Research
+ * (fake)", by email. Each run cancels the pending one and makes a new invite,
+ * as the team page would, so her open Tap In tab notifies again.
+ */
+async function inviteNoor(server) {
+  const host = await fakeHost(server, true);
+  await fakeNoor(server, true);
+  let [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Research (fake)").limit(1), "find the second fake team");
+  if (!team) team = must(await server.from("teams").insert({ name: "Research (fake)", owner_id: host }).select("id").single(), "make the second fake team");
+  must(await server.from("team_members").upsert([{ team_id: team.id, user_id: host }], { ignoreDuplicates: true }), "add Ali");
+  must(
+    await server
+      .from("team_invitations")
+      .update({ revoked_at: new Date().toISOString() })
+      .eq("team_id", team.id)
+      .eq("email", FAKE_NOOR_EMAIL)
+      .is("accepted_at", null)
+      .is("declined_at", null)
+      .is("revoked_at", null),
+    "cancel the pending invite",
+  );
+  must(
+    await server.from("team_invitations").insert({ team_id: team.id, email: FAKE_NOOR_EMAIL, role: "Designer", invited_by: host }),
+    "invite Noor",
+  );
+  console.log(`Ali (fake) invited Noor (fake) (${FAKE_NOOR_EMAIL}) to "Research (fake)". Signed in as her, ${webUrl("/")} shows it.`);
 }
 
 /**
@@ -1197,7 +1227,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "limit", "settings", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "limit", "settings", "stop", "invite"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -1218,6 +1248,7 @@ async function main() {
   else if (arg === "team") await seedTeam(server);
   else if (arg === "sent") await sendToNoor(server);
   else if (arg === "dashboard") await seedDashboard(server);
+  else if (arg === "invite") await inviteNoor(server);
   else if (arg === "watch") await watch(server, keys, process.argv[3]?.trim());
   else await seed(server, arg);
 }
