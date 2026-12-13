@@ -223,6 +223,17 @@ describe('the session page', () => {
     expect(screen.queryByRole('link', { name: /^Sign in/ })).toBeNull()
   })
 
+  test('#60 review: Escape closes the menu and gives focus back to the avatar', async () => {
+    show({})
+    const avatar = screen.getByRole('button', { name: 'You: Maya' })
+    fireEvent.click(avatar)
+    expect(screen.getByText(/Watching as/)).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.activeElement).toBe(avatar)
+    // It fades out (AnimatePresence) before it leaves the page.
+    await waitFor(() => expect(screen.queryByText(/Watching as/)).toBeNull())
+  })
+
   test('#59: an account wins over a name this browser remembered', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
     show({})

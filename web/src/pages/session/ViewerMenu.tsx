@@ -34,6 +34,7 @@ export default function ViewerMenu({
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const shown = name || 'Guest'
   const listId = useId()
   const reduced = useReducedMotion()
@@ -50,6 +51,8 @@ export default function ViewerMenu({
       if (event.key !== 'Escape') return
       event.stopPropagation()
       setOpen(false)
+      // Back to the avatar, so a keyboard user doesn't lose their place (#60 review).
+      button.current?.focus()
     }
     document.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey, true)
@@ -66,6 +69,7 @@ export default function ViewerMenu({
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
+        ref={button}
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
         // On phones the tap area grows to 44 px without changing the look.
