@@ -1,7 +1,9 @@
-// Sending a session or a decision to a teammate by name or role (#84).
+// Sending a session or a decision to a teammate by name, or to a team (#84).
+// #71 (Ali, Dec 13): never by role, since people the host didn't mean may
+// have it.
 //
 // `/tap-in:collaborate <who>` and `/tap-in:ask-teammate <who> <note>` name
-// the recipient in the host's own prompt, by name or by role ("designer").
+// the recipient in the host's own prompt, by a teammate's name or a team's name.
 // The UserPromptSubmit hook asks the server for the linked account's
 // teammates (`teammates`, sending only the device key), then matches the
 // start of the host's words here, on the laptop: nothing the host typed is
@@ -24,7 +26,7 @@ import { viewerName } from "./text.mjs";
 
 /** The lookup runs in the host's prompt (UserPromptSubmit, 30 s): keep it short. */
 export const TEAMMATES_TIMEOUT_MS = 3000;
-/** The longest name or role a host can type: this many leading words. */
+/** The longest name a host can type: this many leading words. */
 const MAX_NAME_WORDS = 4;
 
 /** The pick question Claude asks when several teammates match. */
@@ -100,15 +102,16 @@ export function cleanTeammates(list) {
   return out;
 }
 
-/** A name, role or typed word, compared without case, a leading @ or trailing punctuation. */
+/** A name or typed word, compared without case, a leading @ or trailing punctuation. */
 const fold = (/** @type {string} */ s) => s.replace(/^@/, "").replace(/[,:;.!?]+$/, "").toLowerCase();
 const foldAll = (/** @type {string} */ s) => s.split(/\s+/).map(fold).join(" ");
 
 /**
  * Who the start of the host's words names, and the rest (the note).
- * The longest run of leading words (up to 4) equal to a teammate's whole
- * name or role wins; otherwise the first word equal to a teammate's first
- * name. One person on several teams is one match (their first team).
+ * The longest run of leading words (up to 4) equal to a teammate's or a
+ * team's whole name wins; otherwise the first word equal to a teammate's
+ * first name. Never a role (#71). One person on several teams is one match
+ * (their first team).
  * @param {string} words what the host typed after the command
  * @param {Teammate[]} teammates
  * @returns {Match}
@@ -128,7 +131,7 @@ export function matchTeammate(words, teammates) {
   };
   for (let n = Math.min(MAX_NAME_WORDS, tokens.length); n >= 1; n--) {
     const typed = tokens.slice(0, n).map(fold).join(" ");
-    const whole = pick((t) => foldAll(t.name) === typed || (t.role !== null && foldAll(t.role) === typed), n);
+    const whole = pick((t) => foldAll(t.name) === typed, n);
     if (whole) return whole;
   }
   const first = fold(tokens[0]);
@@ -231,13 +234,13 @@ export async function collaborateRecipient(sessionId, promptId, words) {
     : "You aren't on a team with anyone yet: make one or join one on Tap In's Teams page.";
   return {
     host: `No one on your Tap In teams is called “${typedName(words)}”, so sharing did not start. ${list} ${alone}`,
-    claude: "Tap In did not start sharing: none of the host's teammates has the name or role they typed. Tell the host to check the names Tap In showed them.",
+    claude: "Tap In did not start sharing: none of the host's teammates or teams has the name they typed. Tell the host to check the names Tap In showed them.",
   };
 }
 
 /**
  * `/tap-in:ask-teammate <words>`: the teammate the brief goes to, if the
- * words start with one (by name or role), and the rest as the note; when
+ * words start with one (by name, or a team's name), and the rest as the note; when
  * several match, the matches for Claude to ask about first. Anything else
  * keeps the old behaviour (all the words are the note, and no one is named);
  * the host's line says why when they may have meant someone. Not linked: no
@@ -359,4 +362,36 @@ export function takePick(sessionId, event) {
   if (!to) return { kind, failed: "Your answer wasn't one of the teammates Tap In listed, so no teammate was picked." };
   if (kind === "ask") updateCommand(sessionId, event.prompt_id, { to });
   return { kind, to };
+}
+
+// ---------------------------------------------------------------------------
+// share_with (#71): Claude widening a live session, the host asked each time
+// ---------------------------------------------------------------------------
+
+/**
+ * share_with's `who`, for its PreToolUse: "anyone"; or exactly one teammate
+ * or team, by name, the whole of `who` (never a role); or why not, for
+ * Claude. Several matches are refused without their names (Ali, Dec 13):
+ * Claude's reply reaches the live page, and a viewer's note could have
+ * prompted the call, so the host gives the full name instead.
+ * @param {unknown} who
+ * @returns {Promise<{ open: true } | { to: Recipient } | { deny: string }>}
+ */
+export async function shareWithRecipient(who) {
+  const words = typeof who === "string" ? who.trim().slice(0, 200) : "";
+  if (!words) return { deny: "Tap In: say who to share with: a teammate's name, a team's name, or anyone." };
+  if (/^anyone$/i.test(words)) return { open: true };
+  const lookup = await fetchTeammates();
+  if (lookup.status === "unlinked") {
+    return { deny: "Tap In shares a session with a teammate by name only once this Claude Code is linked to the host's Tap In account. Tell the host to run /tap-in:connect, or to pass the link on themselves." };
+  }
+  if (lookup.status === "unreachable") return { deny: "Tap In couldn't reach its server to look up the host's teammates. Nothing changed. Try again later." };
+  const found = matchTeammate(words, lookup.teammates);
+  if ("match" in found && !found.rest) return { to: recipient(found.match) };
+  if ("ambiguous" in found && !found.rest) {
+    return {
+      deny: "Tap In: more than one of the host's teammates matches that name. Ask the host for the person's full name, then call share_with again with it.",
+    };
+  }
+  return { deny: "Tap In: none of the host's teammates or teams has that name (a role doesn't count). Ask the host for a teammate's full name or a team's name." };
 }

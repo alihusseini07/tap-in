@@ -175,9 +175,9 @@ export interface DecisionStatus {
  * Claude's questions (#17), `others` are the other questions of the same
  * call: Claude gets the call's answers all at once, or none.
  */
-export function decisionStatus(d: StatusFields, now: number, others: StatusFields[] = []): DecisionStatus {
-  if (d.kind === 'approval') return approvalStatus(d, now)
-  if (d.kind === 'question') return questionStatus(d, now, others)
+export function decisionStatus(d: StatusFields, now: number, others: StatusFields[] = [], hostOnly = false): DecisionStatus {
+  if (d.kind === 'approval') return approvalStatus(d, now, hostOnly)
+  if (d.kind === 'question') return questionStatus(d, now, others, hostOnly)
   switch (d.status) {
     case 'answered': {
       const text = `${d.answered_by ?? 'A teammate'} answered: ${answerLabel(d.answer)}`
@@ -204,7 +204,7 @@ const WITH_THE_HOST: DecisionStatus = { tone: 'muted', text: "Nobody answered he
  * A permission prompt's status line (#16): who answered it, here or in the
  * host's terminal, or how long the page has left.
  */
-function approvalStatus(d: StatusFields, now: number): DecisionStatus {
+function approvalStatus(d: StatusFields, now: number, hostOnly: boolean): DecisionStatus {
   if (d.status === 'answered') {
     if (d.closed_reason === 'terminal') return { tone: 'done', text: 'The host approved it in their terminal.' }
     const by = d.answered_by ?? 'a viewer'
@@ -212,11 +212,16 @@ function approvalStatus(d: StatusFields, now: number): DecisionStatus {
   }
   if (d.status === 'cancelled' && d.closed_reason === 'terminal') return { tone: 'muted', text: 'The host stopped it in their terminal.' }
   if (d.status !== 'open' || !awaitingAnswer(d, now)) return WITH_THE_HOST
-  return waitingOnPage(d, now)
+  return waitingOnPage(d, now, hostOnly)
 }
 
-/** "Claude is waiting. Answer by 3:05 PM, or it stays with the host." */
-function waitingOnPage(d: StatusFields, now: number): DecisionStatus {
+/**
+ * "Claude is waiting. Answer by 3:05 PM, or it stays with the host." With
+ * `hostOnly` (#71: the host turned off answering this kind from the page),
+ * it says the host answers it instead.
+ */
+function waitingOnPage(d: StatusFields, now: number, hostOnly = false): DecisionStatus {
+  if (hostOnly) return { tone: 'waiting', text: 'Claude is waiting for the host to answer it in their terminal.' }
   const by = d.deadline ? ` Answer by ${formatClock(d.deadline, now)}, or it stays with the host.` : ''
   return { tone: 'waiting', text: `Claude is waiting.${by}` }
 }
@@ -227,7 +232,7 @@ function waitingOnPage(d: StatusFields, now: number): DecisionStatus {
  * only with the rest of its call's (`others`): until then it says so, and if
  * time ran out on another one, that Claude never got it.
  */
-function questionStatus(d: StatusFields, now: number, others: StatusFields[]): DecisionStatus {
+function questionStatus(d: StatusFields, now: number, others: StatusFields[], hostOnly: boolean): DecisionStatus {
   if (d.status === 'answered') {
     if (d.closed_reason === 'terminal') {
       return { tone: 'done', text: d.answer ? `The host answered in their terminal: ${d.answer}.` : 'The host answered in their terminal.' }
@@ -244,7 +249,7 @@ function questionStatus(d: StatusFields, now: number, others: StatusFields[]): D
   }
   if (d.status === 'cancelled' && d.closed_reason === 'terminal') return { tone: 'muted', text: 'The host declined it in their terminal.' }
   if (d.status !== 'open' || !awaitingAnswer(d, now)) return WITH_THE_HOST
-  return waitingOnPage(d, now)
+  return waitingOnPage(d, now, hostOnly)
 }
 
 /**

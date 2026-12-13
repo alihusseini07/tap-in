@@ -84,7 +84,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 - **A viewer answers only what the host's settings asked about,** in the host's place. Anything the settings deny never reaches a prompt, and the host's instructions to Claude still win.
 - **Nobody in 3 minutes:** the prompt stays with the host.
 - **Tap In's hard-to-undo list** (`git push`, `rm -rf`, migrations…) always prompts, even in auto mode; the host can change it in the plugin's settings.
-- **Follow-up (#71):** the host decides what viewers may do from the live session.
+- **Done (#71, Dec 13):** the host decides on their account page what viewers may do (answer permission prompts, answer Claude's questions, send notes), for every session they share; a session sent to a team or people by name opens only for them; the host lets more people in by command or through Claude's `share_with`. Plugin settings on the account page are #117.
 
 **Also decided Dec 9 (Ali, during #50):**
 

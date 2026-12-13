@@ -23,6 +23,7 @@ export type SteerFailure =
   | 'too-long' // over STEER_MAX (23514)
   | 'stopped' // the link was revoked: the host stopped sharing (P0002)
   | 'not-a-skill' // the skill isn't in the session's list (22023)
+  | 'off' // the host turned off notes from the page (TI403, #71)
   | 'failed' // anything else, e.g. the network
 
 export type SteerResult = { ok: true } | { ok: false; reason: SteerFailure }
@@ -30,7 +31,15 @@ export type SteerResult = { ok: true } | { ok: false; reason: SteerFailure }
 const failure = (error: { code?: string }): SteerResult => ({
   ok: false,
   reason:
-    error.code === 'P0002' ? 'stopped' : error.code === '23514' ? 'too-long' : error.code === '22023' ? 'not-a-skill' : 'failed',
+    error.code === 'P0002'
+      ? 'stopped'
+      : error.code === '23514'
+        ? 'too-long'
+        : error.code === '22023'
+          ? 'not-a-skill'
+          : error.code === 'TI403'
+            ? 'off'
+            : 'failed',
 })
 
 /**

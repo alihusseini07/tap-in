@@ -7,9 +7,10 @@ import { sendAnswer } from '../lib/answer.ts'
 import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
 import { attachedPath, changedFiles, entriesFor, fileOfStep } from '../lib/files.ts'
 import { sendSteer } from '../lib/steer.ts'
+import { mayAnswer, viewerCan } from '../lib/permissions.ts'
 import { skillsFrom } from '../lib/skills.ts'
 import type { Database } from '../lib/database.types.ts'
-import type { LiveState } from '../lib/liveSession.ts'
+import { peekLink, type LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems, type Decision } from '../lib/timeline.ts'
 import { useAccount, useIdentityGeneration } from '../lib/useAccount.ts'
@@ -35,6 +36,8 @@ import { useAnnouncements } from './session/useAnnouncements.ts'
 import { useNewAsk } from './session/useNewAsk.ts'
 import { useNow } from './session/useNow.ts'
 import { DecisionsContext } from './session/questionCall.ts'
+import { ViewerCanContext } from './session/viewerCan.ts'
+import TeamOnly from './session/TeamOnly.tsx'
 import { useStickToBottom } from './session/useStickToBottom.ts'
 
 // #100: the file panel (and Prism, for its syntax colours) loads only when a
@@ -73,6 +76,21 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [unsaved, setUnsaved] = useState<string | null>(null)
   const name = account.status === 'loading' ? null : (unsaved ?? accountName ?? storedName)
   const state = useLiveSession(client, token, editing || account.status === 'loading' ? null : name)
+  // #71: a visitor with no name yet is checked before the name form, so one
+  // the host didn't send it to isn't asked a name first (clean-ui review).
+  // undefined while it checks (the page says Connecting…, so the form doesn't flash); null if it couldn't tell.
+  const [peek, setPeek] = useState<'ok' | 'team-only' | 'invalid' | null | undefined>(undefined)
+  const asksName = account.status !== 'loading' && name === null
+  useEffect(() => {
+    if (!asksName) return
+    let live = true
+    void peekLink(client, token).then((result) => {
+      if (live) setPeek(result)
+    })
+    return () => {
+      live = false
+    }
+  }, [asksName, client, token])
   // A name given while answering from a /d/ link (#10). Shown and reused, but
   // not joined with again here: the answer already did, and changing `name`
   // would reconnect the page.
@@ -200,6 +218,25 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     )
   }
 
+  if (state.status === 'team-only' || (name === null && peek === 'team-only')) {
+    return (
+      <TeamOnly
+        client={client}
+        path={`/${viaBrief ? 'd' : 's'}/${token}`}
+        email={account.status === 'signed-in' ? account.account.email : null}
+        cutOff={state.session !== null}
+      />
+    )
+  }
+
+  if (name === null && peek === undefined) {
+    return (
+      <Layout title="Live session">
+        <p className="text-muted">Connecting…</p>
+      </Layout>
+    )
+  }
+
   if (name === null || editing) {
     return (
       <NameForm
@@ -251,7 +288,13 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     }
     return result
   }
-  const answeringFor = (d: Decision): Answering => ({
+  // #71: what the host lets viewers do (never limiting the host's own account).
+  const can = viewerCan(state.session, state.isHost)
+  // The asks waiting on this viewer: what the count and the banner name.
+  const yours = open.filter((d) => mayAnswer(d.kind, can))
+  const answeringFor = (d: Decision): Answering | undefined =>
+    mayAnswer(d.kind, can) ? answerer(d) : undefined
+  const answerer = (d: Decision): Answering => ({
     needsName: !viewer.trim(),
     send: async (answer, note, given) => {
       const result = rememberName(await sendAnswer(client, { token, decisionId: d.id, name: given, answer, note }), given)
@@ -326,13 +369,18 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   }
   // #80: the new ask, while it still needs an answer and isn't dismissed, and the panel is closed.
   const askNow = asked ? state.timeline.decisions.get(asked.id) : undefined
-  const banner = !selected && !stopped && asked && asked.count !== dismissedAsk && askNow && awaitingAnswer(askNow, now) ? askNow : null
+  // #71: not for an ask this viewer can't answer.
+  const banner =
+    !selected && !stopped && asked && asked.count !== dismissedAsk && askNow && awaitingAnswer(askNow, now) && mayAnswer(askNow.kind, can)
+      ? askNow
+      : null
   return (
     // An app shell: the chat scrolls inside its own pane, so with the panel
     // open the two sit side by side as rounded panes on the canvas, rounded
     // only where they meet (Ali, Dec 9).
     // #17: one of Claude's questions words its status from the rest of its call.
     <DecisionsContext.Provider value={state.timeline.decisions}>
+      <ViewerCanContext.Provider value={can}>
       <FilesContext.Provider value={fileLinks}>
       {/* `relative`: screen-reader-only labels (absolutely positioned) inside the
           scrolling panes are placed within the shell, never against the page,
@@ -376,7 +424,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
                 {state.timeline.decisions.size > 0 && (
                   <DecisionsButton
                     active={selected !== undefined}
-                    open={state.status === 'live' ? open.length : 0}
+                    open={state.status === 'live' ? yours.length : 0}
                     onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
                   />
                 )}
@@ -432,7 +480,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
               <AskBanner
                 key={banner.id}
                 decision={banner}
-                more={open.filter((d) => d.id !== banner.id).length}
+                more={yours.filter((d) => d.id !== banner.id).length}
                 onAnswer={() => {
                   setDismissedAsk(asked.count)
                   openPanel(banner.id)
@@ -441,7 +489,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
               />
             )}
           </AnimatePresence>
-          <NoteBar stopped={stopped} needsName={!viewer.trim()} skills={skills} send={sendNote} />
+          <NoteBar stopped={stopped} off={!can.notes} needsName={!viewer.trim()} skills={skills} send={sendNote} />
         </div>
         {/* Desktop: a third of the width, squeezing the chat, never covering it (Ali, Dec 9);
             30% beside the file panel (#100). */}
@@ -500,6 +548,7 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
         </AnimatePresence>
       </div>
       </FilesContext.Provider>
+      </ViewerCanContext.Provider>
     </DecisionsContext.Provider>
   )
 }

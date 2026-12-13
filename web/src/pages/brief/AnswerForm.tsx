@@ -14,6 +14,7 @@ const FAILURES: Record<AnswerFailure, string> = {
   stopped: "The host stopped sharing, so this answer can't be sent.",
   'note-too-long': 'The note is too long: 2,000 characters at most.',
   invalid: "That choice isn't one of the options any more. Reload the page.",
+  off: 'The host just turned off answering this from the page. They answer it in their terminal.',
   failed: "Couldn't send the answer. Check your connection and try again.",
 }
 

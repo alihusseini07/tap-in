@@ -223,6 +223,41 @@ function setContextTool(args, toolUseId) {
   );
 }
 
+/**
+ * #71: let someone else open this live session, or anyone. Only what the
+ * PreToolUse hook matched and the host approved (the call file's
+ * `share_with`), never Claude's arguments: without that file (the hook
+ * failed open), nothing is sent. Their names stay out of Claude's context.
+ * @param {unknown} toolUseId
+ */
+async function shareWithTool(toolUseId) {
+  const call = readCall(toolUseId);
+  const plan = isObject(call?.share_with) ? call.share_with : null;
+  const sessionId = sessionOf(call);
+  const nothing = "Nothing changed: Tap In couldn't confirm this with the host. Tell the host they can run /tap-in:collaborate with a teammate's or a team's name (or anyone) themselves.";
+  if (!plan || !sessionId) return result(nothing, true);
+  if (!liveShare(sessionId)) {
+    deleteCall(toolUseId);
+    return result("Nothing changed: this session isn't shared any more.", true);
+  }
+  const open = "open" in plan && plan.open === true;
+  const to = open || !("to" in plan) ? null : recipientFrom(plan.to);
+  if (!open && !to) return result(nothing, true);
+  const projectDir = process.env.CLAUDE_PROJECT_DIR || process.cwd();
+  const started = await startShare(sessionId, projectDir, { skills: projectSkills(projectDir), ...(to ? { to } : { open: true }) });
+  if (!started.url) return result("Nothing changed: Tap In couldn't reach its server. Try again later.", true);
+  writeCall(toolUseId, {
+    session_id: sessionId,
+    shared: open
+      ? { open: true }
+      : { to_name: teammateLabel(/** @type {import("./share.mjs").Recipient} */ (to)), sent: started.sent === true, limited_to: started.limitedTo ?? [] },
+  });
+  if (open) return result("Done: anyone with this session's link can open it now, until the host stops sharing.");
+  return started.sent === true
+    ? result("Done: Tap In sent the session to the teammate or team the host approved; it's on their Tap In pages, and they can open the link.")
+    : result("Not sent: Tap In couldn't send the session to them (they may have left the team, or this Claude Code was disconnected). Nothing changed. Tell the host.", true);
+}
+
 /** @param {unknown} args */
 function setAskPromptTool(args) {
   const prompt = isObject(args) ? args.prompt : undefined;
@@ -266,6 +301,7 @@ async function reply(message) {
       if (params.name === "ask_teammate") return ok(await askTeammate(params.arguments, meta["claudecode/toolUseId"]));
       if (params.name === "set_ask_prompt") return ok(setAskPromptTool(params.arguments));
       if (params.name === "set_context") return ok(setContextTool(params.arguments, meta["claudecode/toolUseId"]));
+      if (params.name === "share_with") return ok(await shareWithTool(meta["claudecode/toolUseId"]));
       return fail(-32602, "Unknown tool");
     }
     default:

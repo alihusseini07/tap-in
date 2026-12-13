@@ -41,7 +41,7 @@ class FakeChannel {
 }
 
 function fakeClient(
-  opts: { signedIn?: boolean; joinError?: { code: string; message: string }; decisionId?: string } = {},
+  opts: { signedIn?: boolean; joinError?: { code: string; message: string }; decisionId?: string; isHost?: boolean } = {},
 ) {
   let signedIn = opts.signedIn ?? false
   const calls = { signIn: 0, join: [] as unknown[], loads: 0 }
@@ -80,7 +80,7 @@ function fakeClient(
       calls.join.push(args)
       return opts.joinError
         ? { data: null, error: opts.joinError }
-        : { data: [{ session_id: SESSION_ID, decision_id: opts.decisionId ?? null }], error: null }
+        : { data: [{ session_id: SESSION_ID, decision_id: opts.decisionId ?? null, is_host: opts.isHost ?? false }], error: null }
     },
     channel: (name: string) => {
       const channel = new FakeChannel(name)
@@ -167,6 +167,18 @@ describe('connectLiveSession', () => {
     expect(s.last().decisionId).toBeNull()
   })
 
+  test("#71: keeps whether this browser is the session's host, from join_session", async () => {
+    const host = fakeClient({ isHost: true })
+    const h = watch(host.client)
+    await host.flush()
+    expect(h.last().isHost).toBe(true)
+
+    const viewer = fakeClient()
+    const v = watch(viewer.client)
+    await viewer.flush()
+    expect(v.last().isHost).toBe(false)
+  })
+
   test('another join error is an error', async () => {
     const f = fakeClient({ joinError: { code: '08006', message: 'connection failure' } })
     const w = watch(f.client)
@@ -247,6 +259,44 @@ describe('connectLiveSession', () => {
     expect(f.calls.loads).toBe(2)
     await f.releaseLoads()
     expect(w.last().timeline.steps.get(1)?.status).toBe('done')
+  })
+
+  test('#71: a session sent to a team this browser is not on says so, and subscribes to nothing', async () => {
+    const f = fakeClient({ joinError: { code: 'TI401', message: 'this session is shared with a team' } })
+    const w = watch(f.client)
+    await f.flush()
+    expect(w.last().status).toBe('team-only')
+    expect(f.channels).toEqual([])
+  })
+
+  test('#71: an access hint, then the row gone and joining refused (TI401): cut off, not stopped', async () => {
+    const opts: { joinError?: { code: string; message: string } } = {}
+    const f = fakeClient(opts)
+    const w = watch(f.client)
+    await f.flush()
+    f.live().status?.('SUBSCRIBED')
+    await f.releaseLoads()
+    expect(w.last().status).toBe('live')
+    // The host sent the session to a team: RLS hides it, and joining again is refused.
+    f.rows.sessions = []
+    opts.joinError = { code: 'TI401', message: 'this session is shared with a team' }
+    f.topic().broadcast('access')
+    await f.releaseLoads()
+    await f.flush()
+    expect(w.last().status).toBe('team-only')
+    expect(w.last().stoppedAt).toBeNull()
+  })
+
+  test('#71: an access hint with the session still there changes nothing (anyone can send one)', async () => {
+    const f = fakeClient()
+    const w = watch(f.client)
+    await f.flush()
+    f.live().status?.('SUBSCRIBED')
+    await f.releaseLoads()
+    f.topic().broadcast('access')
+    expect(f.calls.loads).toBe(2)
+    await f.releaseLoads()
+    expect(w.last().status).toBe('live')
   })
 
   test('an ended broadcast with the session still live changes nothing (anyone can send one)', async () => {

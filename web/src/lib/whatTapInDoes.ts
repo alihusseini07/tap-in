@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 5
+export const TERMS_VERSION = 6
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -44,6 +44,13 @@ export const CHANGES: Record<number, string[]> = {
   ],
   // #105: a "why" beside "What it does".
   5: ['A permission prompt for a Bash command now also sends why Claude runs it: while you share, Tap In asks Claude to end its description of the command with why, and the page shows that part apart.'],
+  // #71: share_with, `anyone`, sessions only their recipients open, no roles.
+  6: [
+    'A new tool, `share_with`: when you ask Claude to let someone else into a session you’re sharing (“let Noor see this too”, “open this for anyone”), Tap In asks you first, every time, in your terminal only, then sends it to them. It looks up your teammates and teams with your device key, as `/tap-in:collaborate <who>` does.',
+    '`/tap-in:collaborate anyone` opens a session you’re sharing to anyone with its link.',
+    'A session you send to a team or to people by name opens only for them and you. Sending it again adds people.',
+    '`<who>` is now a teammate’s name or a team’s name, never a role.',
+  ],
 }
 
 /** A line, or a line with its own list under it. */
@@ -93,7 +100,7 @@ export const SECTIONS: Section[] = [
       '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
-        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a name, a role (“designer”) or a team:',
+        text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a teammate’s name or a team’s name (never a role):',
         items: [
           'only what you type there counts, never Claude’s or a viewer’s words;',
           'when a brief sent this way asks you first (it starts sharing, or you chose to be asked before every brief), the prompt names the teammate or team;',
@@ -106,6 +113,7 @@ export const SECTIONS: Section[] = [
           '`ask_teammate` writes a decision brief. Claude can call it on its own. If the session isn’t shared yet, you’re asked first, even in auto mode. Once it’s shared, Claude writes briefs without asking, unless you’ve asked to be asked every time.',
           '`set_ask_prompt` chooses when you’re asked before a brief. Claude can make it ask more on its own; asking less needs your OK.',
           '`set_context` keeps the task’s goal, the decisions so far and the constraints, on your laptop, so viewers see them with Claude’s questions and briefs. While you share, Tap In asks Claude to update it just before it asks you a question or writes a brief, when something changed.',
+          '`share_with` lets a teammate, a team or anyone into a session you’re sharing, when you ask Claude to. You’re asked first every time, even in auto mode, and the prompt stays in your terminal, so a viewer can’t approve it. Only who Tap In matched on your laptop is sent, never Claude’s words.',
         ],
       },
     ],
@@ -138,7 +146,7 @@ export const SECTIONS: Section[] = [
       'Permission prompts: the question, why you’re asked (Tap In’s hard-to-undo list, or which of your settings asked: a rule or your permission mode), and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, what it deletes or overwrites, whether it can be undone, and why, unless the only reason is that you asked.',
       'Claude’s multiple-choice questions and their options, with the goal, decisions and constraints Claude keeps (`set_context`), and which options you picked if you answer in the terminal.',
       'Decision briefs (with what saying yes does, and Claude’s kept context when the brief has none of its own), and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
-      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
+      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team. With `/tap-in:collaborate anyone`, that the link should open to anyone.',
     ],
   },
   {
@@ -167,9 +175,10 @@ export const SECTIONS: Section[] = [
   {
     id: 'who-sees',
     title: 'Who can see it',
-    summary: 'Anyone with the link, with no sign-in.',
+    summary: 'Anyone with the link, with no sign-in, until you send it to someone.',
     items: [
       'Anyone with the link, with no sign-in.',
+      'Once you send a session to a team or to people by name (`/tap-in:collaborate <who>`, or Claude’s `share_with` after you approve it), only they and you can open its link, signed in; anyone else watching is cut off. Sending it again adds people. `/tap-in:collaborate anyone` opens it to anyone with the link again, until you stop sharing. A brief’s own link still opens for anyone with it.',
       'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page); no email or other notification goes out.',
     ],
   },
@@ -185,6 +194,7 @@ export const SECTIONS: Section[] = [
       'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
       'Answer Claude’s multiple-choice questions in your place (5 minutes).',
       'Answer decision briefs.',
+      'On your account page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
       'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
     ],
   },
@@ -238,7 +248,9 @@ export const SECTIONS: Section[] = [
       'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
-      'Removing it: `/plugin uninstall tap-in@tap-in`, then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
+      'What viewers can do: on your account page.',
+      'Turning it off for now: `claude plugin disable tap-in@tap-in` (`enable` turns it back on).',
+      'Removing it: `claude plugin uninstall tap-in@tap-in` (or `/plugin uninstall tap-in@tap-in` in Claude Code), then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
     ],
   },
 ]
@@ -260,7 +272,7 @@ export const PINNED = {
     Stop: 'when Claude finishes a turn',
   },
   settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
-  tools: ['ask_teammate', 'set_ask_prompt', 'set_context'],
+  tools: ['ask_teammate', 'set_ask_prompt', 'set_context', 'share_with'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [
     'calls/',

@@ -16,6 +16,12 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+// #71: what link_status says before the name form; null: it couldn't tell.
+let peekResult: 'ok' | 'team-only' | 'invalid' | null = null
+vi.mock('../lib/liveSession.ts', async (original) => ({
+  ...(await original<typeof import('../lib/liveSession.ts')>()),
+  peekLink: async () => peekResult,
+}))
 // Who's watching (#15): each call's session id and name.
 const presenceCalls: [string | null, string][] = []
 let watching: { userId: string; name: string }[] = []
@@ -73,6 +79,9 @@ const session = {
   created_at: '2026-12-09T10:00:00Z',
   ended_at: null,
   skills: [],
+  viewers_answer_prompts: true,
+  viewers_answer_questions: true,
+  viewers_send_notes: true,
 }
 
 let nextId = 1
@@ -158,7 +167,7 @@ function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer
 }
 
 function show(state: Partial<LiveState>, path = '/s/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, isHost: false, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -184,6 +193,7 @@ beforeEach(() => {
   presenceCalls.length = 0
   watching = []
   accountState = { status: 'signed-out' }
+  peekResult = null
   accountNames.length = 0
   accountNameSaves = true
 })
@@ -193,10 +203,11 @@ afterEach(() => {
 })
 
 describe('the session page', () => {
-  test('asks for a name first when this browser has none', () => {
+  test('asks for a name first when this browser has none (#71: once the link checks out)', async () => {
     localStorage.clear()
     show({})
-    expect(screen.getByLabelText('Your name')).toBeTruthy()
+    expect(screen.getByText('Connecting…')).toBeTruthy()
+    expect(await screen.findByLabelText('Your name')).toBeTruthy()
   })
 
   test('#59: a signed-in account joins under its name, with no name form, and its menu leads to the account', () => {
@@ -254,7 +265,7 @@ describe('the session page', () => {
     localStorage.clear()
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     show({})
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(accountNames).toEqual(['Noor K']))
   })
@@ -264,7 +275,7 @@ describe('the session page', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     accountNameSaves = false
     show({})
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(joinedAs.at(-1)).toBe('Noor K'))
   })
@@ -996,5 +1007,120 @@ describe('project skills in the note bar (#78)', () => {
     expect(screen.getByText(/asked Claude to run a skill/)).toBeTruthy()
     expect(screen.getByText('pre-pr-audit')).toBeTruthy()
     expect(screen.getByText('Fake: before the PR')).toBeTruthy()
+  })
+})
+
+describe('what the host lets viewers do (#71)', () => {
+  const soon = () => new Date(Date.now() + 120_000).toISOString()
+  const approval = () =>
+    decision({
+      id: '00000000-0000-4000-8000-0000000000e1',
+      kind: 'approval',
+      options: [],
+      recommendation: null,
+      blocking: true,
+      question: 'Run `git push origin main`?',
+      deadline: soon(),
+    })
+  const promptsOff = { ...session, viewers_answer_prompts: false }
+
+  test('notes off: the note bar says so, with no box to type in', () => {
+    show({ session: { ...session, viewers_send_notes: false } })
+    expect(screen.getByText('The host turned off notes to Claude from this page.')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send note' })).toBeNull()
+  })
+
+  test('notes turned off while a viewer writes: said out loud, and the unsent note stays to copy', () => {
+    const view = show({})
+    fireEvent.change(screen.getByRole('textbox', { name: /note/i }), { target: { value: 'Fake unsent note' } })
+    liveState = { ...liveState, session: { ...session, viewers_send_notes: false } }
+    view.rerender(
+      <MemoryRouter initialEntries={['/s/fake-token']}>
+        <Routes>
+          <Route path="/s/:token" element={<SessionPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('turned off notes'))).toBe(true)
+    expect(screen.getByText('Fake unsent note')).toBeTruthy()
+  })
+
+  test('prompts off: the approval says the host answers it, with no Approve or Deny, and nothing counts as needing you', () => {
+    show({ session: promptsOff, decisionId: approval().id, timeline: withRows({ decisions: [approval()] }) }, '/d/fake-token')
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText(/The host turned off answering permission prompts from this page/)).toBeTruthy()
+    // Its waiting line names the host, not a deadline for the viewer; the card in the timeline too.
+    expect(within(panel).getByText('Claude is waiting for the host to answer it in their terminal.')).toBeTruthy()
+    expect(within(panel).queryByText(/Answer by/)).toBeNull()
+    expect(entry('Run git push origin main?').textContent).toContain('View ›')
+    expect(within(panel).queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Deny' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull()
+  })
+
+  test('a session sent to a team: signed out, it says so and offers sign-in, back to this link', () => {
+    show({ status: 'team-only' })
+    expect(screen.getByRole('heading', { name: 'Only the people the host sent this to can watch it' })).toBeTruthy()
+    const signIn = screen.getByRole('link', { name: 'Sign in to watch' })
+    expect(signIn.getAttribute('href')).toBe(`/sign-in?next=${encodeURIComponent('/s/fake-token')}`)
+    expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
+  })
+
+  test('a visitor with no name the host did not send it to is refused before the name form', async () => {
+    localStorage.clear()
+    peekResult = 'team-only'
+    show({ status: 'connecting', session: null })
+    expect(await screen.findByRole('heading', { name: 'Only the people the host sent this to can watch it' })).toBeTruthy()
+    expect(screen.queryByLabelText('Your name')).toBeNull()
+  })
+
+  test('a watching page that gets cut off moves focus to the heading, so it is read out', () => {
+    show({ status: 'team-only' })
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Only the people the host sent this to can watch it' }))
+  })
+
+  test("a session sent to a team: signed in as someone else, it names the account, says to ask the host, and offers another account", () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'kai@example.com', name: 'Kai' } }
+    show({ status: 'team-only' })
+    expect(screen.getByText(/kai@example.com/)).toBeTruthy()
+    expect(screen.getByText(/Ask them to send it to you/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Sign in to watch' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sign in with another account' })).toBeTruthy()
+  })
+
+  test("prompts off doesn't touch a decision brief: its options still answer", () => {
+    show({ session: promptsOff, decisionId: decision({}).id, timeline: withRows({ decisions: [decision({})] }) }, '/d/fake-token')
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).queryByText(/turned off/)).toBeNull()
+    expect(within(panel).getByRole('button', { name: /Two-step/ })).toBeTruthy()
+  })
+
+  test("the host's own account keeps every control", () => {
+    show(
+      { session: { ...promptsOff, viewers_send_notes: false }, isHost: true, decisionId: approval().id, timeline: withRows({ decisions: [approval()] }) },
+      '/d/fake-token',
+    )
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByRole('button', { name: 'Approve' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: /note/i })).toBeTruthy()
+  })
+
+  test('prompts off: a new approval brings up no banner, but a new brief still does', () => {
+    const view = show({ session: promptsOff, timeline: withRows({ decisions: [] }) })
+    const arrive = (decisions: Decision[]) => {
+      liveState = { ...liveState, timeline: withRows({ decisions }) }
+      view.rerender(
+        <MemoryRouter initialEntries={['/s/fake-token']}>
+          <Routes>
+            <Route path="/s/:token" element={<SessionPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+    arrive([approval()])
+    expect(screen.queryByRole('region', { name: 'New ask' })).toBeNull()
+    arrive([approval(), decision({})])
+    expect(screen.getByRole('region', { name: 'New ask' })).toBeTruthy()
   })
 })

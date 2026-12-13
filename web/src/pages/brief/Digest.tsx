@@ -5,6 +5,7 @@ import { useFileLinks } from '../session/filesContext.ts'
 import { Folded, Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
 import { useOtherQuestions } from '../session/questionCall.ts'
+import { useHostOnly } from '../session/viewerCan.ts'
 
 /**
  * A decision's digest (#9, restyled in #50), shown in the decision panel:
@@ -29,6 +30,7 @@ export function DigestInfo({
 }) {
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const others = useOtherQuestions(decision) // #17: the rest of a question's call
+  const hostOnly = useHostOnly(decision) // #71: the host turned off answering this kind here
   const brief = parseBrief(decision.brief)
   // #112: an approval's why_you and undo are Tap In's reason the host (and so
   // a viewer) is asked: they lead its Why (ApprovalWhy), said once, so the rest
@@ -47,7 +49,7 @@ export function DigestInfo({
               <Summary text={rest.whyYou} />
             </p>
           )}
-          <StatusLine status={decisionStatus(decision, now, others)} note={decision.note} />
+          <StatusLine status={decisionStatus(decision, now, others, hostOnly)} note={decision.note} />
           {stopped && (
             <p className="flex items-center gap-2 text-sm text-muted">
               <Dot tone="muted" />

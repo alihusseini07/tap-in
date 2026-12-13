@@ -47,6 +47,9 @@ const session = {
   created_at: '2026-12-09T10:00:00Z',
   ended_at: null,
   skills: [],
+  viewers_answer_prompts: true,
+  viewers_answer_questions: true,
+  viewers_send_notes: true,
 }
 
 const fullBrief = {
@@ -101,7 +104,7 @@ function decision(patch: Partial<Decision> = {}): Decision {
 }
 
 function show(state: Partial<LiveState>, path = '/d/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, stoppedAt: null, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: DECISION_ID, stoppedAt: null, isHost: false, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -160,15 +163,15 @@ describe('joining', () => {
     expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
   })
 
-  test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', () => {
+  test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', async () => {
     // Through the app's own routes: the redirect must not carry /d/'s blank name over.
-    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null }
+    liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, isHost: false }
     render(
       <MemoryRouter initialEntries={['/d/fake-token']}>
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByLabelText('Your name')).toBeTruthy()
+    expect(await screen.findByLabelText('Your name')).toBeTruthy()
   })
 
   test('a session link opened at /d/ goes to the live session', () => {

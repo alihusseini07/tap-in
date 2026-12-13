@@ -1,9 +1,11 @@
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useContext, useEffect, useId, useRef, useState } from 'react'
 import { answerLabel, awaitingAnswer, fromClaudeCode, parseOptions, recommendedIndex, type Option } from '../../lib/brief.ts'
+import { offLine } from '../../lib/permissions.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Summary } from '../session/parts.tsx'
 import { useOtherQuestions } from '../session/questionCall.ts'
+import { ViewerCanContext } from '../session/viewerCan.ts'
 import { useNow } from '../session/useNow.ts'
 import AnswerForm, { type Answering } from './AnswerForm.tsx'
 import { Dot } from './Digest.tsx'
@@ -33,6 +35,10 @@ export default function DecisionControls({
    */
   onFormToggle?: (opening: boolean) => void
 }) {
+  // #71: why this viewer can't answer it (the host turned that off), shown
+  // where Approve and Deny would be while it still waits; from the page's
+  // ViewerCanContext (everything allowed outside a live page).
+  const locked = offLine(decision.kind, useContext(ViewerCanContext))
   const options = parseOptions(decision.options)
   const picked = recommendedIndex(options, decision.recommendation)
   const answered = decision.status === 'answered' || decision.status === 'provisional' ? decision.answer : null
@@ -201,6 +207,15 @@ export default function DecisionControls({
               </>
             )}
           </div>
+        )}
+        {locked && !stopped && ANSWERABLE.has(decision.status) && (!fromClaudeCode(decision.kind) || awaitingAnswer(decision, now)) && (
+          <p className="flex items-start gap-2 text-sm text-pretty text-muted">
+            <svg aria-hidden viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-subtle" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="11" width="14" height="9" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            {locked}
+          </p>
         )}
         {formOpen && answering && (
           <AnswerForm

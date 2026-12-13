@@ -15,6 +15,12 @@
 //     With "device_key" (#59: the plugin's key, once its Claude Code is
 //     linked to an account): the session records its host, and the reply
 //     adds "host_name" (the account's name, or null) and "linked": true.
+//     #71: with "open": true (`/tap-in:collaborate anyone`), the /s/ link
+//     opens to anyone with it until sharing stops. The reply adds
+//     "limited_to": [{"kind": "team" | "person", "name"}], who may open the
+//     link once it was sent to a team or a person (empty: anyone with it),
+//     and "viewers": {"prompts", "questions", "notes"}, what viewers may do
+//     (the host's account switches, copied onto the session).
 //   {"action": "link_start", "device_key": "<43 base64url chars>",
 //    "platform"?: "macos" | "linux" | "windows" | "other"}
 //     -> {"url": "<web>/connect/<token>", "code": "XXXX-XXXX", "expires_at"}
@@ -373,11 +379,40 @@ export default {
         if (error?.code === "22023" && skills !== undefined) ({ data, error } = await start(false));
         if (error || !data) return serverError("start", error);
         const sent = to ? await sendTo("start", host?.user_id, to, data.token) : {};
-        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host, ...sent }));
+        // #71: `/tap-in:collaborate anyone` opens the link to anyone with it.
+        if (body.open === true) {
+          const opened = await db.rpc("open_link", { p_token: data.token });
+          if (opened.error) return serverError("start", opened.error);
+        }
+        // #71: who the link is limited to, for the host's line. A failed read
+        // mustn't stop sharing: the host's line then just doesn't say.
+        const audience = await db.rpc("link_audience", { p_token: data.token });
+        if (audience.error) console.error(JSON.stringify({ where: "start:audience", code: audience.error.code ?? "unknown" }));
+        const limited = audience.error
+          ? {}
+          : { limited_to: ((audience.data ?? []) as { kind: string; name: string }[]).map((a) => ({ kind: a.kind, name: a.name })) };
+        // #71: what viewers may do, so the host's line says only that. A failed
+        // read leaves it out: the plugin then says what it always said.
+        const switches = await db
+          .from("sessions")
+          .select("viewers_answer_prompts, viewers_answer_questions, viewers_send_notes")
+          .eq("id", data.session_id)
+          .maybeSingle<{ viewers_answer_prompts: boolean; viewers_answer_questions: boolean; viewers_send_notes: boolean }>();
+        if (switches.error) console.error(JSON.stringify({ where: "start:viewers", code: switches.error.code ?? "unknown" }));
+        const viewers = switches.data
+          ? {
+              viewers: {
+                prompts: switches.data.viewers_answer_prompts,
+                questions: switches.data.viewers_answer_questions,
+                notes: switches.data.viewers_send_notes,
+              },
+            }
+          : {};
+        console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host, ...sent, open: body.open === true }));
         return Response.json(
           host
-            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent }
-            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent },
+            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent, ...limited, ...viewers }
+            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent, ...limited, ...viewers },
         );
       }
 

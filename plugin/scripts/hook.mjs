@@ -71,8 +71,11 @@ import {
   ASK_TOOL,
   SET_CONTEXT_TOOL,
   SET_PROMPT_TOOL,
+  SHARE_TOOL,
   UUID,
   askPrompt,
+  audienceFrom,
+  audienceLine,
   deleteCall,
   endAskCommand,
   deleteShare,
@@ -116,7 +119,7 @@ import { gatePermissionRequest, gatePreToolUse, gateRan } from "./gate.mjs";
 import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./question.mjs";
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
-import { askRecipient, collaborateRecipient, pickCalled, pickShown, takePick, teammateLabel } from "./teammates.mjs";
+import { askRecipient, collaborateRecipient, pickCalled, pickShown, shareWithRecipient, takePick, teammateLabel } from "./teammates.mjs";
 import { SEND, SEND_READ_MS, sendAll, sendDetached } from "./send.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
@@ -221,9 +224,12 @@ function stoppedMessage(/** @type {boolean} */ confirmed, /** @type {string} */ 
  * @param {Record<string, unknown>} event
  */
 async function startSharing(sessionId, event, words = "") {
-  // #84: a name or role after the command sends the session to that
+  // #84: a teammate's or a team's name (never a role, #71) after the command sends the session to that
   // teammate. It's matched on the laptop; if it can't be, sharing doesn't
   // start, and when several match, Claude asks the host which one first.
+  // #71: `anyone` opens the link to anyone with it, even once it was sent to
+  // a team or a person. Matched before teammates' names.
+  if (/^anyone$/i.test(words.trim())) return shareAndSend(sessionId, event, "UserPromptSubmit", undefined, true);
   if (words.trim()) {
     if (typeof event.prompt_id !== "string") return null;
     const named = await collaborateRecipient(sessionId, event.prompt_id, words);
@@ -241,10 +247,11 @@ async function startSharing(sessionId, event, words = "") {
  * @param {Record<string, unknown>} event
  * @param {"UserPromptSubmit" | "PostToolUse"} hookEventName
  * @param {import("./share.mjs").Recipient} [to]
+ * @param {boolean} [open] open the link to anyone with it (#71)
  */
-async function shareAndSend(sessionId, event, hookEventName, to) {
+async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const { url, sent } = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
+  const { url, sent, limitedTo = [] } = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to, open });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
@@ -264,7 +271,7 @@ async function shareAndSend(sessionId, event, hookEventName, to) {
       words,
     );
   }
-  const message = sharingMessage(url, liveShare(sessionId));
+  const message = sharingMessage(url, liveShare(sessionId), limitedTo);
   if (!to) return withHostLine(hookEventName, message.host, message.claude);
   // Teammates' names are untrusted (#84): the host's block only, never Claude's.
   const origin = new URL(url).origin;
@@ -352,6 +359,69 @@ async function sessionStart(sessionId, event) {
   return null;
 }
 
+/** PreToolUse's answer that refuses a call, with a reason for Claude. */
+function denyCall(/** @type {string} */ reason) {
+  return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } };
+}
+
+/**
+ * #71: share_with's PreToolUse. Only on a shared session; the recipient is
+ * matched here, on the laptop, and written to the call file, which is all
+ * the MCP server sends (never Claude's arguments again); then the host is
+ * asked, every time, even in auto mode. The prompt stays in the terminal
+ * (gate.mjs's NOT_SYNCED), so a viewer can't approve it.
+ * @param {string} sessionId
+ * @param {Record<string, unknown>} event
+ */
+async function shareWithPre(sessionId, event) {
+  sweepCalls();
+  if (!liveShare(sessionId)) {
+    return denyCall(
+      "Tap In isn't sharing this session, so there's no one to let in yet. Tell the host they can run /tap-in:collaborate with a teammate's or a team's name to share it with them.",
+    );
+  }
+  const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
+  const found = await shareWithRecipient(input.who);
+  if ("deny" in found) return denyCall(found.deny);
+  writeCall(event.tool_use_id, { session_id: sessionId, share_with: "open" in found ? { open: true } : { to: found.to } });
+  return askHost(
+    "open" in found
+      ? "Tap In: open this live session to anyone with its link?\n• Anyone with the link can then watch it until you stop sharing, even if you sent it to someone."
+      : `Tap In: let ${teammateLabel(found.to)} open this live session?\n• It's sent to them and shows on their Tap In pages.\n• Anyone you sent it to before keeps access; if anyone with the link could open it, from now on only the people you sent it to and you can.`,
+  );
+}
+
+/**
+ * #71: share_with's PostToolUse: the host's line for what the MCP server did
+ * (kept in the call file), then forget the call.
+ * @param {string} name
+ * @param {Record<string, unknown>} event
+ */
+function shareWithRan(name, event) {
+  const done = readCall(event.tool_use_id)?.shared;
+  deleteCall(event.tool_use_id);
+  if (name !== "PostToolUse" || !done || typeof done !== "object") return null;
+  const shared = /** @type {Record<string, unknown>} */ (done);
+  if (shared.open === true) {
+    return { systemMessage: block(TONE.on, "Your live session is open to anyone with its link", [[dim("Until you stop sharing: /tap-in:stop-sharing")]]) };
+  }
+  const toName = typeof shared.to_name === "string" ? shared.to_name.slice(0, 130) : "them";
+  if (shared.sent !== true) {
+    return {
+      systemMessage: block(TONE.warn, `Couldn't send it to ${toName}`, [
+        "They may have left the team, or this Claude Code was disconnected. Nothing changed.",
+      ]),
+    };
+  }
+  const limited = audienceFrom(shared.limited_to);
+  return {
+    systemMessage: block(TONE.todo, `Sent to ${toName}`, [
+      "It's on their Tap In pages.",
+      ...(limited.length ? [`Only ${audienceLine(limited)} can open the link.`] : []),
+    ]),
+  };
+}
+
 /** PreToolUse's answer that makes Claude Code ask the host first, even in auto mode. */
 function askHost(/** @type {string} */ reason) {
   return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "ask", permissionDecisionReason: reason } };
@@ -379,6 +449,8 @@ function tapInTool(sessionId, name, event) {
     if (name !== "PreToolUse" || input.prompt !== "start") return null;
     return askHost("Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.");
   }
+  // #71: share_with's PreToolUse is async (shareWithPre, from handle).
+  if (event.tool_name === SHARE_TOOL) return name === "PreToolUse" ? null : shareWithRan(name, event);
   if (event.tool_name === SET_CONTEXT_TOOL) {
     if (name === "PreToolUse") {
       sweepCalls();
@@ -512,7 +584,12 @@ async function handle(name, event) {
 
   // The plugin's own tools first: a PreToolUse may need to know whether the
   // session was shared before this call.
-  const toolOutput = name === "PreToolUse" || name.startsWith("PostToolUse") ? tapInTool(sessionId, name, event) : null;
+  const toolOutput =
+    name === "PreToolUse" && event.tool_name === SHARE_TOOL
+      ? await shareWithPre(sessionId, event)
+      : name === "PreToolUse" || name.startsWith("PostToolUse")
+        ? tapInTool(sessionId, name, event)
+        : null;
   // #16: note the call for its prompt, and force one for the hard-to-undo list;
   // after it ran, close its card on the page (#17: or a question's cards).
   const gateOutput = await gateStep(sessionId, name, event);
@@ -623,7 +700,7 @@ async function promptOutput(sessionId, event) {
  */
 async function askCommand(sessionId, event, words) {
   if (typeof event.prompt_id !== "string") return null;
-  // #84: a teammate's name or role first sends the brief to them; the rest is
+  // #84: a teammate's or a team's name (never a role, #71) first sends the brief to them; the rest is
   // the note. Several matches: Claude asks the host which one first.
   const named = await askRecipient(words);
   // Kept whole: textCleaner caps raw text safely (head) before redacting it.

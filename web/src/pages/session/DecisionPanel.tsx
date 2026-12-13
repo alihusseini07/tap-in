@@ -130,7 +130,12 @@ export default function DecisionPanel({
             transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
             className="absolute inset-0 flex flex-col"
           >
-            <DecisionView decision={decision} stopped={stopped} answering={answeringFor(decision)} hostName={hostName} />
+            <DecisionView
+              decision={decision}
+              stopped={stopped}
+              answering={answeringFor(decision)}
+              hostName={hostName}
+            />
           </motion.div>
         </AnimatePresence>
       </div>

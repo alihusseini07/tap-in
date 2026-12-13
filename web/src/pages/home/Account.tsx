@@ -10,12 +10,14 @@ import AccountTeams from './AccountTeams.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
+import ViewerPermissions from './ViewerPermissions.tsx'
 import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
- * the name edited in place, connecting inline): Profile, Claude Code, and
- * signing out, as sections with soft lines between them.
+ * the name edited in place, connecting inline): Profile, Claude Code, what
+ * viewers can do (#71), teams, and signing out, as sections with soft lines
+ * between them.
  */
 export default function Account({
   client,
@@ -40,6 +42,7 @@ export default function Account({
       )}
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} userId={account.userId} />
+      <ViewerPermissions client={client} />
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
@@ -128,14 +131,14 @@ function Profile({
         <Initials name={value || account.email} className="mt-7 size-12 text-base" />
         <div className="min-w-0 flex-1 space-y-3">
           <label className="block">
-            <span className="text-sm font-medium">Name</span>
+            <span className="text-sm font-medium">Full name</span>
             <input
               className={textInput}
               name="display-name"
               autoComplete="name"
               maxLength={NAME_MAX}
               value={value}
-              placeholder="What teammates call you"
+              placeholder="e.g. Noor Khan"
               aria-invalid={error ? true : undefined}
               aria-describedby={`name-hint${error ? ' name-error' : ''}`}
               onChange={(event) => setDraft(event.target.value === saved ? null : event.target.value)}
@@ -143,8 +146,8 @@ function Profile({
           </label>
           <p id="name-hint" className="text-sm text-subtle">
             {account.name === null
-              ? 'Add a name so teammates know who is watching or answering.'
-              : 'Teammates see it when you watch a session or answer a decision.'}
+              ? 'Add your full name so teammates know who is watching or answering, and can send you sessions and briefs by it.'
+              : 'Teammates see it when you watch a session or answer a decision, and send you sessions and briefs by it.'}
           </p>
           {error && (
             <p id="name-error" role="alert" className="text-sm font-medium text-danger-text">

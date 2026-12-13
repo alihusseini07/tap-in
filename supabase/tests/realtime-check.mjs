@@ -4,7 +4,9 @@
 // change's `files` row reaches viewers too, without its text. #101: deleting
 // an ended session sends other pages id-only deletes, none of their own rows.
 // #60: a send hints the recipient's private `inbox:<id>` topic and nobody
-// else's, and the dashboard's presence join listens without tracking. pgTAP
+// else's, and the dashboard's presence join listens without tracking. #71: a
+// host's switch reaches an open page as an update to its session, and a
+// session sent to someone stops reaching anyone else. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -460,6 +462,9 @@ async function main() {
     check(`${sam.name}: can't join Noor's inbox`, samSnoop !== "SUBSCRIBED");
     check(`${eve.name}: an anonymous browser has no inbox`, eveInbox !== "SUBSCRIBED");
 
+    // #71: a send limits a link to its recipients; opened first, B stays
+    // open to Omar, so this phase checks only the hint (Phase 7 the limit).
+    must(await server.rpc("open_link", { p_token: sessionLinkB }), "open B to anyone");
     must(
       await server.from("sends").insert({ recipient: noor.userId, sender: sam.userId, link_token: sessionLinkB }),
       "send B to Noor",
@@ -480,6 +485,76 @@ async function main() {
     check(`${noor.name}: joins B's presence without tracking`, listening === "SUBSCRIBED");
     check(`${noor.name}: sees Omar watching`, Object.keys(listener.presenceState()).includes(omar.userId));
     check(`${omar.name}: never sees Noor (she doesn't track)`, !presentKeys(omarWatching).includes(noor.userId));
+
+    // --- Phase 6: what viewers can do (#71) -----------------------------------
+    // Sam hosts session B. Turning a switch off on his account reaches Omar's
+    // open page as an update to B's row, with the switches readable.
+    must(await server.from("sessions").update({ host_user: sam.userId }).eq("id", b.id), "sam hosts B");
+    await sleep(1000);
+    const seen = omar.events.length;
+    must(
+      await sam.client.rpc("set_viewer_permissions", { p_answer_prompts: false, p_answer_questions: true, p_send_notes: true }),
+      "sam: prompts off",
+    );
+    await sleep(SETTLE_MS);
+    const switched = omar.events
+      .slice(seen)
+      .find((e) => e.table === "sessions" && e.type === "UPDATE" && e.row.id === b.id);
+    check(`${omar.name}: hears the host turn prompts off`, switched?.row.viewers_answer_prompts === false);
+    check(
+      `${omar.name}: and the other two stay on`,
+      switched?.row.viewers_answer_questions === true && switched?.row.viewers_send_notes === true,
+    );
+    check(`${omar.name}: never sees host_user`, omar.events.every((e) => !("host_user" in e.row)));
+
+    // --- Phase 7: sessions only a team can open (#71) -----------------------
+    // Session C, shared with a plain link: Omar (anonymous) and Noor (an
+    // account) both watch. Sending C to Noor limits it to her and the host:
+    // the page hears `access` on C's topic, Omar stops getting its steps and
+    // can't join it again or its presence, and Noor keeps both.
+    const [c] = must(
+      await server
+        .from("sessions")
+        .insert({ claude_session_id: `fake-realtime-check-${run}-c`, title: "Fake session C", host_name: "Test Host" })
+        .select("id"),
+      "insert session C",
+    );
+    sessionIds.push(c.id);
+    const [{ token: sessionLinkC }] = must(await server.from("links").insert({ session_id: c.id }).select("token"), "insert link C");
+    must(await omar.client.rpc("join_session", { p_token: sessionLinkC, p_display_name: omar.name }), "omar: join C");
+    must(await noor.client.rpc("join_session", { p_token: sessionLinkC, p_display_name: noor.name }), "noor: join C");
+    /** @type {unknown[]} */
+    const noorSteps = [];
+    const noorChannel = noor.client.channel("check-noor-c");
+    noorChannel.on("postgres_changes", { event: "INSERT", schema: "public", table: "steps", filter: `session_id=eq.${c.id}` }, (change) =>
+      noorSteps.push(change.new),
+    );
+    await subscribe(noorChannel, "Noor (session C)");
+    /** @type {string[]} */
+    const accessHints = [];
+    const omarTopic = omar.client.channel(`session:${c.id}`);
+    omarTopic.on("broadcast", { event: "access" }, () => accessHints.push(c.id));
+    await subscribe(omarTopic, "omar (session C's topic)");
+    await sleep(1000);
+    const omarStepsOfC = () => omar.events.filter((e) => e.table === "steps" && e.row.session_id === c.id).length;
+
+    must(await server.from("steps").insert({ session_id: c.id, kind: "prompt", summary: "Before the send" }), "step C, before");
+    await sleep(SETTLE_MS);
+    check(`${omar.name}: watches session C before it's sent`, omarStepsOfC() === 1);
+    check(`${noor.name}: so does she`, noorSteps.length === 1);
+
+    must(await server.from("sends").insert({ recipient: noor.userId, sender: sam.userId, link_token: sessionLinkC }), "send C to Noor");
+    must(await server.from("steps").insert({ session_id: c.id, kind: "prompt", summary: "After the send" }), "step C, after");
+    await sleep(SETTLE_MS);
+    check(`${omar.name}: hears the access hint on C's topic`, accessHints.length === 1);
+    check(`${omar.name}: gets no step of C once it's sent to Noor`, omarStepsOfC() === 1);
+    check(`${noor.name}: still gets C's steps`, noorSteps.length === 2);
+    const omarAgain = await omar.client.rpc("join_session", { p_token: sessionLinkC, p_display_name: omar.name });
+    check(`${omar.name}: joining C again is refused (TI401)`, omarAgain.error?.code === "TI401");
+    const omarPresenceC = await joinPresence(omar, c.id);
+    check(`${omar.name}: can't join C's presence`, omarPresenceC.status !== "SUBSCRIBED");
+    const noorPresenceC = await joinPresence(noor, c.id);
+    check(`${noor.name}: joins C's presence`, noorPresenceC.status === "SUBSCRIBED");
 
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     for (const note of notes) console.log(`note    ${note}`);
