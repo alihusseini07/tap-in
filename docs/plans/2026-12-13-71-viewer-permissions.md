@@ -1,0 +1,293 @@
+# Plan — What viewers can do, and team-only sessions
+
+**Ticket:** [#71 Host decides what viewers can do from the live session (permissions)](https://github.com/alihusseini07/tap-in/issues/71) · **Milestone:** none · **Branch:** `feat/viewer-permissions`
+
+> Hosts choose what viewers may do on the live page: answer permission prompts, answer Claude's questions, send notes to Claude. Each is an on/off switch, set once on `/account` as the host's defaults, not per session (Ali's comment on #71, Dec 13). A change applies at once, live sessions included. The server enforces it, and the page shows viewers what they can't do instead of failing when they try. Ali added two more pieces while planning (Dec 13):
+>
+> - **Team-only sessions:** a live session sent to a team, or to one person, can be opened only by that team (or that person) and the host.
+> - **Widening while live:** the host can let someone else in, or open the session to anyone, by command or by telling Claude. A Tap In tool asks the host in the terminal every time.
+>
+> How to use is updated for all of it.
+
+## Success criteria
+
+1. A host turns off one viewer action on `/account`, say permission prompts. Viewers of their live sessions can no longer do it. The page says so, and the server refuses it if tried directly (pgTAP). The other two actions keep working.
+2. The change reaches sessions that are already live, and open pages update without a reload (Realtime).
+3. Defaults are today's behaviour, everything on. A host with no linked account (no `/tap-in:connect`) keeps everything on.
+4. The host's own account, signed in on its own session's page, can still do everything.
+5. Once `/tap-in:collaborate <team or person>` sends a live session, only that team's members (or that person) and the host can open it or keep watching.
+   - Anonymous viewers and other accounts are refused: by `join_session`, and for anyone already in, by RLS, Realtime's table events, the browser functions and new presence joins.
+   - An open page hears the change, leaves presence, and shows why with a sign-in.
+   - A presence join that's already made is cached until it reconnects (#15), so a page that ignores the hint can still see who's watching until then.
+6. While live, the host widens a limited session without stopping it:
+   - **By command:** `/tap-in:collaborate <who>` adds that person or team, and the others keep access. `/tap-in:collaborate anyone` opens it to anyone with the link.
+   - **By telling Claude:** "let Noor see this too" or "open this for anyone". Claude calls Tap In's `share_with` tool, and the host's terminal asks first, every time, even in auto mode, naming who gets access. The prompt never shows on the live page.
+   - A viewer's note can't widen access: at most it can get Claude to ask the host.
+7. It adds no cost to a turn that doesn't use it: no extra hook call or model request per prompt, and the tool's definition loads only when Claude looks it up.
+8. How to use (`/how-to-use`) explains the switches, team-only sessions, adding people and opening to anyone, by command and through Claude.
+
+## Decisions (Ali, Dec 13)
+
+- **Where it's set:** the account page only. No plugin setting and no new `userConfig` key, so the plugin doesn't change for the permissions. Claude can't loosen them: changing them needs the host's signed-in browser.
+- **Three switches:**
+  - **Answer permission prompts:** `answer_decision` on an `approval` (#16).
+  - **Answer Claude's questions:** `answer_question` (#17).
+  - **Send notes to Claude:** `send_steer`, skill requests included (#14, #78).
+  - **Decision briefs (`choice`) are always answerable,** since the host sent them to be answered.
+- **Levels:** on (anyone who can open the session) or off (nobody but the host). The "who can open it" rule below already narrows "anyone".
+- **When a change applies:** at once, to live sessions too.
+- **Team-only viewing:**
+  - **Who:** a session's `/s/` link that has been sent to a team or to a person opens only for that team's members, that person, and the host. Sent to several, any of them.
+  - **Who's cut off:** viewers already watching who don't qualify lose access when the send happens.
+  - **Scope:** it's in #71, as its own stages.
+  - **Not covered:** a brief's `/d/` link sent with `/tap-in:ask-teammate <who>` keeps today's rule (anyone with the link).
+- **Already there:** `/tap-in:collaborate <team name>` already sends to a whole team (#84, Stage 9b). One exception: a team whose only member is the host can't be sent to.
+- **Widening while live:**
+  - **Adding people:** a send adds to who can open the link; it never removes anyone.
+  - **`anyone`:** `/tap-in:collaborate anyone` opens the link to anyone who has it. It stays open until sharing stops: a later send adds the person to the dashboard but doesn't limit the link again.
+  - **Through Claude:** a new Tap In tool, with the host's prompt every time (#8's consent model). Ali's condition: it mustn't add a per-prompt call or slow Claude down; otherwise commands only. It doesn't (see "Cost").
+
+## Approach
+
+### Viewer permissions
+
+- **The host's defaults:** a new table, `viewer_permissions (user_id pk, answer_prompts, answer_questions, send_notes, updated_at)`. No row means all on.
+  - Only `set_viewer_permissions(...)` writes it: an account function (`is_account()`) that writes the caller's own row.
+  - RLS lets an account read its own row.
+- **On the session:** three boolean columns on `sessions` (`viewers_answer_prompts`, `viewers_answer_questions`, `viewers_send_notes`, default `true`), granted to `authenticated` like `skills`.
+  - `start_sharing` copies the host's row when it has a `host_user`.
+  - A trigger on `viewer_permissions` updates the host's live sessions, so Realtime carries the change to open pages through the existing `sessions` subscription.
+  - **Why copy it onto the session:** the server's check and the page then read the same columns, Realtime needs no new channel, and viewers never read the host's own row.
+  - `session_last_seen` doesn't read `sessions`, so these writes don't count as the host being there (#43).
+- **Enforced in the browser functions:** `answer_decision` (approvals only), `answer_question` and `send_steer` refuse with a Tap In errcode, `TI403`, and a plain message when the switch is off, unless `auth.uid()` is the session's `host_user`.
+  - **Why a code of its own:** `answer.ts` reads P0001 as "taken" and P0002 as "stopped".
+  - **Why not Postgres's `42501`:** a real grant or RLS bug would then show as "the host turned this off".
+  - Team-only refusals get another code (below), since `answer.ts` and `steer.ts` send `join_session`'s errors through the same mapper.
+- **Notes off doesn't silence every viewer text.** A brief's answer, or an answer to Claude's question, can still carry its note (`p_note`).
+  - Intended (Ali, Dec 13): the note belongs to that answer, and when questions are off there's no answer to carry one.
+- **Who's the host:** the page needs to know, to keep the host's own controls. `join_session` returns `is_host` too (dropped and recreated, since its return type changes). `host_user` itself stays hidden.
+- **The plugin doesn't change.**
+  - A permission prompt or question is still posted when viewers can't answer it: viewers see it read-only, the host's own account can answer it from another device, and the host answers in the terminal as always.
+  - The hook's wait (3 or 5 minutes) ends as it does today when nobody answers.
+- **On the page:**
+  - **The note bar:** "The host turned off notes to Claude." The `/` skill picker goes with it.
+  - **Approval and question cards:** a line in place of the buttons, e.g. "The host answers permission prompts in their terminal."
+  - **The ask banner:** shows no banner for asks the viewer can't answer.
+  - **The host's own account** sees its controls as before.
+  - **`/account`:** a new "What viewers can do" section with three switches, saved as they're flipped, with a line that they apply to sessions shared from a linked Claude Code.
+
+### Team-only viewing
+
+- **One helper:** `link_open_to(p_token, p_user)` answers "may this user use this link?".
+  - True for a `/d/` link, or for an `/s/` link with no `sends` or `team_sends` rows.
+  - Otherwise true only for the session's `host_user`, a `sends.recipient` on that link, or a current member of a team in `team_sends` on that link.
+  - Indexes on `sends (link_token)` and `team_sends (link_token)`.
+- **`join_session`** refuses with another Tap In errcode, `TI401` (`this session is shared with a team`). That's distinct from `TI403` (a switch off) and from `28000` ("sign in first").
+- **`viewer_name`** adds `link_open_to(l.token, v.user_id)` to its join.
+  - Through `can_view_session`, every table's RLS, Realtime's table events, the presence policies and the browser functions use it.
+  - So someone who doesn't qualify is cut off at once, and someone removed from the team loses access.
+- **The dashboard:** its `my_joined_link` reads `viewers` and `links` directly. It gets the same check, so it never hands back a link the account can't use. (Its callers already filter with `can_view_session`, or list links sent to the account.)
+- **Telling open pages:** an insert into `sends` or `team_sends` pushes a hint, `access`, on the session's public `session:<id>` topic (the same topic as #13's `ended`).
+  - Open pages call `join_session` again and read its result: `TI401` means cut off ("shared with a team"); P0002 means the links are revoked (stopped).
+    - A missing session row alone can't tell the two apart.
+    - The page does the same on every reconnect, so a missed hint is caught there.
+  - Like `ended`, it's only a hint: anyone can send it, and the page acts only on what `join_session` says.
+  - `broadcast_session_ended` is the only trigger on `sessions`, and it fires only when `status` becomes `ended`. So the permissions trigger's updates don't set it off.
+- **A sent `/s/` link stays limited until sharing stops.**
+  - Plain `/tap-in:collaborate` while live reprints the same, limited link.
+  - To get an open link again, the host stops sharing and shares again: `start_sharing` makes a new link after a stop.
+  - The plain command's line then says who can open it (Ali, Dec 13).
+- **On the page:** a refused join shows "This session is shared with a team." Signed out, Sign in leads back through `?next=`. Signed in, it says "Your account isn't on it."
+- **The host's lines:** after `/tap-in:collaborate <who>`, the line says who can open the link (`collaborateRecipient` in `teammates.mjs`).
+  - On a session that was open, the first send limits it, so the line says so and how to open it again: "Only Noor can open it now. /tap-in:collaborate anyone opens it to anyone with the link."
+
+### Widening while live
+
+- **By command:**
+  - **`/tap-in:collaborate <who>`** while live already sends the same link again (`startShare` reuses it). Under the new rule, that adds the person or team. Only the wording changes.
+  - **`/tap-in:collaborate anyone`:** a keyword matched before teammates' names, so it wins over a teammate called "Anyone".
+    - The hook sends `start` with `open: true`.
+    - `start_sharing` sets a new `links.open_to_anyone` column on the live `/s/` link (a timestamp), and `link_open_to` is true for that link.
+    - Not shared yet, it starts sharing as plain `/tap-in:collaborate` does: the link is open anyway.
+- **By telling Claude:** a new tool on Tap In's MCP server, `share_with({ who })`. `who` is a teammate's name, a role, a team's name, or `anyone`.
+  - **Matching, at PreToolUse:**
+    - The hook resolves `who` on the laptop, with the same lookup and `matchTeammate` as `/tap-in:collaborate <who>` (one `teammates` request, made only for this tool's calls).
+    - It writes the resolved recipient into the call file (`calls/<tool_use_id>.json`, as `ask_teammate` does), then returns `ask` with a reason naming them: "Let Noor Khan, Designer (Design) open this live session?" or "Open this live session to anyone with the link?"
+  - **The prompt is the consent:**
+    - It's forced, even in auto mode, and every time, whatever `set_ask_prompt` says.
+    - The tool goes into `gate.mjs`'s `NOT_SYNCED`, so its prompt stays in the terminal, and a viewer can't approve it from the page. A test pins this.
+  - **Sending, in the MCP server:**
+    - The server sends only the recipient the hook wrote in the call file, never one it matched from Claude's arguments again. So what the host approved is what's sent.
+    - Without that call file (the hook failed open), it refuses, as `ask_teammate` refuses to start sharing without `may_start`.
+  - **When it refuses, at PreToolUse (`deny`, with a reason for Claude):**
+    - **Not shared:** have the host run `/tap-in:collaborate <who>`. The tool never starts sharing.
+    - **Not linked:** have the host run `/tap-in:connect`.
+    - **No match:** a reason for Claude.
+    - **Several matches:** the reason gives the matches' labels, so Claude can ask the host which and call again with the full name. Their names reach Claude's context, as #84's pick question already allows.
+  - **The host's line** after it's sent: the same "Sent to …" block as the command.
+  - **What Claude gets:** a confirmation only, without the teammate's name (#84: teammates' names are untrusted).
+- **Cost (Ali's condition):**
+  - **Per turn:** nothing.
+    - MCP tool definitions are deferred behind ToolSearch, about 0 tokens a turn (#107).
+    - No instruction is added to `DESCRIBE_COMMANDS` or `KEEP_CONTEXT`.
+    - PreToolUse already runs on every tool; for other tools this adds one comparison with the tool's name.
+  - **When it's used:** a ToolSearch to load it, the call, the host's prompt, one `teammates` request at PreToolUse and one `start` request from the MCP server (about 170–260 ms each on the hosted function, #107).
+  - **Why not Usage Pilot's way:**
+    - Usage Pilot (Ali pointed at it) uses a skill Claude may invoke, whose long description sits in context every turn, and runs a script with Bash.
+    - Here a skill costs tokens every turn.
+    - Worse, a Bash call's permission prompt is synced to the live page (#16), so a viewer could approve it.
+    - Tap In's skills also set `disable-model-invocation` (#14).
+- **The plugin does something new,** so `TERMS_VERSION` goes up, with a `CHANGES` line: a new tool, and a new field sent with `start` (`open`). "What Tap In does" names the tool, and `whatTapInDoes.test.ts` fails until it does.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: Viewer permissions on the server
+
+- **Goal:** the switches exist, `start_sharing` copies them, a change reaches live sessions, and the three functions refuse what's off, except for the host.
+- **Changes:**
+  - a migration (`supabase migration new viewer_permissions`): the table, `set_viewer_permissions`, the session columns and grant, `start_sharing`'s copy (same signature, `create or replace` from `sharing_steps`' body), the trigger, the three functions' checks, and `join_session` returning `is_host`;
+  - `npm run db:types`;
+  - `realtime-check.mjs` gets one check: a settings change reaches a viewer as a `sessions` update.
+- **Verify:**
+  - a new pgTAP file, `viewer_permissions.test.sql`;
+  - `supabase test db` (all files), `realtime-check.mjs`, `npm test`, `npm run typecheck`.
+
+### Stage 2: Viewer permissions on the page
+
+- **Goal:** the switches on `/account`, and the live page showing what a viewer can't do.
+- **Changes:**
+  - `account.ts`: `viewerPermissions` and `setViewerPermissions`;
+  - `timeline.ts`'s `SESSION_COLUMNS`;
+  - `liveSession.ts`: keeps `isHost` from `join_session`;
+  - `answer.ts` and `steer.ts`: an `off` reason;
+  - `NoteBar`, `DecisionControls` and `DecisionPanel`, `useNewAsk`/`AskBanner`;
+  - a new account section;
+  - a `seed-brief.mjs` mode, `limit <prompts|questions|notes>…`, that turns those off on the newest live session (and back on with no arguments), for the walkthrough.
+- **Verify:**
+  - Vitest for the lib changes and the components' off states;
+  - `/clean-ui build` while building;
+  - screenshots (light and dark, desktop and phone) for Ali before `/clean-ui review`;
+  - a "see it yourself" walkthrough.
+
+### Stage 3: Team-only viewing on the server
+
+- **Goal:** a session sent to a team or a person opens only for them and the host, and everyone else is cut off at once.
+- **Changes:**
+  - a migration (`team_only_sessions`): `link_open_to`, the indexes, `join_session`'s refusal, `viewer_name`'s check, and the `access` hint trigger;
+  - `links.open_to_anyone`, set by `start_sharing` on a new `p_open` argument (replaced, not overloaded, as before), and the hook function's `start` passing `open`;
+  - the hook function's `start` reply adds who the link is limited to (team names, a person's name), so plain `/tap-in:collaborate` can say it. The names are untrusted: they go only on the host's line, through `viewerName`, as #84's do;
+  - `db:types` if anything shows in the types;
+  - `realtime-check.mjs`:
+    - an anonymous viewer stops getting updates and can't join presence after a send;
+    - a team member still gets them;
+    - the hint reaches the topic.
+- **Verify:**
+  - a new pgTAP file, `team_only.test.sql`:
+    - join refused and allowed;
+    - an existing viewer cut off;
+    - removal from the team;
+    - two teams;
+    - a send to one person;
+    - a second send adds and keeps the first;
+    - `open` opens it, and a send after `open` keeps it open;
+    - `/d/` links unchanged;
+    - a plain share unchanged;
+  - the existing `access`, `teams`, `team_sends` and `dashboard` tests still pass;
+  - `realtime-check.mjs`.
+
+### Stage 4: Team-only viewing on the page and in the terminal
+
+- **Goal:** a refused viewer sees why and can sign in; an open page that gets cut off says so; the host's line says who can open the link.
+- **Changes:**
+  - `liveSession.ts`: the refusal reason (`TI401` against P0002), and on the `access` hint or a reconnect, `join_session` again;
+  - the session page's refused state (`/clean-ui build`);
+  - the host's line in `teammates.mjs` after a send (adding, or limiting an open session), and plain `/tap-in:collaborate`'s line on a limited session (`share.mjs` or `hook.mjs`, wherever the link line is built), with their tests;
+  - `/tap-in:collaborate anyone` in `hook.mjs` and `startShare` (`open`), with tests.
+- **Verify:**
+  - Vitest and `node --test`;
+  - in the browser: an anonymous page, a signed-in non-member and a member on a session seeded as sent to "Design (fake)";
+  - Ali looks before `/clean-ui review`.
+
+### Stage 5: Widening through Claude, the `share_with` tool
+
+- **Goal:** "let Noor see this too" works through Claude, always with the host's terminal prompt, and never from the page.
+- **Changes:**
+  - **The tool:** its schema in `brief.mjs`; the handler in `mcp.mjs`, which reads the call file and posts `start` with the recipient or `open`;
+  - **The hook:** PreToolUse's branch in `hook.mjs` (the guard, the lookup, the call file and the forced `ask`); `NOT_SYNCED` in `gate.mjs`; PostToolUse's host line;
+  - **Its name:** `SHARE_TOOL` in `share.mjs`.
+- **Verify:**
+  - **`node --test`:**
+    - the prompt is forced in auto mode and names the recipient;
+    - it never syncs to the page;
+    - the server sends the call file's recipient even when Claude's arguments differ;
+    - no call file means no send;
+    - not shared, not linked, no match and several matches each deny with the right reason;
+    - `anyone`;
+  - **A real session on the local stack:** "let Noor (fake) see this too", then the prompt, then Noor can open the page and an anonymous browser can't;
+  - `node scripts/bench/hooks.mjs --server fake` before and after: PreToolUse for other tools is unchanged.
+
+### Stage 6: Docs, How to use and the whole change
+
+- **Changes:**
+  - `CLAUDE.md`, a line at a time (#115):
+    - the browser-functions list (`set_viewer_permissions`);
+    - the plugin's tools (`share_with`);
+    - Key behaviours (permissions, team-only links);
+    - the pgTAP list (`team_only`, `viewer_permissions`);
+    - seed modes (`limit`);
+    - repo layout lines;
+  - `docs/data-model.md`;
+  - "What Tap In does" (`whatTapInDoes.ts`): the tool, `open`, the team-only rule; `TERMS_VERSION` and `CHANGES`;
+  - **How to use (`howToUse.ts`), the page Ali asked for:**
+    - `/tap-in:collaborate <who>`: who can open a sent session;
+    - adding someone while live;
+    - `/tap-in:collaborate anyone`;
+    - asking Claude ("let Noor see this too"), and the prompt that follows;
+    - the `/account` switches;
+    - on the live page, what a viewer sees when an action is off or the session is limited to a team;
+  - `howToUse.test.ts`'s pins for the new keyword and tool;
+  - `docs/plan.md`'s #71 line;
+  - `docs/status.md`'s line.
+- **Verify:**
+  - `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `supabase test db`, `realtime-check.mjs`;
+  - `/clean-ui review` across the whole change;
+  - then suggest Ali run `/pre-pr-audit` and `/pr-architecture-review`.
+
+## Tests first
+
+- **`viewer_permissions.test.sql`:**
+  - **Defaults:** everything is on with no row.
+  - **Who may change them:** only the account itself, and never an anonymous user.
+  - **Copying:** `start_sharing` copies the host's row, and a change reaches live sessions but not ended ones.
+  - **Refusals:**
+    - with each switch off, a viewer's `answer_decision` on an approval, `answer_question` and `send_steer` (with and without a skill) are refused with `TI403`;
+    - a `choice` brief is still answerable;
+    - the host's own account isn't refused.
+  - **Idle time:** a settings change doesn't move `session_last_seen`.
+- **`team_only.test.sql`:** as in Stage 3. Each is seen failing before the migration.
+- **Vitest:** `answer.ts` and `steer.ts` map `TI403` to `off` and `TI401` to `team-only`; `liveSession` keeps `isHost` and the refusal; the note bar, cards and banner have off states; the account switches.
+- **`node --test`:** the host's line after a team or person send names who can open it; `anyone`; Stage 5's `share_with` tests.
+
+## Manual steps for Ali
+
+None. Merging deploys the migrations (#83). Nothing changes in the Supabase or Vercel dashboards.
+
+## Out of scope
+
+- A plugin setting for the switches (Ali, Dec 13: account page only).
+- Per-person or per-link permissions beyond the team-only rule, e.g. a `/d/` link that can answer only its own decision.
+- Limiting a brief's `/d/` link to its recipients (Ali, Dec 13: leave it open).
+- Telling Claude or the host's terminal which switches are off.
+- Limiting an opened link again, or removing someone, while live: stop sharing and share again.
+- `share_with` starting sharing: it works only on a shared session.
+
+## Open questions
+
+None. Ali answered these on Dec 13:
+
+1. **The host's own account is never limited** by the switches.
+2. **A brief's `/d/` link stays open** to anyone with it, even from a session limited to a team: it only gets out if the host passes it on.
+3. **Plain `/tap-in:collaborate` on a limited session** reprints the same link, and its line says who can open it ("Only Design can open this link"). Stage 4.
+4. **With notes off, answers keep their notes.** The note belongs to the answer; notes off stops only the note bar's notes and skill requests.
