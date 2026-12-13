@@ -41,7 +41,7 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
 // The shell for simple pages (home, not found, the name form, connection
 // messages): the top bar over a readable column. The live session has its own
 // full-width chat layout. #60: `nav` puts the signed-in pages' links in the
-// bar (Home, Teams, Account); `wide` gives the page the whole width, with side
+// bar (Dashboard, Teams, Account, More); `wide` gives the page the whole width, with side
 // space that grows with the screen (the dashboard's columns, Ali, Dec 12).
 export default function Layout({
   title,

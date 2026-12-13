@@ -271,7 +271,7 @@ Server-only tables: browsers read and write them only through the functions belo
     - The reply is `{invitation_id}` either way, so it never says whether an address has an account. Errors: `401` not an account, `404` no such team, `400` a bad address or role (or your own), `409` already on the team.
     - The email is the "Invite user" template (`supabase/templates/invite.html`), set by hand on hosted.
 - **`team_sends`** (#84, Stage 9b, Ali, Dec 11): `id`, `team_id`, `sender`, `link_token`, `created_at`, one row per team and link.
-  - Sending to a whole team: members see it on the team's page (`team_sends_for`) and on their home page (`sent_to_me`, with `team_name`), but not the sender.
+  - Sending to a whole team: members see it on the team's page (`team_sends_for`) and on their dashboard (#60: `my_sessions` and `needs_me`, with `team_name`; before, `sent_to_me`), but not the sender.
   - It goes with the team and with the link.
   - `send_to_team` (server) needs the sender on the team.
 - **`sends`:** `id`, `recipient`, `sender`, `team_id`, `link_token`, `created_at`.
