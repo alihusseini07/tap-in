@@ -143,7 +143,7 @@ export const SECTIONS: Section[] = [
         ],
       },
       'The project’s folder name, and the names and descriptions of its own skills (never your personal skills or other plugins’).',
-      'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, whether it can be undone, and why.',
+      'Permission prompts: the question, why you’re asked (Tap In’s hard-to-undo list, or which of your settings asked: a rule or your permission mode), and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, what it deletes or overwrites, whether it can be undone, and why, unless the only reason is that you asked.',
       'Claude’s multiple-choice questions and their options, with the goal, decisions and constraints Claude keeps (`set_context`), and which options you picked if you answer in the terminal.',
       'Decision briefs (with what saying yes does, and Claude’s kept context when the brief has none of its own), and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
       'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team. With `/tap-in:collaborate anyone`, that the link should open to anyone.',

@@ -543,6 +543,7 @@ While a session is shared, Tap In shows each permission prompt the host gets on 
 | PreToolUse `ask` in `-p` | Declined at once with the reason; **PermissionRequest doesn't fire**. |
 | A prompt from the host's own settings in `-p` | PermissionRequest fires, and its `allow` runs the call. |
 | Input | `tool_name`, `tool_input`, `prompt_id`, `permission_mode`, `effort`, `permission_suggestions`, and `agent_id`/`agent_type` in subagents. **No `tool_use_id`.** |
+| `permission_suggestions` (tested in #112, CLI 2.1.337, `-p`) | **A prompt from the host's permission mode has it** (default mode: `setMode` for a Write, `addDirectories` for a Bash). **A prompt from an explicit `ask` rule has no `permission_suggestions` key**, in default, acceptEdits and bypassPermissions modes. So `whyAsked` tells a rule from the mode. acceptEdits, auto and plan modes didn't prompt for `echo … > out.txt` or a failing `git push`. |
 | A subagent's call | PermissionRequest fires, with `agent_id`. |
 | Two calls made at once | Their prompts come one at a time: the second call's PreToolUse fires only after the first call finishes. |
 | `claude plugin validate --strict` | Accepts a PermissionRequest hook. |

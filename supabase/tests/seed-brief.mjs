@@ -658,14 +658,15 @@ function webUrl(path) {
  * (#105) when given.
  */
 const listed = (command, match, does, why) => ({
-  why_you: `It's on this session's list of hard-to-undo commands (matched \`${match}\`).`,
+  why_you: `It’s on Tap In’s list (matched \`${match}\`), so the host is asked even in auto mode.`,
   undo: "hard",
   ...(why ? { why } : {}),
   ...(does ? { does } : {}),
   evidence: [{ title: "Command", body: command }],
 });
-/** Why the host is asked, for a prompt from their own settings. */
-const asked = { why_you: "Claude Code is asking the host before this runs." };
+/** Why the host is asked, for a prompt from their own settings (#112: the mode, or a rule). */
+const asked = { why_you: "Claude Code asks the host before anything they haven’t allowed (its default mode)." };
+const askedByRule = { why_you: "A rule in the host’s Claude Code settings asks before this runs." };
 
 /**
  * A row the host's Claude Code waits on (#16, #17): created at `created`,
@@ -968,7 +969,7 @@ async function seedApprovals(server) {
       approval(90, "Run `rm -rf build`?", listed("rm -rf build", "rm -rf", "Delete the untracked build folder permanently (cannot be undone; it is not in git)", "The old build's files are being picked up by the new bundler config."), { status: "answered", answer: "reject", note: "We still need the old build to compare.", answered_by: "Noor", answered_at: at(100) }),
       approval(120, "Run `npm publish`?", listed("npm publish", "npm publish"), { status: "answered", answer: "approve", answered_at: at(130), closed_reason: "terminal" }),
       approval(150, "Run `supabase db push`?", listed("supabase db push", "supabase db push", "Apply pending migrations to the linked remote database (changes the shared schema; hard to undo)"), { status: "cancelled", closed_reason: "terminal" }),
-      approval(180, "Fetch api.example.com?", asked, { status: "cancelled", closed_reason: "timeout" }),
+      approval(180, "Fetch api.example.com?", askedByRule, { status: "cancelled", closed_reason: "timeout" }),
       approval(200, "Run `git reset --hard`?", listed("git reset --hard", "git reset --hard", "Throw away every uncommitted change in the working tree (lost for good; not in git)", "The last refactor broke the sign-up tests, and starting again from the last commit is quicker than untangling it."), { deadline: at(210) }),
       {
         ...approvalRow(session.id, new Date().toISOString(), "Run `git push origin main`?", listed("git push origin main", "git push", "Push the 3 new sign-up commits on main to origin (others can pull them; undoing means a revert or a force-push)", "The sign-up feature is done and its tests pass; the preview deploy builds from main.")),

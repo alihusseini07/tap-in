@@ -173,11 +173,14 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - **A permission prompt sends only its approval** (`approvalFor` in `plugin/scripts/gate.mjs`, #16): a question from the step's summary, why the host is asked, and for Bash:
     - **the whole command**, redacted, up to 2,000 characters, and what it does: Claude's own `description` of the command, redacted, on one line, up to 2,000 characters, shown as "What it does": the first 300, and a "…" that shows the rest (#80).
     - For Write and Edit only the path, never the text.
+    - **Why it's asked (#112, Ali, Dec 13):** `why_you` is Tap In's own sentence (`whyAsked` in `gate.mjs`), shown first in the card's "Why" as "Why it’s asked", with "Hard to undo" for a listed command.
+      - It names Tap In's hard-to-undo list and the match, else which of the host's settings asked: an `ask` rule (the event has no `permission_suggestions`) or the permission mode.
     - **And why (#105, Ali, Dec 12):** the description is redacted whole, then split at its last `Why:` (`splitWhy` in `text.mjs`): the part after it is `brief.why`, on one line, up to 500 characters, shown as "Why", first.
       - With no `Why:`, it's all "What it does", as before.
       - A step's summary never carries the why.
       - Approvals only (Ali, Dec 12): briefs and Claude's questions have no why, since their context already says it.
-    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host): describe what each Bash command changes and whether that can be undone, then "Why:" and why Claude runs it now (#105).
+      - Since #112 it's shown under Tap In's reason, as "Claude says".
+    - **So that description says something (#80):** while shared, Claude gets one sentence (`DESCRIBE_COMMANDS` in `share.mjs`, in `additionalContext`, never shown to the host): describe what each Bash command changes (naming what it deletes or overwrites) and whether that can be undone, then "Why:" and the reason, as a full sentence, left out when the only reason is that the host asked (#105; #112, Ali's real test and its wording spikes).
       - Once per share since #107: with the first host prompt while shared (the share file's `instructed` mark), and again after a compaction (SessionStart `compact`).
       - `ask_teammate` adds it when it starts sharing.
       - It has to come before the call: Claude writes the description before any hook sees it.
@@ -193,6 +196,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - When the host answers in the terminal, only picks that are the options' labels are sent, never text the host typed.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`.
     - The host's home folder becomes `~`.
+    - The working folder isn't a secret (#118): `PWD` and `OLDPWD` are never hidden as secret-named environment variables (`FOLDER_VARIABLES`), though `pwd` makes other names secret (`DB_PWD`).
     - Redact the raw text, then cut it.
     - If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies outside a file change (#100, above): Read's file text, a failed Write's or Edit's error, or a Write or Edit of a file on the never-sent list. Never other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.

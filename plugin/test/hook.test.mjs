@@ -485,9 +485,14 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   // #107, Stage 5: only just before a question or a brief, and only when something changed.
   assert.match(KEEP_CONTEXT, /Just before you call AskUserQuestion or ask_teammate/);
   assert.match(KEEP_CONTEXT, /Don't call it at other times/);
-  assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
-  // #105: and ends it with why, which the approval card shows apart.
-  assert.match(DESCRIBE_COMMANDS, /"Why:" and why you're running it now/);
+  // #112: naming what it deletes or overwrites, which the card shows under the Why.
+  assert.match(DESCRIBE_COMMANDS, /description that says what the command changes \(name what it deletes or overwrites\) and whether that can be undone/);
+  // #105: and ends it with why, which the approval card shows apart; #112: as a
+  // full sentence, left out when the only reason is that the user asked (Ali,
+  // Dec 13, after his real test and a second wording spike).
+  assert.match(DESCRIBE_COMMANDS, /"Why:" and the reason you're running it, as a full sentence/);
+  assert.match(DESCRIBE_COMMANDS, /Leave Why out when the only reason is that the user asked for this command/);
+  assert.ok(DESCRIBE_COMMANDS.lastIndexOf("Why:") === DESCRIBE_COMMANDS.indexOf("Why:"), "one Why: marker, which splitWhy splits at");
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
 });
 
