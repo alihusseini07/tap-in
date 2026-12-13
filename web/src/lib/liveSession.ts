@@ -82,6 +82,21 @@ function ensureSignedIn(client: Client): Promise<void> {
   return pending
 }
 
+/**
+ * #71: whether this browser may use the link, before the page asks for a
+ * name: 'ok', 'team-only' (sent to people this browser isn't) or 'invalid'.
+ * link_status writes nothing, unlike join_session. Null if it couldn't tell.
+ */
+export async function peekLink(client: Client, token: string): Promise<'ok' | 'team-only' | 'invalid' | null> {
+  try {
+    await ensureSignedIn(client)
+    const { data, error } = await client.rpc('link_status', { p_token: token })
+    return !error && (data === 'ok' || data === 'team-only' || data === 'invalid') ? data : null
+  } catch {
+    return null
+  }
+}
+
 type Change = { table: Table | 'sessions'; eventType: string; row: Record<string, unknown>; oldId: unknown }
 
 /**

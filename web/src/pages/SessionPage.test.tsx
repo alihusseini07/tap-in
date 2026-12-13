@@ -16,6 +16,12 @@ vi.mock('../lib/useLiveSession.ts', () => ({
   },
 }))
 vi.mock('../lib/supabase.ts', () => ({ getSupabase: () => ({}) }))
+// #71: what link_status says before the name form; null: it couldn't tell.
+let peekResult: 'ok' | 'team-only' | 'invalid' | null = null
+vi.mock('../lib/liveSession.ts', async (original) => ({
+  ...(await original<typeof import('../lib/liveSession.ts')>()),
+  peekLink: async () => peekResult,
+}))
 // Who's watching (#15): each call's session id and name.
 const presenceCalls: [string | null, string][] = []
 let watching: { userId: string; name: string }[] = []
@@ -187,6 +193,7 @@ beforeEach(() => {
   presenceCalls.length = 0
   watching = []
   accountState = { status: 'signed-out' }
+  peekResult = null
   accountNames.length = 0
   accountNameSaves = true
 })
@@ -196,10 +203,11 @@ afterEach(() => {
 })
 
 describe('the session page', () => {
-  test('asks for a name first when this browser has none', () => {
+  test('asks for a name first when this browser has none (#71: once the link checks out)', async () => {
     localStorage.clear()
     show({})
-    expect(screen.getByLabelText('Your name')).toBeTruthy()
+    expect(screen.getByText('Connecting…')).toBeTruthy()
+    expect(await screen.findByLabelText('Your name')).toBeTruthy()
   })
 
   test('#59: a signed-in account joins under its name, with no name form, and its menu leads to the account', () => {
@@ -257,7 +265,7 @@ describe('the session page', () => {
     localStorage.clear()
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     show({})
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(accountNames).toEqual(['Noor K']))
   })
@@ -267,7 +275,7 @@ describe('the session page', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     accountNameSaves = false
     show({})
-    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
+    fireEvent.change(await screen.findByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(joinedAs.at(-1)).toBe('Noor K'))
   })
@@ -1059,12 +1067,26 @@ describe('what the host lets viewers do (#71)', () => {
     expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
   })
 
-  test("a session sent to a team: signed in as someone else, it names the account and says to ask the host", () => {
+  test('a visitor with no name the host did not send it to is refused before the name form', async () => {
+    localStorage.clear()
+    peekResult = 'team-only'
+    show({ status: 'connecting', session: null })
+    expect(await screen.findByRole('heading', { name: 'Only the people the host sent this to can watch it' })).toBeTruthy()
+    expect(screen.queryByLabelText('Your name')).toBeNull()
+  })
+
+  test('a watching page that gets cut off moves focus to the heading, so it is read out', () => {
+    show({ status: 'team-only' })
+    expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Only the people the host sent this to can watch it' }))
+  })
+
+  test("a session sent to a team: signed in as someone else, it names the account, says to ask the host, and offers another account", () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'kai@example.com', name: 'Kai' } }
     show({ status: 'team-only' })
     expect(screen.getByText(/kai@example.com/)).toBeTruthy()
     expect(screen.getByText(/Ask them to send it to you/)).toBeTruthy()
     expect(screen.queryByRole('link', { name: 'Sign in to watch' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Sign in with another account' })).toBeTruthy()
   })
 
   test("prompts off doesn't touch a decision brief: its options still answer", () => {

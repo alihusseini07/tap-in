@@ -10,7 +10,7 @@ import { sendSteer } from '../lib/steer.ts'
 import { mayAnswer, offLine, viewerCan } from '../lib/permissions.ts'
 import { skillsFrom } from '../lib/skills.ts'
 import type { Database } from '../lib/database.types.ts'
-import type { LiveState } from '../lib/liveSession.ts'
+import { peekLink, type LiveState } from '../lib/liveSession.ts'
 import { groupMinorSteps, type Entry } from '../lib/steps.ts'
 import { timelineItems, type Decision } from '../lib/timeline.ts'
 import { useAccount, useIdentityGeneration } from '../lib/useAccount.ts'
@@ -76,6 +76,21 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
   const [unsaved, setUnsaved] = useState<string | null>(null)
   const name = account.status === 'loading' ? null : (unsaved ?? accountName ?? storedName)
   const state = useLiveSession(client, token, editing || account.status === 'loading' ? null : name)
+  // #71: a visitor with no name yet is checked before the name form, so one
+  // the host didn't send it to isn't asked a name first (clean-ui review).
+  // undefined while it checks (the page says Connecting…, so the form doesn't flash); null if it couldn't tell.
+  const [peek, setPeek] = useState<'ok' | 'team-only' | 'invalid' | null | undefined>(undefined)
+  const asksName = account.status !== 'loading' && name === null
+  useEffect(() => {
+    if (!asksName) return
+    let live = true
+    void peekLink(client, token).then((result) => {
+      if (live) setPeek(result)
+    })
+    return () => {
+      live = false
+    }
+  }, [asksName, client, token])
   // A name given while answering from a /d/ link (#10). Shown and reused, but
   // not joined with again here: the answer already did, and changing `name`
   // would reconnect the page.
@@ -203,6 +218,25 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     )
   }
 
+  if (state.status === 'team-only' || (name === null && peek === 'team-only')) {
+    return (
+      <TeamOnly
+        client={client}
+        path={`/${viaBrief ? 'd' : 's'}/${token}`}
+        email={account.status === 'signed-in' ? account.account.email : null}
+        cutOff={state.session !== null}
+      />
+    )
+  }
+
+  if (name === null && peek === undefined) {
+    return (
+      <Layout title="Live session">
+        <p className="text-muted">Connecting…</p>
+      </Layout>
+    )
+  }
+
   if (name === null || editing) {
     return (
       <NameForm
@@ -222,10 +256,6 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     )
   }
 
-  // #71: sent to a team or a person this browser isn't: say so, and how to get in.
-  if (state.status === 'team-only') {
-    return <TeamOnly path={`/${viaBrief ? 'd' : 's'}/${token}`} email={account.status === 'signed-in' ? account.account.email : null} />
-  }
   // A session link opened at /d/ has no decision: show it at its own address.
   const joined = state.status === 'live' || state.status === 'stopped'
   if (viaBrief && joined && state.decisionId === null) return <Navigate to={`/s/${token}`} replace />

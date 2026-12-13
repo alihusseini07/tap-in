@@ -652,6 +652,9 @@ isOneToOne: false
 "link_open_to":
 { Args: { "p_token": string,"p_user": string }; Returns: boolean
                            },
+"link_status":
+{ Args: { "p_token": string }; Returns: string
+                           },
 "live_team_invite":
 { Args: { "p_by": string,"p_team_id": string }; Returns: string
                            },

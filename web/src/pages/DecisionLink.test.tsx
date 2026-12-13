@@ -163,7 +163,7 @@ describe('joining', () => {
     expect(screen.getByText(/Something went wrong: connection failure/)).toBeTruthy()
   })
 
-  test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', () => {
+  test('a session link opened at /d/ asks for a name at /s/, as a fresh visit to /s/ would', async () => {
     // Through the app's own routes: the redirect must not carry /d/'s blank name over.
     liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, isHost: false }
     render(
@@ -171,7 +171,7 @@ describe('joining', () => {
         <App />
       </MemoryRouter>,
     )
-    expect(screen.getByLabelText('Your name')).toBeTruthy()
+    expect(await screen.findByLabelText('Your name')).toBeTruthy()
   })
 
   test('a session link opened at /d/ goes to the live session', () => {

@@ -264,6 +264,11 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `sharingMessage` says "Only everyone on Design, Mia and you can open it", and how to open it to anyone; Claude's copy never names them.
     - `/tap-in:collaborate anyone` is matched before teammates' names.
   - **Found in the browser:** the seed script's links are `/d/` links (its "Live session" line opens `/s/` with the `/d/` token). A viewer who joined that way keeps watching a team-only session through it, which is the `/d/` gap Ali accepted. The check used a real `/s/` link.
+  - **`/clean-ui review` (Dec 13):** three findings, all fixed at Ali's pick.
+    1. A watching page that gets cut off moves focus to the refused page's heading, so it's read out.
+    2. A visitor with no name is checked before the name form, through a new `link_status(token)` that writes nothing: they're refused at once, after "Connecting…", not after typing a name.
+    3. Signed in as someone else, the page offers "Sign in with another account".
+    - **Also decided (Ali, Dec 13):** the host's sharing line will say only what viewers can do under the `/account` switches, in Stage 5.
   - **Ali's look (Dec 13):**
     - **The refused page, reworded:** "Only the people the host sent this to can watch it", which also fits a send to one person.
     - **No more matching by role** (`matchTeammate`), changed in the two commands' skills, How to use and "What Tap In does". The pick tests now use a shared first name.

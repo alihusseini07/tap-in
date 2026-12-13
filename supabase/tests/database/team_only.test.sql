@@ -14,7 +14,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(39);
+select plan(43);
 
 select has_function('public', 'link_open_to', array['text', 'uuid'], 'link_open_to exists');
 select ok(not has_function_privilege('authenticated', 'public.link_open_to(text, uuid)', 'execute'),
@@ -132,6 +132,17 @@ select ok(not pg_temp.sees('05', true), 'the anonymous browser watching is cut o
 select ok(not pg_temp.sees('04'), 'so is an account not on Design');
 select is(pg_temp.joins('05', 'test.s', true), 'TI401', 'an anonymous browser can no longer join');
 select is(pg_temp.joins('04', 'test.s'), 'TI401', 'nor can an account not on Design');
+-- link_status says the same before the page asks a name, and writes nothing.
+select pg_temp.as_user('05', true);
+set local role authenticated;
+select is(public.link_status(current_setting('test.s')), 'team-only', 'link_status: an anonymous browser may not use it');
+select is(public.link_status('no-such-token'), 'invalid', 'link_status: an unknown link is invalid');
+reset role;
+select pg_temp.as_user('02');
+set local role authenticated;
+select is(public.link_status(current_setting('test.s')), 'ok', 'link_status: a Design member may');
+reset role;
+select ok(not has_function_privilege('anon', 'public.link_status(text)', 'execute'), 'anon cannot call link_status');
 select is(pg_temp.joins('02', 'test.s'), 'ok', 'a Design member joins');
 select ok(pg_temp.sees('02'), 'and watches');
 select is(pg_temp.joins('03', 'test.s'), 'ok', 'so does another Design member');

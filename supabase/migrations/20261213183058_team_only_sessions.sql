@@ -189,6 +189,28 @@ revoke execute on function public.link_audience(text) from public, anon, authent
 grant execute on function public.link_audience(text) to service_role;
 
 -- ---------------------------------------------------------------------------
+-- link_status: may the caller use this link, before the page asks for a name
+-- ---------------------------------------------------------------------------
+
+-- 'ok', 'team-only' (sent to a team or people the caller isn't), or
+-- 'invalid' (unknown or revoked). Writes nothing, unlike join_session, so the
+-- live page can refuse a visitor before asking their name (clean-ui review,
+-- Stage 4). It says no more than join_session would.
+create function public.link_status(p_token text) returns text
+language sql stable security definer set search_path = ''
+as $$
+  select case
+           when l.token is null then 'invalid'
+           when not public.link_open_to(l.token, (select auth.uid())) then 'team-only'
+           else 'ok'
+         end
+    from (select 1) one
+    left join public.links l on l.token = p_token and l.revoked_at is null
+$$;
+revoke execute on function public.link_status(text) from public, anon;
+grant execute on function public.link_status(text) to authenticated;
+
+-- ---------------------------------------------------------------------------
 -- The hint to open pages
 -- ---------------------------------------------------------------------------
 
