@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test } from 'vitest'
 import { SECTIONS } from '../lib/howToUse.ts'
@@ -27,11 +27,17 @@ test('every section has a heading, and "On this page" links to each', () => {
 
 test('commands show what to type, with their fields outlined', () => {
   const { container } = show()
-  const lines = [...container.querySelectorAll('code')].map((code) => code.textContent)
-  expect(lines).toContain('/tap-in:collaborate [<who>]')
-  expect(lines).toContain('/tap-in:ask-teammate [<who>] [<note>]')
-  const usage = [...container.querySelectorAll('code')].find((code) => code.textContent === '/tap-in:collaborate [<who>]')
-  expect([...(usage?.querySelectorAll('span') ?? [])].map((span) => span.textContent)).toEqual(['<who>'])
+  // What you see, without the screen-reader words on each field's link.
+  const seen = (code: Element) => {
+    const copy = code.cloneNode(true) as Element
+    copy.querySelectorAll('.sr-only').forEach((hidden) => hidden.remove())
+    return copy.textContent
+  }
+  const codes = [...container.querySelectorAll('code')]
+  expect(codes.map(seen)).toContain('/tap-in:collaborate [<who>]')
+  expect(codes.map(seen)).toContain('/tap-in:ask-teammate [<who>] [<note>]')
+  const usage = codes.find((code) => seen(code) === '/tap-in:collaborate [<who>]')
+  expect([...(usage?.querySelectorAll('a') ?? [])].map(seen)).toEqual(['<who>'])
   expect(screen.getByRole('link', { name: 'What Tap In does' }).getAttribute('href')).toBe('/what-tap-in-does')
 })
 
@@ -47,4 +53,13 @@ test('a legend says how commands, fields and notes look', () => {
   expect(legend.textContent).toContain('A command or an example')
   expect(legend.textContent).toContain('A field')
   expect(legend.textContent).toContain('A note')
+})
+
+test('a field in a command line jumps to what it means (Ali, Dec 12)', () => {
+  show()
+  const who = screen.getAllByRole('link', { name: /^<who>\s*\(what it means\)$/ })[0]!
+  fireEvent.click(who)
+  const row = document.activeElement as HTMLElement
+  expect(row.textContent).toContain('<who>')
+  expect(row.textContent).toContain('a teammate’s name')
 })

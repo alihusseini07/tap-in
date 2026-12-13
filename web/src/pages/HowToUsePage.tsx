@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import type { Database } from '../lib/database.types.ts'
 import { SECTIONS, type Entry } from '../lib/howToUse.ts'
@@ -143,17 +144,30 @@ function Legend() {
   )
 }
 
-/** A command line with its fields outlined: `/tap-in:collaborate [<who>]`. */
-function Usage({ text }: { text: string }) {
+/**
+ * A command line with its fields outlined: `/tap-in:collaborate [<who>]`. A
+ * field that's explained below is a link to its explanation (Ali, Dec 12).
+ */
+function Usage({ text, explained, onField }: { text: string; explained: string[]; onField: (name: string, event: MouseEvent) => void }) {
   return (
     <code translate="no" className={`${commandBlock} inline-block text-sm`}>
       {text.split(/(<[^>]+>)/).map((part, i) =>
-        part.startsWith('<') ? (
+        !part.startsWith('<') ? (
+          part
+        ) : explained.includes(part) ? (
+          <a
+            key={i}
+            href="#"
+            onClick={(event) => onField(part, event)}
+            className={`${field} transition-colors duration-150 hover:bg-brand-soft`}
+          >
+            {part}
+            <span className="sr-only"> (what it means)</span>
+          </a>
+        ) : (
           <span key={i} className={field}>
             {part}
           </span>
-        ) : (
-          part
         ),
       )}
     </code>
@@ -163,6 +177,25 @@ function Usage({ text }: { text: string }) {
 /** One thing to do: its name, what to type, what it does, the fields, commands to copy, examples, notes. */
 function EntryItem({ entry }: { entry: Entry }) {
   const examples = entry.examples ?? []
+  const prefix = useId()
+  const fieldId = (name: string) => `${prefix}-field-${name.replace(/[<>]/g, '')}`
+  const [flashing, setFlashing] = useState<string | null>(null)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+  const reduced = useReducedMotion()
+  // A field in the command line jumps to its explanation, focuses it and
+  // rings it briefly, as the dashboard's Need you tile does.
+  const showField = (name: string, event: MouseEvent) => {
+    event.preventDefault()
+    const row = document.getElementById(fieldId(name))
+    row?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
+    row?.focus({ preventScroll: true })
+    if (timer.current) clearTimeout(timer.current)
+    setFlashing(name)
+    timer.current = setTimeout(() => setFlashing(null), 900)
+  }
   // A command with no fields that's also there to copy shows once, with Copy.
   const usage = entry.usage && !entry.copy?.includes(entry.usage) ? entry.usage : null
   return (
@@ -173,7 +206,7 @@ function EntryItem({ entry }: { entry: Entry }) {
         </h3>
         {usage && (
           <p>
-            <Usage text={usage} />
+            <Usage text={usage} explained={(entry.fields ?? []).map((f) => f.name)} onField={showField} />
           </p>
         )}
       </div>
@@ -183,7 +216,14 @@ function EntryItem({ entry }: { entry: Entry }) {
       {entry.fields && (
         <dl className="space-y-2">
           {entry.fields.map((f) => (
-            <div key={f.name} className="grid gap-1 sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3">
+            <div
+              key={f.name}
+              id={fieldId(f.name)}
+              tabIndex={-1}
+              className={`-mx-2 grid scroll-mt-24 gap-1 rounded-control px-2 py-1 transition-shadow duration-700 ease-out sm:grid-cols-[7rem_minmax(0,1fr)] sm:gap-3 ${
+                flashing === f.name ? 'ring-2 ring-brand' : ''
+              }`}
+            >
               <dt>
                 <code translate="no" className={`${field} text-sm`}>
                   {f.name}
