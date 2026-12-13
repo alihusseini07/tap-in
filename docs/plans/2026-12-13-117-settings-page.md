@@ -1,0 +1,265 @@
+# Plan — Tap In's plugin settings on the Settings page
+
+**Ticket:** [#117 Configure Tap In's plugin settings from the account page](https://github.com/alihusseini07/tap-in/issues/117) · **Milestone:** none · **Branch:** `feat/settings-page`
+
+> Today the plugin's settings (`gated_commands`, `wake_on_notes`, `share_files`, `server_url`, and `set_ask_prompt`) can only be changed in Claude Code. This adds a "Claude Code settings" section to the account page, next to "What viewers can do", for a linked host. The plugin gets the account's values with `start`, the call it already makes when sharing starts, and keeps them in the share file. That adds no network call per event (#107) and none before sharing. `/plugin` keeps working as it does now, and `server_url` stays local only. The page is renamed `/settings` ("Settings" in the top bar), and `/account` redirects to it. Ali's scope extension (issue comment, Dec 13) adds a "What Tap In doesn't do" section at the bottom of the Agree page, to clear up doubts about privacy and safety.
+
+## Decisions (Ali, Dec 13)
+
+- **Stricter wins.** What's set on the page applies to every linked Claude Code; neither side can loosen the other. "Synced" means the page applies to Claude Code. The page doesn't show the laptop's `/plugin` values, and the plugin sends nothing new to make it.
+- **No SessionStart fetch** (a deviation from the issue): the account's values come only with `start`.
+- **When a change applies:** from the next share, or at once in a shared session where the host types `/tap-in:collaborate` again.
+- **`gated_commands`:** a switch that keeps Tap In's list on, plus an "Also ask before" field, both added to `/plugin`'s list.
+- **"What Tap In doesn't do" is about privacy and the everyday worries about a plugin like this:** what's stored and for how long, redaction, what never leaves the laptop, what viewers can't do. No promises about selling data or training AI.
+
+## Success criteria
+
+1. **Done when (the issue):** a linked host turns file contents off on `/settings`, and the next share sends line counts only, without touching `/plugin`. For an unlinked host, `share_files=off` in `/plugin` still works.
+2. **Same for the other settings:** notes waking Claude (`wake_on_notes`), being asked before every brief (`set_ask_prompt`), and the hard-to-undo commands (`gated_commands`), each from the account, for the next share.
+3. **Unchanged for everyone else:**
+   - an unlinked host;
+   - a linked host who never touches the section;
+   - an offline start, or a server older than this change.
+   All of these keep today's behaviour, from `/plugin` and `settings.json` alone.
+4. **The locks hold:**
+   - Only the host's signed-in browser changes the account's values (`is_account()`). Claude, a viewer and the plugin can't.
+   - Viewers never read them: own-row RLS, and they're never copied onto `sessions`.
+   - The consent prompt `ask_teammate` shows before sharing never says less than what's then sent.
+5. **The rename:**
+   - `/settings` is the page; "Settings" is in the top bar and the viewer menu.
+   - `/account` (with its query and router state) redirects there, so old links and the sign-in flow's `moved` notice keep working.
+   - A first sign-in still reaches `/welcome`.
+6. **The words:**
+   - "What Tap In does" names the new way and goes to `TERMS_VERSION` 7, with a line in `CHANGES`.
+   - "What Tap In doesn't do" is the page's last section.
+   - How to use gives both ways for each setting.
+
+## Approach
+
+### Which wins: the stricter value (Ali, Dec 13)
+
+Each setting on the account can only tighten what Claude Code's own setting does:
+
+| Setting | Account control | Result |
+|---|---|---|
+| `share_files` | "Don't send file contents" | Off if either is off |
+| `wake_on_notes` | "Notes wait for my next prompt" | Off if either is off |
+| `set_ask_prompt` | "Ask me before every brief" | `always` if either says so |
+| `gated_commands` | Keep Tap In's list on, plus extra commands | The union: this Claude Code's list (empty is Tap In's list, `none` is none), plus Tap In's list if the account keeps it on, plus the account's extra commands |
+
+**Defaults:** all off or empty, which adds nothing, so a host who links changes nothing until they choose to.
+
+**Why this over the alternatives:**
+
+- **It needs no fetch before sharing.**
+  - `ask_teammate`'s consent prompt (`hook.mjs:484-485`) is built before any share exists, from local values.
+  - Under stricter-wins, the account can only make the session send less, so that prompt can over-state what's sent but never under-state it.
+  - So the issue's "and at SessionStart if linked" fetch isn't needed. It would add a new exception to "nothing is sent before sharing", a new local file (`PINNED.localFiles`) and time on every launch. I propose dropping it (a deviation from the issue).
+- **The page never needs the laptop's values.** Each control means "whatever Claude Code says, do the stricter thing", so the page is right without knowing them.
+- **The locks are simple.** A stolen or forged `start` reply can only make the plugin stricter.
+- **The cost:** the account can't loosen a setting that `/plugin` has tightened. The section says so: "Your Claude Code's own setting can make it stricter still."
+- **Account wins when set** (the alternative): each control would have three states (Claude Code's setting, on, off). That needs a SessionStart fetch and a local cache so the consent prompt is right, and it adds a new pre-share exception.
+- **Most recent change:** not possible. Claude Code gives hooks no time for a `/plugin` change, only the value.
+
+### When a change applies: the next share (Ali, Dec 13)
+
+- The values come with `start`. That covers `/tap-in:collaborate`, `ask_teammate` starting sharing, a send, and `share_with` (`startShare`), and each call rebuilds the share from the reply.
+- **To apply a change to a session that's already shared:** type `/tap-in:collaborate` in it again. That calls `start` again and reloads the values.
+- **The page says so:** unlike "What viewers can do", which reaches live sessions at once, these settings apply from the next share.
+- **The alternative:** reach live sessions within a step, by adding the settings to the `event` reply. That means changing `record_and_claim` (#107's hot path) to read `plugin_settings` through `sessions.host_user`, with no copy onto `sessions`, and the hook updating the share file from each reply. It's possible, but it's a stage of its own.
+
+### Server
+
+- **New migration `plugin_settings`:**
+  - One row per account: `user_id` (primary key, cascades with `auth.users`), `files_off`, `wake_off`, `ask_every_brief`, `gated_default` (booleans, default false), `gated_extra text[]` (default empty), `updated_at`.
+  - Own-row `select` policy for `authenticated`. No other grants.
+- **`set_plugin_settings(...)`:**
+  - `is_account()` or `28000`. Every argument is required (`22023`).
+  - `gated_extra`: at most 20 entries, each trimmed, 1–80 characters, no commas or control characters, no duplicates once lower-cased. Otherwise `22023`.
+  - An upsert, like `set_viewer_permissions`.
+- **The hook function's `start`:**
+  - **The read:** with a linked host (`deviceAccount`), it reads the host's row before `start_sharing`.
+  - **If the read fails,** `start` fails (500) before anything happens. Sharing doesn't start, rather than starting without the account's stricter values. The host sees today's "couldn't reach its server" line.
+  - **The reply** adds `"settings": {"files_off", "wake_off", "ask_every_brief", "gated_default", "gated_extra"}`: all off and empty with no row, and left out with no host.
+
+### Plugin
+
+- **The share file:** `Share` gets `account?: AccountSettings`, from `accountSettingsFrom(reply.settings)` in `share.mjs`.
+  - It checks the types.
+  - It trims the list to 20 patterns of 80 characters, with control characters stripped (`viewerText`). A matched pattern shows in `why_you`.
+  - Anything malformed is left out, so only local values apply.
+- **One reader per setting, given the session:** `shareFiles(sessionId)`, `wakeOnNotes(sessionId)`, `askPrompt(sessionId)` and `gatedPatterns(env, account)` merge the local value with `liveShare(sessionId)?.account` by the rules above. Every caller moves to them:
+  - `hook.mjs:795` (file changes);
+  - `mcp.mjs:137` (a brief's files);
+  - `listen.mjs:114` (the listener);
+  - `gate.mjs:166` (the hard-to-undo list);
+  - `hook.mjs:491` (`askPrompt`);
+  - `sharedWhat` and `viewersCan` (the host's sharing message, and Claude's).
+- **The consent prompt before sharing** keeps using local values only: no share exists yet. Under stricter-wins that's safe.
+- **`whyAsked`:** a match from the account's extra commands reads "It's on the host's hard-to-undo list (matched …)", not "Tap In's list".
+- **The sharing message:** when the account tightened something, one dim line on the host's block, e.g. "From your Tap In settings: no file contents; notes wait for your next prompt."
+- **`set_ask_prompt`'s loosening lock** (`hook.mjs:438`) is unchanged. Claude loosening the local value can't loosen the account's.
+
+### Web
+
+- **`web/src/lib/pluginSettings.ts`:** `myPluginSettings` and `setPluginSettings`, like `permissions.ts`, tested with a fake client.
+- **"Claude Code settings" section** on the Settings page, after "Claude Code" and before "What viewers can do". Shown only when a Claude Code is linked: without one, nothing reads it.
+  - Three switches (the `Switch` from `ViewerPermissions`, moved out to share), each saved as it's flipped.
+  - The commands: a "Tap In's list" switch, showing the list, and an "Also ask before" field (chips or a comma list; settled in `clean-ui build`), saved with a button.
+  - Wording follows How to use.
+  - Saved line: "Saved. Applies the next time you start sharing; to apply it now, type `/tap-in:collaborate` in a shared session."
+  - It says this Claude Code's own setting can make each one stricter still.
+- **The rename:**
+  - `/settings` is the route, the page title is "Settings", and the top bar and viewer menu say "Settings".
+  - `/account` becomes a `<Navigate>` to `/settings`, keeping the search and the router state.
+  - Every literal `'/account'` moves: `auth/next.ts` (the default), `welcome.ts:43`, `SignInPage.tsx:111`, `WelcomePage`, `ConnectPage`.
+  - "account page" becomes "Settings page" in `account.mjs`'s host lines, `whatTapInDoes.ts` and `howToUse.ts`.
+  - `AccountPage.tsx` keeps its name and file. Only its route and words change, so the diff stays small.
+
+### "What Tap In doesn't do" (Ali's scope extension)
+
+- **It grows from what's there:** the existing "What it never does" section (`never-does`, second from last) becomes "What Tap In doesn't do", moved to the end, below "Your controls".
+- **Every line is checked against the code** before it goes on the page, and keeps "reads on your laptop" apart from "sends". The hooks do read some things locally: `.env` values (to redact them), the project's skills, and the transcript for the reply's context.
+- **Draft (Ali, Dec 13: privacy, and the everyday worries about a plugin like this).** Each line points to the section with the detail instead of repeating it:
+  1. **Send anything before you share.** Nothing leaves your laptop until you share, except the three exceptions under "Always".
+  2. **Look beyond Claude Code.** It sees only Claude Code's own events: never your screen, other apps, or your clipboard (it only writes `/tap-in:connect`'s link to it).
+  3. **Send your whole project.** Files Claude only reads, your transcript, and Claude's text between actions never leave your laptop. Some things are read on your laptop only: `.env` values, to redact them.
+  4. **Send your secrets.**
+     - They're redacted on your laptop before anything is sent.
+     - Secret-named and gitignored files are never sent at all.
+     - Redaction is best effort, which is why only a short list of fields can be sent.
+  5. **Keep it.**
+     - Nothing is stored before you share.
+     - The text of files is deleted when sharing stops; everything else 7 days later.
+     - Once sharing stops, nobody can open it through a link.
+  6. **Let anyone watch unseen.** You see who's watching on the live page, and a session you send to people by name opens only for them.
+  7. **Give viewers your laptop.**
+     - Viewers can't run commands or open your files themselves. They can only do what "What someone with the link can do" lists, and you can turn those off.
+     - An approval answers only a prompt your own settings raised, runs that one call once, and adds no permission rules.
+  8. **Change your Claude Code settings.** Its own choices live in `~/.claude/tap-in/`.
+  9. **Let Claude or a viewer share for you.** Only you start sharing, stop it, or let more people in.
+  10. **Send your session to an AI service,** or use anyone's Claude login. Claude Code runs under your own plan, and Tap In's server runs no model.
+  11. **Keep your device key.** The server stores only a one-way hash of it, and Disconnect turns it off.
+- **Not "none of your data is stored":** what's sent is stored on Tap In's server (Supabase, in Canada) while it's shared and for 7 days after. Line 5 says that plainly instead.
+- **Checked before it goes on the page:** each line traced to the code.
+  - Line 6's "see who's watching" covers only browsers on the page (presence, #15).
+  - Line 3's "files Claude only reads" covers their text: their paths are in steps ("Reading `src/signup.tsx`").
+- **Not a version bump on its own:** saying what it doesn't do adds nothing it does or sends, so this alone wouldn't raise `TERMS_VERSION`. The bump comes from the settings.
+
+## Stages
+
+Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
+
+### Stage 1: The server — the account's settings and `start`'s reply
+
+- **Goal:** the account's values exist, only the signed-in host writes or reads them, and `start` returns them for a linked host.
+- **Changes:**
+  - the `plugin_settings` migration (`supabase migration new plugin_settings`);
+  - `supabase/functions/hook/index.ts`: `start`, and its header comment;
+  - `web/src/lib/database.types.ts` (`npm run db:types`);
+  - a `settings` seed mode in `seed-brief.mjs` (`settings [files-off] [wake-off] [ask-always] [no-list] ["extra, …"]` for the fake host "Ali (fake)"), in name order.
+- **Verify:**
+  - `supabase test db`, with a new `plugin_settings.test.sql`: own row only, anonymous and unconfirmed refused, the checks, defaults with no row;
+  - `npm run typecheck:functions`;
+  - a `start` against the local function for a linked fake host (with and without a row) and an unlinked one, checking the reply.
+
+### Stage 2: The plugin — merging and reading the account's values
+
+- **Goal:** a linked host's share follows the stricter of the account and `/plugin`.
+- **Changes:** `share.mjs` (`accountSettingsFrom`, `Share.account`, the readers, the sharing message's line), `gate.mjs`, `listen.mjs`, `hook.mjs`, `mcp.mjs`; tests in `plugin/test/`.
+- **Verify:**
+  - `npm test -w plugin` (on Node 20 too), with a test table for every merge rule, including `none` and empty with the account's list;
+  - a malformed `settings` is ignored, and a reply without one keeps today's behaviour;
+  - **a real run on the local stack:**
+    1. link with `approve-device`;
+    2. run seed `settings files-off`;
+    3. run `claude -p "/tap-in:collaborate …"` and have Claude edit a file: no `file_texts` row, and the step has counts;
+    4. then seed `settings` (all off) and `/tap-in:collaborate` again: file text is sent;
+    5. unlinked, with `CLAUDE_PLUGIN_OPTION_SHARE_FILES=off`: counts only, as today.
+
+### Stage 3: The Settings page's "Claude Code settings" section
+
+- **Goal:** a linked host sets the four controls on the account page.
+- **Changes:**
+  - `web/src/lib/pluginSettings.ts` (with tests);
+  - `web/src/pages/home/PluginSettings.tsx`;
+  - `Switch` moved out of `ViewerPermissions.tsx` into its own file;
+  - `Account.tsx`.
+  - `/clean-ui build` while building.
+- **Verify:**
+  - `npm test`, `npm run typecheck` and `npm run lint`;
+  - in the browser: light and dark, desktop width, and phone width (390 × 844 iframe);
+  - linked and unlinked;
+  - a save, then the real run from Stage 2 from the page instead of the seed.
+  - **Then stop:** screenshots for Ali's look before `/clean-ui review`. Fix what he picks, and put the rest under follow-ups here.
+
+### Stage 4: `/account` becomes `/settings`
+
+- **Goal:** the page is "Settings" everywhere, and old links still work.
+- **Changes:**
+  - `App.tsx` routes;
+  - `SignedInNav`, `ViewerMenu`;
+  - `auth/next.ts`, `welcome.ts`, `SignInPage.tsx`, `WelcomePage.tsx`, `ConnectPage.tsx`, `AccountPage.tsx`;
+  - `plugin/scripts/account.mjs`'s lines ("Settings page") and their tests.
+- **Verify:**
+  - the tests for `safeNext` and `goesToWelcome`, and a new redirect test;
+  - in the browser:
+    - `/account?x` lands on `/settings?x`;
+    - a first sign-in still reaches `/welcome`;
+    - the `moved` notice still shows after signing in.
+
+### Stage 5: The words — What Tap In does and doesn't do, How to use, docs
+
+- **Goal:** everything a host reads says what's true now.
+- **Changes:**
+  - **`whatTapInDoes.ts`:**
+    - the Settings page way for each setting ("Your controls", "With an account");
+    - `TERMS_VERSION` 7 and `CHANGES[7]`: the plugin now gets your account's Claude Code settings when sharing starts;
+    - "What Tap In doesn't do", last.
+  - **`howToUse.ts`:** both ways, in the Settings section's intro and on each entry.
+  - **`plugin.json`:** each `userConfig` description adds that the Settings page can make it stricter.
+  - **Docs:**
+    - `CLAUDE.md` bullets (one line each, in list order, #115): the setting rules, the new test file, the seed mode, the page list;
+    - `docs/data-model.md`;
+    - `docs/plan.md` if it names `/account`;
+    - a `docs/status.md` line.
+- **Verify:**
+  - `npm test` (`whatTapInDoes.test.ts`, `howToUse.test.ts`);
+  - each "doesn't do" line traced to the code;
+  - `/clean-ui review` on the changed pages, then once more across the whole change before the PR;
+  - a "see it yourself" walkthrough with fresh seeded links.
+
+## Tests first
+
+- **pgTAP `plugin_settings.test.sql`:**
+  - own-row read;
+  - refused anonymous, unconfirmed, and others' rows;
+  - `set_plugin_settings`'s checks;
+  - no grants beyond `select`.
+- **Plugin:**
+  - `accountSettingsFrom` (malformed input);
+  - each merge rule;
+  - the readers with and without `account`;
+  - `startShare` keeping `settings` from the fake server's reply;
+  - the sharing message's line;
+  - `whyAsked` for an account pattern.
+- **Web:**
+  - `pluginSettings.ts` with a fake client;
+  - the redirect;
+  - `safeNext` and `goesToWelcome` with `/settings`.
+- **The Agree page:** `whatTapInDoes.test.ts` still pins the settings. A section-order check: "What Tap In doesn't do" is last.
+
+## Manual steps for Ali
+
+1. **Local database:** I'll apply the migration with `supabase migration up` on the shared local stack (no reset), unless you'd rather I use a scratch stack. Needed before Stage 1's checks. Done when: `supabase migration list --local` shows `plugin_settings`.
+2. **Hosted:** nothing by hand. On merge, `deploy-supabase.yml` pushes the migration and the function (#83), and Vercel deploys the page. After it deploys, open `https://tap-in-live.vercel.app/account` once. Done when: it lands on `/settings`.
+
+## Out of scope
+
+- **#121's notification switches:** they go on this page later.
+- **`server_url`:** stays local only. The account can't say which server to use, since it lives on one.
+- **Showing the laptop's own values on the page:** that would need the plugin to send them.
+
+## Open questions
+
+- None. Ali's answers (Dec 13) are under Decisions.
