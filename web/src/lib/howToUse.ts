@@ -1,0 +1,193 @@
+// "How to use Tap In" (#60, Stage 5; Ali, Dec 12): one page that teaches and
+// reminds: every command, what to type after it, what happens, and what
+// teammates do on the web. "What Tap In does" (whatTapInDoes.ts) says what's
+// sent; this says how to use it. Plan: docs/plans/2026-12-12-60-dashboard.md.
+//
+// Keep it true. howToUse.test.ts reads the plugin and fails when it has a
+// slash command or setting this page doesn't name.
+//
+// Text is plain: `backticks` mark code, rendered as text, never HTML.
+
+/** One thing you can do: what to type (if anything), what it does, and examples. */
+export interface Entry {
+  /** What to type, with its fields: "/tap-in:collaborate <who>". */
+  usage?: string
+  title: string
+  /** What it does, in a sentence or two. */
+  does: string
+  /** The fields after the command, each explained. */
+  fields?: { name: string; means: string }[]
+  /** Ready to copy. */
+  examples?: string[]
+  /** Worth knowing. */
+  notes?: string[]
+}
+
+export interface Section {
+  id: string
+  title: string
+  /** Who it's for, or what it covers, in a sentence. */
+  intro: string
+  entries: Entry[]
+}
+
+export const SECTIONS: Section[] = [
+  {
+    id: 'set-up',
+    title: 'Set up',
+    intro: 'Once per laptop, in a terminal. You need Claude Code and Node 20 or later.',
+    entries: [
+      {
+        title: 'Install the plugin',
+        does: 'Adds Tap In to Claude Code. Nothing is shared until you choose to share a session.',
+        examples: ['claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in'],
+        notes: ['Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.'],
+      },
+      {
+        usage: '/tap-in:connect [<code>]',
+        title: 'Link Claude Code to your account',
+        does: 'Makes the sessions you share yours: they show on your dashboard, you can send them to teammates by name, and the page says who’s hosting. Optional: links work without an account.',
+        fields: [
+          {
+            name: '<code>',
+            means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your account page and type it here.',
+          },
+        ],
+        examples: ['/tap-in:connect', '/tap-in:connect ABCD-EFGH'],
+      },
+    ],
+  },
+  {
+    id: 'share',
+    title: 'Share a session',
+    intro: 'In Claude Code, while you work. You stay in charge: only you start or stop sharing, from your own terminal.',
+    entries: [
+      {
+        usage: '/tap-in:collaborate [<who>]',
+        title: 'Start sharing',
+        does: 'Shares this session and prints its link. Anyone with the link sees what Claude does as it does it, and can send Claude a note, answer its questions and approve or deny what it asks you. Run it again while sharing to see the link again.',
+        fields: [
+          {
+            name: '<who>',
+            means: 'Optional, once Claude Code is linked: a teammate’s name, a role (“designer”) or a team’s name. The session then shows on their dashboard too, so you don’t pass the link around. A unique first name is enough; if several people match, Claude asks you which one.',
+          },
+        ],
+        examples: ['/tap-in:collaborate', '/tap-in:collaborate Noor', '/tap-in:collaborate designer', '/tap-in:collaborate Design'],
+      },
+      {
+        usage: '/tap-in:stop-sharing',
+        title: 'Stop sharing',
+        does: 'Turns off every link to this session at once. Viewers can no longer read, steer or answer.',
+        notes: [
+          'Sharing also stops when you quit Claude Code, `/clear` or `/resume`, and after an hour with no activity from your Claude Code.',
+          'Everything sent in a session is deleted 7 days after sharing stops.',
+        ],
+      },
+    ],
+  },
+  {
+    id: 'decide',
+    title: 'Ask a teammate for a decision',
+    intro: 'When a choice belongs to someone else, send them a short brief. Claude keeps working on what doesn’t depend on it.',
+    entries: [
+      {
+        title: 'Let Claude ask',
+        does: 'Claude writes a decision brief with its `ask_teammate` tool when a choice is someone else’s: the question, the options with their trade-offs, its recommendation, why that person, and what it affects. You get the brief’s link to pass on. Ask for it in your own words, too.',
+        examples: ['Ask the designer whether sign-up should be one page or a wizard.'],
+        notes: [
+          'The first brief in a session that isn’t shared yet starts sharing it, so Claude Code asks you first.',
+          'The answer reaches Claude at its next step, labelled as the teammate’s, not yours.',
+        ],
+      },
+      {
+        usage: '/tap-in:ask-teammate [<who>] [<note>]',
+        title: 'Send the current decision yourself',
+        does: 'Claude turns the decision open right now into a brief, with your words attached as a note from you.',
+        fields: [
+          {
+            name: '<who>',
+            means: 'Optional, once Claude Code is linked: a teammate’s name, a role or a team’s name. The brief then shows on their dashboard as “for you”.',
+          },
+          { name: '<note>', means: 'Optional: anything you want them to read first. Up to 280 characters; secrets are hidden.' },
+        ],
+        examples: ['/tap-in:ask-teammate', '/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate designer one page or a wizard?'],
+      },
+    ],
+  },
+  {
+    id: 'live-page',
+    title: 'On the live page',
+    intro: 'For anyone with a session’s link. No account or install needed.',
+    entries: [
+      { title: 'Watch', does: 'Each step shows as it happens: “Reading `src/signup.tsx`”, “Running `npm test`”, with Claude’s replies and your prompts.' },
+      {
+        title: 'Send Claude a note',
+        does: 'Type in the box at the bottom. Claude reads it after its current step, or right away if it’s idle, labelled with your name. If it changes the host’s plan, Claude asks the host first.',
+        notes: ['Type `/` (or press the `/` button) to ask Claude to run one of the project’s own skills.'],
+      },
+      { title: 'Answer a decision', does: 'Open Decisions, pick an option, add a note if you like, and confirm. The panel shows the brief, what it affects and the files it names.' },
+      {
+        title: 'Approve or deny, and answer Claude’s questions',
+        does: 'While shared, the host’s permission prompts and Claude’s multiple-choice questions show here too. Whoever answers first decides: you on the page, or the host in their terminal.',
+      },
+      { title: 'Open files', does: 'Open a changed file’s diff and the whole file from a Write or Edit step, or from Files.' },
+      { title: 'See who’s watching', does: 'The avatars in the top bar are everyone else on the page right now.' },
+    ],
+  },
+  {
+    id: 'account',
+    title: 'Your dashboard and teams',
+    intro: 'With an account (sign in with an email code).',
+    entries: [
+      {
+        title: 'Dashboard',
+        does: 'Your home page: what needs you (briefs sent to you first), your live sessions with who’s watching, and your teammates.',
+      },
+      {
+        title: 'Teams',
+        does: 'Make a team, invite people by link or email, and give each person a role. Hosts send sessions and decisions by name, role or team.',
+      },
+    ],
+  },
+  {
+    id: 'settings',
+    title: 'Settings',
+    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults.',
+    entries: [
+      {
+        title: 'Hard-to-undo commands: `gated_commands`',
+        does: 'While shared, Bash commands that contain one of these always ask you first, even in auto mode, and you or a viewer can answer. Comma-separated; empty for Tap In’s own list; `none` turns it off.',
+        examples: ['git push, rm -rf'],
+      },
+      {
+        title: 'Notes wake Claude: `wake_on_notes`',
+        does: 'On by default: a viewer’s note or a teammate’s answer wakes Claude when it’s idle. `off` makes them wait for your next prompt.',
+      },
+      {
+        title: 'Share file changes: `share_files`',
+        does: 'On by default: viewers can open the files Claude changes. `off` sends only line counts.',
+      },
+      { title: 'Server: `server_url`', does: 'Tap In’s hosted server by default. Change it only to run your own.' },
+      {
+        title: 'When briefs ask you first: `set_ask_prompt`',
+        does: 'By default Claude Code asks you only when a brief would start sharing. Tell Claude “ask me before every brief” to change it, or “only when it starts sharing” to change it back.',
+      },
+    ],
+  },
+]
+
+/** Every word on the page, for tests. */
+export function pageText(): string {
+  return SECTIONS.flatMap((section) => [
+    section.title,
+    section.intro,
+    ...section.entries.flatMap((entry) => [
+      entry.usage ?? '',
+      entry.title,
+      entry.does,
+      ...(entry.fields ?? []).flatMap((f) => [f.name, f.means]),
+      ...(entry.examples ?? []),
+      ...(entry.notes ?? []),
+    ]),
+  ]).join('\n')
+}

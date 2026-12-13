@@ -15,7 +15,12 @@ export default function WhatTapInDoesPage() {
     <Layout title="What Tap In does">
       <p className="text-muted">
         Tap In is a Claude Code plugin. It lets you share a session live with a link, and ask a teammate for one decision
-        while Claude keeps working. This is everything it does on your laptop, and everything it sends.
+        while Claude keeps working. This is everything it does on your laptop, and everything it sends. For the
+        commands and what to type,{' '}
+        <Link to="/how-to-use" className="font-medium text-brand-text underline">
+          see How to use Tap In
+        </Link>
+        .
       </p>
       <p className="text-sm text-muted">
         <Summary wrap="words" text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Sharing still starts only when you choose: when you type `/tap-in:collaborate`, or when you approve Claude’s `ask_teammate` starting it." />

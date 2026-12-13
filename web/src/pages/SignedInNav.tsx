@@ -11,6 +11,8 @@ const LINKS = [
   { to: '/', label: 'Dashboard', desktop: true },
   { to: '/teams', label: 'Teams', desktop: true },
   { to: '/account', label: 'Account', desktop: true },
+  // #60, Stage 5: the commands, a tap away.
+  { to: '/how-to-use', label: 'How to use', desktop: true },
 ] as const
 
 /**
