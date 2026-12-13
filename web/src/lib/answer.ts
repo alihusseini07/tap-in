@@ -14,6 +14,7 @@ export type AnswerFailure =
   | 'stopped' // the link was revoked: the host stopped sharing (P0002)
   | 'note-too-long' // 23514
   | 'invalid' // 22023: not one of the decision's options any more
+  | 'off' // TI403: the host turned off answering this kind from the page (#71)
   | 'failed' // anything else, e.g. the network
 
 export type AnswerResult = { ok: true } | { ok: false; reason: AnswerFailure }
@@ -23,6 +24,7 @@ const REASONS: Record<string, AnswerFailure> = {
   P0002: 'stopped',
   '23514': 'note-too-long',
   '22023': 'invalid',
+  TI403: 'off',
 }
 
 const failure = (error: { code?: string }): AnswerResult => ({ ok: false, reason: REASONS[error.code ?? ''] ?? 'failed' })

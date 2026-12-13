@@ -21,6 +21,7 @@ export default function DecisionPanel({
   onSelect,
   stopped,
   answeringFor,
+  lockedFor = () => null,
   hostName,
   onClose,
 }: {
@@ -29,6 +30,8 @@ export default function DecisionPanel({
   onSelect: (id: string) => void
   stopped: boolean
   answeringFor: (decision: Decision) => Answering | undefined
+  /** #71: why this viewer can't answer it (the host turned that off), or null. */
+  lockedFor?: (decision: Decision) => string | null
   /** The session's host, for a host's note (#11). */
   hostName: string | null
   onClose: () => void
@@ -130,7 +133,13 @@ export default function DecisionPanel({
             transition={{ duration: reduced ? 0 : 0.2, ease: 'easeOut' }}
             className="absolute inset-0 flex flex-col"
           >
-            <DecisionView decision={decision} stopped={stopped} answering={answeringFor(decision)} hostName={hostName} />
+            <DecisionView
+              decision={decision}
+              stopped={stopped}
+              answering={answeringFor(decision)}
+              locked={lockedFor(decision)}
+              hostName={hostName}
+            />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -164,11 +173,13 @@ function DecisionView({
   decision,
   stopped,
   answering,
+  locked,
   hostName,
 }: {
   decision: Decision
   stopped: boolean
   answering?: Answering
+  locked: string | null
   hostName: string | null
 }) {
   // The tray takes at most 40% of a phone's height (60% on desktop), so the
@@ -243,7 +254,7 @@ function DecisionView({
           transition={{ duration: reduced ? 0 : 0.25, ease: 'easeOut' }}
           className="flex max-h-[40%] shrink-0 flex-col overflow-hidden rounded-t-card border-x border-t border-border-strong bg-background lg:max-h-[60%]"
         >
-          <DecisionControls decision={decision} stopped={stopped} answering={answering} onFormToggle={onFormToggle} />
+          <DecisionControls decision={decision} stopped={stopped} answering={answering} locked={locked} onFormToggle={onFormToggle} />
         </motion.div>
       )}
     </>

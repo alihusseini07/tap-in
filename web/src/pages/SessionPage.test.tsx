@@ -73,6 +73,9 @@ const session = {
   created_at: '2026-12-09T10:00:00Z',
   ended_at: null,
   skills: [],
+  viewers_answer_prompts: true,
+  viewers_answer_questions: true,
+  viewers_send_notes: true,
 }
 
 let nextId = 1
@@ -158,7 +161,7 @@ function withRows(rows: { steps?: Step[]; decisions?: Decision[]; steers?: Steer
 }
 
 function show(state: Partial<LiveState>, path = '/s/fake-token') {
-  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, ...state }
+  liveState = { status: 'live', session, timeline: emptyTimeline, decisionId: null, stoppedAt: null, isHost: false, ...state }
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
@@ -996,5 +999,75 @@ describe('project skills in the note bar (#78)', () => {
     expect(screen.getByText(/asked Claude to run a skill/)).toBeTruthy()
     expect(screen.getByText('pre-pr-audit')).toBeTruthy()
     expect(screen.getByText('Fake: before the PR')).toBeTruthy()
+  })
+})
+
+describe('what the host lets viewers do (#71)', () => {
+  const soon = () => new Date(Date.now() + 120_000).toISOString()
+  const approval = () =>
+    decision({
+      id: '00000000-0000-4000-8000-0000000000e1',
+      kind: 'approval',
+      options: [],
+      recommendation: null,
+      blocking: true,
+      question: 'Run `git push origin main`?',
+      deadline: soon(),
+    })
+  const promptsOff = { ...session, viewers_answer_prompts: false }
+
+  test('notes off: the note bar says so, with no box to type in', () => {
+    show({ session: { ...session, viewers_send_notes: false } })
+    expect(screen.getByText('The host turned off notes to Claude from this page.')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Send note' })).toBeNull()
+  })
+
+  test('prompts off: the approval says the host answers it, with no Approve or Deny, and nothing counts as needing you', () => {
+    show({ session: promptsOff, decisionId: approval().id, timeline: withRows({ decisions: [approval()] }) }, '/d/fake-token')
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByText(/The host turned off answering permission prompts from this page/)).toBeTruthy()
+    // Its waiting line names the host, not a deadline for the viewer; the card in the timeline too.
+    expect(within(panel).getByText('Claude is waiting for the host to answer it in their terminal.')).toBeTruthy()
+    expect(within(panel).queryByText(/Answer by/)).toBeNull()
+    expect(entry('Run git push origin main?').textContent).toContain('View ›')
+    expect(within(panel).queryByRole('button', { name: 'Approve' })).toBeNull()
+    expect(within(panel).queryByRole('button', { name: 'Deny' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull()
+  })
+
+  test("prompts off doesn't touch a decision brief: its options still answer", () => {
+    show({ session: promptsOff, decisionId: decision({}).id, timeline: withRows({ decisions: [decision({})] }) }, '/d/fake-token')
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).queryByText(/turned off/)).toBeNull()
+    expect(within(panel).getByRole('button', { name: /Two-step/ })).toBeTruthy()
+  })
+
+  test("the host's own account keeps every control", () => {
+    show(
+      { session: { ...promptsOff, viewers_send_notes: false }, isHost: true, decisionId: approval().id, timeline: withRows({ decisions: [approval()] }) },
+      '/d/fake-token',
+    )
+    const panel = screen.getByRole('region', { name: 'Decision' })
+    expect(within(panel).getByRole('button', { name: 'Approve' })).toBeTruthy()
+    expect(screen.getByRole('textbox', { name: /note/i })).toBeTruthy()
+  })
+
+  test('prompts off: a new approval brings up no banner, but a new brief still does', () => {
+    const view = show({ session: promptsOff, timeline: withRows({ decisions: [] }) })
+    const arrive = (decisions: Decision[]) => {
+      liveState = { ...liveState, timeline: withRows({ decisions }) }
+      view.rerender(
+        <MemoryRouter initialEntries={['/s/fake-token']}>
+          <Routes>
+            <Route path="/s/:token" element={<SessionPage />} />
+          </Routes>
+        </MemoryRouter>,
+      )
+    }
+    arrive([approval()])
+    expect(screen.queryByRole('region', { name: 'New ask' })).toBeNull()
+    arrive([approval(), decision({})])
+    expect(screen.getByRole('region', { name: 'New ask' })).toBeTruthy()
   })
 })

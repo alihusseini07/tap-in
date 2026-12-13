@@ -41,7 +41,7 @@ class FakeChannel {
 }
 
 function fakeClient(
-  opts: { signedIn?: boolean; joinError?: { code: string; message: string }; decisionId?: string } = {},
+  opts: { signedIn?: boolean; joinError?: { code: string; message: string }; decisionId?: string; isHost?: boolean } = {},
 ) {
   let signedIn = opts.signedIn ?? false
   const calls = { signIn: 0, join: [] as unknown[], loads: 0 }
@@ -80,7 +80,7 @@ function fakeClient(
       calls.join.push(args)
       return opts.joinError
         ? { data: null, error: opts.joinError }
-        : { data: [{ session_id: SESSION_ID, decision_id: opts.decisionId ?? null }], error: null }
+        : { data: [{ session_id: SESSION_ID, decision_id: opts.decisionId ?? null, is_host: opts.isHost ?? false }], error: null }
     },
     channel: (name: string) => {
       const channel = new FakeChannel(name)
@@ -165,6 +165,18 @@ describe('connectLiveSession', () => {
     const s = watch(sessionLink.client)
     await sessionLink.flush()
     expect(s.last().decisionId).toBeNull()
+  })
+
+  test("#71: keeps whether this browser is the session's host, from join_session", async () => {
+    const host = fakeClient({ isHost: true })
+    const h = watch(host.client)
+    await host.flush()
+    expect(h.last().isHost).toBe(true)
+
+    const viewer = fakeClient()
+    const v = watch(viewer.client)
+    await viewer.flush()
+    expect(v.last().isHost).toBe(false)
   })
 
   test('another join error is an error', async () => {

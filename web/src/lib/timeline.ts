@@ -11,10 +11,22 @@ export type Decision = Tables['decisions']['Row']
 export type Steer = Tables['steers']['Row']
 
 /** The `sessions` columns a browser may read (`claude_session_id` is hidden). */
-export const SESSION_COLUMNS = 'id, title, host_name, project, status, created_at, ended_at, skills'
+export const SESSION_COLUMNS =
+  'id, title, host_name, project, status, created_at, ended_at, skills, viewers_answer_prompts, viewers_answer_questions, viewers_send_notes'
 export type SessionInfo = Pick<
   Tables['sessions']['Row'],
-  'id' | 'title' | 'host_name' | 'project' | 'status' | 'created_at' | 'ended_at' | 'skills'
+  | 'id'
+  | 'title'
+  | 'host_name'
+  | 'project'
+  | 'status'
+  | 'created_at'
+  | 'ended_at'
+  | 'skills'
+  // #71: what viewers may do, from the host's account.
+  | 'viewers_answer_prompts'
+  | 'viewers_answer_questions'
+  | 'viewers_send_notes'
 >
 
 export interface Timeline {

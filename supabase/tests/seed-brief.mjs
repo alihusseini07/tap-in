@@ -20,6 +20,7 @@
 //   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
 //   node supabase/tests/seed-brief.mjs dashboard # "Noor (fake)"'s dashboard at / (#60): a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her, and her own (runs `team` first)
 //   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers and Ali (fake) watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
+//   node supabase/tests/seed-brief.mjs limit [prompts] [questions] [notes] # turns those viewer actions off on the newest live session, and the rest on; none named: all on (#71)
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
@@ -1132,6 +1133,34 @@ async function answerQuestions(server, labels) {
   }
 }
 
+/**
+ * #71: what viewers may do on the newest live session, set on the session
+ * itself (the host's account page sets it for every session they share).
+ * The actions named are turned off, the rest on; open pages update at once.
+ */
+async function limit(server, actions) {
+  const known = ["prompts", "questions", "notes"];
+  const unknown = actions.filter((a) => !known.includes(a));
+  if (unknown.length) throw new Error(`Unknown action ${unknown.join(", ")}. Use any of: ${known.join(", ")}.`);
+  const latest = await newestLiveSession(server, "this script without arguments");
+  must(
+    await server
+      .from("sessions")
+      .update({
+        viewers_answer_prompts: !actions.includes("prompts"),
+        viewers_answer_questions: !actions.includes("questions"),
+        viewers_send_notes: !actions.includes("notes"),
+      })
+      .eq("id", latest.id),
+    "set viewer permissions",
+  );
+  console.log(
+    actions.length
+      ? `Turned off ${actions.join(", ")} for viewers of "${latest.project ?? "(no project)"}"; the rest are on.`
+      : `Every viewer action is on again for "${latest.project ?? "(no project)"}".`,
+  );
+}
+
 /** Stops sharing the newest live session the way the plugin does (#79): links revoked, open pages told. */
 async function stop(server) {
   const latest = await newestLiveSession(server, "this script without arguments");
@@ -1142,7 +1171,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "limit", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -1156,6 +1185,7 @@ async function main() {
   else if (arg === "approve" || arg === "reject") await answerApproval(server, arg, process.argv.slice(3).join(" ").trim());
   else if (arg === "questions") await seedQuestions(server);
   else if (arg === "stop") await stop(server);
+  else if (arg === "limit") await limit(server, process.argv.slice(3).map((a) => a.trim()).filter(Boolean));
   else if (arg === "answer") await answerQuestions(server, process.argv.slice(3).map((l) => l.trim()).filter(Boolean));
   else if (arg === "approve-device") await approveDevice(server);
   else if (arg === "team") await seedTeam(server);

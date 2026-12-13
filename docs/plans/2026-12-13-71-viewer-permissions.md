@@ -176,6 +176,20 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `/clean-ui build` while building;
   - screenshots (light and dark, desktop and phone) for Ali before `/clean-ui review`;
   - a "see it yourself" walkthrough.
+- **Built (Dec 13), waiting for Ali's look before `/clean-ui review`:**
+  - **`lib/permissions.ts`:** `viewerCan`, `mayAnswer`, `offLine`, plus the account's `myViewerPermissions` and `setViewerPermissions`. They're here instead of `account.ts`, to keep the switches in one module; `account.ts` is already long.
+  - **`/account`:** a "What viewers can do" section (`ViewerPermissions.tsx`), three switches saved as they're flipped, put back with a message if a save fails.
+  - **The live page:**
+    - **Notes off:** the note bar is one line instead of a box.
+    - **Prompts or questions off:** the panel's choice area shows a line instead of Approve and Deny or the options.
+    - **Found in the screenshots:** the waiting line ("Answer by 1:35 PM") still asked the viewer to answer. It now reads "Claude is waiting for the host to answer it in their terminal." (`decisionStatus`'s `hostOnly`, through a small `ViewerCanContext`), and the timeline card says "View" instead of "Answer".
+    - **Counts:** the Decisions count and the banner's "more waiting" count only asks the viewer can answer, and the banner doesn't come up for the others.
+  - **Seed mode:** `seed-brief.mjs limit [prompts] [questions] [notes]`.
+  - **Verified:**
+    - Vitest: 477 tests (21 new);
+    - typecheck, lint and build;
+    - in the browser on `tap-in-71`: light and dark, desktop and 390 × 844, no sideways scroll;
+    - a switch flipped on `/account` is still off after a reload.
 
 ### Stage 3: Team-only viewing on the server
 

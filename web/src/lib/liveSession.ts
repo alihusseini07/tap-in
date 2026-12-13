@@ -40,6 +40,11 @@ export interface LiveState {
    * arrives. Null until then; set once.
    */
   stoppedAt: number | null
+  /**
+   * #71: this browser is the session's host (their own account, signed in),
+   * so the viewer switches don't limit it. From join_session.
+   */
+  isHost: boolean
   /** For `error`: a short message. */
   error?: string
 }
@@ -50,6 +55,7 @@ export const initialState: LiveState = {
   timeline: emptyTimeline,
   decisionId: null,
   stoppedAt: null,
+  isHost: false,
 }
 
 // One sign-in per client at a time, so two pages at once (or React's
@@ -167,7 +173,7 @@ export function connectLiveSession(
       if (error) return set({ status: 'error', error: error.message })
       const sessionId = data[0].session_id
       joined = sessionId
-      set({ decisionId: data[0].decision_id })
+      set({ decisionId: data[0].decision_id, isHost: data[0].is_host === true })
 
       const live = client.channel(`live:${sessionId}`)
       for (const table of ['sessions', 'steps', 'decisions', 'steers', 'files'] as const) {

@@ -22,11 +22,17 @@ export default function DecisionControls({
   decision,
   stopped,
   answering,
+  locked = null,
   onFormToggle,
 }: {
   decision: Decision
   stopped: boolean
   answering?: Answering
+  /**
+   * #71: why this viewer can't answer it (the host turned that off). Shown
+   * where Approve and Deny would be, while it still waits for an answer.
+   */
+  locked?: string | null
   /**
    * Called just before the answer form opens (true) and when it closes or the
    * options fold (false), so the panel can hold its height steady (#50).
@@ -201,6 +207,15 @@ export default function DecisionControls({
               </>
             )}
           </div>
+        )}
+        {locked && !stopped && ANSWERABLE.has(decision.status) && (!fromClaudeCode(decision.kind) || awaitingAnswer(decision, now)) && (
+          <p className="flex items-start gap-2 text-sm text-pretty text-muted">
+            <svg aria-hidden viewBox="0 0 24 24" className="mt-0.5 size-4 shrink-0 text-subtle" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="11" width="14" height="9" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            {locked}
+          </p>
         )}
         {formOpen && answering && (
           <AnswerForm

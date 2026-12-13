@@ -29,6 +29,11 @@ describe('sendAnswer', () => {
     ])
   })
 
+  test('#71: the host turned this off (TI403) is "off"', async () => {
+    const { client } = fakeClient({ answer: { code: 'TI403', message: 'the host turned off answering permission prompts from the live page' } })
+    expect(await sendAnswer(client, { ...base, name: null, answer: 'approve' })).toEqual({ ok: false, reason: 'off' })
+  })
+
   test('a known name: answers straight away, with the note trimmed or left out', async () => {
     const { client, calls } = fakeClient()
     expect(await sendAnswer(client, { ...base, name: null, note: '  Keep it simple  ' })).toEqual({ ok: true })

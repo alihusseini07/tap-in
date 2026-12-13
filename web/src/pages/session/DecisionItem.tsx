@@ -4,6 +4,7 @@ import { Dot } from '../brief/Digest.tsx'
 import ClosedApproval from './ClosedApproval.tsx'
 import { Summary } from './parts.tsx'
 import { useOtherQuestions } from './questionCall.ts'
+import { useHostOnly } from './viewerCan.ts'
 import { useNow } from './useNow.ts'
 
 /**
@@ -24,7 +25,8 @@ export default function DecisionItem({
   onOpen?: () => void
 }) {
   const now = useNow(30_000) // so a deadline turns into "has passed" on its own
-  const status = decisionStatus(decision, now, useOtherQuestions(decision))
+  const hostOnly = useHostOnly(decision)
+  const status = decisionStatus(decision, now, useOtherQuestions(decision), hostOnly)
   const open = awaitingAnswer(decision, now)
   const header = parseBrief(decision.brief).header
   const named = kindName(decision.kind)?.waiting
@@ -47,7 +49,7 @@ export default function DecisionItem({
     >
       <span className="flex items-baseline justify-between gap-3">
         <span className="text-xs text-subtle">{label}</span>
-        <span className={`shrink-0 text-xs font-medium ${open ? 'text-brand-text' : 'text-muted'}`}>{open ? 'Answer ›' : 'View ›'}</span>
+        <span className={`shrink-0 text-xs font-medium ${open ? 'text-brand-text' : 'text-muted'}`}>{open && !hostOnly ? 'Answer ›' : 'View ›'}</span>
       </span>
       <span className="mt-1 block font-medium break-words">
         <Summary text={decision.question} />

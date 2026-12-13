@@ -48,6 +48,11 @@ describe('sendSteer', () => {
     expect(calls).toEqual([{ fn: 'send_steer', args: { p_session_id: SESSION_ID, p_body: '', p_skill: 'pre-pr-audit' } }])
   })
 
+  test('#71: notes turned off by the host (TI403) is "off"', async () => {
+    const { client } = fakeClient({ steer: { code: 'TI403', message: 'the host turned off notes to Claude from the live page' } })
+    expect(await sendSteer(client, { ...base, body: 'Fake note' })).toEqual({ ok: false, reason: 'off' })
+  })
+
   test('#78: a skill the session no longer lists (22023) is "not-a-skill"', async () => {
     const { client } = fakeClient({ steer: { code: '22023', message: "not one of the project's skills" } })
     expect(await sendSteer(client, { ...base, skill: 'gone' })).toEqual({ ok: false, reason: 'not-a-skill' })
