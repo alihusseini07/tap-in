@@ -1,12 +1,10 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { DashSession, LastStep, NeedsItem } from '../../lib/dashboard.ts'
+import type { DashSession, NeedsItem } from '../../lib/dashboard.ts'
 import type { Database } from '../../lib/database.types.ts'
 import type { Watcher } from '../../lib/presence.ts'
-import { pastTense, stepIcon } from '../../lib/steps.ts'
-import { summaryLine, useTeammates, watchingByUser } from '../../lib/teammates.ts'
-import type { Step } from '../../lib/timeline.ts'
+import { useTeammates, watchingByUser } from '../../lib/teammates.ts'
 import { timeAgo } from '../../lib/time.ts'
 import { useDashboard } from '../../lib/useDashboard.ts'
 import { Initials } from '../session/Avatar.tsx'
@@ -25,12 +23,11 @@ const empty = `${card} border-dashed p-5 text-pretty text-muted`
 const SHOWN = 3
 
 /**
- * The signed-in dashboard (#60), across the page's whole width (Ali, Dec 12):
- * a summary line, then three columns on wide screens: team invites and what
- * needs you, your live sessions (with what Claude is doing and who's
- * watching), and your teammates. Two columns on laptops (teammates under
- * Needs you), one on phones (Needs you, sessions, teammates). The lists are
- * kept live by useDashboard.
+ * The signed-in dashboard (#60; Ali, Dec 12): three stat tiles, then two
+ * columns from 1024 px, split by a rule: a rail with team invites, what needs
+ * you and your teammates, and your live sessions in the rest. One column on
+ * phones (Needs you, sessions, teammates). The lists are kept live by
+ * useDashboard.
  */
 export default function Dashboard({ client }: { client: SupabaseClient<Database> }) {
   const [state, reload] = useDashboard(client)
@@ -65,21 +62,28 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
 
   const { needs, sessions, watchers } = state
   const watching = watchingByUser(sessions, watchers)
+  const needsBySession = new Map<string, number>()
+  for (const item of needs) needsBySession.set(item.sessionId, (needsBySession.get(item.sessionId) ?? 0) + 1)
   return (
     <div className="space-y-8">
-      <p className="text-pretty text-muted">{summaryLine(needs.length, sessions.length, watching.size)}</p>
       {/* Read out when something new needs you, without moving focus. */}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
 
-      <div className="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)_minmax(0,19rem)]">
-        {/* One box on laptops (Needs you over Teammates); on phones and wide
-            screens its parts take their own places in the grid. */}
-        <div className="max-lg:contents lg:max-xl:space-y-10 xl:contents">
-          <div className="space-y-10 xl:col-start-1 xl:row-start-1">
+      <ul aria-label="At a glance" className="grid grid-cols-3 gap-3 sm:gap-4">
+        <StatTile href="#needs-heading" label={needs.length === 1 ? 'Needs you' : 'Need you'} value={needs.length} tone="attention" icon="ask" />
+        <StatTile href="#sessions-heading" label={sessions.length === 1 ? 'Live session' : 'Live sessions'} value={sessions.length} tone="success" />
+        <StatTile href="#sessions-heading" label="Watching now" value={watching.size} tone="brand" icon="users" />
+      </ul>
+
+      <div className="grid grid-cols-1 gap-y-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+        {/* The rail: a rule to its right on desktop (Ali, Dec 12). On phones
+            its parts take their own places, so sessions come before teammates. */}
+        <div className="max-lg:contents lg:space-y-10 lg:border-r lg:border-border lg:pr-8">
+          <div className="space-y-10">
             <Invitations client={client} />
-            <section aria-labelledby="needs-heading" className="space-y-3">
+            <section aria-labelledby="needs-heading" className="scroll-mt-24 space-y-3">
               <SectionHeading id="needs-heading" title="Needs you" count={needs.length} />
               {needs.length === 0 ? (
                 <p className={empty}>
@@ -95,10 +99,10 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
               )}
             </section>
           </div>
-          <Teammates state={team} watching={watching} className="max-lg:order-last xl:col-start-3 xl:row-start-1" />
+          <Teammates state={team} watching={watching} className="scroll-mt-24 max-lg:order-last" />
         </div>
 
-        <section aria-labelledby="sessions-heading" className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
+        <section aria-labelledby="sessions-heading" className="min-w-0 scroll-mt-24 space-y-3 lg:pl-8">
           <SectionHeading id="sessions-heading" title="Live sessions" count={sessions.length} />
           {sessions.length === 0 ? (
             <div className={empty}>
@@ -119,13 +123,60 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
             // As many columns as fit (one on phones: an implicit column would grow to its content).
             <ul className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
               {sessions.map((session) => (
-                <SessionCard key={session.id} session={session} watching={watchers[session.id] ?? []} now={now} />
+                <SessionCard
+                  key={session.id}
+                  session={session}
+                  watching={watchers[session.id] ?? []}
+                  needsYou={needsBySession.get(session.id) ?? 0}
+                  now={now}
+                />
               ))}
             </ul>
           )}
         </section>
       </div>
     </div>
+  )
+}
+
+const TONES = {
+  attention: 'bg-attention-soft text-attention-text',
+  success: 'bg-success-soft text-success-text',
+  brand: 'bg-brand-soft text-brand-text',
+} as const
+
+/**
+ * A count at a glance: a label, the number, and an icon in its tone (status
+ * is never colour alone). It jumps to its section.
+ */
+function StatTile({
+  href,
+  label,
+  value,
+  tone,
+  icon,
+}: {
+  href: string
+  label: string
+  value: number
+  tone: keyof typeof TONES
+  icon?: 'ask' | 'users'
+}) {
+  return (
+    <li className="min-w-0">
+      <a
+        href={href}
+        className={`${card} flex h-full flex-col gap-2 p-3 transition-colors duration-150 hover:border-brand-border hover:bg-brand-soft/30 sm:flex-row sm:items-center sm:gap-3 sm:p-4`}
+      >
+        <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-full ${TONES[tone]}`}>
+          {icon ? <Icon name={icon} className="size-4" /> : <span className="size-2 rounded-full bg-success" />}
+        </span>
+        <span className="min-w-0">
+          <span className="block text-2xl/7 font-semibold tabular-nums">{value}</span>
+          <span className="block text-sm/5 text-balance text-muted">{label}</span>
+        </span>
+      </a>
+    </li>
   )
 }
 
@@ -176,7 +227,18 @@ function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
 }
 
 /** One live session: project, host, last active, who's watching, and Watch. */
-function SessionCard({ session, watching, now }: { session: DashSession; watching: Watcher[]; now: number }) {
+function SessionCard({
+  session,
+  watching,
+  needsYou,
+  now,
+}: {
+  session: DashSession
+  watching: Watcher[]
+  /** How many of your Needs you briefs are in it. */
+  needsYou: number
+  now: number
+}) {
   const host = session.isHost ? 'You are hosting' : session.hostName ? `Hosted by ${session.hostName}` : 'Hosted by a teammate'
   const sent = !session.joined && session.senderName
   return (
@@ -196,14 +258,31 @@ function SessionCard({ session, watching, now }: { session: DashSession; watchin
         </span>
         <span className="min-w-0">
           <span className="block truncate font-mono font-semibold">{session.project ?? 'A shared session'}</span>
-          <span className="mt-0.5 block text-sm break-words text-muted">{host}</span>
-          {sent && (
-            <span className="mt-1 block text-sm break-words text-brand-text">
-              Sent to {session.teamName ? `${session.teamName}` : 'you'} by {session.senderName}
+          <span className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
+            <Initials name={session.isHost ? 'You' : (session.hostName ?? '?')} small />
+            <span className="min-w-0">
+              <span className="block truncate">{host}</span>
+              <span className="block text-xs text-subtle tabular-nums">Started {timeAgo(session.startedAt, now)}</span>
             </span>
-          )}
+          </span>
         </span>
-        {session.lastStep && <NowLine step={session.lastStep} />}
+        {(needsYou > 0 || sent) && (
+          <span className="flex flex-wrap gap-1.5">
+            {needsYou > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-attention-border bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention-text">
+                <Icon name="ask" className="size-3.5" />
+                {needsYou} needs you
+              </span>
+            )}
+            {sent && (
+              <span className="inline-flex max-w-full items-center rounded-full border border-brand-border px-2 py-0.5 text-xs text-brand-text">
+                <span className="truncate">
+                  Sent to {session.teamName ?? 'you'} by {session.senderName}
+                </span>
+              </span>
+            )}
+          </span>
+        )}
         <span className="mt-auto flex items-center justify-between gap-3 text-sm">
           <WatchingNow watching={watching} joined={session.joined} />
           <span className="inline-flex shrink-0 items-center gap-1 font-medium text-brand-text">
@@ -213,31 +292,6 @@ function SessionCard({ session, watching, now }: { session: DashSession; watchin
         </span>
       </Link>
     </li>
-  )
-}
-
-/**
- * What Claude is doing now, as the live page words it (#50): the latest tool
- * step, "Running `npm test`" while it runs, "Ran `npm test` · 12 passed" once
- * done.
- */
-function NowLine({ step }: { step: LastStep }) {
-  const running = step.status === 'running'
-  const words = running || step.status === null ? step.summary : pastTense(step.summary)
-  return (
-    <span className="flex min-w-0 items-start gap-2 border-t border-border pt-3 text-sm">
-      <span className="relative mt-0.5 shrink-0 text-muted">
-        <Icon name={stepIcon({ tool_name: step.tool } as Step)} className="size-4" />
-        {running && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-attention" />}
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="sr-only">{running ? 'Claude is now: ' : 'Claude last: '}</span>
-        <span className={`line-clamp-2 break-words ${running ? 'text-foreground' : 'text-muted'}`}>
-          <Summary text={words} />
-          {step.detail && !running && <span className="text-subtle"> · {step.detail}</span>}
-        </span>
-      </span>
-    </span>
   )
 }
 

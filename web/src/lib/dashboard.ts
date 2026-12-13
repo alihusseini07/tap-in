@@ -13,8 +13,7 @@
 //   3. reload (debounced) on a hint, a change to a session or decision, and
 //      on each listed session's `session:<id>` topic, where #13's trigger
 //      pushes `ended` (a stop reaches no table subscriber);
-//   4. a step only moves its session's "last active" and, for one of Claude's
-//      own tool steps, what it's doing now, without a reload;
+//   4. a new step only moves its session's "last active", without a reload;
 //   5. after each load, join the presence channel of each live session it
 //      joined (up to 20), listening only: it never tracks, so it never shows
 //      as watching.
@@ -41,16 +40,6 @@ export interface DashSession {
   teamName: string | null
   startedAt: string
   lastActiveAt: string
-  /** What Claude is doing now: its latest tool step, in a session this account joined. */
-  lastStep: LastStep | null
-}
-
-export interface LastStep {
-  id: number
-  tool: string | null
-  summary: string
-  detail: string | null
-  status: 'running' | 'done' | 'failed' | null
 }
 
 export interface NeedsItem {
@@ -72,14 +61,6 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const text = (v: unknown) => (typeof v === 'string' && v.trim() ? v : null)
 const time = (v: unknown) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) ? v : null)
-const status = (v: unknown) => (v === 'running' || v === 'done' || v === 'failed' ? v : null)
-
-/** A step's fields (from my_sessions' `last_step_*`, or a Realtime row), read safely. */
-export function lastStepFrom(id: unknown, tool: unknown, summary: unknown, detail: unknown, state: unknown): LastStep | null {
-  if (typeof id !== 'number' || !Number.isSafeInteger(id) || typeof summary !== 'string' || !summary.trim()) return null
-  return { id, tool: text(tool), summary, detail: text(detail), status: status(state) }
-}
-
 const linkPath = (kind: unknown, token: unknown) =>
   (kind === 'session' || kind === 'decision') && typeof token === 'string' && TOKEN.test(token)
     ? `/${kind === 'session' ? 's' : 'd'}/${token}`
@@ -106,7 +87,6 @@ export function sessionsFrom(rows: unknown): DashSession[] {
       teamName: text(row.team_name),
       startedAt,
       lastActiveAt,
-      lastStep: lastStepFrom(row.last_step_id, row.last_step_tool, row.last_step_summary, row.last_step_detail, row.last_step_status),
     })
   }
   return sessions
@@ -201,15 +181,11 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
         set({ status: error.code === '28000' ? 'signed-out' : state.status === 'ready' ? 'ready' : 'failed' })
         return
       }
-      // "Last active" and the latest step only move forward: keep a step
-      // heard during the load.
-      const held = new Map(state.sessions.map((s) => [s.id, s]))
+      // "Last active" only moves forward: keep a step heard during the load.
+      const held = new Map(state.sessions.map((s) => [s.id, s.lastActiveAt]))
       const loaded = sessionsFrom(sessions.data).map((s) => {
         const before = held.get(s.id)
-        if (!before) return s
-        const lastActiveAt = before.lastActiveAt > s.lastActiveAt ? before.lastActiveAt : s.lastActiveAt
-        const lastStep = before.lastStep && (!s.lastStep || before.lastStep.id > s.lastStep.id) ? before.lastStep : s.lastStep
-        return { ...s, lastActiveAt, lastStep }
+        return before && before > s.lastActiveAt ? { ...s, lastActiveAt: before } : s
       })
       set({ status: 'ready', sessions: loaded, needs: needsFrom(needs.data) })
       syncTopics()
@@ -275,19 +251,13 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
   }
 
   const onStep = (row: Record<string, unknown>) => {
-    const at = [time(row.finished_at), time(row.started_at)].filter((t) => t !== null).sort().pop()
+    const at = time(row.started_at)
     if (!at || typeof row.session_id !== 'string') return
     const index = state.sessions.findIndex((s) => s.id === row.session_id)
     if (index < 0) return reloadSoon() // a session this page doesn't list yet
-    const session = state.sessions[index]
-    let next = session
-    if (at > session.lastActiveAt) next = { ...next, lastActiveAt: at }
-    // Claude's own tool steps (not a subagent's): a newer one, or the same one finishing.
-    const step = row.kind === 'tool' && row.agent_id == null ? lastStepFrom(row.id, row.tool_name, row.summary, row.detail, row.status) : null
-    if (step && (!session.lastStep || step.id >= session.lastStep.id)) next = { ...next, lastStep: step }
-    if (next === session) return
+    if (state.sessions[index].lastActiveAt >= at) return
     const sessions = [...state.sessions]
-    sessions[index] = next
+    sessions[index] = { ...sessions[index], lastActiveAt: at }
     set({ sessions })
   }
 
@@ -312,9 +282,9 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
           reloadSoon()
         })
       }
-      live.on('postgres_changes', { event: '*', schema: 'public', table: 'steps' }, (payload) => {
-        if (payload.eventType !== 'DELETE') onStep(payload.new as Record<string, unknown>)
-      })
+      live.on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'steps' }, (payload) =>
+        onStep(payload.new as Record<string, unknown>),
+      )
       // Loaded now too, so the lists show even if Realtime is slow to join.
       void load()
       live.subscribe((status) => {

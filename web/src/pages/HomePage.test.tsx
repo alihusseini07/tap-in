@@ -90,7 +90,12 @@ test('signed in, / is the dashboard: teams, the account, what needs you and live
   expect(screen.getByRole('heading', { level: 2, name: 'Live sessions' })).toBeTruthy()
   expect(screen.getByText(/Nothing needs you right now/)).toBeTruthy()
   expect(screen.getByText(/No live sessions\. Share yours/)).toBeTruthy()
-  expect(screen.getByText('Nothing needs you · no live sessions')).toBeTruthy()
+  const glance = screen.getByRole('list', { name: 'At a glance' })
+  expect([...glance.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['0Need you', '#needs-heading'],
+    ['0Live sessions', '#sessions-heading'],
+    ['0Watching now', '#sessions-heading'],
+  ])
 })
 
 test('signed in, each brief opens on its decision and each session opens its link', async () => {

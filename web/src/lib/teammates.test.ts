@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import type { DashSession } from './dashboard.ts'
-import { summaryLine, teammatesFrom, watchingByUser } from './teammates.ts'
+import { teammatesFrom, watchingByUser } from './teammates.ts'
 import type { Member, Team } from './teams.ts'
 
 // All data is fake.
@@ -21,9 +21,16 @@ test('teammates: each person once across teams, never you, by name', () => {
     team('t2', 'Web (fake)', [member('u1', 'Ali (fake)', { role: 'Lead dev' }), member('u3', null)]),
   ]
   expect(teammatesFrom(teams)).toEqual([
-    { userId: 'u3', name: 'A teammate', role: null, teams: ['Web (fake)'] },
-    { userId: 'u1', name: 'Ali (fake)', role: 'Lead dev', teams: ['Design (fake)', 'Web (fake)'] },
-    { userId: 'u2', name: 'Sam (fake)', role: null, teams: ['Design (fake)'] },
+    { userId: 'u3', name: 'A teammate', teams: [{ id: 't2', name: 'Web (fake)', role: null }] },
+    {
+      userId: 'u1',
+      name: 'Ali (fake)',
+      teams: [
+        { id: 't1', name: 'Design (fake)', role: null },
+        { id: 't2', name: 'Web (fake)', role: 'Lead dev' },
+      ],
+    },
+    { userId: 'u2', name: 'Sam (fake)', teams: [{ id: 't1', name: 'Design (fake)', role: null }] },
   ])
 })
 
@@ -39,10 +46,4 @@ test('who is watching which listed session', () => {
   })
   expect([...map.keys()].sort()).toEqual(['u1', 'u2'])
   expect(map.get('u1')?.map((s) => s.id)).toEqual(['s1', 's2'])
-})
-
-test('the summary line', () => {
-  expect(summaryLine(0, 0, 0)).toBe('Nothing needs you · no live sessions')
-  expect(summaryLine(1, 1, 1)).toBe('1 decision needs you · 1 live session · 1 person watching')
-  expect(summaryLine(2, 4, 3)).toBe('2 decisions need you · 4 live sessions · 3 people watching')
 })

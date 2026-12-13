@@ -647,7 +647,7 @@ isOneToOne: false
                            },
 "my_sessions":
 { Args: Record<PropertyKey, never>; Returns: {
-              "host_name": string,"is_host": boolean,"joined": boolean,"last_active_at": string,"last_step_detail": string,"last_step_id": number,"last_step_status": string,"last_step_summary": string,"last_step_tool": string,"link_kind": string,"project": string,"sender_name": string,"session_id": string,"started_at": string,"team_name": string,"token": string
+              "host_name": string,"is_host": boolean,"joined": boolean,"last_active_at": string,"link_kind": string,"project": string,"sender_name": string,"session_id": string,"started_at": string,"team_name": string,"token": string
             }[]
                            },
 "my_teams":

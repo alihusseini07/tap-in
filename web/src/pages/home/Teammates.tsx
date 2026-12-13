@@ -20,7 +20,6 @@ export default function Teammates({
   if (state.status === 'loading') return null
   const teammates = state.status === 'ready' ? state.teammates : []
   const ordered = [...teammates].sort((a, b) => Number(watching.has(b.userId)) - Number(watching.has(a.userId)))
-  const here = teammates.filter((t) => watching.has(t.userId)).length
 
   return (
     <section aria-labelledby="teammates-heading" className={`space-y-3 ${className}`}>
@@ -45,8 +44,7 @@ export default function Teammates({
         </p>
       ) : (
         <>
-          <p className="text-sm text-muted">{here === 0 ? 'Nobody is watching right now.' : `${here} watching now.`}</p>
-          <ul className="space-y-1">
+          <ul className="divide-y divide-border">
             {ordered.map((teammate) => (
               <TeammateRow key={teammate.userId} teammate={teammate} sessions={watching.get(teammate.userId) ?? []} />
             ))}
@@ -57,10 +55,14 @@ export default function Teammates({
   )
 }
 
+/** How many team pills a row shows before "+N". */
+const PILLS = 2
+
 function TeammateRow({ teammate, sessions }: { teammate: Teammate; sessions: DashSession[] }) {
-  const about = [teammate.role, teammate.teams.join(', ')].filter(Boolean).join(' · ')
+  const shown = teammate.teams.slice(0, PILLS)
+  const rest = teammate.teams.slice(PILLS)
   return (
-    <li className="flex items-start gap-3 py-2">
+    <li className="flex items-start gap-3 py-2.5">
       <span className="relative shrink-0">
         <Initials name={teammate.name} className={sessions.length ? 'border border-brand/70' : ''} />
         {sessions.length > 0 && (
@@ -71,9 +73,8 @@ function TeammateRow({ teammate, sessions }: { teammate: Teammate; sessions: Das
         <span className="block truncate font-medium" title={teammate.name}>
           {teammate.name}
         </span>
-        {about && <span className="block truncate text-sm text-muted">{about}</span>}
         {sessions.length > 0 && (
-          <span className="mt-0.5 block text-sm break-words text-success-text">
+          <span className="block text-sm break-words text-success-text">
             Watching{' '}
             {sessions.map((session, i) => (
               <span key={session.id}>
@@ -85,6 +86,32 @@ function TeammateRow({ teammate, sessions }: { teammate: Teammate; sessions: Das
             ))}
           </span>
         )}
+        {/* A pill per team you share, with their role on it (Ali, Dec 12). */}
+        <span className="mt-1.5 flex flex-wrap gap-1.5">
+          {shown.map((team) => (
+            <Link
+              key={team.id}
+              to={`/teams?team=${team.id}`}
+              className="inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs text-muted transition-colors duration-150 hover:border-brand-border hover:text-foreground"
+            >
+              <span className="truncate font-medium text-foreground">{team.name}</span>
+              {team.role && (
+                <>
+                  <span aria-hidden>·</span>
+                  <span className="truncate">{team.role}</span>
+                </>
+              )}
+            </Link>
+          ))}
+          {rest.length > 0 && (
+            <span
+              title={rest.map((t) => (t.role ? `${t.name} · ${t.role}` : t.name)).join(', ')}
+              className="inline-flex items-center rounded-full bg-fill px-2 py-0.5 text-xs text-muted tabular-nums"
+            >
+              +{rest.length} <span className="sr-only">more: {rest.map((t) => t.name).join(', ')}</span>
+            </span>
+          )}
+        </span>
       </span>
     </li>
   )

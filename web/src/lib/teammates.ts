@@ -8,13 +8,11 @@ import type { Database } from './database.types.ts'
 import type { Watcher } from './presence.ts'
 import { myTeams, type Team } from './teams.ts'
 
-/** Someone on one of your teams, once, with where they're watching now. */
+/** Someone on one of your teams, once, with each team you share and their role on it. */
 export interface Teammate {
   userId: string
   name: string
-  /** Their role on the first team that gives one ("Designer"). */
-  role: string | null
-  teams: string[]
+  teams: { id: string; name: string; role: string | null }[]
 }
 
 /** Your teammates across all your teams, each once, by name (you left out). */
@@ -24,12 +22,9 @@ export function teammatesFrom(teams: Team[]): Teammate[] {
     for (const member of team.members) {
       if (member.isMe) continue
       const known = byId.get(member.userId)
-      if (known) {
-        known.teams.push(team.name)
-        known.role ??= member.role
-      } else {
-        byId.set(member.userId, { userId: member.userId, name: member.name ?? 'A teammate', role: member.role, teams: [team.name] })
-      }
+      const entry = { id: team.id, name: team.name, role: member.role }
+      if (known) known.teams.push(entry)
+      else byId.set(member.userId, { userId: member.userId, name: member.name ?? 'A teammate', teams: [entry] })
     }
   }
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name) || a.userId.localeCompare(b.userId))
@@ -68,16 +63,4 @@ export function watchingByUser(sessions: DashSession[], watchers: Record<string,
     for (const watcher of watchers[session.id] ?? []) map.set(watcher.userId, [...(map.get(watcher.userId) ?? []), session])
   }
   return map
-}
-
-
-/** "2 decisions need you · 4 live sessions · 3 people watching". */
-export function summaryLine(needs: number, sessions: number, watching: number): string {
-  const n = (count: number, one: string, many: string) => `${count} ${count === 1 ? one : many}`
-  const parts = [
-    needs === 0 ? 'Nothing needs you' : `${n(needs, 'decision needs', 'decisions need')} you`,
-    sessions === 0 ? 'no live sessions' : n(sessions, 'live session', 'live sessions'),
-  ]
-  if (watching > 0) parts.push(`${n(watching, 'person', 'people')} watching`)
-  return parts.join(' · ')
 }

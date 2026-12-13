@@ -62,18 +62,8 @@ describe('sessionsFrom', () => {
         teamName: 'Design (fake)',
         startedAt: '2026-12-12T10:00:00Z',
         lastActiveAt: '2026-12-12T10:05:00Z',
-        lastStep: null,
       },
     ])
-  })
-
-  test('reads what Claude is doing now, and drops a malformed step', () => {
-    const [s] = sessionsFrom([
-      sessionRow({ last_step_id: 7, last_step_tool: 'Bash', last_step_summary: 'Running `npm test`', last_step_detail: null, last_step_status: 'running' }),
-    ])
-    expect(s.lastStep).toEqual({ id: 7, tool: 'Bash', summary: 'Running `npm test`', detail: null, status: 'running' })
-    expect(sessionsFrom([sessionRow({ last_step_id: '7', last_step_summary: 'x' })])[0].lastStep).toBeNull()
-    expect(sessionsFrom([sessionRow({ last_step_id: 7, last_step_summary: '  ' })])[0].lastStep).toBeNull()
   })
 
   test('a /d/ link, and last active falling back to the start', () => {
@@ -328,24 +318,6 @@ describe('connectDashboard', () => {
     live.change('decisions', 'UPDATE', { id: D1 })
     await vi.advanceTimersByTimeAsync(RELOAD_DELAY_MS)
     expect(get().sessions[0].lastActiveAt).toBe('2026-12-12T10:09:00Z')
-  })
-
-  test('Claude\'s own tool steps say what it\'s doing now, and finishing updates it', async () => {
-    const fake = fakeClient()
-    const { get } = await connect(fake)
-    const live = fake.one(`dashboard:${ME}`)
-    const running = { id: 20, session_id: S1, kind: 'tool', agent_id: null, tool_name: 'Bash', summary: 'Running `npm test`', detail: null, status: 'running', started_at: '2026-12-12T10:10:00Z', finished_at: null }
-    live.change('steps', 'INSERT', running)
-    expect(get().sessions[0].lastStep).toMatchObject({ id: 20, summary: 'Running `npm test`', status: 'running' })
-    live.change('steps', 'UPDATE', { ...running, status: 'done', detail: '12 passed', finished_at: '2026-12-12T10:10:30Z' })
-    expect(get().sessions[0].lastStep).toMatchObject({ id: 20, status: 'done', detail: '12 passed' })
-    expect(get().sessions[0].lastActiveAt).toBe('2026-12-12T10:10:30Z')
-
-    // A subagent's step, a reply, or an older step don't replace it.
-    live.change('steps', 'INSERT', { ...running, id: 21, agent_id: 'agent_fake', summary: 'Reading `x.ts`' })
-    live.change('steps', 'INSERT', { id: 22, session_id: S1, kind: 'reply', summary: 'Done', started_at: '2026-12-12T10:11:00Z' })
-    live.change('steps', 'UPDATE', { ...running, id: 19, summary: 'Reading `old.ts`', status: 'done' })
-    expect(get().sessions[0].lastStep).toMatchObject({ id: 20 })
   })
 
   test('a step in a session not listed yet reloads', async () => {
