@@ -206,21 +206,19 @@ describe('the session page', () => {
     expect(screen.queryByLabelText('Your name')).toBeNull()
     expect(joinedAs.at(-1)).toBe('Noor')
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    expect(screen.getByRole('link', { name: /^Your account\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/account')
+    expect(screen.getByRole('link', { name: 'Your account' }).getAttribute('href')).toBe('/account')
   })
 
-  test('#60: signed in, the menu has no Change name, and leads to the dashboard and teams in new tabs', () => {
+  test('#60: signed in, the menu has no Change name, and leads to the dashboard, teams and account in this tab', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
     show({})
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
     expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull()
-    const links = ['Dashboard', 'Teams', 'Your account'].map((name) =>
-      screen.getByRole('link', { name: new RegExp(`^${name}\\s*\\(opens in a new tab\\)$`) }),
-    )
+    const links = ['Dashboard', 'Your teams', 'Your account'].map((name) => screen.getByRole('link', { name }))
     expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
-      ['/', '_blank'],
-      ['/teams', '_blank'],
-      ['/account', '_blank'],
+      ['/', null],
+      ['/teams', null],
+      ['/account', null],
     ])
     expect(screen.queryByRole('link', { name: /^Sign in/ })).toBeNull()
   })

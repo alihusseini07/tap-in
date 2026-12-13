@@ -15,8 +15,9 @@ import Watchers from './Watchers.tsx'
  * light or dark mode, so the bar itself stays quiet. Escape or a click outside
  * closes it. #59: it also leads to the account, or to signing in. #60 (Ali,
  * Dec 12): signed in, there's no Change name (the name is the account's, set
- * on its page), and it leads to the dashboard and teams too, each in a new tab
- * so the session stays open.
+ * on its page), and it leads to the dashboard, your teams and your account,
+ * in this tab (Ali, Dec 12). Sign in, signed out, still opens a new tab, so
+ * signing in doesn't leave the session.
  */
 export default function ViewerMenu({
   name,
@@ -119,16 +120,17 @@ export default function ViewerMenu({
                 {theme === 'dark' ? 'Light mode' : 'Dark mode'}
               </MenuButton>
             </div>
-            {/* #59, #60: each opens in a new tab, so leaving doesn't close the session. */}
             <div className="mt-1.5 border-t border-border pt-1.5">
               {signedIn ? (
                 <>
                   <MenuLink to="/">Dashboard</MenuLink>
-                  <MenuLink to="/teams">Teams</MenuLink>
+                  <MenuLink to="/teams">Your teams</MenuLink>
                   <MenuLink to="/account">Your account</MenuLink>
                 </>
               ) : (
-                <MenuLink to={signInPath(location.pathname)}>Sign in</MenuLink>
+                <MenuLink to={signInPath(location.pathname)} newTab>
+                  Sign in
+                </MenuLink>
               )}
             </div>
           </motion.div>
@@ -138,15 +140,16 @@ export default function ViewerMenu({
   )
 }
 
-/** A page of the app, in a new tab, so the session stays open here. */
-function MenuLink({ to, children }: { to: string; children: ReactNode }) {
+/** A page of the app; `newTab` keeps the session open here (#59's Sign in). */
+function MenuLink({ to, newTab = false, children }: { to: string; newTab?: boolean; children: ReactNode }) {
   return (
     <Link
       to={to}
-      target="_blank"
+      target={newTab ? '_blank' : undefined}
       className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
     >
-      {children} <span className="sr-only">(opens in a new tab)</span>
+      {children}
+      {newTab && <span className="sr-only"> (opens in a new tab)</span>}
     </Link>
   )
 }
