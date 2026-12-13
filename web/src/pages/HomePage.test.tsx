@@ -94,7 +94,6 @@ test('signed in, / is the dashboard: teams, the account, what needs you and live
   expect([...glance.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['0Need you', '#needs-heading'],
     ['0Live sessions', '#sessions-heading'],
-    ['0Watching now', '#sessions-heading'],
   ])
 })
 

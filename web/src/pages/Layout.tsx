@@ -48,17 +48,20 @@ export default function Layout({
   children,
   nav = false,
   wide = false,
+  large = false,
 }: {
   title: ReactNode
   children: ReactNode
   nav?: boolean
   wide?: boolean
+  /** A bigger heading: the page's one most important line (the dashboard's greeting). */
+  large?: boolean
 }) {
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar end={nav ? <SignedInNav /> : <ThemeToggle />} />
       <main className={`mx-auto w-full flex-1 py-8 ${wide ? 'px-[clamp(1rem,5vw,8rem)]' : 'max-w-3xl px-4 sm:px-6'}`}>
-        <h1 className="text-2xl font-semibold text-balance break-words">{title}</h1>
+        <h1 className={`font-semibold text-balance break-words ${large ? 'text-2xl sm:text-3xl' : 'text-2xl'}`}>{title}</h1>
         <div className="mt-4 space-y-3 text-pretty text-foreground">{children}</div>
       </main>
     </div>

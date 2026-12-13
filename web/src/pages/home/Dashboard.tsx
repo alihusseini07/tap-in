@@ -71,10 +71,10 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
         {announcement}
       </p>
 
-      <ul aria-label="At a glance" className="grid grid-cols-3 gap-3 sm:gap-4">
+      {/* Two tiles (Ali, Dec 12: a "Watching now" count only repeated the cards' watchers). */}
+      <ul aria-label="At a glance" className="grid grid-cols-2 gap-3 sm:gap-4">
         <StatTile href="#needs-heading" label={needs.length === 1 ? 'Needs you' : 'Need you'} value={needs.length} tone="attention" icon="ask" />
         <StatTile href="#sessions-heading" label={sessions.length === 1 ? 'Live session' : 'Live sessions'} value={sessions.length} tone="success" />
-        <StatTile href="#sessions-heading" label="Watching now" value={watching.size} tone="brand" icon="users" />
       </ul>
 
       <div className="grid grid-cols-1 gap-y-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
@@ -120,8 +120,10 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
               )}
             </div>
           ) : (
-            // As many columns as fit (one on phones: an implicit column would grow to its content).
-            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+            // As many columns as fit, but never more than 3 (Ali, Dec 12): each
+            // column is at least 18rem and at least a third of the row. One on
+            // phones (an implicit column would grow to its content).
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(max(18rem,calc((100%-2rem)/3)),1fr))]">
               {sessions.map((session) => (
                 <SessionCard
                   key={session.id}
@@ -142,7 +144,6 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
 const TONES = {
   attention: 'bg-attention-soft text-attention-text',
   success: 'bg-success-soft text-success-text',
-  brand: 'bg-brand-soft text-brand-text',
 } as const
 
 /**
@@ -160,7 +161,7 @@ function StatTile({
   label: string
   value: number
   tone: keyof typeof TONES
-  icon?: 'ask' | 'users'
+  icon?: 'ask'
 }) {
   return (
     <li className="min-w-0">
@@ -259,7 +260,8 @@ function SessionCard({
         <span className="min-w-0">
           <span className="block truncate font-mono font-semibold">{session.project ?? 'A shared session'}</span>
           <span className="mt-1.5 flex min-w-0 items-center gap-2 text-sm text-muted">
-            <Initials name={session.isHost ? 'You' : (session.hostName ?? '?')} small />
+            {/* Your own sessions carry your account's name too, so you see your own initials. */}
+            <Initials name={session.hostName ?? (session.isHost ? 'You' : '?')} small />
             <span className="min-w-0">
               <span className="block truncate">{host}</span>
               <span className="block text-xs text-subtle tabular-nums">Started {timeAgo(session.startedAt, now)}</span>
@@ -275,10 +277,9 @@ function SessionCard({
               </span>
             )}
             {sent && (
-              <span className="inline-flex max-w-full items-center rounded-full border border-brand-border px-2 py-0.5 text-xs text-brand-text">
-                <span className="truncate">
-                  Sent to {session.teamName ?? 'you'} by {session.senderName}
-                </span>
+              // Ali, Dec 12: the words plain, the team and the sender as pills.
+              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
+                Sent to {session.teamName ? <Pill>{session.teamName}</Pill> : 'you'} by <Pill>{session.senderName}</Pill>
               </span>
             )}
           </span>
@@ -292,6 +293,15 @@ function SessionCard({
         </span>
       </Link>
     </li>
+  )
+}
+
+/** A name as a small pill (a team, a person). */
+function Pill({ children }: { children: string | null }) {
+  return (
+    <span className="inline-flex max-w-full items-center rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">
+      <span className="truncate">{children}</span>
+    </span>
   )
 }
 

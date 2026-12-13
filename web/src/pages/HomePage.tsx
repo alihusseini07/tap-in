@@ -29,7 +29,7 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'signed-in') {
     return (
       // Teams and Account are in the top bar (Ali, Dec 12).
-      <Layout title={greeting(state.account.name, new Date(now))} nav wide>
+      <Layout title={greeting(state.account.name, new Date(now))} nav wide large>
         <Dashboard client={client} />
       </Layout>
     )
