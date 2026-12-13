@@ -201,7 +201,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 3: The Settings page's "Claude Code settings" section
 
-**Built (Dec 13); waiting for Ali's look before `/clean-ui review`.**
+**Done (Dec 13).**
 - `npm test` (web: 500, including `pluginSettings.test.ts`, which pins `TAP_IN_LIST` to `gate.mjs`'s `DEFAULT_GATED`; the pin caught a missing `gh repo delete`), `npm run typecheck` and `npm run lint` pass.
 - **In the browser, as Ali (fake):** light and dark, desktop and phone (390 × 844 iframes, `scrollWidth` 390).
   - A switch saves at once, with the saved line.
@@ -213,6 +213,18 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - The section shows only once the Claude Code list has loaded with at least one linked (`onCount` from the Claude Code section).
   - `Switch` moved to its own file, shared with "What viewers can do".
   - Inline code in the section stays on one line, so `/tap-in:collaborate` doesn't break mid-word.
+- **Ali's look (Dec 13):**
+  - The section moved below "What viewers can do".
+  - In the "doesn't do" draft: a line that viewers can't run your commands or skills, and the secrets line made general (no one kind of key).
+- **`/clean-ui review`, fixed (Ali picked 1–5 and 7):**
+  1. The saved or error line shows under the group that changed (it was at the section's end, off screen on phones).
+  2. Clearer intro: "These can only make Tap In stricter than the settings under `/plugin` in Claude Code, never looser."
+  3. The switch reads "Always use Tap In’s hard-to-undo list" (off read as "the list is off").
+  4. "Not saved yet" beside Save and Cancel while typed commands differ.
+  5. The commands' problem line is `aria-live="polite"`, not an alert on every keystroke.
+  7. Inline code has `translate="no"`.
+- **Not fixed:** 6, a placeholder ending with "…" (the house style's "e.g. Noor Khan" has none).
+- **Follow-up, outside #117:** the account page's Teams section still says teammates send to each other "by name or role", though #71 removed roles.
 
 - **Goal:** a linked host sets the four controls on the account page.
 - **Changes:**

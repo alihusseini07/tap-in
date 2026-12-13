@@ -17,9 +17,17 @@ import { inlineCode, primaryButton, quietButton, textInput } from './styles.ts'
 import Switch from './Switch.tsx'
 
 // One line each: a setting's name or a command reads as one word (they're short).
-const code = (text: string) => <code className={`${inlineCode} whitespace-nowrap`}>{text}</code>
+const code = (text: string) => (
+  <code translate="no" className={`${inlineCode} whitespace-nowrap`}>
+    {text}
+  </code>
+)
 
 type SwitchKey = 'filesOff' | 'wakeOff' | 'askEveryBrief' | 'gatedDefault'
+
+/** Where a save's line shows: under the group that changed (clean-ui review). */
+type Group = 'general' | 'commands'
+const groupOf = (what: SwitchKey | 'commands'): Group => (what === 'commands' || what === 'gatedDefault' ? 'commands' : 'general')
 
 /** The switches, worded as How to use words the settings they tighten. */
 const SWITCHES: { key: Exclude<SwitchKey, 'gatedDefault'>; label: string; hint: ReactNode }[] = [
@@ -57,8 +65,8 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
   // undefined: loading; null: the read failed.
   const [saved, setSaved] = useState<Settings | null | undefined>(undefined)
   const [saving, setSaving] = useState<SwitchKey | 'commands' | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [done, setDone] = useState(false)
+  // The last save's outcome, shown under its group: done, or why it failed.
+  const [outcome, setOutcome] = useState<{ group: Group; error: string | null } | null>(null)
   const [attempt, setAttempt] = useState(0)
   // What's typed in "Also ask before"; null until you type, so it follows the saved list.
   const [draft, setDraft] = useState<string | null>(null)
@@ -79,22 +87,23 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
     const before = saved
     setSaved(next)
     setSaving(what)
-    setError(null)
-    setDone(false)
+    setOutcome(null)
     const result = await setPluginSettings(client, next)
     setSaving(null)
     if (result.ok) {
-      setDone(true)
+      setOutcome({ group: groupOf(what), error: null })
       return true
     }
     setSaved(before)
-    setError(
-      result.reason === 'signed-out'
-        ? 'You were signed out. Sign in again to change these settings.'
-        : result.reason === 'invalid'
-          ? 'Those commands weren’t accepted. Use commas between them, each at most 80 characters.'
-          : 'Couldn’t save that. Check your connection and try again.',
-    )
+    setOutcome({
+      group: groupOf(what),
+      error:
+        result.reason === 'signed-out'
+          ? 'You were signed out. Sign in again to change these settings.'
+          : result.reason === 'invalid'
+            ? 'Those commands weren’t accepted. Use commas between them, each at most 80 characters.'
+            : 'Couldn’t save that. Check your connection and try again.',
+    })
     return false
   }
 
@@ -118,8 +127,8 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
           Claude Code settings
         </h2>
         <p className="text-pretty text-muted">
-          For every Claude Code linked to your account, from the next time you start sharing. Each one can only make Tap In
-          stricter than its own settings under {code('/plugin')} in Claude Code.
+          For every Claude Code linked to your account, from the next time you start sharing. These can only make Tap In
+          stricter than the settings under {code('/plugin')} in Claude Code, never looser.
         </p>
       </div>
       {saved === undefined ? (
@@ -149,6 +158,7 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
               </li>
             ))}
           </ul>
+          <SaveStatus group="general" outcome={outcome} />
 
           <div className="space-y-2 pt-4">
             <h3 className="font-semibold text-balance">Commands that always ask you first</h3>
@@ -160,7 +170,7 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
           <ul className="divide-y divide-border">
             <li>
               <Switch
-                label="Tap In’s hard-to-undo list"
+                label="Always use Tap In’s hard-to-undo list"
                 hint={<>Asks even if {code('gated_commands')} is {code('none')} in Claude Code.</>}
                 checked={saved.gatedDefault}
                 busy={saving === 'gatedDefault'}
@@ -203,7 +213,7 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
                   Commas between commands, up to {MAX_COMMANDS}. A command asks if it contains one of these anywhere.
                 </p>
                 {problem && (
-                  <p id={`${commandsId}-problem`} role="alert" className="text-sm font-medium text-danger-text">
+                  <p id={`${commandsId}-problem`} aria-live="polite" className="text-sm font-medium text-danger-text">
                     {problem}
                   </p>
                 )}
@@ -215,26 +225,44 @@ export default function PluginSettings({ client }: { client: SupabaseClient<Data
                     <button type="button" disabled={saving !== null} className={quietButton} onClick={() => setDraft(null)}>
                       Cancel
                     </button>
+                    {saving !== 'commands' && <p className="self-center text-sm text-subtle">Not saved yet</p>}
                   </div>
                 )}
               </form>
             </li>
           </ul>
 
-          {error && (
-            <p role="alert" className="text-sm font-medium text-danger-text">
-              {error}
-            </p>
-          )}
-          <p aria-live="polite" className="text-sm text-pretty text-success-text empty:hidden">
-            {done ? (
-              <>Saved. It applies the next time you start sharing; to apply it to a session you’re sharing now, type {code('/tap-in:collaborate')} in it again.</>
-            ) : (
-              ''
-            )}
-          </p>
+          <SaveStatus group="commands" outcome={outcome} />
         </>
       )}
     </section>
+  )
+}
+
+/**
+ * A save's outcome under the group it changed (clean-ui review: at the end
+ * of the section it was off screen on phones). Always rendered, so the live
+ * region exists before its text arrives.
+ */
+function SaveStatus({ group, outcome }: { group: Group; outcome: { group: Group; error: string | null } | null }) {
+  const mine = outcome?.group === group ? outcome : null
+  return (
+    <>
+      {mine?.error && (
+        <p role="alert" className="text-sm font-medium text-danger-text">
+          {mine.error}
+        </p>
+      )}
+      <p aria-live="polite" className="text-sm text-pretty text-success-text empty:hidden">
+        {mine && !mine.error ? (
+          <>
+            Saved. It applies the next time you start sharing; to apply it to a session you’re sharing now, type{' '}
+            {code('/tap-in:collaborate')} in it again.
+          </>
+        ) : (
+          ''
+        )}
+      </p>
+    </>
   )
 }
