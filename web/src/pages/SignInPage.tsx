@@ -327,7 +327,10 @@ function EmailAndCode({
   )
 }
 
-/** A new account's name (Ali, Dec 10: its own step), prefilled with the name this browser used. */
+/**
+ * A new account's name (Ali, Dec 10: its own step). Not prefilled with the
+ * name this browser watched as (#87): on a shared computer that's someone else's.
+ */
 function NameStep({
   client,
   onDone,
@@ -337,7 +340,7 @@ function NameStep({
   onDone: () => void
   onSkip: () => void
 }) {
-  const [value, setValue] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
+  const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 

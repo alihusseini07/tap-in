@@ -87,7 +87,7 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
       Signed in as <span className="font-medium break-words text-muted">{email}</span>.{' '}
       <button
         type="button"
-        className="font-medium text-foreground underline-offset-4 hover:underline"
+        className="font-medium text-brand-text underline-offset-4 hover:underline"
         onClick={() => {
           void signOut(client).then(() => navigate(signInPath(`/connect/${token}`), { replace: true }))
         }}
@@ -155,7 +155,11 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
               FAILURES[view.reason]
             )}
           </p>
-          {!gone && (
+          {gone ? (
+            <Link to="/settings" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+              Go to Settings
+            </Link>
+          ) : (
             <button type="button" className={fullWidth(secondaryButton)} onClick={() => setLoads((n) => n + 1)}>
               Try again
             </button>

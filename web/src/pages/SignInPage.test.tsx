@@ -111,8 +111,10 @@ test('the email, then a pasted code signs in by itself; a new account names itse
   )
   fake.listeners.forEach((listener) => listener('SIGNED_IN', { user: fake.user }))
 
+  // Not prefilled with the name this browser watched as (#87): it may be someone else's.
   const name = await screen.findByLabelText('Full name')
-  expect((name as HTMLInputElement).value).toBe('Noor')
+  expect((name as HTMLInputElement).value).toBe('')
+  fireEvent.change(name, { target: { value: 'Noor Khan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(await screen.findByText('Approve page')).toBeTruthy()
 })
