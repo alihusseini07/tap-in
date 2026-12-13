@@ -215,6 +215,23 @@ test("knownValues: .env files in the project folder and secret-named env vars", 
   }
 });
 
+test("#118: knownValues never hides the working folder (PWD, OLDPWD), but keeps PWD-named secrets", () => {
+  const folder = "/tmp/tap-in-test/fake-user/demo-app";
+  const dbPwd = "fake-db-pwd-" + mixed(16);
+  const mysqlPwd = "fake-mysql-pwd-" + mixed(16);
+  const values = knownValues(null, { PWD: folder, OLDPWD: `${folder}/src`, DB_PWD: dbPwd, MYSQL_PWD: mysqlPwd });
+  assert.deepEqual(values, [mysqlPwd, dbPwd].sort((a, b) => b.length - a.length));
+  assert.equal(redact(`rm -rf ${folder}/tmp`, values), `rm -rf ${folder}/tmp`, "the project's path stays readable");
+  assert.equal(redact(`mysql -u app ${mysqlPwd}`, values), `mysql -u app ${REDACTED}`);
+});
+
+test("#118: the text rules still hide pwd-named values, PWD=… included", () => {
+  const v = mixed(16);
+  for (const text of [`DB_PWD=${v}`, `PWD=${v}`, `--pwd ${v}`, `"pwd": "${v}"`]) {
+    assert.ok(!redact(text).includes(v), text);
+  }
+});
+
 test("knownValues: no folder, a missing folder or an unreadable file still works", () => {
   assert.deepEqual(knownValues(null, {}), []);
   assert.deepEqual(knownValues("/tmp/tap-in-test/does-not-exist", {}), []);

@@ -191,6 +191,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - When the host answers in the terminal, only picks that are the options' labels are sent, never text the host typed.
   - **Every value taken from the event is redacted first** (`plugin/scripts/redact.mjs`, #6): known key shapes, private keys, `Bearer` and `Authorization`, URL credentials, secret-named assignments, and the values in the project's `.env` files and in secret-named environment variables become `[REDACTED]`.
     - The host's home folder becomes `~`.
+    - The working folder isn't a secret (#118): `PWD` and `OLDPWD` are never hidden as secret-named environment variables (`FOLDER_VARIABLES`), though `pwd` makes other names secret (`DB_PWD`).
     - Redact the raw text, then cut it.
     - If redaction throws, the step goes without any event values (fail closed).
   - Path fields are relative to the project, or the file name only. Never file bodies outside a file change (#100, above): Read's file text, a failed Write's or Edit's error, or a Write or Edit of a file on the never-sent list. Never other tools' input or output, `<task-notification>` text, Claude's text between actions, or the transcript.

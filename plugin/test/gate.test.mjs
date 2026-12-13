@@ -574,6 +574,21 @@ test("the command is redacted before it's sent", async () => {
   assert.match(sent, /\[REDACTED\]/);
 });
 
+test("#118: a command's absolute project path is sent, not hidden as the working folder", async () => {
+  freshHome();
+  seedShare();
+  const command = `rm -rf ${CWD}/tmp`;
+  const e = bash(command);
+  const env = { PWD: CWD, OLDPWD: `${CWD}/src` };
+  await runHook("PreToolUse", e.pre, { env });
+  polls = [answered("approve", "Noor")];
+  await runHook("PermissionRequest", e.prompt, { env });
+  const [gate] = gateRequests();
+  assert.equal(gate.question, `Run \`${command}\`?`);
+  assert.deepEqual(gate.brief.evidence, [{ title: "Command", body: command }]);
+  assert.ok(!JSON.stringify(gate).includes("[REDACTED]"));
+});
+
 test("an Edit's prompt sends its path, never the file's text", async () => {
   freshHome();
   seedShare();
