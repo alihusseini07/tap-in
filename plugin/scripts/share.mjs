@@ -278,7 +278,7 @@ export const KEEP_CONTEXT =
   "While this session is shared through Tap In, viewers see the context you keep with set_context (the task's goal, the decisions made so far and the constraints) beside your questions to the host and your briefs. Just before you call AskUserQuestion or ask_teammate, call set_context first if any of those changed since you last set it. Don't call it at other times. Never include secrets.";
 
 /** #107: both instructions, as Claude gets them: once per share, and again after a compaction. */
-export const INSTRUCTIONS = () => `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`;
+export const INSTRUCTIONS = `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`;
 
 /** #100: what sharing sends, for the host's messages; file changes unless `share_files` is off. */
 export function sharedWhat() {

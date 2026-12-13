@@ -332,28 +332,16 @@ export default {
     };
 
     /**
-     * #10, #14, #78: lease the session's pending answers (claim_answers) and
-     * viewers' steers (claim_steers) under one claim id. The claim to send,
-     * null when there's nothing, or a server error.
+     * #10, #14, #78: a lease of the session's pending answers and viewers'
+     * steers under one claim id, as the database returns it (claim_delivery,
+     * or record_and_claim with the step): the claim to send, or null when
+     * nothing was claimed. #107: "one claim for both" lives in SQL only.
      */
-    const claimDelivery = async (where: string) => {
-      const claimed = await db.rpc("claim_answers", { p_claude_session_id: sessionId });
-      if (claimed.error) return serverError(`${where}:claim`, claimed.error);
-      const rows = claimed.data ?? [];
-      // One claim for both, so the hook sends one ack: the answers' id, or a new one.
-      const claimId: string = rows[0]?.claim_id ?? crypto.randomUUID();
-      const steered = await db.rpc("claim_steers", { p_claude_session_id: sessionId, p_claim_id: claimId });
-      // Answers already leased still go out; the steers come at a later hook.
-      if (steered.error) console.error(JSON.stringify({ where: `${where}:claim_steers`, code: steered.error.code ?? "unknown" }));
-      const steers = steered.error ? [] : (steered.data ?? []);
-      if (rows.length === 0 && steers.length === 0) return null;
-      console.log(JSON.stringify({ action: "claim", from: where, claim: claimId, answers: rows.length, steers: steers.length }));
-      // claim_answers' columns are what goes out; the claim id once, not per answer.
-      return {
-        claim_id: claimId,
-        answers: rows.map(({ claim_id: _, ...answer }: Record<string, unknown>) => answer),
-        steers,
-      };
+    type Lease = { live?: boolean; step?: number | null; claim_id?: string; answers?: unknown[]; steers?: unknown[] };
+    const claimOf = (where: string, lease: Lease) => {
+      if (!lease.claim_id) return null;
+      console.log(JSON.stringify({ action: "claim", from: where, claim: lease.claim_id, answers: lease.answers?.length ?? 0, steers: lease.steers?.length ?? 0 }));
+      return { claim_id: lease.claim_id, answers: lease.answers ?? [], steers: lease.steers ?? [] };
     };
 
     switch (body.action) {
@@ -428,12 +416,10 @@ export default {
           const { data, error } = await db.rpc("record_and_claim", step);
           if (error?.code === "22023") return badRequest();
           if (error) return serverError("event", error);
-          const r = (data ?? {}) as { live?: boolean; step?: number | null; claim_id?: string; answers?: unknown[]; steers?: unknown[] };
-          console.log(JSON.stringify({ action: "event", event, step: r.step ?? null }));
-          if (r.live === false) return Response.json({ live: false });
-          if (!r.claim_id) return Response.json({});
-          console.log(JSON.stringify({ action: "claim", from: "event", claim: r.claim_id, answers: r.answers?.length ?? 0, steers: r.steers?.length ?? 0 }));
-          return Response.json({ claim_id: r.claim_id, answers: r.answers ?? [], steers: r.steers ?? [] });
+          const lease = (data ?? {}) as Lease;
+          console.log(JSON.stringify({ action: "event", event, step: lease.step ?? null }));
+          if (lease.live === false) return Response.json({ live: false });
+          return Response.json(claimOf("event", lease) ?? {});
         }
 
         const { data, error } = await db.rpc("record_step", step);
@@ -486,8 +472,11 @@ export default {
         if (stopped) return stopped;
         const until = Date.now() + waitS * 1000;
         for (;;) {
-          const claim = await claimDelivery("listen");
-          if (claim) return claim instanceof Response ? claim : Response.json(claim);
+          // #107: one database call per look (claim_delivery), not two.
+          const { data, error } = await db.rpc("claim_delivery", { p_claude_session_id: sessionId });
+          if (error) return serverError("listen:claim", error);
+          const claim = claimOf("listen", (data ?? {}) as Lease);
+          if (claim) return Response.json(claim);
           const left = until - Date.now();
           if (left <= 0) return Response.json({});
           await new Promise((resolve) => setTimeout(resolve, Math.min(LISTEN_STEP_MS, left)));

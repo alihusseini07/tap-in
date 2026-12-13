@@ -16,7 +16,7 @@
 // The requests go to the child on its stdin, never on its command line,
 // where `ps` would show the session id to other users. The hook waits only
 // until the child has them (a local pipe), then exits. The child posts them in
-// order, each with its own timeout, then exits. Both fail open.
+// order, each with its own timeout, then exits (`sendAll`). Both fail open.
 // Nothing here runs on import.
 
 import { spawn } from "node:child_process";
@@ -40,8 +40,8 @@ export const SENDER_SPAWN = {
 };
 /** Longest the hook waits for the child to take its requests (ms). A file change can be over 1 MB. */
 const HAND_OFF_MS = 2000;
-/** Longest the child waits for its stdin (ms). */
-const READ_MS = 5000;
+/** Longest the child waits for its stdin (ms): hook.mjs reads it, as for every event. */
+export const SEND_READ_MS = 5000;
 
 /**
  * For tests: TAP_IN_SEND_LOG names a file where each sender is noted when
@@ -96,28 +96,16 @@ export function sendDetached(requests, script = HOOK_SCRIPT) {
 }
 
 /**
- * The detached child: read the requests from stdin and POST them in order.
+ * The detached child: POST the requests it was handed (its stdin, as JSON),
+ * in order, skipping malformed ones.
+ * @param {string} raw
  * @returns {Promise<void>}
  */
-export async function sendFromStdin() {
-  const raw = await new Promise((resolve) => {
-    let data = "";
-    const timer = setTimeout(() => resolve(data), READ_MS);
-    process.stdin.setEncoding("utf8");
-    process.stdin.on("data", (chunk) => (data += chunk));
-    process.stdin.on("end", () => {
-      clearTimeout(timer);
-      resolve(data);
-    });
-    process.stdin.on("error", () => {
-      clearTimeout(timer);
-      resolve(data);
-    });
-  });
+export async function sendAll(raw) {
   /** @type {unknown} */
   let requests;
   try {
-    requests = JSON.parse(String(raw));
+    requests = JSON.parse(raw);
   } catch {
     requests = null;
   }

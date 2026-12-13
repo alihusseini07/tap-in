@@ -69,7 +69,6 @@
 
 import {
   ASK_TOOL,
-  KEEP_CONTEXT,
   SET_CONTEXT_TOOL,
   SET_PROMPT_TOOL,
   UUID,
@@ -77,7 +76,6 @@ import {
   deleteCall,
   endAskCommand,
   deleteShare,
-  DESCRIBE_COMMANDS,
   forWhom,
   hostMarkFor,
   httpUrl,
@@ -119,7 +117,7 @@ import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./questio
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
 import { askRecipient, collaborateRecipient, pickCalled, pickShown, takePick, teammateLabel } from "./teammates.mjs";
-import { SEND, sendDetached, sendFromStdin } from "./send.mjs";
+import { SEND, SEND_READ_MS, sendAll, sendDetached } from "./send.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -137,13 +135,11 @@ const ACK_TIMEOUT_MS = 3000;
 const FILE_TIMEOUT_MS = 5000;
 /** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers and steers. */
 const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
-/** The ack to send once the output is written (#10, #14), if answers or steers were printed. */
-/** @type {Record<string, unknown> | null} */
-let pendingAck = null;
 /**
- * #107: requests no one waits for, handed to a detached sender once the
- * output is written (send.mjs), in this order: steps and file changes, then
- * the ack.
+ * #107: requests no one waits for, handed to a detached sender (send.mjs)
+ * only once the output is written, in the order they were queued: a step or a
+ * file change, then the ack of answers and steers the output printed (#10,
+ * #14), so they're printed before they're acked.
  * @type {import("./send.mjs").Outgoing[]}
  */
 const detached = [];
@@ -351,7 +347,7 @@ async function sessionStart(sessionId, event) {
   // #107: a compaction can drop the instructions the share's first prompt
   // gave Claude (DESCRIBE_COMMANDS, KEEP_CONTEXT): give them again. Local only.
   if (event.source === "compact" && liveShare(sessionId)) {
-    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: INSTRUCTIONS() } };
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: INSTRUCTIONS } };
   }
   return null;
 }
@@ -728,7 +724,10 @@ async function eventOutput(sessionId, name, event) {
   const lines = [];
   const context = [];
   if (delivered) {
-    pendingAck = { action: "ack", session_id: sessionId, claim_id: delivered.claimId };
+    // #10, #14: acked once printed (the queue goes out after the output). If
+    // the ack is lost, they come again after the lease, marked as possibly
+    // seen already.
+    detached.push({ body: { action: "ack", session_id: sessionId, claim_id: delivered.claimId }, timeoutMs: ACK_TIMEOUT_MS });
     lines.push(delivered.hostMessage);
     // #78: null for only a refused skill request: a line for the host, nothing for Claude.
     if (delivered.context !== null) context.push(delivered.context);
@@ -742,7 +741,7 @@ async function eventOutput(sessionId, name, event) {
   // questions and briefs. #107: once per share, since they stay in the
   // conversation (SessionStart gives them again after a compaction).
   if (hostPrompt && !share.instructed) {
-    context.push(DESCRIBE_COMMANDS, KEEP_CONTEXT);
+    context.push(INSTRUCTIONS);
     markInstructed(sessionId);
   }
 
@@ -762,7 +761,7 @@ async function main() {
       return 0;
     }
     if (name === SEND) {
-      await sendFromStdin();
+      await sendAll(await readStdin(SEND_READ_MS));
       return 0;
     }
     const raw = await readStdin(name === "SessionEnd" ? SESSION_END_STDIN_MS : STDIN_TIMEOUT_MS);
@@ -772,10 +771,7 @@ async function main() {
     const output = await handle(name, event);
     // Wait for the write: Node writes to a pipe asynchronously on macOS.
     if (output) await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
-    // #10, #14: answers or steers were printed, so ack their claim. If the
-    // ack is lost, they come again after the lease, marked as possibly seen
-    // already. #107: the detached sender posts it, after the output.
-    if (output && pendingAck) detached.push({ body: pendingAck, timeoutMs: ACK_TIMEOUT_MS });
+    // #107: only now, after the output, what's queued goes out (the ack last).
     await sendDetached(detached);
   } catch {
     // Fail open: print nothing.

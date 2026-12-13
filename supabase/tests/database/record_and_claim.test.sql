@@ -2,7 +2,9 @@
 -- plan: docs/plans/2026-12-12-107-latency-and-tokens.md). record_and_claim
 -- does what the Edge Function did in three database calls for an event with
 -- `deliver`: record_step, then claim_answers, then claim_steers under the
--- same claim id. Run with `supabase test db`.
+-- same claim id. claim_delivery is that lease on its own, which record_and_claim
+-- and the idle listener's `listen` (#78) both use (#107, architecture review).
+-- Run with `supabase test db`.
 --
 -- The server is `service_role` (the Edge Function's secret key). Browsers are
 -- simulated as in access.test.sql. All data is fake.
@@ -15,11 +17,12 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(26);
+select plan(32);
 
 select has_function('public', 'record_and_claim',
   array['text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'text', 'integer', 'text'],
   'record_and_claim exists, with record_step''s parameters');
+select has_function('public', 'claim_delivery', array['text'], 'claim_delivery exists');
 
 insert into auth.users (id, is_anonymous) values
   ('00000000-0000-4000-8000-0000000107a1', true),  -- priya
@@ -33,6 +36,8 @@ select set_config('request.jwt.claims', '{"role": "anon"}', true);
 set local role anon;
 select throws_ok($$select public.record_and_claim('fake-rc-session', 'Stop')$$, '42501', null,
   'anon cannot call record_and_claim');
+select throws_ok($$select public.claim_delivery('fake-rc-session')$$, '42501', null,
+  'anon cannot call claim_delivery');
 reset role;
 
 select set_config('request.jwt.claims',
@@ -40,6 +45,8 @@ select set_config('request.jwt.claims',
 set local role authenticated;
 select throws_ok($$select public.record_and_claim('fake-rc-session', 'Stop')$$, '42501', null,
   'a signed-in browser cannot call record_and_claim');
+select throws_ok($$select public.claim_delivery('fake-rc-session')$$, '42501', null,
+  'a signed-in browser cannot call claim_delivery');
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -129,6 +136,36 @@ select is(
   public.record_and_claim('fake-rc-session', 'Stop'),
   '{"step": null, "answers": [], "steers": []}'::jsonb,
   'a Stop with no reply: no step, nothing to claim, still live');
+
+-- ---------------------------------------------------------------------------
+-- claim_delivery alone, as the idle listener's `listen` calls it
+-- ---------------------------------------------------------------------------
+
+reset role;
+select set_config('request.jwt.claims',
+  '{"sub": "00000000-0000-4000-8000-0000000107a2", "role": "authenticated", "is_anonymous": true}', true);
+set local role authenticated;
+select public.send_steer((current_setting('test.s1')::json->>'session_id')::uuid, 'Fake second note');
+reset role;
+
+set local role service_role;
+select set_config('test.c1', public.claim_delivery('fake-rc-session')::text, true);
+select set_config('test.c2', public.claim_delivery('fake-rc-session')::text, true);
+reset role;
+select is(
+  current_setting('test.c1')::jsonb->'steers'->0->>'body',
+  'Fake second note',
+  'claim_delivery leases a waiting note, records no step');
+select is(
+  (select claim_id::text from public.steers where body = 'Fake second note'),
+  current_setting('test.c1')::jsonb->>'claim_id',
+  'under the claim id it returns');
+select is(
+  current_setting('test.c2')::jsonb,
+  '{"answers": [], "steers": []}'::jsonb,
+  'leased already: nothing, and no claim id');
+
+set local role service_role;
 
 -- ---------------------------------------------------------------------------
 -- Not live, and bad events

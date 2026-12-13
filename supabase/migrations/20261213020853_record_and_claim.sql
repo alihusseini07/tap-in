@@ -18,8 +18,56 @@
 -- that fails is skipped (a warning in the database log), so the step is kept
 -- and what's waiting comes at a later hook.
 --
--- record_step, claim_answers and claim_steers stay: `listen` (#78) and the
--- events without `deliver` use them.
+-- The lease itself is claim_delivery: answers, then notes under the same
+-- claim id. The idle listener's `listen` (#78) calls it too (architecture
+-- review), so "one claim for both" is defined once, here, and `listen`
+-- makes one database call per look instead of two.
+--
+-- record_step, claim_answers and claim_steers stay, unchanged: the events
+-- without `deliver` use record_step, and claim_delivery calls the two claims.
+
+-- claim_delivery: lease the live session's waiting answers (at most 5) and
+-- notes (at most 3) under one claim id: the answers' id, or a new one, so one
+-- ack covers both. Returns {"answers": [...], "steers": [...]}, plus
+-- "claim_id" when anything was claimed; nothing for a session that isn't
+-- live (the claims need a live session). A claim that fails is skipped, with
+-- a warning in the database log: what's waiting comes at a later call.
+create function public.claim_delivery(p_claude_session_id text)
+returns jsonb
+language plpgsql volatile set search_path = ''
+as $$
+declare
+  v_claim uuid;
+  v_answers jsonb;
+  v_steers jsonb;
+begin
+  begin
+    select min(a.claim_id::text)::uuid,
+           coalesce(jsonb_agg(to_jsonb(a) - 'claim_id'), '[]'::jsonb)
+      into v_claim, v_answers
+      from public.claim_answers(p_claude_session_id) a;
+  exception when others then
+    raise warning 'claim_delivery: claim_answers failed (%)', sqlstate;
+    v_claim := null;
+    v_answers := '[]'::jsonb;
+  end;
+  v_claim := coalesce(v_claim, gen_random_uuid());
+
+  begin
+    select coalesce(jsonb_agg(to_jsonb(st)), '[]'::jsonb)
+      into v_steers
+      from public.claim_steers(p_claude_session_id, v_claim) st;
+  exception when others then
+    raise warning 'claim_delivery: claim_steers failed (%)', sqlstate;
+    v_steers := '[]'::jsonb;
+  end;
+
+  if jsonb_array_length(v_answers) = 0 and jsonb_array_length(v_steers) = 0 then
+    return jsonb_build_object('answers', v_answers, 'steers', v_steers);
+  end if;
+  return jsonb_build_object('claim_id', v_claim, 'answers', v_answers, 'steers', v_steers);
+end;
+$$;
 
 create function public.record_and_claim(
   p_claude_session_id text,
@@ -39,9 +87,6 @@ language plpgsql volatile set search_path = ''
 as $$
 declare
   v_step bigint;
-  v_claim uuid;
-  v_answers jsonb;
-  v_steers jsonb;
 begin
   v_step := public.record_step(p_claude_session_id, p_event, p_kind, p_summary, p_detail, p_tool_use_id,
                                p_tool_name, p_agent_id, p_prompt_id, p_duration_ms, p_content);
@@ -54,40 +99,15 @@ begin
     return jsonb_build_object('live', false);
   end if;
 
-  -- The answers' claim id, or a new one: one claim for both, so one ack.
-  -- A claim that fails never costs the step (it used to be a call of its
-  -- own): it hands nothing out this time, and what's waiting comes at a
-  -- later hook.
-  begin
-    select min(a.claim_id::text)::uuid,
-           coalesce(jsonb_agg(to_jsonb(a) - 'claim_id'), '[]'::jsonb)
-      into v_claim, v_answers
-      from public.claim_answers(p_claude_session_id) a;
-  exception when others then
-    raise warning 'record_and_claim: claim_answers failed (%)', sqlstate;
-    v_claim := null;
-    v_answers := '[]'::jsonb;
-  end;
-  v_claim := coalesce(v_claim, gen_random_uuid());
-
-  begin
-    select coalesce(jsonb_agg(to_jsonb(st)), '[]'::jsonb)
-      into v_steers
-      from public.claim_steers(p_claude_session_id, v_claim) st;
-  exception when others then
-    raise warning 'record_and_claim: claim_steers failed (%)', sqlstate;
-    v_steers := '[]'::jsonb;
-  end;
-
-  if jsonb_array_length(v_answers) = 0 and jsonb_array_length(v_steers) = 0 then
-    return jsonb_build_object('step', v_step, 'answers', v_answers, 'steers', v_steers);
-  end if;
-  return jsonb_build_object('step', v_step, 'claim_id', v_claim, 'answers', v_answers, 'steers', v_steers);
+  -- The lease never costs the step: claim_delivery skips a claim that fails.
+  return jsonb_build_object('step', v_step) || public.claim_delivery(p_claude_session_id);
 end;
 $$;
 
 -- Server only. Supabase grants new functions to anon and authenticated by
 -- default, so take that back (docs/data-model.md, "Rules for later migrations").
+revoke execute on function public.claim_delivery(text) from public, anon, authenticated;
+grant execute on function public.claim_delivery(text) to service_role;
 revoke execute on function public.record_and_claim(text, text, text, text, text, text, text, text, text, integer, text)
   from public, anon, authenticated;
 grant execute on function public.record_and_claim(text, text, text, text, text, text, text, text, text, integer, text)

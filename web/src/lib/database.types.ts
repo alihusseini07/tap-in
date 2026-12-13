@@ -545,6 +545,9 @@ isOneToOne: false
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
             }[]
                            },
+"claim_delivery":
+{ Args: { "p_claude_session_id": string }; Returns: Json
+                           },
 "claim_device_code":
 { Args: { "p_code": string,"p_key_hash": string,"p_platform"?: string }; Returns: {
               "display_name": string,"email": string,"user_id": string

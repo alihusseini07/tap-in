@@ -444,6 +444,26 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - unlikely, since Stop comes at least one model round trip later.
 - **No round 3:** round 2 fixed nothing.
 
+### Architecture review (Dec 12, `/pr-architecture-review`)
+
+Three Strong findings and one Worth exploring. Ali: do the Strong ones, and the other if it's worth it. All four done:
+
+- **`pendingAck` was gone in all but name:** the ack now goes straight onto `detached`, which is only sent after the output is written, so print-then-ack holds.
+- **`sendFromStdin` duplicated `readStdin`:** `hook.mjs --send` now reads its stdin as every event does (`readStdin(SEND_READ_MS)`), and `send.mjs` keeps only `sendAll(raw)`.
+- **`INSTRUCTIONS` was a zero-argument function,** and `eventOutput` built the same text by hand: it's a `const` now, used in both places (`mcp.mjs` keeps its own join).
+- **"One claim for both" was defined twice,** in SQL (`record_and_claim`) and in TypeScript (`claimDelivery`, for `listen`), with different failure rules.
+  - **Done:** the still-unmerged migration now has `claim_delivery`, the lease alone, failed claims skipped. `record_and_claim` is `record_step` plus `claim_delivery`.
+  - `listen` calls `claim_delivery` and `claimDelivery` is gone, so the idle listener makes one database call per look instead of two.
+  - **One behaviour change:** `listen` skips a failed answers claim instead of returning a `500`.
+- **Verify:**
+  - the plugin tests were unchanged and passed, so behaviour held;
+  - pgTAP: 6 new `claim_delivery` checks (32 in the file), failing first (no function), then passing after a `db reset` of the own stack;
+  - the types regenerated (`claim_delivery` added), `deno check` clean;
+  - end to end on the own stack:
+    - `listen` handed out a waiting note, waited its 2 s when there was none, and returned `{"live": false}` after a stop;
+    - the event claim and ack were as before;
+    - through the real hook, a note reached Claude in 74 ms and the detached sender acked it.
+
 ## Tests first
 
 - **Stage 1:** no plugin change, so no new plugin tests. The bench scripts check their own runs (every run exited 0, and each fake share was stopped).
