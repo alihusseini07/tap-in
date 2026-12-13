@@ -148,12 +148,12 @@ test('signed in, each brief opens on its decision and each session opens its lin
   show()
   const answer = await screen.findByRole('link', { name: /one page or a wizard/ })
   expect(answer.getAttribute('href')).toBe('/s/fakeTokenAAAAAAAAAAAAA?decision=00000000-0000-4000-8000-0000000000d1')
-  expect(answer.textContent).toContain("In Ali (fake)'s session")
+  // Whose session it is, for screen readers only (the session's card shows the host).
+  expect(answer.textContent).toContain("in Ali (fake)'s session")
   expect(answer.textContent).toContain('4 min ago')
   expect(hrefs(/app-a/).filter((h) => h === '/s/fakeTokenAAAAAAAAAAAAA')).toHaveLength(1)
   const sent = screen.getByRole('link', { name: /app-b/ })
   expect(sent.getAttribute('href')).toBe('/s/fakeTokenBBBBBBBBBBBBB')
-  expect(sent.textContent).toContain('Sent to Design (fake) by Ali (fake)')
   expect(sent.textContent).toContain('Not opened yet')
 })
 

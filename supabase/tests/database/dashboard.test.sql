@@ -152,9 +152,9 @@ select ok((select bool_and(last_active_at is not null and started_at is not null
   'each has when it started and when the host was last active');
 
 select results_eq(
-  $$select question, link_kind, own_link, sender_name, team_name from public.needs_me()$$,
-  $$values ('Fake: one page or a wizard?'::text, 'session'::text, false, null::text, null::text),
-           ('Fake: which table?', 'decision', true, 'Ali (fake)', null)$$,
+  $$select question, link_kind, own_link, sender_name, team_name, for_me from public.needs_me()$$,
+  $$values ('Fake: one page or a wizard?'::text, 'session'::text, false, null::text, null::text, false),
+           ('Fake: which table?', 'decision', true, 'Ali (fake)', null, true)$$,
   'Needs you: the open brief in A, then the brief sent to her, oldest first; no answered brief, approval, question or her own');
 select is((select token from public.needs_me() where question like '%wizard%'), current_setting('test.a')::json ->> 'token',
   'A''s brief opens through her /s/ link (with ?decision=)');
@@ -191,8 +191,8 @@ set local role authenticated;
 select results_eq($$select project, joined, team_name from public.my_sessions() order by project$$,
   $$values ('app-a'::text, false, 'Design (fake)'::text), ('app-b', false, 'Design (fake)')$$,
   'Sam has the sessions sent to his team');
-select results_eq($$select question, link_kind, own_link, team_name from public.needs_me()$$,
-  $$values ('Fake: one page or a wizard?'::text, 'decision'::text, true, 'Design (fake)'::text)$$,
+select results_eq($$select question, link_kind, own_link, team_name, for_me from public.needs_me()$$,
+  $$values ('Fake: one page or a wizard?'::text, 'decision'::text, true, 'Design (fake)'::text, false)$$,
   'and A''s brief, sent to his team, through its /d/ link');
 reset role;
 

@@ -62,8 +62,14 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
 
   const { needs, sessions, watchers } = state
   const watching = watchingByUser(sessions, watchers)
-  const needsBySession = new Map<string, number>()
-  for (const item of needs) needsBySession.set(item.sessionId, (needsBySession.get(item.sessionId) ?? 0) + 1)
+  // Per session: briefs sent to you by name ("needs you"), and the rest ("needs input").
+  const needsBySession = new Map<string, { you: number; input: number }>()
+  for (const item of needs) {
+    const counts = needsBySession.get(item.sessionId) ?? { you: 0, input: 0 }
+    if (item.forMe) counts.you++
+    else counts.input++
+    needsBySession.set(item.sessionId, counts)
+  }
   return (
     <div className="space-y-8">
       {/* Read out when something new needs you, without moving focus. */}
@@ -73,7 +79,14 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
 
       {/* Two tiles (Ali, Dec 12: a "Watching now" count only repeated the cards' watchers). */}
       <ul aria-label="At a glance" className="grid grid-cols-2 gap-3 sm:gap-4">
-        <StatTile href="#needs-heading" label={needs.length === 1 ? 'Needs you' : 'Need you'} value={needs.length} tone="attention" icon="ask" />
+        <StatTile
+          href="#needs-heading"
+          label={needs.length === 1 ? 'Needs you' : 'Need you'}
+          value={needs.length}
+          tone="attention"
+          icon="ask"
+          highlight={needs.length > 0}
+        />
         <StatTile href="#sessions-heading" label={sessions.length === 1 ? 'Live session' : 'Live sessions'} value={sessions.length} tone="success" />
       </ul>
 
@@ -129,7 +142,7 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
                   key={session.id}
                   session={session}
                   watching={watchers[session.id] ?? []}
-                  needsYou={needsBySession.get(session.id) ?? 0}
+                  needs={needsBySession.get(session.id) ?? { you: 0, input: 0 }}
                   now={now}
                 />
               ))}
@@ -156,18 +169,25 @@ function StatTile({
   value,
   tone,
   icon,
+  highlight = false,
 }: {
   href: string
   label: string
   value: number
   tone: keyof typeof TONES
   icon?: 'ask'
+  /** Something waits on you: an outline in the attention colour (Ali, Dec 12). */
+  highlight?: boolean
 }) {
   return (
     <li className="min-w-0">
       <a
         href={href}
-        className={`${card} flex h-full flex-col gap-2 p-3 transition-colors duration-150 hover:border-brand-border hover:bg-brand-soft/30 sm:flex-row sm:items-center sm:gap-3 sm:p-4`}
+        className={`flex h-full flex-col gap-2 rounded-card border p-3 transition-colors duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${
+          highlight
+            ? 'border-attention bg-attention-soft/40 hover:bg-attention-soft/70'
+            : 'border-border hover:border-brand-border hover:bg-brand-soft/30'
+        }`}
       >
         <span aria-hidden className={`flex size-9 shrink-0 items-center justify-center rounded-full ${TONES[tone]}`}>
           {icon ? <Icon name={icon} className="size-4" /> : <span className="size-2 rounded-full bg-success" />}
@@ -191,37 +211,39 @@ function SectionHeading({ id, title, count }: { id: string; title: string; count
   )
 }
 
-/** One open brief: the question, where it's from, and Answer. */
+/**
+ * One open brief, kept quiet (Ali, Dec 12): the question, then the project and
+ * when it was asked, with "For you" when it was sent to you by name. The whole
+ * row opens it.
+ */
 function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
-  const from = item.senderName
-    ? `${item.senderName} asked you${item.teamName ? ` (with ${item.teamName})` : ''}`
-    : item.hostName
-      ? `In ${item.hostName}'s session`
-      : 'In a session you joined'
   return (
     <li>
       <Link
         to={item.path}
-        className="group flex items-start gap-3 px-4 py-4 transition-colors duration-150 first:rounded-t-card last:rounded-b-card hover:bg-brand-soft/30 sm:px-5"
+        className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 first:rounded-t-card last:rounded-b-card hover:bg-brand-soft/30"
       >
-        <span aria-hidden className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-attention-soft text-attention-text">
-          <Icon name="ask" className="size-4" />
-        </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-3 font-medium break-words text-pretty">
+          <span className="line-clamp-2 font-medium break-words text-pretty">
             <Summary text={item.question} wrap="words" />
           </span>
-          <span className="mt-1 block text-sm break-words text-muted">
-            {from} ·{' '}
-            <time dateTime={item.askedAt} className="tabular-nums">
+          <span className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
+            {item.forMe && (
+              <span className="shrink-0 rounded-full border border-attention-border bg-attention-soft px-1.5 text-xs font-medium text-attention-text">
+                For you
+              </span>
+            )}
+            {item.project && <span className="min-w-0 truncate font-mono">{item.project}</span>}
+            <time dateTime={item.askedAt} className="shrink-0 text-subtle tabular-nums">
               {timeAgo(item.askedAt, now)}
             </time>
           </span>
-          {item.project && <span className="mt-0.5 block truncate font-mono text-sm text-subtle">{item.project}</span>}
         </span>
-        {/* The whole row answers; the word is for screen readers, the chevron for the eye. */}
-        <span className="sr-only">Answer</span>
-        <Icon name="chevron" className="mt-1 size-5 shrink-0 text-brand-text transition-transform duration-150 group-hover:translate-x-0.5" />
+        {/* The word is for screen readers, the chevron for the eye. */}
+        <span className="sr-only">
+          {item.senderName ? `, asked by ${item.senderName}` : item.hostName ? `, in ${item.hostName}'s session` : ''}. Answer
+        </span>
+        <Icon name="chevron" className="size-5 shrink-0 text-muted transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-brand-text" />
       </Link>
     </li>
   )
@@ -231,17 +253,16 @@ function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
 function SessionCard({
   session,
   watching,
-  needsYou,
+  needs,
   now,
 }: {
   session: DashSession
   watching: Watcher[]
-  /** How many of your Needs you briefs are in it. */
-  needsYou: number
+  /** Your Needs you briefs in it: sent to you by name, and the rest. */
+  needs: { you: number; input: number }
   now: number
 }) {
   const host = session.isHost ? 'You are hosting' : session.hostName ? `Hosted by ${session.hostName}` : 'Hosted by a teammate'
-  const sent = !session.joined && session.senderName
   return (
     <li className="min-w-0">
       <Link
@@ -268,18 +289,20 @@ function SessionCard({
             </span>
           </span>
         </span>
-        {(needsYou > 0 || sent) && (
+        {/* "Needs you" only for a brief sent to you by name; otherwise it's
+            open to whoever is watching (Ali, Dec 12). */}
+        {(needs.you > 0 || needs.input > 0) && (
           <span className="flex flex-wrap gap-1.5">
-            {needsYou > 0 && (
+            {needs.you > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full border border-attention-border bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention-text">
                 <Icon name="ask" className="size-3.5" />
-                {needsYou} needs you
+                {needs.you} needs you
               </span>
             )}
-            {sent && (
-              // Ali, Dec 12: the words plain, the team and the sender as pills.
-              <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-sm text-muted">
-                Sent to {session.teamName ? <Pill>{session.teamName}</Pill> : 'you'} by <Pill>{session.senderName}</Pill>
+            {needs.input > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">
+                <Icon name="ask" className="size-3.5" />
+                {needs.input} {needs.input === 1 ? 'needs' : 'need'} input
               </span>
             )}
           </span>
@@ -293,15 +316,6 @@ function SessionCard({
         </span>
       </Link>
     </li>
-  )
-}
-
-/** A name as a small pill (a team, a person). */
-function Pill({ children }: { children: string | null }) {
-  return (
-    <span className="inline-flex max-w-full items-center rounded-full border border-border px-2 py-0.5 text-xs font-medium text-foreground">
-      <span className="truncate">{children}</span>
-    </span>
   )
 }
 

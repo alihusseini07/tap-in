@@ -53,6 +53,8 @@ export interface NeedsItem {
   senderName: string | null
   teamName: string | null
   askedAt: string
+  /** Sent to this account by name: "needs you", not just "needs input". */
+  forMe: boolean
 }
 
 /** Link tokens are 22 URL-safe characters (links.token), as in sends.ts. */
@@ -114,6 +116,7 @@ export function needsFrom(rows: unknown): NeedsItem[] {
       senderName: text(row.sender_name),
       teamName: text(row.team_name),
       askedAt,
+      forMe: row.for_me === true,
     })
   }
   return items

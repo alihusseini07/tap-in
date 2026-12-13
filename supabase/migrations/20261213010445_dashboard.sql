@@ -110,10 +110,14 @@ $$;
 -- Dec 12). `token` and `link_kind` say how to open it: `own_link` when the
 -- token is the brief's own /d/ link, else the page adds ?decision=<id>. The
 -- sender only for one sent and not opened through a link of the account's own.
+-- `for_me`: sent to this account by name (not only to a team, nor only open in
+-- a session it watches), so the page can say "needs you" rather than "needs
+-- input" (Ali, Dec 12).
 create function public.needs_me()
 returns table (
   decision_id uuid, session_id uuid, question text, project text, host_name text,
-  token text, link_kind text, own_link boolean, sender_name text, team_name text, asked_at timestamptz
+  token text, link_kind text, own_link boolean, sender_name text, team_name text, asked_at timestamptz,
+  for_me boolean
 )
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -135,7 +139,8 @@ begin
            (case when j.token is null then sent.decision_id else j.decision_id end) is not distinct from d.id,
            case when j.token is null then sent.sender_name end,
            case when j.token is null then sent.team_name end,
-           d.created_at
+           d.created_at,
+           exists (select 1 from public.my_sent_links() sl where sl.decision_id = d.id and sl.by_name)
       from candidates c
       join public.decisions d on d.id = c.id and d.kind = 'choice' and d.status = 'open'
       join public.sessions ss on ss.id = d.session_id and ss.status = 'live'

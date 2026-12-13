@@ -657,7 +657,7 @@ isOneToOne: false
                            },
 "needs_me":
 { Args: Record<PropertyKey, never>; Returns: {
-              "asked_at": string,"decision_id": string,"host_name": string,"link_kind": string,"own_link": boolean,"project": string,"question": string,"sender_name": string,"session_id": string,"team_name": string,"token": string
+              "asked_at": string,"decision_id": string,"for_me": boolean,"host_name": string,"link_kind": string,"own_link": boolean,"project": string,"question": string,"sender_name": string,"session_id": string,"team_name": string,"token": string
             }[]
                            },
 "new_device_code":

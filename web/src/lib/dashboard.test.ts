@@ -93,8 +93,9 @@ describe('needsFrom', () => {
   })
 
   test('a brief sent by its /d/ link opens it as is', () => {
-    const [n] = needsFrom([needRow({ token: TOKEN_B, link_kind: 'decision', own_link: true, sender_name: 'Ali (fake)' })])
-    expect(n).toMatchObject({ path: `/d/${TOKEN_B}`, senderName: 'Ali (fake)', decisionId: D1 })
+    const [n] = needsFrom([needRow({ token: TOKEN_B, link_kind: 'decision', own_link: true, sender_name: 'Ali (fake)', for_me: true })])
+    expect(n).toMatchObject({ path: `/d/${TOKEN_B}`, senderName: 'Ali (fake)', decisionId: D1, forMe: true })
+    expect(needsFrom([needRow()])[0].forMe).toBe(false)
   })
 
   test('another decision\'s /d/ link still adds ?decision=', () => {
