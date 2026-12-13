@@ -82,7 +82,9 @@ import {
   hostMarkFor,
   httpUrl,
   keepAskCommand,
+  INSTRUCTIONS,
   liveShare,
+  markInstructed,
   post,
   readCall,
   readShare,
@@ -345,6 +347,11 @@ async function sessionStart(sessionId, event) {
   if (event.source === "clear") {
     const note = takeProcessNotice();
     if (note) return { systemMessage: note };
+  }
+  // #107: a compaction can drop the instructions the share's first prompt
+  // gave Claude (DESCRIBE_COMMANDS, KEEP_CONTEXT): give them again. Local only.
+  if (event.source === "compact" && liveShare(sessionId)) {
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: INSTRUCTIONS() } };
   }
   return null;
 }
@@ -730,10 +737,14 @@ async function eventOutput(sessionId, name, event) {
   // Dec 8). #80: a short marker, not the link (/tap-in:collaborate shows it
   // again), and none under a note or answer, which already names Tap In.
   if (hostPrompt && lines.length === 0) lines.push(SHARING_MARKER);
-  // #80: so a Bash call's description says what it changes, for approval cards.
-  if (hostPrompt) context.push(DESCRIBE_COMMANDS);
-  // #100, Stage 7: so viewers see the task's context with Claude's questions and briefs.
-  if (hostPrompt) context.push(KEEP_CONTEXT);
+  // #80: so a Bash call's description says what it changes, for approval
+  // cards; #100, Stage 7: so viewers see the task's context with Claude's
+  // questions and briefs. #107: once per share, since they stay in the
+  // conversation (SessionStart gives them again after a compaction).
+  if (hostPrompt && !share.instructed) {
+    context.push(DESCRIBE_COMMANDS, KEEP_CONTEXT);
+    markInstructed(sessionId);
+  }
 
   /** @type {{ systemMessage?: string, hookSpecificOutput?: object }} */
   const output = {};

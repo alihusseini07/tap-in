@@ -482,10 +482,47 @@ test("UserPromptSubmit, shared: a prompt step with its text, and the reminder fo
   // #100, Stage 7: and keep the context viewers see current.
   assert.deepEqual(o.hookSpecificOutput, { hookEventName: "UserPromptSubmit", additionalContext: `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}` });
   assert.match(KEEP_CONTEXT, /call set_context/);
+  // #107, Stage 5: only just before a question or a brief, and only when something changed.
+  assert.match(KEEP_CONTEXT, /Just before you call AskUserQuestion or ask_teammate/);
+  assert.match(KEEP_CONTEXT, /Don't call it at other times/);
   assert.match(DESCRIBE_COMMANDS, /description that says what the command changes and whether that can be undone/);
   // #105: and ends it with why, which the approval card shows apart.
   assert.match(DESCRIBE_COMMANDS, /"Why:" and why you're running it now/);
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, new RegExp(FAKE_URL), "the reminder is for the host, not Claude");
+});
+
+test("#107: the two instructions come once per share: the first shared prompt has them, the next doesn't", async () => {
+  freshHome();
+  seedShare(SESSION);
+  const first = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"))).stdout);
+  assert.equal(first.hookSpecificOutput.additionalContext, `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`);
+  assert.equal(readShareFile(SESSION).instructed, true, "the share remembers Claude was told");
+  const second = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt_id: "00000000-0000-4000-8000-0000000000f2" }))).stdout);
+  assert.equal(second.systemMessage, "● Tap In sharing · stop with /tap-in:stop-sharing", "the host's marker still shows on every prompt");
+  assert.equal(second.hookSpecificOutput, undefined, "nothing more for Claude: the instructions are in the conversation already");
+});
+
+test("#107: a share started again tells Claude again", async () => {
+  freshHome();
+  seedShare(SESSION, { instructed: true });
+  const told = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"))).stdout);
+  assert.equal(told.hookSpecificOutput, undefined);
+  // /tap-in:collaborate after a stop writes a new share file, without the mark.
+  seedShare(SESSION);
+  const again = out((await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit"))).stdout);
+  assert.equal(again.hookSpecificOutput.additionalContext, `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}`);
+});
+
+test("#107: after a compaction, SessionStart tells Claude again while shared; nothing when not shared", async () => {
+  freshHome();
+  seedShare(SESSION, { instructed: true });
+  const shared = out((await runHook("SessionStart", sampleEvent("SessionStart", { source: "compact" }))).stdout);
+  assert.deepEqual(shared.hookSpecificOutput, { hookEventName: "SessionStart", additionalContext: `${DESCRIBE_COMMANDS}\n\n${KEEP_CONTEXT}` });
+  assert.equal(shared.systemMessage, undefined, "nothing for the host");
+  assert.equal(requests.length, 0, "nothing is sent");
+  rmSync(shareFile(SESSION));
+  const unshared = await runHook("SessionStart", sampleEvent("SessionStart", { source: "compact" }));
+  assert.equal(unshared.stdout, "");
 });
 
 test("the marker in colour (#80, Ali, Dec 11): a green dot, Tap In in plain cyan, the rest dim; no bar, nothing bold", async () => {
@@ -854,7 +891,8 @@ test("shared: no step ever holds file bodies, other tools' input or output, noti
   ]) {
     assert.equal(all.includes(secret), false, `request bodies include ${secret}`);
   }
-  assert.equal(requests.length, EVENTS.length + 2 * SUMMARIES.length + 1);
+  // SessionStart `compact` sends nothing since #107 (it gives Claude the instructions again instead).
+  assert.equal(requests.length, EVENTS.length - 1 + 2 * SUMMARIES.length + 1);
 });
 
 // ---------------------------------------------------------------------------
@@ -1138,8 +1176,11 @@ test("SessionStart compact keeps sharing (same conversation)", async () => {
   freshHome();
   seedShare(SESSION);
   const r = await runHook("SessionStart", sampleEvent("SessionStart", { source: "compact" }));
-  assert.equal(r.stdout, "");
-  assert.deepEqual(requests[0]?.body, base("SessionStart"));
+  // #107: it gives Claude the share's instructions again (tested above), and
+  // sends nothing: its envelope was a no-op on the server, which makes no
+  // step for SessionStart.
+  assert.equal(out(r.stdout).hookSpecificOutput.hookEventName, "SessionStart");
+  assert.equal(requests.length, 0);
   assert.equal(existsSync(shareFile(SESSION)), true);
 });
 

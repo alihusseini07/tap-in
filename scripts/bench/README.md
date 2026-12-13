@@ -41,6 +41,18 @@ node scripts/bench/session.mjs --config shared-hosted --runs 3   # in your own t
 - **Printed:** median [min–max] per configuration.
 - **Cost:** each run is one small coding task on your Claude plan, about 40 US cents on Opus.
 
+## Local stacks
+
+Local timings are only worth reading with a stack of your own and memory to spare (#107). With several Supabase stacks in Docker's memory, the local edge runtime hit its CPU limits and hooks waited out their 3 s and 5 s timeouts. Another checkout sharing the same `tap-in` stack also reset its database mid-run.
+
+To give a branch its own stack without changing a tracked file:
+1. copy `supabase/` to a scratch folder;
+2. give the copy's `config.toml` its own `project_id` and ports;
+3. `supabase start -x studio,logflare,vector,imgproxy,mailpit,supavisor,storage-api` there, and `supabase functions serve`;
+4. pass `--local-url http://127.0.0.1:<its port>/functions/v1/hook`.
+
+`hooks.mjs --hook <path>/hook.sh` runs another copy of the hook (for example, the committed one, from `git archive HEAD plugin/scripts`) for before-and-after numbers.
+
 ## Why hosted runs are yours
 
 While Tap In is loaded, its guard (#14) denies Claude any command that reaches the hosted function. So hosted runs happen in your own terminal. The scripts take the hosted URL from the plugin's own default (`share.mjs`).

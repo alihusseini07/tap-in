@@ -199,7 +199,7 @@ The hooks' time can exceed the task's added time: Claude Code runs a turn's para
   - In `-p`, children that PreToolUse, PostToolUse and Stop hooks spawned detached, then exited, finished their work, even 8 s after the run ended.
   - Interactive is still to be checked (in the last stage's real test).
   - Not waiting on the network (cut B) is possible.
-- **The idle listener (#78)** ran in the background in these `-p` runs (stream-json input), not in line as `docs/claude-code-integration.md` says for `-p`.
+- **The idle listener (#78)** ran in the background in these `-p` runs. That's as `docs/claude-code-integration.md` already says for streaming input (stream-json), so it's not new (corrected in Stage 7).
 
 ## Stages
 
@@ -351,10 +351,42 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the Agree page's test;
   - a `session.mjs` round on local: `set_context` and ToolSearch calls should drop to 0 on this task (it asks no questions), and Bash descriptions shouldn't grow back.
 
+- **Done (Dec 12):**
+  - **`KEEP_CONTEXT`** (`share.mjs`): viewers see the context beside Claude's questions and briefs. Just before `AskUserQuestion` or `ask_teammate`, Claude calls `set_context` first, if the context changed since it last set it, and not at other times. `set_context`'s own description says the same.
+  - **Once per share:**
+    - the share file's `instructed` mark is set once Claude has the two instructions: by the first host prompt while shared (`markInstructed`), or by `ask_teammate`'s reply when it starts sharing;
+    - later prompts send nothing for Claude, while the host's marker still shows on each;
+    - a share started again is a new file, so Claude is told again;
+    - after a compaction, SessionStart `compact` gives them again (`INSTRUCTIONS`) and now sends nothing. Its envelope was a no-op on the server, which makes no step for SessionStart.
+  - **The Agree page:** `set_context`'s line says Claude updates it just before it asks a question or writes a brief, when something changed. Nothing new is sent or stored, so `TERMS_VERSION` stays.
+  - **Verify:**
+    - new tests, each failing first:
+      - the first shared prompt has the instructions, the next doesn't;
+      - a share started again tells Claude again;
+      - `compact` gives them again while shared and nothing when not shared;
+      - `ask_teammate` starting sharing marks the share;
+      - `KEEP_CONTEXT`'s new wording;
+    - two older tests follow the `compact` change;
+    - plugin 439/439, web 407/407, typecheck, lint, `validate:plugin`.
+  - **On the own stack** (`session.mjs --config shared-local --runs 3`; this task asks no questions):
+
+    | | Stage 1 baseline (shared) | Stage 5 (shared, own stack) |
+    | --- | --- | --- |
+    | `set_context` calls | 1 in every run | **0** |
+    | ToolSearch calls | 1 in every run | **0** |
+    | Model requests | 5 [4–6] | 5 [5–5] |
+    | Output tokens | 2,408 | **2,025** [2,016–2,025] |
+    | Bash description (chars) | 132 | 117 (the instruction still reaches Claude) |
+    | Tap In hooks' time (s) | 17 (stalls) | 1.4 |
+    | Task time (s) | 32 (stalls) | 18 [18–19] |
+
+  - **Still unproven:** that Claude calls `set_context` just before a question. `-p` has no `AskUserQuestion`, so Ali's real test in Stage 7 checks it.
+
 ### Stage 6 (only if needed): Claim every few seconds
 
 - After Stages 3–5, re-run the bench. If PostToolUse's claim still adds up (for example, in quick runs of tool calls), PostToolUse claims at most every ~5 s per session. Stop and the host's prompts always claim.
 - Ali decides from the numbers whether this stage happens.
+- **Skipped (Ali, Dec 12):** after Stages 3–5, Tap In adds about 0.6 s per task on hosted, before Stage 4's saving lands with the merge. Notes keep arriving at the next hook.
 
 ### Stage 7: After numbers, a real test, the docs
 
@@ -362,9 +394,30 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Ali's real test:** an interactive session, shared on hosted (Manual step 4). It also checks that detached senders survive interactively, not only in `-p`.
 - **The docs:**
   - CLAUDE.md;
-  - `docs/claude-code-integration.md`: the sender, and the listener running in the background in stream-json `-p`;
+  - `docs/claude-code-integration.md`: the sender, detached children outliving tool hooks, and the measured costs;
   - `docs/data-model.md`;
   - the bench README.
+
+- **Progress (Dec 12):**
+  - **Docs:**
+    - CLAUDE.md: the status line, the architecture (the sender), file changes, `DESCRIBE_COMMANDS` and `KEEP_CONTEXT` once per share, the ack, the layout (`send.mjs`, `scripts/bench/`, `record_and_claim`, `TAP_IN_SEND_LOG`) and the bench commands;
+    - `docs/claude-code-integration.md`: detached children outlive tool hooks, the measured costs, the local stack's stalls, and PreToolUse's step from the sender;
+    - `docs/data-model.md` (Stage 4);
+    - the bench README: own stacks and `--hook`.
+  - **Corrected:** the listener running in the background in stream-json `-p` was already in the integration doc ("streaming input"), so it's not a new finding.
+  - **Hosted after Stage 5** (Ali's runs, Dec 12; Stage 4's server change not deployed yet):
+    - `hooks.mjs`: shared PreToolUse 58–68 ms (p90 73–130); PostToolUse 367–411; UserPromptSubmit 332, Stop 334.
+    - `session.mjs`, 3 runs:
+      - `set_context` and ToolSearch: 0 in every run;
+      - two runs: task 19.1 and 23.3 s, hooks 4.3 and 4.9 s, task minus API time 0.8 and 1.5 s, output tokens 2,006 and 2,317;
+      - the third took 202 s: Claude ran `cat >> …`, which the bench doesn't allow, so its permission prompt went on the page (#16) and PermissionRequest waited the full 3 minutes. `-p` has no terminal to answer it in, so the run then declined it. It's a bench artifact, as designed; left out above.
+  - **Ali's real interactive test** (Dec 12, hosted, the branch's plugin, a copy of the bench's fake project; hook times from Claude Code's debug log):
+    - **The task unshared, then shared:** "little to no difference", and nothing failed. Unshared hooks took 40–60 ms; shared PreToolUse 66–86 ms, PostToolUse about 400 ms (Stage 4 not deployed yet), so the detached sender works interactively too.
+    - **A note mid-task** reached Claude once and was acted on.
+    - **A question:** Claude called ToolSearch, then `set_context`, then `AskUserQuestion`, as `KEEP_CONTEXT` now asks. The card showed the context, and an answer on the page reached Claude. `set_context` asked the host's permission first (by design since #100: no auto-allow).
+    - **`rm -rf`,** before and after `/compact`: the approval cards showed Why and What it does, so Claude had the instructions again after the compaction. Answers on the page and in the terminal both worked.
+    - **Follow-up:** Ali found the Why redundant ("the user asked to remove the whole temp folder") where it should say why the viewer is asked (it's hard to undo). That's #112, out of this ticket.
+  - **Still to do after the merge:** hosted numbers for Stage 4's one-call claim (Manual steps 1 and 3).
 
 ## Tests first
 

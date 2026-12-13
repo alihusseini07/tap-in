@@ -44,6 +44,7 @@ import {
   forWhom,
   httpUrl,
   liveShare,
+  markInstructed,
   post,
   readCall,
   readContext,
@@ -179,10 +180,12 @@ async function askTeammate(args, toolUseId) {
   if (started) {
     lines.push(
       `Tap In started sharing this session for the brief: ${started}. Tell the host that ${sharedWhat().replace("Claude's replies", "your replies")} are now shared, with secrets redacted, that viewers can answer your questions to the host and approve or deny actions you ask the host about, and that they can stop with /tap-in:stop-sharing.`,
-      // #80: the host's next prompt says it too; this covers the rest of this turn.
+      // #80: so Claude describes Bash calls from now on. #107: once per share,
+      // so the host's next prompt doesn't repeat them.
       DESCRIBE_COMMANDS,
       KEEP_CONTEXT,
     );
+    markInstructed(sessionId);
   }
   return result(lines.join("\n"));
 }

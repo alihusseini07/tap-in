@@ -104,7 +104,7 @@ export const SECTIONS: Section[] = [
         items: [
           '`ask_teammate` writes a decision brief. Claude can call it on its own. If the session isn’t shared yet, you’re asked first, even in auto mode. Once it’s shared, Claude writes briefs without asking, unless you’ve asked to be asked every time.',
           '`set_ask_prompt` chooses when you’re asked before a brief. Claude can make it ask more on its own; asking less needs your OK.',
-          '`set_context` keeps the task’s goal, the decisions so far and the constraints, on your laptop, so viewers see them with Claude’s questions and briefs. While you share, Tap In asks Claude to keep it up to date.',
+          '`set_context` keeps the task’s goal, the decisions so far and the constraints, on your laptop, so viewers see them with Claude’s questions and briefs. While you share, Tap In asks Claude to update it just before it asks you a question or writes a brief, when something changed.',
         ],
       },
     ],
