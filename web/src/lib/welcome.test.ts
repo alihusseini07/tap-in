@@ -17,13 +17,13 @@ describe('isFirstSignIn', () => {
 })
 
 describe('goesToWelcome', () => {
-  const fresh = { next: '/account', firstSignIn: true, linked: false, agreed: false }
+  const fresh = { next: '/settings', firstSignIn: true, linked: false, agreed: false }
 
   test('a new account with nothing set up, going nowhere in particular', () => {
     expect(goesToWelcome(fresh)).toBe(true)
   })
 
-  test('a next other than the account page goes first', () => {
+  test('a next other than the Settings page goes first', () => {
     expect(goesToWelcome({ ...fresh, next: '/connect/fake-token' })).toBe(false)
     expect(goesToWelcome({ ...fresh, next: '/s/fake-token' })).toBe(false)
   })

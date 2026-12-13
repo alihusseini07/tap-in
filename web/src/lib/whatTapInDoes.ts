@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 6
+export const TERMS_VERSION = 7
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -50,6 +50,11 @@ export const CHANGES: Record<number, string[]> = {
     '`/tap-in:collaborate anyone` opens a session you’re sharing to anyone with its link.',
     'A session you send to a team or to people by name opens only for them and you. Sending it again adds people.',
     '`<who>` is now a teammate’s name or a team’s name, never a role.',
+  ],
+  // #117: Claude Code settings on the Settings page, sent to the plugin with `start`.
+  7: [
+    'Your Settings page (it was your account page) has Claude Code settings: don’t send file contents, notes wait for your next prompt, ask before every brief, and commands that always ask you first. When a linked Claude Code starts sharing, Tap In’s server sends it these, and it keeps them with that share on your laptop. They can only make Tap In stricter than its own settings under `/plugin`, never looser.',
+    'A new last section, “What Tap In doesn’t do”, answers the usual worries about privacy and safety.',
   ],
 }
 
@@ -86,7 +91,7 @@ export const SECTIONS: Section[] = [
       {
         text: 'Local files in `~/.claude/tap-in/`, each readable only by you:',
         items: [
-          '`sharing/`: which sessions are shared;',
+          '`sharing/`: which sessions are shared, with the Claude Code settings from your Settings page while one is;',
           '`calls/`, `prompts/` and `questions/`: short-lived notes for each brief Claude writes, each permission prompt and each question;',
           '`commands/`: your `/tap-in:ask-teammate` words, and the teammate you named, until that turn ends;',
           '`notices/`: one-time messages for you;',
@@ -152,9 +157,9 @@ export const SECTIONS: Section[] = [
   {
     id: 'never-sent',
     title: 'Never sent',
-    summary: 'Files Claude only reads, secret and gitignored files, your transcript, or Claude’s text between actions.',
+    summary: 'Files Claude only reads (unless a brief names them), secret and gitignored files, your transcript, or Claude’s text between actions.',
     items: [
-      'The text of files Claude only reads.',
+      'The text of files Claude only reads, unless a brief says it affects them (up to 5, with the same rules as the files Claude changes).',
       'Secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa` and the like), gitignored files and files outside the project, even when Claude changes them.',
       'Your transcript.',
       'Claude’s text between actions.',
@@ -194,7 +199,7 @@ export const SECTIONS: Section[] = [
       'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
       'Answer Claude’s multiple-choice questions in your place (5 minutes).',
       'Answer decision briefs.',
-      'On your account page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
+      'On your Settings page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
       'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
     ],
   },
@@ -216,6 +221,7 @@ export const SECTIONS: Section[] = [
     items: [
       'Linking keeps a device key on your laptop. It’s sent each time you start sharing, so the session shows as yours; the server keeps only a one-way hash of it.',
       'Sessions you share show your name as host.',
+      'When a linked Claude Code starts sharing, Tap In’s server sends it the Claude Code settings from your Settings page. They can only make it stricter than its own settings.',
       {
         text: 'Teams:',
         items: [
@@ -226,18 +232,7 @@ export const SECTIONS: Section[] = [
           'the team’s owner can remove members or delete the team.',
         ],
       },
-      'Disconnect from your account page.',
-    ],
-  },
-  {
-    id: 'never-does',
-    title: 'What it never does',
-    summary: 'Run its own AI, use anyone else’s Claude login, or start sharing without you.',
-    items: [
-      'Run its own AI model, or use anyone else’s Claude login.',
-      'Hold a Supabase key.',
-      'Start sharing without you.',
-      'Let anyone but you start or stop sharing.',
+      'Disconnect from your Settings page.',
     ],
   },
   {
@@ -247,10 +242,59 @@ export const SECTIONS: Section[] = [
     items: [
       'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
-      'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
-      'What viewers can do: on your account page.',
+      'Or, with a linked Claude Code, on your Settings page: no file contents, notes that wait for your next prompt, being asked before every brief, Tap In’s hard-to-undo list and more commands. These apply from the next time you start sharing, and only ever make Tap In stricter than `/plugin`; `server_url` stays in Claude Code.',
+      'Stopping: `/tap-in:stop-sharing`, and Disconnect on your Settings page.',
+      'What viewers can do: on your Settings page.',
       'Turning it off for now: `claude plugin disable tap-in@tap-in` (`enable` turns it back on).',
       'Removing it: `claude plugin uninstall tap-in@tap-in` (or `/plugin uninstall tap-in@tap-in` in Claude Code), then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
+    ],
+  },
+  // #117 (Ali, Dec 13): last, the usual worries about privacy and safety,
+  // each pointing to the section with the detail. Keep every line true.
+  {
+    id: 'doesnt-do',
+    title: 'What Tap In doesn’t do',
+    summary: 'Nothing is sent before you share, your secrets aren’t sent, what’s sent isn’t kept for long, and nobody else runs things on your laptop.',
+    items: [
+      'Nothing is sent before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
+      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
+      'Your project isn’t sent wholesale. Your transcript, Claude’s text between actions and files Claude only reads stay on your laptop, apart from up to 5 files a brief says it affects (see “Never sent”).',
+      {
+        text: 'Your secrets aren’t sent or kept.',
+        items: [
+          'Keys, tokens, passwords and `.env` values are redacted on your laptop before anything is sent; secret-named and gitignored files are never sent at all.',
+          'Tap In’s server keeps no secret of yours: only a one-way hash of the device key that links your Claude Code, which Disconnect turns off.',
+          'Redaction is best effort, which is why only a short list of things can be sent at all.',
+        ],
+      },
+      {
+        text: 'What’s sent isn’t kept for long.',
+        items: [
+          'Nothing from a session is stored until you share it.',
+          'The text of the files Claude changed is deleted when sharing stops, and everything else 7\u00a0days later.',
+          'Once sharing stops, nobody can open the session through a link.',
+        ],
+      },
+      'Nobody gets in without a link. Only someone with a session’s link or one of its briefs’ links can open it. Once you send the session to people by name, only they and you can open its session link; a brief’s own link still opens for anyone with it.',
+      {
+        text: 'Viewers can’t use your laptop.',
+        items: [
+          'Viewers can’t run commands themselves or look through your files: they see only what’s sent.',
+          'Approving one of your permission prompts runs that one call, once, and adds no permission rules.',
+          'You can turn off what viewers can do on your Settings page.',
+        ],
+      },
+      {
+        text: 'Others can’t run your commands or skills.',
+        items: [
+          'Nobody but you can type into your Claude Code, or run Claude Code’s commands or Tap In’s commands.',
+          'From the live page, a viewer can ask Claude to run one of the project’s own skills, never your personal skills, plugins’ skills or skills only you can run. Tap In checks it on your laptop first.',
+          'A request, like any note, reaches Claude as that viewer’s words. Claude follows it only when it fits your task, and asks you first when it goes against your plan. Turning off notes turns requests off too.',
+        ],
+      },
+      'Your Claude Code settings aren’t changed. Tap In keeps its own choices in `~/.claude/tap-in/`.',
+      'Claude and viewers can’t share for you. Only you start sharing, stop it, or let more people in.',
+      'Your session isn’t sent to an AI service, and nobody else’s Claude login is used. Claude Code runs under your own plan, and Tap In’s server runs no AI model.',
     ],
   },
 ]

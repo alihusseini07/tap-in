@@ -74,7 +74,7 @@ From the terminal, like `gh auth login`:
 - An unknown, pending or disconnected key shares as before, with no host.
 - Running `/tap-in:connect` again replaces the laptop's key: until the new link is approved, sessions aren't tied to the account.
 
-**Or from the web** (Stage 5): the signed-in account page's "Connect Claude Code" makes a one-time code tied to the account (`create_device_code`, 10 minutes; a new one replaces the account's earlier one). The host types `/tap-in:connect <code>`. The plugin makes its key and sends it with the code (`link_claim`), and `claim_device_code` makes the key one of the code's account's `devices` and spends the code. The host's terminal names the account and its email, since a code someone else made would link the laptop to their account; Claude is told neither. The page polls the account's devices while the code is shown, and says when it's connected.
+**Or from the web** (Stage 5): the signed-in Settings page's "Connect Claude Code" makes a one-time code tied to the account (`create_device_code`, 10 minutes; a new one replaces the account's earlier one). The host types `/tap-in:connect <code>`. The plugin makes its key and sends it with the code (`link_claim`), and `claim_device_code` makes the key one of the code's account's `devices` and spends the code. The host's terminal names the account and its email, since a code someone else made would link the laptop to their account; Claude is told neither. The page polls the account's devices while the code is shown, and says when it's connected.
 
 ## Tables
 
@@ -96,6 +96,10 @@ All are in `public`, with RLS on. Timestamps are `timestamptz`. The migration ha
 ### `viewer_permissions`: what viewers may do, per host account (#71)
 
 One row per account (`user_id`, `answer_prompts`, `answer_questions`, `send_notes`, `updated_at`), written only by `set_viewer_permissions`; an account reads its own. No row means everything on. Deleted with the account.
+
+### `plugin_settings`: Claude Code settings, per host account (#117)
+
+One row per account (`user_id`, `files_off`, `wake_off`, `ask_every_brief`, `gated_default`, `gated_extra text[]`, `updated_at`), written only by `set_plugin_settings`; an account reads its own. No row means nothing made stricter. The hook function's `start` reads a linked host's row with the secret key and returns it as `settings`; the plugin keeps it with the share, and the stricter of it and Claude Code's own setting wins. Never copied onto `sessions`, so viewers never read it; they see only a matched extra command, on its approval card, as with `gated_commands`. Deleted with the account.
 
 Browsers must name the columns they want, for example `select('id, title, host_name, project, status, created_at, ended_at, skills')`. `select('*')` fails, because it includes the hidden column. The generated types still list `claude_session_id`, because they describe the table rather than the browser's view of it.
 
@@ -338,6 +342,7 @@ Each runs with the owner's rights and checks the caller itself.
 | `team_sends_for(p_team_id)` | #84, Stage 9b. What was sent to the whole team, live only, newest first, for its members: `send_id`, `kind`, `token`, `sender_name`, `project`, `question`, `created_at`. | `28000`; `P0002` not on the team |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 | `set_viewer_permissions(p_answer_prompts, p_answer_questions, p_send_notes)` | #71. Sets the account's three switches; the host's live sessions follow at once (a trigger). Returns the row. | `28000` not an account; `22023` a switch missing |
+| `set_plugin_settings(p_files_off, p_wake_off, p_ask_every_brief, p_gated_default, p_gated_extra)` | #117. Sets the account's Claude Code settings; they reach a linked Claude Code at its next `start`. Extra commands are stored trimmed. Returns the row. | `28000` not an account; `22023` a setting missing, or extra commands over 20, over 80 characters, with a comma or control character, or repeated ignoring case |
 | `link_status(p_token)` | #71. `ok`, `team-only` or `invalid`: may the caller use this link? Writes nothing, so the page can refuse before asking a name. | none |
 
 ## Server-only functions (#4, #5, #6, #8, #10, #14, #16, #17, #43, #100)
@@ -461,7 +466,8 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #84 teams and sending by name | the team tables through the browser functions above; `account_teammates` and `send_to_teammate` through the Edge Function's `teammates`, `start` and `ask` |
 | #100 file panel | `files` and `file_texts` through `record_file` (the Edge Function's `file`) and `record_brief_files` (its `ask`); the page loads `files` with the session, hears new ones through Realtime, and fetches a file's `file_texts` when it's opened; `stop_sharing` deletes the texts |
 | #60 dashboard | `my_sessions` and `needs_me`; Realtime on `sessions`, `decisions` and `steps` (unfiltered, RLS applies), the private `inbox:<user id>` hint, #13's `session:<id>` topics, and listen-only presence on each live session |
-| #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
+| #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/settings`); `create_device_code` and `devices` (#59) for the Connect step |
+| #117 Claude Code settings | `plugin_settings` through `set_plugin_settings` (the Settings page), read by the Edge Function's `start` for a linked host |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
 

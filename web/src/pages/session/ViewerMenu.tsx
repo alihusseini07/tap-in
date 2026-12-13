@@ -27,7 +27,7 @@ export default function ViewerMenu({
 }: {
   name: string
   others: Watcher[]
-  /** #59: signed in with an account, so "Your account" rather than "Sign in". */
+  /** #59: signed in with an account, so "Settings" (#117; "Your account" before) rather than "Sign in". */
   signedIn?: boolean
   onChangeName: () => void
 }) {
@@ -129,7 +129,7 @@ export default function ViewerMenu({
                 <>
                   <MenuLink to="/">Dashboard</MenuLink>
                   <MenuLink to="/teams">Your teams</MenuLink>
-                  <MenuLink to="/account">Your account</MenuLink>
+                  <MenuLink to="/settings">Settings</MenuLink>
                 </>
               ) : (
                 <MenuLink to={signInPath(location.pathname)} newTab>

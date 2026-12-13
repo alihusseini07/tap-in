@@ -99,6 +99,10 @@ describe('versions', () => {
     expect(changesSince(0)).toEqual(Object.keys(CHANGES).flatMap((v) => CHANGES[Number(v)] ?? []))
   })
 
+  test("#117: “What Tap In doesn’t do” is the last section", () => {
+    expect(SECTIONS.at(-1)?.id).toBe('doesnt-do')
+  })
+
   test('sections have unique ids, a summary and lines', () => {
     expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(SECTIONS.length)
     for (const s of SECTIONS) {

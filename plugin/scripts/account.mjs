@@ -144,7 +144,7 @@ async function claimCode(words) {
   const code = words.replace(/\s+/g, "").toUpperCase();
   if (!/^[A-Z2-9]{4}-?[A-Z2-9]{4}$/.test(code)) {
     const message =
-      "Tap In: that doesn't look like a code from your Tap In account page (it looks like ABCD-2345). Nothing changed.";
+      "Tap In: that doesn't look like a code from your Tap In Settings page (it looks like ABCD-2345). Nothing changed.";
     return hostOnly(message, message);
   }
   const key = newDeviceKey();
@@ -154,7 +154,7 @@ async function claimCode(words) {
   );
   if (sent?.status === 404) {
     const message =
-      "Tap In: that code didn't work. It may have expired (codes last 10 minutes) or been used already. Get a new one from your Tap In account page. Nothing changed.";
+      "Tap In: that code didn't work. It may have expired (codes last 10 minutes) or been used already. Get a new one from your Tap In Settings page. Nothing changed.";
     return hostOnly(message, message);
   }
   if (!sent || sent.status !== 200 || sent.reply?.linked !== true) {
