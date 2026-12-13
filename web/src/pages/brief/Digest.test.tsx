@@ -35,7 +35,7 @@ test('a short claim has no "…"', () => {
 // #112: an approval's Why leads with Tap In's reason (why you're asked), then
 // Claude's own why, each said once. Briefs keep their small "why you" line.
 describe('an approval’s Why (#112)', () => {
-  const LISTED = "It's on Tap In's list of hard-to-undo commands (matched `rm -rf`), so the host is asked even in auto mode."
+  const LISTED = "It’s on Tap In’s list (matched `rm -rf`), so the host is asked even in auto mode."
   const CLAUDES = 'Clear out the fake tmp folder before the tests run.'
   const DOES = 'Delete the tmp folder (a.log, b.log). Can’t be undone: the files are untracked.'
 
@@ -60,9 +60,9 @@ describe('an approval’s Why (#112)', () => {
   test('a listed command: hard to undo and Tap In’s list first, then Claude’s why, then what it does', () => {
     card({ brief: { why_you: LISTED, undo: 'hard', why: CLAUDES, does: DOES, evidence: [{ title: 'Command', body: 'rm -rf tmp' }] } })
     const why = screen.getByRole('heading', { name: 'Why' })
-    const asked = screen.getByText('Why you’re asked')
+    const asked = screen.getByText('Why it’s asked')
     const hard = screen.getByText('Hard to undo')
-    const reason = screen.getByText(/on Tap In's list of hard-to-undo commands/)
+    const reason = screen.getByText(/on Tap In’s list/)
     const says = screen.getByText('Claude says')
     const claudes = screen.getByText(CLAUDES)
     const does = screen.getByRole('heading', { name: 'What it does' })
@@ -70,12 +70,12 @@ describe('an approval’s Why (#112)', () => {
       expect(before(a, b)).toBe(true)
     }
     expect(screen.getAllByText('Hard to undo')).toHaveLength(1)
-    expect(screen.getAllByText(/hard-to-undo commands/)).toHaveLength(1)
+    expect(screen.getAllByText(/hard to undo/i)).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: 'What it affects' })).toBeNull()
   })
 
   test('a prompt from the host’s settings, with no why from Claude: the reason alone', () => {
-    const MODE = "Claude Code asks the host before anything they haven't allowed (its default mode)."
+    const MODE = "Claude Code asks the host before anything they haven’t allowed (its default mode)."
     card({ question: 'Edit `src/fake.tsx`?', brief: { why_you: MODE } })
     expect(screen.getByRole('heading', { name: 'Why' })).toBeTruthy()
     expect(screen.getAllByText(MODE)).toHaveLength(1)
@@ -86,7 +86,7 @@ describe('an approval’s Why (#112)', () => {
   test('an approval from an older plugin reads the same way', () => {
     const OLD = "It's on this session's list of hard-to-undo commands (matched `git push`)."
     card({ question: 'Run `git push`?', brief: { why_you: OLD, undo: 'hard' } })
-    expect(screen.getByText('Why you’re asked')).toBeTruthy()
+    expect(screen.getByText('Why it’s asked')).toBeTruthy()
     // Summary shows `git push` as code, so match the words around it.
     expect(screen.getAllByText(/on this session's list of hard-to-undo commands/)).toHaveLength(1)
     expect(OLD).toContain('`git push`')
@@ -95,7 +95,7 @@ describe('an approval’s Why (#112)', () => {
 
   test('a brief keeps its small “why you” line and its Undo row', () => {
     card({ kind: 'choice', question: 'One table or two?', brief: { why_you: 'You own the fake data model.', undo: 'hard' } })
-    expect(screen.queryByText('Why you’re asked')).toBeNull()
+    expect(screen.queryByText('Why it’s asked')).toBeNull()
     expect(screen.queryByRole('heading', { name: 'Why' })).toBeNull()
     expect(screen.getByText('You own the fake data model.')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'What it affects' })).toBeTruthy()

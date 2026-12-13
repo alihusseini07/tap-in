@@ -128,7 +128,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 }
 
 /**
- * An approval's Why (#112): why you're asked, in Tap In's words (hard to undo,
+ * An approval's Why (#112): why it's asked, in Tap In's words (hard to undo,
  * and which list or setting asked), then why Claude runs it, in Claude's.
  */
 function ApprovalWhy({ brief }: { brief: BriefFields }) {
@@ -138,7 +138,7 @@ function ApprovalWhy({ brief }: { brief: BriefFields }) {
     <Section title="Why">
       <dl className="space-y-3">
         {(brief.whyYou || hard) && (
-          <Row label="Why you’re asked">
+          <Row label="Why it’s asked">
             {hard && (
               <span className="flex items-center gap-2 font-medium">
                 <Dot tone="waiting" />

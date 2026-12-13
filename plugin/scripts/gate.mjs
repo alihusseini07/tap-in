@@ -236,17 +236,17 @@ function question(/** @type {string} */ summary) {
  * @param {Record<string, unknown>} event the PermissionRequest event
  */
 export function whyAsked(gated, event) {
-  if (gated) return `It's on Tap In's list of hard-to-undo commands (matched \`${gated}\`), so the host is asked even in auto mode.`;
-  if (event.permission_suggestions === undefined) return "A rule in the host's Claude Code settings asks before this runs.";
+  if (gated) return `It’s on Tap In’s list (matched \`${gated}\`), so the host is asked even in auto mode.`;
+  if (event.permission_suggestions === undefined) return "A rule in the host’s Claude Code settings asks before this runs.";
   switch (event.permission_mode) {
     case "default":
-      return "Claude Code asks the host before anything they haven't allowed (its default mode).";
+      return "Claude Code asks the host before anything they haven’t allowed (its default mode).";
     case "acceptEdits":
-      return "Claude Code makes file edits on its own here, but asks the host before anything else they haven't allowed.";
+      return "Claude Code makes file edits on its own here, but asks the host before anything else they haven’t allowed.";
     case "auto":
-      return "Claude Code's auto mode asked the host to check this.";
+      return "Claude Code’s auto mode asked the host to check this.";
     default:
-      return "Claude Code's permission settings ask before this runs.";
+      return "Claude Code’s permission settings ask before this runs.";
   }
 }
 

@@ -657,15 +657,15 @@ function webUrl(path) {
  * (#105) when given.
  */
 const listed = (command, match, does, why) => ({
-  why_you: `It's on Tap In's list of hard-to-undo commands (matched \`${match}\`), so the host is asked even in auto mode.`,
+  why_you: `It’s on Tap In’s list (matched \`${match}\`), so the host is asked even in auto mode.`,
   undo: "hard",
   ...(why ? { why } : {}),
   ...(does ? { does } : {}),
   evidence: [{ title: "Command", body: command }],
 });
 /** Why the host is asked, for a prompt from their own settings (#112: the mode, or a rule). */
-const asked = { why_you: "Claude Code asks the host before anything they haven't allowed (its default mode)." };
-const askedByRule = { why_you: "A rule in the host's Claude Code settings asks before this runs." };
+const asked = { why_you: "Claude Code asks the host before anything they haven’t allowed (its default mode)." };
+const askedByRule = { why_you: "A rule in the host’s Claude Code settings asks before this runs." };
 
 /**
  * A row the host's Claude Code waits on (#16, #17): created at `created`,
