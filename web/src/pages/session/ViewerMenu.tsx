@@ -13,7 +13,10 @@ import Watchers from './Watchers.tsx'
  * open the same menu (#15). The menu holds who they're watching as, everyone
  * else watching (on phones the only place for every name), Change name, and
  * light or dark mode, so the bar itself stays quiet. Escape or a click outside
- * closes it. #59: it also leads to the account, or to signing in.
+ * closes it. #59: it also leads to the account, or to signing in. #60 (Ali,
+ * Dec 12): signed in, there's no Change name (the name is the account's, set
+ * on its page), and it leads to the dashboard and teams too, each in a new tab
+ * so the session stays open.
  */
 export default function ViewerMenu({
   name,
@@ -102,31 +105,49 @@ export default function ViewerMenu({
               </div>
             )}
             <div className="border-t border-border pt-1.5">
-              <MenuButton
-                onClick={() => {
-                  setOpen(false)
-                  onChangeName()
-                }}
-              >
-                Change name
-              </MenuButton>
+              {!signedIn && (
+                <MenuButton
+                  onClick={() => {
+                    setOpen(false)
+                    onChangeName()
+                  }}
+                >
+                  Change name
+                </MenuButton>
+              )}
               <MenuButton onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
                 {theme === 'dark' ? 'Light mode' : 'Dark mode'}
               </MenuButton>
-              {/* #59: opens in a new tab, so leaving doesn't close the session. */}
-              <Link
-                to={signedIn ? '/account' : signInPath(location.pathname)}
-                target="_blank"
-                className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
-              >
-                {signedIn ? 'Your account' : 'Sign in'}{' '}
-                <span className="sr-only">(opens in a new tab)</span>
-              </Link>
+            </div>
+            {/* #59, #60: each opens in a new tab, so leaving doesn't close the session. */}
+            <div className="mt-1.5 border-t border-border pt-1.5">
+              {signedIn ? (
+                <>
+                  <MenuLink to="/">Dashboard</MenuLink>
+                  <MenuLink to="/teams">Teams</MenuLink>
+                  <MenuLink to="/account">Your account</MenuLink>
+                </>
+              ) : (
+                <MenuLink to={signInPath(location.pathname)}>Sign in</MenuLink>
+              )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** A page of the app, in a new tab, so the session stays open here. */
+function MenuLink({ to, children }: { to: string; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      target="_blank"
+      className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
+    >
+      {children} <span className="sr-only">(opens in a new tab)</span>
+    </Link>
   )
 }
 
