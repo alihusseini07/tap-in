@@ -432,6 +432,18 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Ali's call:** whether "What Tap In does" should name the short-lived background sender, and so bump `TERMS_VERSION`. Nothing new is sent or stored; #43's detached stop-finisher isn't named either.
   - **Noted:** #43's stop-finisher (`session-end.mjs`) spawns without `windowsHide` too. That's from before this change and runs only at a launch or session end, so it's left for a follow-up.
 
+- **Round 2:** every section passed again.
+  - **Checked:**
+    - plugin 440/440 on Node 26 and 20, web 407/407, pgTAP 846/846;
+    - types identical, `deno check` clean, gitleaks clean;
+    - on the own stack (`db reset` first): the hook bench, and a note end to end through the real `hook.sh` (printed once, acked by the sender, nothing on the next hook, `{"live": false}` after a stop).
+  - **Nothing to fix.** The only open item is Ali's call above (the Agree page and `TERMS_VERSION`, which would also cover the `set_context` wording change).
+  - **Accepted, not fixed:**
+    - a tool call denied without a prompt still sends its PreToolUse step from the background;
+    - if that step reaches the server after the turn's Stop, its row shows running until the host's next prompt closes it ("Didn't finish");
+    - unlikely, since Stop comes at least one model round trip later.
+- **No round 3:** round 2 fixed nothing.
+
 ## Tests first
 
 - **Stage 1:** no plugin change, so no new plugin tests. The bench scripts check their own runs (every run exited 0, and each fake share was stopped).
