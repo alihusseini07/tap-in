@@ -38,7 +38,8 @@
 //     With "deliver": true on UserPromptSubmit, PostToolUse,
 //     PostToolUseFailure or Stop, without agent_id (#10, #14): also leases
 //     the session's pending answers (claim_answers) and viewers' steers
-//     (claim_steers), under one claim id, and returns them:
+//     (claim_steers), under one claim id, and returns them; #107: the step
+//     and both claims in one database call (record_and_claim):
 //     -> {"claim_id": "<uuid>", "answers": [{"decision_id", "question",
 //         "answer", "note", "answered_by", "recommendation", "options",
 //         "repeat"}], "steers": [{"steer_id", "body", "author_name",
@@ -404,11 +405,10 @@ export default {
         if (!event || !EVENTS.has(event)) return badRequest();
         if (!STEP_EVENTS.has(event)) return Response.json({});
         // record_step decides which kind fits which event (22023 -> 400 below).
-        const kind = shortString(body, "kind");
-        const { data, error } = await db.rpc("record_step", {
+        const step = {
           p_claude_session_id: sessionId,
           p_event: event,
-          p_kind: kind,
+          p_kind: shortString(body, "kind"),
           p_summary: shortString(body, "summary", 500),
           p_detail: shortString(body, "result", 500),
           p_tool_use_id: shortString(body, "tool_use_id"),
@@ -417,7 +417,26 @@ export default {
           p_prompt_id: shortString(body, "prompt_id", 100),
           p_duration_ms: durationMs(body),
           p_content: shortString(body, "content", 10000),
-        });
+        };
+
+        // #10, #14: lease pending answers and steers, on events whose
+        // context reaches the main agent (never a subagent's: its context
+        // stays in the subagent). #107: in the same database call as the
+        // step (record_and_claim), not three in a row.
+        const deliver = body.deliver === true && DELIVERY_EVENTS.has(event) && (body.agent_id === undefined || body.agent_id === null);
+        if (deliver) {
+          const { data, error } = await db.rpc("record_and_claim", step);
+          if (error?.code === "22023") return badRequest();
+          if (error) return serverError("event", error);
+          const r = (data ?? {}) as { live?: boolean; step?: number | null; claim_id?: string; answers?: unknown[]; steers?: unknown[] };
+          console.log(JSON.stringify({ action: "event", event, step: r.step ?? null }));
+          if (r.live === false) return Response.json({ live: false });
+          if (!r.claim_id) return Response.json({});
+          console.log(JSON.stringify({ action: "claim", from: "event", claim: r.claim_id, answers: r.answers?.length ?? 0, steers: r.steers?.length ?? 0 }));
+          return Response.json({ claim_id: r.claim_id, answers: r.answers ?? [], steers: r.steers ?? [] });
+        }
+
+        const { data, error } = await db.rpc("record_step", step);
         // 22023: the event is missing what its step needs, or has the wrong kind.
         if (error?.code === "22023") return badRequest();
         if (error) return serverError("event", error);
@@ -428,13 +447,7 @@ export default {
           const stopped = await notLive("event");
           if (stopped) return stopped;
         }
-
-        // #10, #14: lease pending answers and steers, on events whose
-        // context reaches the main agent (never a subagent's: its context
-        // stays in the subagent).
-        if (body.deliver !== true || !DELIVERY_EVENTS.has(event) || (body.agent_id !== undefined && body.agent_id !== null)) return Response.json({});
-        const claim = await claimDelivery("event");
-        return claim instanceof Response ? claim : Response.json(claim ?? {});
+        return Response.json({});
       }
 
       case "file": {

@@ -651,6 +651,9 @@ isOneToOne: false
               "answer": string,"answered_by": string,"closed_reason": string,"decision_id": string,"note": string,"part": number,"picks": (string)[],"status": string
             }[]
                            },
+"record_and_claim":
+{ Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: Json
+                           },
 "record_brief_files":
 { Args: { "p_claude_session_id": string,"p_decision_id": string,"p_files": Json }; Returns: number
                            },

@@ -318,6 +318,22 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the bench's request timings on local.
   - Hosted "after" numbers come after the merge deploys it (Q3).
 
+- **Done (Dec 12):**
+  - **The migration:** `supabase/migrations/20261213020853_record_and_claim.sql` adds `record_and_claim`, which calls `record_step`, `claim_answers` and `claim_steers` unchanged, in one call.
+    - It returns `{"live": false}`, or `{step, answers, steers}` plus `claim_id` when something was claimed.
+    - A claim that fails is skipped with a database warning, so the step is kept and what's waiting comes at a later hook. Before, the step was its own call, so a claim's failure couldn't lose it.
+    - It's for `service_role` only.
+  - **The Edge Function:** `event` with `deliver` uses it, with the same reply shapes as before. Without `deliver`, it calls `record_step` as before. `listen` keeps the two claim calls.
+  - **The rest:** `docs/data-model.md`, and `web/src/lib/database.types.ts` regenerated (only the new function added).
+  - **Verify:**
+    - `record_and_claim.test.sql`, 26 checks, failed first (no function), then passed with the rest (`supabase test db`: PASS);
+    - `npm run typecheck`, and the Edge Functions' `deno check` (Deno 2.1.4 in Docker);
+    - on the own stack, end to end:
+      - through the function: a note was claimed under a claim id, not handed out again, acked by `ack`, and every step recorded; a stopped session got `{"live": false}`;
+      - through the plugin's real hook: a PostToolUse printed the note for Claude in 79 ms, and the detached sender's ack marked it delivered.
+  - **Locally,** the database calls take under a millisecond, so the bench can't show the saving (an event with claims takes 5 ms, against 3 ms without). The hosted saving, expected about 100 ms per PostToolUse, the prompt and Stop, comes after the merge deploys it (Q3).
+  - **Not done:** `supabase db reset` on the own stack was refused by Claude Code's auto-mode check, so the updated function was applied there in place (`create or replace`), not by replaying migrations. CI's `supabase` job replays them all from scratch.
+
 ### Stage 5: Claude's extra work
 
 - **Goal:** most turns make no Tap In calls, and the two instructions aren't repeated on every prompt.
