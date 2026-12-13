@@ -225,14 +225,14 @@ isOneToOne: false
                   ]
                 },"sessions": {
                   Row: {
-                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null
+                    "claude_session_id": string,"created_at": string,"ended_at": string | null,"host_name": string | null,"host_user": string | null,"id": string,"project": string | null,"skills": NonNullable<Json>,"status": string,"title": string | null,"viewers_answer_prompts": boolean,"viewers_answer_questions": boolean,"viewers_send_notes": boolean
                   }
                   ComputedFields: never
                   Insert: {
-                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
+                    "claude_session_id": string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null,"viewers_answer_prompts"?: boolean,"viewers_answer_questions"?: boolean,"viewers_send_notes"?: boolean
                   }
                   Update: {
-                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null
+                    "claude_session_id"?: string,"created_at"?: string,"ended_at"?: string | null,"host_name"?: string | null,"host_user"?: string | null,"id"?: string,"project"?: string | null,"skills"?: NonNullable<Json>,"status"?: string,"title"?: string | null,"viewers_answer_prompts"?: boolean,"viewers_answer_questions"?: boolean,"viewers_send_notes"?: boolean
                   }
                   Relationships: [
                     
@@ -373,6 +373,20 @@ isOneToOne: false
                   }
                   Update: {
                     "created_at"?: string,"id"?: string,"name"?: string,"owner_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"viewer_permissions": {
+                  Row: {
+                    "answer_prompts": boolean,"answer_questions": boolean,"send_notes": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "answer_prompts"?: boolean,"answer_questions"?: boolean,"send_notes"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "answer_prompts"?: boolean,"answer_questions"?: boolean,"send_notes"?: boolean,"updated_at"?: string,"user_id"?: string
                   }
                   Relationships: [
                     
@@ -621,7 +635,7 @@ isOneToOne: false
                            },
 "join_session":
 { Args: { "p_display_name"?: string,"p_token": string }; Returns: {
-              "decision_id": string,"session_id": string
+              "decision_id": string,"is_host": boolean,"session_id": string
             }[]
                            },
 "join_team":
@@ -747,6 +761,20 @@ isOneToOne: false
         isOneToOne: true
         isSetofReturn: false
       } },
+"set_viewer_permissions":
+{ Args: { "p_answer_prompts": boolean,"p_answer_questions": boolean,"p_send_notes": boolean }; Returns: {
+              "answer_prompts": boolean,
+"answer_questions": boolean,
+"send_notes": boolean,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "viewer_permissions"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "start_device_link":
 { Args: { "p_key_hash": string,"p_platform"?: string }; Returns: {
               "code": string,"expires_at": string,"token": string
@@ -759,6 +787,9 @@ isOneToOne: false
                            },
 "stop_sharing":
 { Args: { "p_claude_session_id": string,"p_idle"?: boolean }; Returns: number
+                           },
+"sync_viewer_permissions":
+{ Args: { "p_session_id": string }; Returns: undefined
                            },
 "team_invitations_for":
 { Args: { "p_team_id": string }; Returns: {
@@ -786,6 +817,9 @@ isOneToOne: false
                            },
 "valid_skills":
 { Args: { "p_skills": Json }; Returns: boolean
+                           },
+"viewer_may":
+{ Args: { "p_action": string,"p_session_id": string }; Returns: boolean
                            },
 "viewer_name":
 { Args: { "p_session_id": string }; Returns: string

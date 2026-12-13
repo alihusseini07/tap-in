@@ -4,7 +4,8 @@
 // change's `files` row reaches viewers too, without its text. #101: deleting
 // an ended session sends other pages id-only deletes, none of their own rows.
 // #60: a send hints the recipient's private `inbox:<id>` topic and nobody
-// else's, and the dashboard's presence join listens without tracking. pgTAP
+// else's, and the dashboard's presence join listens without tracking. #71: a
+// host's switch reaches an open page as an update to its session. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -480,6 +481,27 @@ async function main() {
     check(`${noor.name}: joins B's presence without tracking`, listening === "SUBSCRIBED");
     check(`${noor.name}: sees Omar watching`, Object.keys(listener.presenceState()).includes(omar.userId));
     check(`${omar.name}: never sees Noor (she doesn't track)`, !presentKeys(omarWatching).includes(noor.userId));
+
+    // --- Phase 6: what viewers can do (#71) -----------------------------------
+    // Sam hosts session B. Turning a switch off on his account reaches Omar's
+    // open page as an update to B's row, with the switches readable.
+    must(await server.from("sessions").update({ host_user: sam.userId }).eq("id", b.id), "sam hosts B");
+    await sleep(1000);
+    const seen = omar.events.length;
+    must(
+      await sam.client.rpc("set_viewer_permissions", { p_answer_prompts: false, p_answer_questions: true, p_send_notes: true }),
+      "sam: prompts off",
+    );
+    await sleep(SETTLE_MS);
+    const switched = omar.events
+      .slice(seen)
+      .find((e) => e.table === "sessions" && e.type === "UPDATE" && e.row.id === b.id);
+    check(`${omar.name}: hears the host turn prompts off`, switched?.row.viewers_answer_prompts === false);
+    check(
+      `${omar.name}: and the other two stay on`,
+      switched?.row.viewers_answer_questions === true && switched?.row.viewers_send_notes === true,
+    );
+    check(`${omar.name}: never sees host_user`, omar.events.every((e) => !("host_user" in e.row)));
 
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     for (const note of notes) console.log(`note    ${note}`);

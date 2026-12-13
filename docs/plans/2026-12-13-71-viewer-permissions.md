@@ -153,6 +153,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Verify:**
   - a new pgTAP file, `viewer_permissions.test.sql`;
   - `supabase test db` (all files), `realtime-check.mjs`, `npm test`, `npm run typecheck`.
+- **Done (Dec 13):**
+  - **Migration:** `20261213175449_viewer_permissions.sql`. Two helpers the plan didn't name: `sync_viewer_permissions` (the copy onto a session, writing only when something changed) and `viewer_may` (the check, with the host's exemption).
+  - **Tests:** `viewer_permissions.test.sql`, 44 tests, seen failing before the migration; then all 25 files, 939 tests.
+  - **Realtime:** `realtime-check.mjs`, 61 checks, 3 of them new.
+  - **The rest:** `npm test` (plugin 440, web 456) and `npm run typecheck` pass.
+  - **Local stack:** all of it ran on a stack of the branch's own, `tap-in-71` (a scratch copy of `supabase/`, ports 583xx), so the shared `tap-in` stack wasn't touched.
 
 ### Stage 2: Viewer permissions on the page
 
