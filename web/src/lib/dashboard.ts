@@ -21,6 +21,7 @@
 // Plain functions, no React, so the tests can drive them with a fake client.
 import type { RealtimeChannel, SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
+import { listenInbox } from './inbox.ts'
 import { othersFrom, type Watcher } from './presence.ts'
 
 type Client = SupabaseClient<Database>
@@ -164,6 +165,7 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
   let again = false
   let timer: ReturnType<typeof setTimeout> | null = null
   const channels: RealtimeChannel[] = []
+  let leaveInbox: (() => void) | null = null
   const stopTopics = new Map<string, RealtimeChannel>()
   const presence = new Map<string, RealtimeChannel>()
 
@@ -299,11 +301,9 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
       })
 
       // Private: only this account may listen (the inbox policy). A hint, so
-      // it only reloads.
-      const inbox = client.channel(`inbox:${me}`, { config: { private: true } })
-      inbox.on('broadcast', { event: 'sent' }, reloadSoon)
-      inbox.subscribe()
-      channels.push(live, inbox)
+      // it only reloads. Shared with the desktop notifier (#121, inbox.ts).
+      leaveInbox = listenInbox(client, me, reloadSoon)
+      channels.push(live)
     } catch {
       set({ status: 'failed' })
     }
@@ -314,6 +314,7 @@ export function connectDashboard(client: Client, onChange: (state: DashboardStat
     stop: () => {
       closed = true
       if (timer) clearTimeout(timer)
+      leaveInbox?.()
       for (const channel of [...channels, ...stopTopics.values(), ...presence.values()]) void client.removeChannel(channel)
     },
   }

@@ -96,6 +96,20 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - the click link for each kind;
     - with the lock held elsewhere, nothing subscribes.
   - In Chrome, signed in as Noor (fake) on the local stack with notifications allowed: `seed-brief.mjs sent`, a new brief via `seed-brief.mjs`, and `invite` each notify once; a click opens the right page; two tabs give one notification; a reload gives none.
+- **Done (Dec 13).**
+  - **Results:** Vitest 517 passed in 42 files (25 new in `notifications.test.ts`); lint and typecheck clean.
+  - **In Chrome,** on this branch's own dev server (port 5181, against `tap-in-121`), signed in as Noor (fake). `Notification` was replaced by a recorder with permission granted, so no OS permission was needed; the real OS notification is in the walkthrough.
+    - The first load showed nothing.
+    - `invite`, `minimal` then `sent` showed exactly three: "Ali (fake) invited you to Research (fake)", "Ali (fake) shared a live session with you" and "Ali (fake) sent you a brief".
+    - Running `sent` again showed nothing.
+    - A click opened the brief's `/d/` link and closed the notification.
+    - A new brief in the session she'd joined showed "Sam needs a decision", in the leading tab only; the second tab waited on the lock.
+  - **Deviations:**
+    - **The inbox is shared** (`web/src/lib/inbox.ts`, `listenInbox`). supabase-js returns the open channel for a topic already in use and throws on a second `subscribe()`, so the dashboard and the notifier couldn't each open `inbox:<id>`. The dashboard now uses it too.
+    - **What's been seen is kept in memory,** not `localStorage`. The first load of each leading tab only records, so a reload or a handoff can't repeat anything; nothing needs to persist.
+    - **It notifies even while a Tap In tab has focus.** A focused tab isn't always the leader, and one showing another page wouldn't show the new item. That's Ali's call at the Stage 3 pause.
+    - **Seed:** `invite` makes the second fake team "Research (fake)", cancels the pending invite and makes a new one each run.
+    - **Fails safe:** `useNotifier` catches its own failures, so a client without auth (`DecisionLink.test.tsx`'s mock) still renders.
 
 ### Stage 3: the settings section (UI)
 

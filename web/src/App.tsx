@@ -1,4 +1,5 @@
 import { Route, Routes } from 'react-router'
+import { useNotifier } from './lib/useNotifier.ts'
 import AccountPage from './pages/AccountPage.tsx'
 import ConnectPage from './pages/ConnectPage.tsx'
 import HomePage from './pages/HomePage.tsx'
@@ -31,6 +32,8 @@ import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 //   /teams      your teams: make one, its invite link, members, leave (#84)
 //   /join/<token>  a team's invite link: join it (#84)
 export default function App() {
+  // Desktop notifications while any Tap In tab is open (#121), on every page.
+  useNotifier()
   return (
     <Routes>
       <Route path="/" element={<HomePage />} />
