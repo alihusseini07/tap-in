@@ -271,7 +271,8 @@ test("a viewer's Approve allows the call; PostToolUse closes the card and tells 
   assert.equal(gate.tool_use_id, "toolu_gate_1", "matched to its call through the note");
   assert.equal(gate.question, `Run \`${PUSH}\`?`);
   assert.equal(gate.brief.undo, "hard");
-  assert.match(gate.brief.why_you, /matched `git push`/);
+  // #112: the reason names Tap In's list, the match, and why it's asked even in auto mode.
+  assert.equal(gate.brief.why_you, "It’s on Tap In’s list (matched `git push`), so the host is asked even in auto mode.");
   assert.deepEqual(gate.brief.evidence, [{ title: "Command", body: PUSH }]);
   assert.equal(gate.brief.does, "Push the branch", "Claude's description, as what it does (#80)");
   assert.equal(gate.wait_s, 10, "the shortest wait the server takes");
@@ -325,6 +326,36 @@ test("approvalFor fails closed: if redaction throws, nothing is prepared to send
   };
   const event = JSON.parse(JSON.stringify(bash(PUSH).prompt));
   assert.equal(approvalFor(SESSION, { ...event, tool_use_id: "toolu_gate_1" }, "git push", throws), null);
+});
+
+/** approvalFor's reason for a prompt from the host's settings, not Tap In's list (#112). */
+function reasonFor(/** @type {Record<string, unknown>} */ fields) {
+  const { permission_suggestions: _, ...event } = JSON.parse(JSON.stringify(bash("npm test").prompt));
+  return approvalFor(SESSION, { ...event, ...fields, tool_use_id: "toolu_gate_1" }, null)?.brief.why_you;
+}
+
+test("#112: a prompt from the host's settings says which one asked: the mode, or a rule", () => {
+  const suggests = [{ type: "addRules", rules: [{ toolName: "Bash", ruleContent: "npm test:*" }], behavior: "allow", destination: "localSettings" }];
+  assert.equal(reasonFor({ permission_mode: "default", permission_suggestions: suggests }), "Claude Code asks the host before anything they haven’t allowed (its default mode).");
+  assert.equal(reasonFor({ permission_mode: "default", permission_suggestions: [] }), "Claude Code asks the host before anything they haven’t allowed (its default mode).");
+  assert.equal(reasonFor({ permission_mode: "acceptEdits", permission_suggestions: suggests }), "Claude Code makes file edits on its own here, but asks the host before anything else they haven’t allowed.");
+  assert.equal(reasonFor({ permission_mode: "auto", permission_suggestions: suggests }), "Claude Code’s auto mode asked the host to check this.");
+  // Stage 1's spike: an explicit ask rule's prompt has no permission_suggestions, whatever the mode.
+  for (const permission_mode of ["default", "acceptEdits", "bypassPermissions", undefined]) {
+    assert.equal(reasonFor({ permission_mode }), "A rule in the host’s Claude Code settings asks before this runs.", String(permission_mode));
+  }
+  // Any other mode, or none: the plain line.
+  for (const permission_mode of ["plan", "bypassPermissions", "someNewMode", undefined, 7]) {
+    assert.equal(reasonFor({ permission_mode, permission_suggestions: suggests }), "Claude Code’s permission settings ask before this runs.", String(permission_mode));
+  }
+});
+
+test("#112: Tap In's list comes first, whatever the mode or suggestions", () => {
+  const event = JSON.parse(JSON.stringify(bash(PUSH, { permission_mode: "auto" }).prompt));
+  const brief = approvalFor(SESSION, { ...event, tool_use_id: "toolu_gate_1" }, "git push")?.brief;
+  assert.match(String(brief?.why_you), /^It’s on Tap In’s list \(matched `git push`\)/);
+  assert.equal(brief?.undo, "hard");
+  assert.equal(reasonFor({ permission_mode: "default" }) === brief?.why_you, false);
 });
 
 /** approvalFor for a Bash prompt whose description is `description` (#80). */
@@ -550,10 +581,10 @@ test("an Edit's prompt sends its path, never the file's text", async () => {
   const tool_input = { file_path: `${CWD}/src/fake-signup.tsx`, old_string: "fake old text that must stay local", new_string: "fake new text that must stay local" };
   await runHook("PreToolUse", { ...base, hook_event_name: "PreToolUse", tool_name: "Edit", tool_input, tool_use_id: "toolu_gate_edit" });
   polls = [answered("approve", "Noor")];
-  await runHook("PermissionRequest", { ...base, hook_event_name: "PermissionRequest", tool_name: "Edit", tool_input });
+  await runHook("PermissionRequest", { ...base, hook_event_name: "PermissionRequest", tool_name: "Edit", tool_input, permission_mode: "default", permission_suggestions: [{ type: "setMode", mode: "acceptEdits", destination: "session" }] });
   const [gate] = gateRequests();
   assert.equal(gate.question, "Edit `src/fake-signup.tsx`?");
-  assert.equal(gate.brief.why_you, "Claude Code is asking the host before this runs.");
+  assert.equal(gate.brief.why_you, "Claude Code asks the host before anything they haven’t allowed (its default mode).", "#112: the mode that asked");
   assert.equal(gate.brief.undo, undefined);
   assert.equal(gate.brief.evidence, undefined);
   assert.equal(gate.brief.does, undefined, "Bash only (#80)");

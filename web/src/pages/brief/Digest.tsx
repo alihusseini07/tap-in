@@ -30,15 +30,21 @@ export function DigestInfo({
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const others = useOtherQuestions(decision) // #17: the rest of a question's call
   const brief = parseBrief(decision.brief)
+  // #112: an approval's why_you and undo are Tap In's reason the host (and so
+  // a viewer) is asked: they lead its Why (ApprovalWhy), said once, so the rest
+  // of the card shows neither (no small line here, no Undo row). Keyed by kind,
+  // so approvals from older plugins read the same way.
+  const approval = decision.kind === 'approval'
+  const rest = approval ? { ...brief, whyYou: null, undo: null } : brief
   return (
     <div className="space-y-8">
       {/* Under the question: why it's yours (small), where it stands, then the
           host's note as a message from them (Ali, Dec 9). */}
       <div className="space-y-5">
         <div className="space-y-1.5">
-          {brief.whyYou && (
+          {rest.whyYou && (
             <p className="text-sm text-subtle">
-              <Summary text={brief.whyYou} />
+              <Summary text={rest.whyYou} />
             </p>
           )}
           <StatusLine status={decisionStatus(decision, now, others)} note={decision.note} />
@@ -52,13 +58,10 @@ export function DigestInfo({
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
       </div>
 
-      {/* #105: an approval's why, in Claude's own words, read first (Ali,
-          Dec 12). Only approvals send one. */}
-      {brief.why && (
-        <Section title="Why">
-          <Claim key={decision.id} text={brief.why} more="Show the whole reason" />
-        </Section>
-      )}
+      {/* #105: an approval's why, read first (Ali, Dec 12). #112: led by Tap
+          In's reason, then Claude's own words, marked as Claude's (Ali,
+          Dec 13). Only approvals carry a why. */}
+      {approval && <ApprovalWhy key={decision.id} brief={brief} />}
 
       <Context context={brief.context} />
 
@@ -70,14 +73,14 @@ export function DigestInfo({
         </Section>
       )}
 
-      {(brief.affects.length > 0 || brief.undo) && (
+      {(rest.affects.length > 0 || rest.undo) && (
         <Section title="What it affects">
           <dl className="space-y-2">
-            {brief.undo && (
+            {rest.undo && (
               <Row label="Undo">
                 <span className="inline-flex items-center gap-2">
-                  <Dot tone={brief.undo === 'hard' ? 'waiting' : 'done'} />
-                  {brief.undo === 'hard' ? 'Hard to undo' : 'Easy to undo'}
+                  <Dot tone={rest.undo === 'hard' ? 'waiting' : 'done'} />
+                  {rest.undo === 'hard' ? 'Hard to undo' : 'Easy to undo'}
                 </span>
               </Row>
             )}
@@ -116,6 +119,44 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
     </section>
   )
 }
+
+/**
+ * An approval's Why (#112): why it's asked, in Tap In's words (hard to undo,
+ * and which list or setting asked), then why Claude runs it, in Claude's.
+ */
+function ApprovalWhy({ brief }: { brief: BriefFields }) {
+  const hard = brief.undo === 'hard'
+  if (!brief.whyYou && !hard && !brief.why) return null
+  return (
+    <Section title="Why">
+      <dl className="space-y-3">
+        {(brief.whyYou || hard) && (
+          <Row label="Why it’s asked">
+            {hard && (
+              <span className="flex items-center gap-2 font-medium">
+                <Dot tone="waiting" />
+                Hard to undo
+              </span>
+            )}
+            {brief.whyYou && (
+              <p className="text-pretty">
+                <Summary text={brief.whyYou} />
+              </p>
+            )}
+          </Row>
+        )}
+        {brief.why && (
+          <Row label="Claude says">
+            <Claim text={sentence(brief.why)} more="Show the whole reason" />
+          </Row>
+        )}
+      </dl>
+    </Section>
+  )
+}
+
+/** Claude's why as a sentence: its first letter capitalised (Ali's real test, #112). */
+const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 /** Longest part of "Why" or "What it does" shown before its "…" (#80). */
 const CLAIM_SHOWN = 300

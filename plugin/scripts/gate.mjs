@@ -227,6 +227,30 @@ function question(/** @type {string} */ summary) {
 }
 
 /**
+ * Why the host (and so a viewer) is asked (#112): Tap In's list first, else
+ * which of the host's settings asked. Stage 1's spike: a prompt from the
+ * host's permission mode carries `permission_suggestions`, while one from an
+ * explicit `ask` rule has none, in any mode. Tap In's own sentence; shown
+ * first in the approval card's Why.
+ * @param {string | null} gated the list fragment it matched
+ * @param {Record<string, unknown>} event the PermissionRequest event
+ */
+export function whyAsked(gated, event) {
+  if (gated) return `It’s on Tap In’s list (matched \`${gated}\`), so the host is asked even in auto mode.`;
+  if (event.permission_suggestions === undefined) return "A rule in the host’s Claude Code settings asks before this runs.";
+  switch (event.permission_mode) {
+    case "default":
+      return "Claude Code asks the host before anything they haven’t allowed (its default mode).";
+    case "acceptEdits":
+      return "Claude Code makes file edits on its own here, but asks the host before anything else they haven’t allowed.";
+    case "auto":
+      return "Claude Code’s auto mode asked the host to check this.";
+    default:
+      return "Claude Code’s permission settings ask before this runs.";
+  }
+}
+
+/**
  * The approval for a prompt, from allowed fields only, redacted: a question
  * from the step's summary, why the host is asked, and for Bash the whole
  * command and what it does, in Claude's words (its description, #80). Null
@@ -242,11 +266,7 @@ export function approvalFor(sessionId, event, gated, cleaner = textCleaner) {
     const step = stepFor(sessionId, "PreToolUse", event);
     const summary = typeof step.summary === "string" && step.summary ? step.summary : "Use a tool";
     /** @type {Record<string, unknown>} */
-    const brief = {
-      why_you: gated
-        ? `It's on this session's list of hard-to-undo commands (matched \`${gated}\`).`
-        : "Claude Code is asking the host before this runs.",
-    };
+    const brief = { why_you: whyAsked(gated, event) };
     if (gated) brief.undo = "hard";
     const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
     const clean = cleaner(typeof event.cwd === "string" ? event.cwd : null);

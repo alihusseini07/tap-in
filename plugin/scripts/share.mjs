@@ -263,9 +263,15 @@ export function viewersCan() {
  * before any hook sees the call, so it has to be asked ahead of time. The
  * description is what an approval card shows as "What it does", and (#105)
  * the part after its "Why:" what it shows as "Why" (`splitWhy`, text.mjs).
+ * #112 (Ali, Dec 13, after his real test and two wording spikes): "why
+ * you're running it now" got "the user asked", which the card's "Claude says"
+ * only restated. So a why comes as a full sentence, and not at all when the
+ * request is the only reason; Claude still gives one for a step it chose
+ * itself ("the test fails while tmp/cache exists"). What it deletes stays in
+ * the first part: asking the why for risk too repeated it.
  */
 export const DESCRIBE_COMMANDS =
-  "While this session is shared through Tap In, give each Bash call a description that says what the command changes and whether that can be undone, then \"Why:\" and why you're running it now: viewers see both when they're asked to approve the command.";
+  "While this session is shared through Tap In, give each Bash call a description that says what the command changes (name what it deletes or overwrites) and whether that can be undone, then \"Why:\" and the reason you're running it, as a full sentence. Leave Why out when the only reason is that the user asked for this command: viewers already see their request.";
 
 /**
  * #100, Stage 7 (Ali, Dec 12): for Claude only, beside DESCRIBE_COMMANDS: keep
