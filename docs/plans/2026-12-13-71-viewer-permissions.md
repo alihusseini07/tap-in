@@ -224,6 +224,23 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - a plain share unchanged;
   - the existing `access`, `teams`, `team_sends` and `dashboard` tests still pass;
   - `realtime-check.mjs`.
+- **Done (Dec 13):**
+  - **Migration:** `20261213183058_team_only_sessions.sql`.
+    - `link_open_to`, used by `viewer_name`, `join_session` (TI401) and `my_joined_link`.
+    - `links.open_to_anyone`.
+    - The `access` hint triggers on `sends` and `team_sends`.
+  - **Deviations:**
+    - **Opening a link:** a server-only `open_link(token)`, which the Edge Function's `start` calls on `open: true`, instead of a new `start_sharing` argument. That keeps `start_sharing`'s signature.
+    - **Who it's limited to:** `link_audience(token)` gives the names (teams and people), which `start` returns as `limited_to`.
+    - **Indexes:** `sends` and `team_sends` were already indexed on `link_token` (#101).
+    - **`realtime-check.mjs`:** Phase 5 (the dashboard's send to Noor) now opens session B's link first, so it keeps checking only its hint. Phase 7 checks the new rule on a session of its own.
+  - **Verified:**
+    - `team_only.test.sql`, 39 tests, seen failing first; then all 26 files, 978 tests.
+    - `realtime-check.mjs`: 69 checks, 7 of them new.
+    - `deno check` on the functions.
+    - A local `start` smoke test (`limited_to: []`, and `open` marks the link).
+    - `npm test` (440 and 480) and the typecheck.
+  - **Side effect on the seed script:** its `sent` and `dashboard` modes send seeded sessions, which now limits them to their recipients, as intended. `watch`'s anonymous viewers can't watch a session that's been sent.
 
 ### Stage 4: Team-only viewing on the page and in the terminal
 

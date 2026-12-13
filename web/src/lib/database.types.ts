@@ -159,14 +159,14 @@ isOneToOne: true
                   ]
                 },"links": {
                   Row: {
-                    "created_at": string,"decision_id": string | null,"revoked_at": string | null,"session_id": string,"token": string
+                    "created_at": string,"decision_id": string | null,"open_to_anyone": string | null,"revoked_at": string | null,"session_id": string,"token": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"decision_id"?: string | null,"revoked_at"?: string | null,"session_id": string,"token"?: string
+                    "created_at"?: string,"decision_id"?: string | null,"open_to_anyone"?: string | null,"revoked_at"?: string | null,"session_id": string,"token"?: string
                   }
                   Update: {
-                    "created_at"?: string,"decision_id"?: string | null,"revoked_at"?: string | null,"session_id"?: string,"token"?: string
+                    "created_at"?: string,"decision_id"?: string | null,"open_to_anyone"?: string | null,"revoked_at"?: string | null,"session_id"?: string,"token"?: string
                   }
                   Relationships: [
                     {
@@ -644,6 +644,14 @@ isOneToOne: false
 "leave_team":
 { Args: { "p_team_id": string }; Returns: undefined
                            },
+"link_audience":
+{ Args: { "p_token": string }; Returns: {
+              "kind": string,"name": string
+            }[]
+                           },
+"link_open_to":
+{ Args: { "p_token": string,"p_user": string }; Returns: boolean
+                           },
 "live_team_invite":
 { Args: { "p_by": string,"p_team_id": string }; Returns: string
                            },
@@ -682,6 +690,9 @@ isOneToOne: false
                            },
 "notify_inbox":
 { Args: { "p_user": string }; Returns: undefined
+                           },
+"open_link":
+{ Args: { "p_token": string }; Returns: boolean
                            },
 "profile_name":
 { Args: Record<PropertyKey, never>; Returns: string
