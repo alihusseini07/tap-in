@@ -58,12 +58,16 @@ $$;
 -- (its own hosted sessions included, #59), or sent to it or its teams.
 -- `token` and `link_kind`: a live link to open it, the account's own if it
 -- joined, else the one sent (an /s/ link before a /d/ one). `sender_name` and
--- `team_name` only for one sent and not yet opened. Most recently active first.
+-- `team_name` only for one sent and not yet opened. `last_step_*`: what Claude
+-- is doing now, the latest main-agent tool step, only in a session the
+-- account joined (its steps are readable to it anyway). Most recently active
+-- first.
 create function public.my_sessions()
 returns table (
   session_id uuid, project text, host_name text, is_host boolean, joined boolean,
   token text, link_kind text, sender_name text, team_name text,
-  started_at timestamptz, last_active_at timestamptz
+  started_at timestamptz, last_active_at timestamptz,
+  last_step_id bigint, last_step_tool text, last_step_summary text, last_step_detail text, last_step_status text
 )
 language plpgsql stable security definer set search_path = ''
 as $$
@@ -87,7 +91,8 @@ begin
            case when j.token is null then sent.sender_name end,
            case when j.token is null then sent.team_name end,
            ss.created_at,
-           public.session_last_seen(ss.id)
+           public.session_last_seen(ss.id),
+           ls.id, ls.tool_name, ls.summary, ls.detail, ls.status
       from candidates c
       join public.sessions ss on ss.id = c.session_id and ss.status = 'live'
       left join lateral public.my_joined_link(ss.id) j on true
@@ -98,6 +103,13 @@ begin
          order by (sl.decision_id is null) desc, sl.by_name desc, sl.sent_at desc
          limit 1
       ) sent on true
+      left join lateral (
+        select st.id, st.tool_name, st.summary, st.detail, st.status
+          from public.steps st
+         where j.token is not null and st.session_id = ss.id and st.kind = 'tool' and st.agent_id is null
+         order by st.id desc
+         limit 1
+      ) ls on true
      where coalesce(j.token, sent.token) is not null
      order by 11 desc, ss.id;
 end;

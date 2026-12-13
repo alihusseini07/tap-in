@@ -19,7 +19,7 @@
 //   node supabase/tests/seed-brief.mjs team      # puts "Ali (fake)" and "Noor (fake)" (fake-noor@example.com) on the fake team "Design (fake)" and prints its invite link (#84)
 //   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
 //   node supabase/tests/seed-brief.mjs dashboard # "Noor (fake)"'s dashboard at / (#60): a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her, and her own (runs `team` first)
-//   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
+//   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers and Ali (fake) watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
@@ -330,7 +330,7 @@ async function clean(server) {
     "delete sessions",
   );
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
-  for (const [email, make] of [[FAKE_HOST_EMAIL, fakeHost], [FAKE_NOOR_EMAIL, fakeNoor]]) {
+  for (const [email, make] of [[FAKE_HOST_EMAIL, fakeHost], [FAKE_NOOR_EMAIL, fakeNoor], [FAKE_SAM_EMAIL, fakeSam]]) {
     const user = await make(server, false);
     if (!user) continue;
     // #84: a team's owner can't be deleted while it owns one; the fake teams go first.
@@ -346,6 +346,9 @@ const FAKE_HOST_EMAIL = "fake-host@example.com";
 /** #84: the fake teammate `team` puts on the fake team. */
 const FAKE_NOOR_EMAIL = "fake-noor@example.com";
 
+/** #60: a third fake teammate, for the dashboard's Teammates panel. */
+const FAKE_SAM_EMAIL = "fake-sam@example.com";
+
 /** A fake account's user id, made (with `name`) when `create` and it's missing; else null. */
 async function fakeAccount(server, email, name, create) {
   const { users } = must(await server.auth.admin.listUsers({ perPage: 1000 }), "list users");
@@ -360,6 +363,8 @@ async function fakeAccount(server, email, name, create) {
 const fakeHost = (server, create) => fakeAccount(server, FAKE_HOST_EMAIL, "Ali (fake)", create);
 /** #84: the fake teammate's user id, made (named "Noor (fake)") when `create` and it's missing; else null. */
 const fakeNoor = (server, create) => fakeAccount(server, FAKE_NOOR_EMAIL, "Noor (fake)", create);
+/** #60: the third fake teammate's user id, made (named "Sam (fake)") when `create` and it's missing; else null. */
+const fakeSam = (server, create) => fakeAccount(server, FAKE_SAM_EMAIL, "Sam (fake)", create);
 
 /**
  * #84: "Ali (fake)" and "Noor (fake)" on the fake team "Design (fake)",
@@ -429,6 +434,12 @@ async function seedDashboard(server) {
   const host = await fakeHost(server, false);
   const noor = await fakeNoor(server, false);
   const [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Design (fake)").limit(1), "find the fake team");
+  // A third teammate, and roles, for the Teammates panel.
+  const sam = await fakeSam(server, true);
+  must(await server.from("team_members").upsert([{ team_id: team.id, user_id: sam }], { ignoreDuplicates: true }), "add Sam");
+  for (const [user, role] of [[host, "Lead dev"], [noor, "Designer"], [sam, "Backend"]]) {
+    must(await server.from("team_members").update({ role }).eq("team_id", team.id).eq("user_id", user), "set a role");
+  }
   const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
 
   const share = async (project, hostUser, startedMinutesAgo) => {
@@ -506,7 +517,7 @@ async function seedDashboard(server) {
 
 /**
  * #60: two fake viewers (anonymous browsers) watch the newest seeded live
- * session with an /s/ link (or the one named `project`), tracking presence as the live page does, for 10
+ * session with an /s/ link (or the one named `project`), and Ali (fake) signed in, tracking presence as the live page does, for 10
  * minutes or until Ctrl+C, then sign out and are deleted. Uses 2 anonymous
  * sign-ins.
  */
@@ -526,7 +537,8 @@ async function watch(server, keys, project) {
   const leave = async () => {
     for (const v of viewers) {
       await v.client.removeAllChannels();
-      await server.auth.admin.deleteUser(v.userId);
+      // The anonymous viewers are deleted; Ali (fake) stays (`clean` deletes him).
+      if (v.userId) await server.auth.admin.deleteUser(v.userId);
     }
   };
   process.once("SIGINT", () => void leave().then(() => process.exit(0)));
@@ -547,7 +559,30 @@ async function watch(server, keys, project) {
       });
       await channel.track({ name });
     }
-    console.log(`Priya (fake) and Omar (fake) are watching "${session.project}" for 10 minutes (Ctrl+C to stop).`);
+    // #60: Ali (fake) too, signed in, so the dashboard's Teammates panel
+    // shows a teammate watching. A one-time code from the admin API (no email).
+    const host = await fakeHost(server, false);
+    if (host) {
+      const link = must(await server.auth.admin.generateLink({ type: "magiclink", email: FAKE_HOST_EMAIL }), "Ali (fake): a code");
+      const client = createClient(keys.url, keys.publishable, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { session: auth } = must(
+        await client.auth.verifyOtp({ email: FAKE_HOST_EMAIL, token: link.properties.email_otp, type: "email" }),
+        "Ali (fake): sign in",
+      );
+      viewers.push({ client, userId: null });
+      await client.realtime.setAuth(auth.access_token);
+      must(await client.rpc("join_session", { p_token: token, p_display_name: "Ali (fake)" }), "Ali (fake): join");
+      const channel = client.channel(`presence:${session.id}`, { config: { private: true, presence: { key: host } } });
+      channel.on("presence", { event: "sync" }, () => {});
+      await new Promise((resolve, reject) => {
+        channel.subscribe((status) => {
+          if (status === "SUBSCRIBED") resolve(undefined);
+          else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(`Ali (fake): ${status}`));
+        });
+      });
+      await channel.track({ name: "Ali (fake)" });
+    }
+    console.log(`Priya (fake), Omar (fake) and Ali (fake) are watching "${session.project}" for 10 minutes (Ctrl+C to stop).`);
     await new Promise((resolve) => setTimeout(resolve, 10 * 60_000));
   } finally {
     await leave();

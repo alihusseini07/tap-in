@@ -82,14 +82,15 @@ const ACCOUNT = { id: '00000000-0000-4000-8000-0000000000e2', is_anonymous: fals
 test('signed in, / is the dashboard: teams, the account, what needs you and live sessions', async () => {
   fake.user = ACCOUNT
   show()
-  expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeTruthy()
   expect(hrefs('Teams')).toEqual(['/teams'])
   expect(hrefs('Account')).toEqual(['/account'])
   expect(screen.queryByRole('heading', { name: HEADLINE })).toBeNull()
   expect(await screen.findByRole('heading', { level: 2, name: 'Needs you' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 2, name: 'Live sessions' })).toBeTruthy()
   expect(screen.getByText(/Nothing needs you right now/)).toBeTruthy()
-  expect(screen.getByText(/No live sessions/)).toBeTruthy()
+  expect(screen.getByText(/No live sessions\. Share yours/)).toBeTruthy()
+  expect(screen.getByText('Nothing needs you · no live sessions')).toBeTruthy()
 })
 
 test('signed in, each brief opens on its decision and each session opens its link', async () => {

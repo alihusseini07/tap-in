@@ -1,18 +1,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import type { DashSession, NeedsItem } from '../../lib/dashboard.ts'
+import type { DashSession, LastStep, NeedsItem } from '../../lib/dashboard.ts'
 import type { Database } from '../../lib/database.types.ts'
 import type { Watcher } from '../../lib/presence.ts'
-import { myTeams } from '../../lib/teams.ts'
+import { pastTense, stepIcon } from '../../lib/steps.ts'
+import { summaryLine, useTeammates, watchingByUser } from '../../lib/teammates.ts'
+import type { Step } from '../../lib/timeline.ts'
 import { timeAgo } from '../../lib/time.ts'
 import { useDashboard } from '../../lib/useDashboard.ts'
 import { Initials } from '../session/Avatar.tsx'
-import Invitations from './Invitations.tsx'
 import { Icon } from '../session/icons.tsx'
 import { Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
+import Invitations from './Invitations.tsx'
 import { inlineCode } from './styles.ts'
+import Teammates from './Teammates.tsx'
 
 /** A card: a soft outline, no fill (the house style, #50). */
 const card = 'rounded-card border border-border'
@@ -22,15 +25,18 @@ const empty = `${card} border-dashed p-5 text-pretty text-muted`
 const SHOWN = 3
 
 /**
- * The signed-in dashboard (#60): team invites and what needs you on the left,
- * your live sessions with who's watching on the right (Ali, Dec 12: use the
- * page's width); one column on phones and mid widths, Needs you first. The
- * lists are kept live by useDashboard.
+ * The signed-in dashboard (#60), across the page's whole width (Ali, Dec 12):
+ * a summary line, then three columns on wide screens: team invites and what
+ * needs you, your live sessions (with what Claude is doing and who's
+ * watching), and your teammates. Two columns on laptops (teammates under
+ * Needs you), one on phones (Needs you, sessions, teammates). The lists are
+ * kept live by useDashboard.
  */
 export default function Dashboard({ client }: { client: SupabaseClient<Database> }) {
   const [state, reload] = useDashboard(client)
   const now = useNow(30_000)
-  const onATeam = useOnATeam(client)
+  const team = useTeammates(client)
+  const onATeam = team.status === 'ready' ? team.onATeam : null
   const announcement = useNeedsAnnouncement(state.status === 'ready' ? state.needs : null)
 
   if (state.status === 'loading') return <p className="text-muted">Loading what needs you and your sessions…</p>
@@ -58,59 +64,67 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
   }
 
   const { needs, sessions, watchers } = state
+  const watching = watchingByUser(sessions, watchers)
   return (
-    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
+    <div className="space-y-8">
+      <p className="text-pretty text-muted">{summaryLine(needs.length, sessions.length, watching.size)}</p>
       {/* Read out when something new needs you, without moving focus. */}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
 
-      {/* The inbox: stays in view while the sessions scroll (desktop). */}
-      <div className="space-y-10 lg:sticky lg:top-24 lg:self-start">
-        <Invitations client={client} />
-        <section aria-labelledby="needs-heading" className="space-y-3">
-          <SectionHeading id="needs-heading" title="Needs you" count={needs.length} />
-          {needs.length === 0 ? (
-            <p className={empty}>
-              Nothing needs you right now. A decision shows here when a teammate sends it to you, or when Claude asks one
-              in a session you're watching.
-            </p>
+      <div className="grid grid-cols-1 gap-x-8 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:grid-cols-[minmax(0,22rem)_minmax(0,1fr)_minmax(0,19rem)]">
+        {/* One box on laptops (Needs you over Teammates); on phones and wide
+            screens its parts take their own places in the grid. */}
+        <div className="max-lg:contents lg:max-xl:space-y-10 xl:contents">
+          <div className="space-y-10 xl:col-start-1 xl:row-start-1">
+            <Invitations client={client} />
+            <section aria-labelledby="needs-heading" className="space-y-3">
+              <SectionHeading id="needs-heading" title="Needs you" count={needs.length} />
+              {needs.length === 0 ? (
+                <p className={empty}>
+                  Nothing needs you right now. A decision shows here when a teammate sends it to you, or when Claude
+                  asks one in a session you're watching.
+                </p>
+              ) : (
+                <ul className={`${card} divide-y divide-border`}>
+                  {needs.map((item) => (
+                    <NeedRow key={item.decisionId} item={item} now={now} />
+                  ))}
+                </ul>
+              )}
+            </section>
+          </div>
+          <Teammates state={team} watching={watching} className="max-lg:order-last xl:col-start-3 xl:row-start-1" />
+        </div>
+
+        <section aria-labelledby="sessions-heading" className="min-w-0 space-y-3 lg:col-start-2 lg:row-start-1">
+          <SectionHeading id="sessions-heading" title="Live sessions" count={sessions.length} />
+          {sessions.length === 0 ? (
+            <div className={empty}>
+              No live sessions. Share yours with <code className={inlineCode}>/tap-in:collaborate</code> in Claude Code,
+              or open a link a teammate sends you.
+              {onATeam === false && (
+                <>
+                  {' '}
+                  To have sessions sent here by name,{' '}
+                  <Link to="/teams" className="font-medium text-brand-text underline">
+                    make a team
+                  </Link>
+                  .
+                </>
+              )}
+            </div>
           ) : (
-            <ul className={`${card} divide-y divide-border`}>
-              {needs.map((item) => (
-                <NeedRow key={item.decisionId} item={item} now={now} />
+            // As many columns as fit (one on phones: an implicit column would grow to its content).
+            <ul className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(18rem,1fr))]">
+              {sessions.map((session) => (
+                <SessionCard key={session.id} session={session} watching={watchers[session.id] ?? []} now={now} />
               ))}
             </ul>
           )}
         </section>
       </div>
-
-      <section aria-labelledby="sessions-heading" className="min-w-0 space-y-3">
-        <SectionHeading id="sessions-heading" title="Live sessions" count={sessions.length} />
-        {sessions.length === 0 ? (
-          <div className={empty}>
-            No live sessions. Share yours with <code className={inlineCode}>/tap-in:collaborate</code> in Claude Code, or
-            open a link a teammate sends you.
-            {onATeam === false && (
-              <>
-                {' '}
-                To have sessions sent here by name,{' '}
-                <Link to="/teams" className="font-medium text-brand-text underline">
-                  make a team
-                </Link>
-                .
-              </>
-            )}
-          </div>
-        ) : (
-          <ul className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {/* One explicit column on phones: an implicit one grows to its content. */}
-            {sessions.map((session) => (
-              <SessionCard key={session.id} session={session} watching={watchers[session.id] ?? []} now={now} />
-            ))}
-          </ul>
-        )}
-      </section>
     </div>
   )
 }
@@ -189,6 +203,7 @@ function SessionCard({ session, watching, now }: { session: DashSession; watchin
             </span>
           )}
         </span>
+        {session.lastStep && <NowLine step={session.lastStep} />}
         <span className="mt-auto flex items-center justify-between gap-3 text-sm">
           <WatchingNow watching={watching} joined={session.joined} />
           <span className="inline-flex shrink-0 items-center gap-1 font-medium text-brand-text">
@@ -198,6 +213,31 @@ function SessionCard({ session, watching, now }: { session: DashSession; watchin
         </span>
       </Link>
     </li>
+  )
+}
+
+/**
+ * What Claude is doing now, as the live page words it (#50): the latest tool
+ * step, "Running `npm test`" while it runs, "Ran `npm test` · 12 passed" once
+ * done.
+ */
+function NowLine({ step }: { step: LastStep }) {
+  const running = step.status === 'running'
+  const words = running || step.status === null ? step.summary : pastTense(step.summary)
+  return (
+    <span className="flex min-w-0 items-start gap-2 border-t border-border pt-3 text-sm">
+      <span className="relative mt-0.5 shrink-0 text-muted">
+        <Icon name={stepIcon({ tool_name: step.tool } as Step)} className="size-4" />
+        {running && <span aria-hidden className="absolute -top-0.5 -right-0.5 size-1.5 rounded-full bg-attention" />}
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="sr-only">{running ? 'Claude is now: ' : 'Claude last: '}</span>
+        <span className={`line-clamp-2 break-words ${running ? 'text-foreground' : 'text-muted'}`}>
+          <Summary text={words} />
+          {step.detail && !running && <span className="text-subtle"> · {step.detail}</span>}
+        </span>
+      </span>
+    </span>
   )
 }
 
@@ -229,21 +269,6 @@ function WatchingNow({ watching, joined }: { watching: Watcher[]; joined: boolea
       </span>
     </span>
   )
-}
-
-/** Whether the account is on a team, for the empty state's next step; null until known. */
-function useOnATeam(client: SupabaseClient<Database>): boolean | null {
-  const [onATeam, setOnATeam] = useState<boolean | null>(null)
-  useEffect(() => {
-    let live = true
-    void myTeams(client).then((result) => {
-      if (live && result.ok) setOnATeam(result.teams.length > 0)
-    })
-    return () => {
-      live = false
-    }
-  }, [client])
-  return onATeam
 }
 
 /**

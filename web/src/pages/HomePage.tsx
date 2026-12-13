@@ -3,6 +3,7 @@ import type { Database } from '../lib/database.types.ts'
 import { getSupabase } from '../lib/supabase.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import Dashboard from './home/Dashboard.tsx'
+import { useNow } from './session/useNow.ts'
 import Landing from './landing/Landing.tsx'
 import Layout from './Layout.tsx'
 
@@ -17,6 +18,7 @@ export default function HomePage() {
 
 function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   const [state] = useAccount(client)
+  const now = useNow(60_000)
   if (state.status === 'loading') {
     return (
       <Layout title="Tap In">
@@ -27,10 +29,18 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'signed-in') {
     return (
       // Teams and Account are in the top bar (Ali, Dec 12).
-      <Layout title="Home" nav wide>
+      <Layout title={greeting(state.account.name, new Date(now))} nav wide>
         <Dashboard client={client} />
       </Layout>
     )
   }
   return <Landing showSignIn />
+}
+
+/** "Good evening, Noor": the dashboard's heading (Ali, Dec 12), by the viewer's clock and first name. */
+function greeting(name: string | null, now: Date): string {
+  const hour = now.getHours()
+  const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening'
+  const first = name?.trim().split(/\s+/)[0]
+  return first ? `Good ${part}, ${first}` : `Good ${part}`
 }

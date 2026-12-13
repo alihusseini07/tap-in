@@ -16,7 +16,7 @@
 begin;
 create extension if not exists pgtap with schema extensions;
 
-select plan(43);
+select plan(46);
 
 select has_function('public', 'my_sessions', array[]::text[], 'my_sessions exists');
 select has_function('public', 'needs_me', array[]::text[], 'needs_me exists');
@@ -108,6 +108,15 @@ update public.decisions set created_at = now() - interval '3 minutes'
 update public.decisions set created_at = now() - interval '2 minutes'
  where id = (current_setting('test.b1')::json ->> 'decision_id')::uuid;
 
+-- Claude's steps in A: the latest main-agent tool step is what it's doing now.
+insert into public.steps (session_id, kind, tool_name, summary, status) values
+  ((current_setting('test.a')::json ->> 'session_id')::uuid, 'tool', 'Read', 'Reading `src/a.ts`', 'done'),
+  ((current_setting('test.a')::json ->> 'session_id')::uuid, 'tool', 'Bash', 'Running `npm test`', 'running');
+insert into public.steps (session_id, kind, tool_name, summary, status, agent_id) values
+  ((current_setting('test.a')::json ->> 'session_id')::uuid, 'tool', 'Read', 'Reading `src/sub.ts`', 'running', 'agent_fake');
+insert into public.steps (session_id, kind, summary) values
+  ((current_setting('test.a')::json ->> 'session_id')::uuid, 'reply', 'Fake reply');
+
 -- Noor joins A and D through their /s/ links; D then stops.
 select pg_temp.as_user('00000000-0000-4000-8000-000000000e02');
 set local role authenticated;
@@ -150,6 +159,11 @@ select is((select token from public.my_sessions() where project = 'app-b'), curr
   'a sent session opens with the sent /s/ link, before the sent /d/ one');
 select ok((select bool_and(last_active_at is not null and started_at is not null) from public.my_sessions()),
   'each has when it started and when the host was last active');
+select results_eq($$select last_step_tool, last_step_summary, last_step_status from public.my_sessions() where project = 'app-a'$$,
+  $$values ('Bash'::text, 'Running `npm test`'::text, 'running'::text)$$,
+  'a joined session says what Claude is doing: its latest main-agent tool step (not a subagent''s, not a reply)');
+select is((select last_step_summary from public.my_sessions() where project = 'app-b'), null,
+  'a session not opened yet says nothing of its steps');
 
 select results_eq(
   $$select question, link_kind, own_link, sender_name, team_name from public.needs_me()$$,
@@ -191,6 +205,8 @@ set local role authenticated;
 select results_eq($$select project, joined, team_name from public.my_sessions() order by project$$,
   $$values ('app-a'::text, false, 'Design (fake)'::text), ('app-b', false, 'Design (fake)')$$,
   'Sam has the sessions sent to his team');
+select is((select count(*)::int from public.my_sessions() where last_step_summary is not null), 0,
+  'and none of their steps, since he joined neither');
 select results_eq($$select question, link_kind, own_link, team_name from public.needs_me()$$,
   $$values ('Fake: one page or a wizard?'::text, 'decision'::text, true, 'Design (fake)'::text)$$,
   'and A''s brief, sent to his team, through its /d/ link');
