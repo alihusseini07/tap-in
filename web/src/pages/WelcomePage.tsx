@@ -8,6 +8,7 @@ import SetupSteps from './agree/SetupSteps.tsx'
 import AuthFrame from './auth/AuthFrame.tsx'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
+import { settingsPath } from './home/settingsSections.ts'
 import { primaryButton } from './ui/styles.ts'
 
 const TITLE = 'Set up Tap In'
@@ -63,9 +64,9 @@ function Welcome({ client }: { client: SupabaseClient<Database> }) {
         userId={account.account.userId}
         agreed={setup.agreed}
         linked={setup.linked}
-        onSkip={() => navigate('/settings')}
+        onSkip={() => navigate(settingsPath('claude-code'))}
         finish={
-          <Link to="/settings" className={`${primaryButton} inline-flex items-center`}>
+          <Link to={settingsPath('claude-code')} className={`${primaryButton} inline-flex items-center`}>
             Go to Settings
           </Link>
         }

@@ -17,8 +17,8 @@ const TITLE = 'Teams'
 /**
  * Your teams (#84; Ali, Dec 11: team tabs, then the open team's members):
  * a team is a group of people, like a project team, each with a role.
- * Teammates send each other live sessions and decisions by name or role from
- * Claude Code. `?team=<id>` keeps the open tab. Signed out, it sends you to
+ * Teammates send each other live sessions and decisions from Claude Code, by
+ * name or to a whole team (#71 removed roles from sending). `?team=<id>` keeps the open tab. Signed out, it sends you to
  * sign in and back.
  */
 export default function TeamsPage() {

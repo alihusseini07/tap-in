@@ -34,6 +34,8 @@ export default function NotificationSettings({ client }: { client: SupabaseClien
   const [error, setError] = useState<string | null>(null)
   const [saved, setSaved] = useState(false)
   const [attempt, setAttempt] = useState(0)
+  // Until this browser shows notifications, the switches are drawn quieter (#87).
+  const on = usePermission() === 'granted'
 
   useEffect(() => {
     let live = true
@@ -89,6 +91,11 @@ export default function NotificationSettings({ client }: { client: SupabaseClien
         </div>
       ) : (
         <>
+          {!on && (
+            <p className="text-sm text-pretty text-muted">
+              These take effect once notifications are on in this browser. You can choose them now.
+            </p>
+          )}
           <ul className="divide-y divide-border" aria-label="Notify me about">
             {SWITCHES.map(({ key, label, hint }) => (
               <li key={key}>
@@ -98,6 +105,7 @@ export default function NotificationSettings({ client }: { client: SupabaseClien
                   checked={settings[key]}
                   busy={saving === key}
                   disabled={saving !== null}
+                  quiet={!on}
                   onChange={() => void flip(key)}
                 />
               </li>

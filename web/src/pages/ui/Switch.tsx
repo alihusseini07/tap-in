@@ -12,6 +12,7 @@ export default function Switch({
   checked,
   busy,
   disabled,
+  quiet = false,
   onChange,
 }: {
   label: string
@@ -19,6 +20,8 @@ export default function Switch({
   checked: boolean
   busy: boolean
   disabled: boolean
+  /** Drawn fainter (the label and hint stay readable): it doesn't take effect yet (#87). */
+  quiet?: boolean
   onChange: () => void
 }) {
   // Named by the label alone; the hint is its description (clean-ui review).
@@ -49,7 +52,7 @@ export default function Switch({
       />
       <span
         aria-hidden
-        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-60 ${
+        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-60 ${quiet ? 'opacity-50' : ''} ${
           // On, it's filled with Pool, so its focus ring is the text colour, as for filled buttons (accentFill).
           checked ? 'border-accent bg-accent peer-focus-visible:outline-foreground' : 'border-border-input bg-transparent peer-focus-visible:outline-ring'
         }`}

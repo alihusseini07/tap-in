@@ -533,6 +533,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `/join/<token>` (a team's invite link, #84)
   - `/s/<token>` (live session, opened from the `/collaborate` link)
   - `/settings` (the account: its name and linked Claude Code, with the setup steps when none is linked, #59, #98; what viewers can do, #71; Claude Code settings, #117; teams; sign out. `/account` until #117)
+    - #87: in categories, one at a time (`?section=`: Account, Claude Code, Live sessions, Teams, Notifications), from a list beside them (tabs on phones); a dot on Claude Code while an agreement waits.
   - `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98)
   - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
   - `/welcome` (setting up Claude Code, #98)
@@ -622,7 +623,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place),
     - `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
   - `src/pages/home/` — the Settings page's parts (#59; the account page until #117):
-    - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
+    - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version, folded since #87; since #87 in categories, from `settingsSections.ts`'s `SETTINGS_SECTIONS` and `settingsPath`),
     - `Devices` (linked Claude Code, Disconnect after one confirm),
     - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
     - `NotificationSettings` (#121: "Desktop notifications", this browser's permission and the account's five switches),

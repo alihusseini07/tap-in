@@ -92,7 +92,7 @@ export default function InviteDialog({
   }
 
   return (
-    <Modal open={open} title={`Invite to ${team.name}`} description="Teammates can send each other live sessions and decisions by name or role from Claude Code." onClose={close} busy={busy}>
+    <Modal open={open} title={`Invite to ${team.name}`} description="Teammates can send each other live sessions and decisions from Claude Code, by name or to a whole team." onClose={close} busy={busy}>
       <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
         <div>
           <label htmlFor={emailId} className="text-sm font-medium">
