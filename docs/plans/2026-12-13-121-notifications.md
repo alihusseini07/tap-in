@@ -136,6 +136,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - Add a one-time dashboard nudge (`NotifyNudge.tsx`): a quiet outlined line above the tiles, with a bell, "Get a desktop notification when something needs you, while a Tap In tab is open", Turn on and ×.
       - It shows only while this browser hasn't been asked; × hides it for good (`localStorage`).
       - After Turn on, it says they're on and links to the account page's switches.
+  - **Ali (Dec 13):** shorten the nudge, to "Get notified when something needs you." On a phone it was five lines beside the button; now it's two.
+  - **`/clean-ui review` (Dec 13):** `ux-heuristics`, `web-design-guidelines` and `accessibility`, checked rendered in light and dark, at desktop width and at 390 px. Ali picked all four findings, all fixed:
+    1. **Focus was lost after Turn on** (accessibility, WCAG 2.4.3, severity 2, seen rendered). Focus now moves to "On in this browser" or "Blocked in this browser" on `/account`, and to "Choose what notifies you" or × in the nudge.
+    2. **Blocking from the nudge made it vanish without a word** (ux-heuristics, severity 2). It now says "Blocked. You can allow them later in your browser's settings for this site." until dismissed.
+    3. **No feedback while the browser asked** (ux-heuristics, severity 1). The button now reads "Waiting for your browser…", in both places.
+    4. **The unblock help was Chrome-only** (ux-heuristics, severity 1). It now says "your browser's settings for this site (in Chrome, the icon left of the address)". A curly apostrophe now matches the page's straight ones (web-design-guidelines, nit).
+  - **After the fixes:** Vitest 535 passed in 44 files. `NotifyNudge.test.tsx` (6) is new, and the section gained 2 tests and a focus check; lint and typecheck clean. Re-checked rendered in both themes.
+- **Stage 3 done (Dec 13).**
   - **Deviation:** a "Send a test notification" button, so Ali can check macOS lets Chrome show notifications (manual step 1) without seeding anything.
 
 ### Stage 4: the wording, the Agree page and the docs

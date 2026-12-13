@@ -105,20 +105,41 @@ test('a failed load offers Try again', async () => {
   await waitFor(() => expect(toggle('Briefs for you').checked).toBe(true))
 })
 
-test('not asked yet: Turn on asks the browser, then shows it on', async () => {
+test('not asked yet: Turn on asks the browser, then shows it on, with focus there', async () => {
   const { Fake } = fakeNotifications('default', 'granted')
   render(<NotificationSettings client={fakeClient(null).client} />)
   expect(screen.getByText('Your browser will ask you to allow them.')).toBeTruthy()
   fireEvent.click(screen.getByRole('button', { name: 'Turn on desktop notifications' }))
-  await screen.findByText('On in this browser')
+  const on = await screen.findByText('On in this browser')
   expect(Fake.requestPermission).toHaveBeenCalledOnce()
+  await waitFor(() => expect(document.activeElement).toBe(on))
+})
+
+test('while the browser asks, the button says so', async () => {
+  let answer: (p: NotificationPermission) => void = () => {}
+  const { Fake } = fakeNotifications('default')
+  Fake.requestPermission = vi.fn(() => new Promise<NotificationPermission>((resolve) => (answer = resolve)))
+  render(<NotificationSettings client={fakeClient(null).client} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on desktop notifications' }))
+  const waiting = (await screen.findByRole('button', { name: 'Waiting for your browser…' })) as HTMLButtonElement
+  expect(waiting.disabled).toBe(true)
+  answer('default')
+  await screen.findByRole('button', { name: 'Turn on desktop notifications' })
+})
+
+test('blocked from the prompt: focus moves to what the browser said', async () => {
+  fakeNotifications('default', 'denied')
+  render(<NotificationSettings client={fakeClient(null).client} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Turn on desktop notifications' }))
+  const blocked = await screen.findByText('Blocked in this browser')
+  await waitFor(() => expect(document.activeElement).toBe(blocked))
 })
 
 test('dismissed without an answer: says to try again', async () => {
   fakeNotifications('default', 'default')
   render(<NotificationSettings client={fakeClient(null).client} />)
   fireEvent.click(screen.getByRole('button', { name: 'Turn on desktop notifications' }))
-  await screen.findByText('Your browser didn’t turn them on. Try again, and choose Allow.')
+  await screen.findByText("Your browser didn't turn them on. Try again, and choose Allow.")
 })
 
 test('on: a test notification shows', async () => {

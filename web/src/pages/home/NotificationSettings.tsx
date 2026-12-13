@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import {
   myNotificationSettings,
@@ -123,6 +123,13 @@ function Permission() {
   const [asking, setAsking] = useState(false)
   const [result, setResult] = useState<PermissionState | null>(null)
   const [tested, setTested] = useState(false)
+  const status = useRef<HTMLParagraphElement>(null)
+
+  // Turn on goes away once the browser answers: focus moves to what it said,
+  // not to the page (clean-ui review).
+  useEffect(() => {
+    if (result === 'granted' || result === 'denied') status.current?.focus()
+  }, [result])
 
   if (permission === 'unsupported') {
     return <p className="text-pretty text-muted">This browser can't show desktop notifications. Your dashboard still lists everything.</p>
@@ -130,7 +137,7 @@ function Permission() {
   if (permission === 'granted') {
     return (
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-        <p className="flex items-center gap-2 font-medium text-success-text">
+        <p ref={status} tabIndex={-1} className="flex items-center gap-2 font-medium text-success-text outline-none">
           <CheckIcon />
           On in this browser
         </p>
@@ -160,10 +167,12 @@ function Permission() {
   if (permission === 'denied') {
     return (
       <div className="space-y-1">
-        <p className="font-medium text-attention-text">Blocked in this browser</p>
+        <p ref={status} tabIndex={-1} className="font-medium text-attention-text outline-none">
+          Blocked in this browser
+        </p>
         <p className="text-sm text-pretty text-muted">
-          To turn them on, open this site's settings from the icon left of the address, allow notifications, then come back to
-          this page.
+          To turn them on, allow notifications in your browser's settings for this site (in Chrome, the icon left of the
+          address), then come back to this page.
         </p>
       </div>
     )
@@ -180,10 +189,10 @@ function Permission() {
           setAsking(false)
         }}
       >
-        Turn on desktop notifications
+        {asking ? 'Waiting for your browser…' : 'Turn on desktop notifications'}
       </button>
       <p aria-live="polite" className="text-sm text-pretty text-muted">
-        {result === 'default' ? 'Your browser didn’t turn them on. Try again, and choose Allow.' : 'Your browser will ask you to allow them.'}
+        {result === 'default' ? "Your browser didn't turn them on. Try again, and choose Allow." : 'Your browser will ask you to allow them.'}
       </p>
     </div>
   )

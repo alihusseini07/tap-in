@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { askPermission, usePermission } from '../../lib/useNotifier.ts'
 import { Icon } from '../session/icons.tsx'
@@ -19,16 +19,25 @@ const dismissedBefore = () => {
  * The dashboard's one-time nudge (#121, Ali, Dec 13): while this browser
  * hasn't been asked about notifications, a quiet line offers to turn them on.
  * Gone once they're on, blocked, or dismissed (kept in localStorage). Right
- * after turning them on, it says so and points to the account page's
- * switches, until dismissed or the page is left.
+ * after Turn on, it says what happened (on, with a link to the account page's
+ * switches, or blocked), until dismissed or the page is left.
  */
 export default function NotifyNudge() {
   const permission = usePermission()
   const [dismissed, setDismissed] = useState(dismissedBefore)
-  const [turnedOn, setTurnedOn] = useState(false)
+  // What this visit's Turn on led to: said here until dismissed or the page is left.
+  const [outcome, setOutcome] = useState<'on' | 'blocked' | null>(null)
   const [asking, setAsking] = useState(false)
+  const link = useRef<HTMLAnchorElement>(null)
+  const close = useRef<HTMLButtonElement>(null)
 
-  if (dismissed || (permission !== 'default' && !(turnedOn && permission === 'granted'))) return null
+  // Turn on goes away once answered: focus moves on instead of to the page (clean-ui review).
+  useEffect(() => {
+    if (outcome === 'on') link.current?.focus()
+    if (outcome === 'blocked') close.current?.focus()
+  }, [outcome])
+
+  if (dismissed || (permission !== 'default' && outcome === null)) return null
 
   const dismiss = () => {
     try {
@@ -43,18 +52,20 @@ export default function NotifyNudge() {
     <section aria-label="Desktop notifications" className={`${card} flex items-center gap-3 py-2 pr-2 pl-4`}>
       <Icon name="bell" className="size-5 shrink-0 text-brand-text" />
       <p aria-live="polite" className="min-w-0 flex-1 text-sm text-pretty">
-        {turnedOn ? (
+        {outcome === 'on' ? (
           <>
             Desktop notifications are on.{' '}
-            <Link to="/account" className="font-medium text-brand-text underline">
+            <Link ref={link} to="/account" className="font-medium text-brand-text underline">
               Choose what notifies you
             </Link>
           </>
+        ) : outcome === 'blocked' ? (
+          "Blocked. You can allow them later in your browser's settings for this site."
         ) : (
-          'Get a desktop notification when something needs you, while a Tap In tab is open.'
+          'Get notified when something needs you.'
         )}
       </p>
-      {!turnedOn && (
+      {outcome === null && (
         <button
           type="button"
           className={`${secondaryButton} shrink-0 text-sm`}
@@ -63,13 +74,15 @@ export default function NotifyNudge() {
             setAsking(true)
             const result = await askPermission()
             setAsking(false)
-            if (result === 'granted') setTurnedOn(true)
+            if (result === 'granted') setOutcome('on')
+            else if (result === 'denied') setOutcome('blocked')
           }}
         >
-          Turn on
+          {asking ? 'Waiting for your browser…' : 'Turn on'}
         </button>
       )}
       <button
+        ref={close}
         type="button"
         aria-label="Dismiss notifications suggestion"
         onClick={dismiss}
