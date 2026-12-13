@@ -100,17 +100,17 @@ test('signed in, / is the dashboard: teams, settings, what needs you and live se
   ])
 })
 
-test('signed in, the top bar has Dashboard, Teams and Account, with How to use under More', async () => {
+test('signed in, the top bar has Dashboard, Teams and Account, with How to use Tap In under More', async () => {
   fake.user = ACCOUNT
   show()
   await screen.findByRole('heading', { level: 2, name: 'Needs you' })
   expect(hrefs('Dashboard')).toEqual(['/'])
   expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe('page')
-  expect(screen.queryByRole('link', { name: 'How to use' })).toBeNull()
+  expect(screen.queryByRole('link', { name: 'How to use Tap In' })).toBeNull()
   const more = screen.getByRole('button', { name: 'More' })
   fireEvent.click(more)
   expect(more.getAttribute('aria-expanded')).toBe('true')
-  expect(hrefs('How to use')).toEqual(['/how-to-use'])
+  expect(hrefs('How to use Tap In')).toEqual(['/how-to-use'])
   expect(hrefs('What Tap In does')).toEqual(['/what-tap-in-does'])
 })
 

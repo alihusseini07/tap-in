@@ -99,6 +99,9 @@
   /* The tint's stronger end, by the logo: muted text 6.2:1 on it (subtle
      text is only 4.2:1, so the top bar's left side uses muted). */
   --brand-wash-strong: oklch(92% 0.05 228);
+  /* The top bar's other end (#87, Ali): closer to -wash-strong than -wash
+     is, so the bar's tint stays even across, with a little gradient. */
+  --brand-wash-bar: oklch(94.5% 0.032 228);
   --brand-selection: oklch(90% 0.06 228);
 
   --success: oklch(60% 0.15 155);
@@ -175,6 +178,7 @@
   --brand-text: oklch(84% 0.11 228);
   --brand-wash: oklch(21.5% 0.03 228);
   --brand-wash-strong: oklch(28% 0.07 228);
+  --brand-wash-bar: oklch(24% 0.05 228);
   --brand-selection: oklch(36% 0.07 228);
 
   --success: oklch(68% 0.15 155);
@@ -240,6 +244,7 @@
   --color-brand-text: var(--brand-text);
   --color-brand-wash: var(--brand-wash);
   --color-brand-wash-strong: var(--brand-wash-strong);
+  --color-brand-wash-bar: var(--brand-wash-bar);
   --color-brand-selection: var(--brand-selection);
 
   --color-success: var(--success);

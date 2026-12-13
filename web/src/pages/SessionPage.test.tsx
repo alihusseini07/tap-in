@@ -225,7 +225,7 @@ describe('the session page', () => {
     show({})
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
     expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull()
-    const links = ['Dashboard', 'Your teams', 'Settings'].map((name) => screen.getByRole('link', { name }))
+    const links = ['Dashboard', 'Teams', 'Settings'].map((name) => screen.getByRole('link', { name }))
     expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
       ['/', null],
       ['/teams', null],

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { askPermission, usePermission } from '../../lib/useNotifier.ts'
 import { Icon } from '../session/icons.tsx'
-import { card, secondaryButton } from '../ui/styles.ts'
+import { card, primaryButton } from '../ui/styles.ts'
 
 /** Set once the nudge is dismissed in this browser. */
 export const NUDGE_KEY = 'tap-in:notify-nudge-dismissed'
@@ -68,7 +68,7 @@ export default function NotifyNudge() {
       {outcome === null && (
         <button
           type="button"
-          className={`${secondaryButton} shrink-0 text-sm`}
+          className={`${primaryButton} shrink-0 text-sm`}
           disabled={asking}
           onClick={async () => {
             setAsking(true)

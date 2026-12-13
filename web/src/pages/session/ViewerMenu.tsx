@@ -128,7 +128,7 @@ export default function ViewerMenu({
               {signedIn ? (
                 <>
                   <MenuLink to="/">Dashboard</MenuLink>
-                  <MenuLink to="/teams">Your teams</MenuLink>
+                  <MenuLink to="/teams">Teams</MenuLink>
                   <MenuLink to="/settings">Settings</MenuLink>
                 </>
               ) : (

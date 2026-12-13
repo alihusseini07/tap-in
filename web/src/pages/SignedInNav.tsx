@@ -15,7 +15,7 @@ const LINKS = [
 
 /** Under More (Ali, Dec 12): the pages about Tap In itself. */
 const MORE = [
-  { to: '/how-to-use', label: 'How to use' },
+  { to: '/how-to-use', label: 'How to use Tap In' },
   { to: '/what-tap-in-does', label: 'What Tap In does' },
 ] as const
 
