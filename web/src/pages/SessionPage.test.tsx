@@ -1051,6 +1051,22 @@ describe('what the host lets viewers do (#71)', () => {
     expect(screen.queryByRole('button', { name: /needs you/ })).toBeNull()
   })
 
+  test('a session sent to a team: signed out, it says so and offers sign-in, back to this link', () => {
+    show({ status: 'team-only' })
+    expect(screen.getByRole('heading', { name: 'This session is shared with a team' })).toBeTruthy()
+    const signIn = screen.getByRole('link', { name: 'Sign in to watch' })
+    expect(signIn.getAttribute('href')).toBe(`/sign-in?next=${encodeURIComponent('/s/fake-token')}`)
+    expect(screen.queryByRole('textbox', { name: /note/i })).toBeNull()
+  })
+
+  test("a session sent to a team: signed in as someone else, it names the account and says to ask the host", () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'kai@example.com', name: 'Kai' } }
+    show({ status: 'team-only' })
+    expect(screen.getByText(/kai@example.com/)).toBeTruthy()
+    expect(screen.getByText(/Ask the host to send it to you/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Sign in to watch' })).toBeNull()
+  })
+
   test("prompts off doesn't touch a decision brief: its options still answer", () => {
     show({ session: promptsOff, decisionId: decision({}).id, timeline: withRows({ decisions: [decision({})] }) }, '/d/fake-token')
     const panel = screen.getByRole('region', { name: 'Decision' })

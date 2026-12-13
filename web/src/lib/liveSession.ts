@@ -8,6 +8,11 @@
 //      topic, where a trigger pushes `ended` when sharing stops;
 //   4. on every SUBSCRIBED (the first and after a reconnect), and on every
 //      `ended` push, load the rows.
+//   5. #71: a session sent to a team or a person opens only for them and the
+//      host. join_session refuses anyone else (TI401: `team-only`), and a
+//      send pushes `access` on the same topic: the page loads again, and
+//      when its session row is gone, joins again to tell "cut off" (TI401)
+//      from "sharing stopped" (the link revoked).
 //      Events that arrive during a load are held and merged after it.
 //
 // Plain functions, no React, so the tests can drive them with a fake client.
@@ -26,7 +31,7 @@ import {
 
 type Client = SupabaseClient<Database>
 
-export type LiveStatus = 'connecting' | 'live' | 'invalid-link' | 'stopped' | 'error'
+export type LiveStatus = 'connecting' | 'live' | 'invalid-link' | 'team-only' | 'stopped' | 'error'
 
 export interface LiveState {
   status: LiveStatus
@@ -154,8 +159,14 @@ export function connectLiveSession(
     for (const row of files.data ?? []) timeline = merge(timeline, 'files', row)
     for (const change of pending) if (change.table !== 'sessions') timeline = applyTo(timeline, change)
 
-    // No row: this browser's link was revoked, so the host stopped sharing.
+    // No row: this browser's link was revoked, so the host stopped sharing;
+    // or (#71) the session was sent to a team or a person this browser isn't.
     const info = session.data as SessionInfo | null
+    if (!info) {
+      const again = await client.rpc('join_session', { p_token: token, p_display_name: name })
+      if (closed || mine !== loads) return
+      if (again.error?.code === 'TI401') return set({ status: 'team-only' })
+    }
     set({ session: info ?? state.session, timeline, status: !info || info.status === 'ended' ? 'stopped' : 'live' })
     for (const change of pending) if (change.table === 'sessions') applySession(change)
   }
@@ -170,6 +181,8 @@ export function connectLiveSession(
       const { data, error } = await client.rpc('join_session', { p_token: token, p_display_name: name })
       if (closed) return
       if (error?.code === 'P0002' || (!error && !data?.[0])) return set({ status: 'invalid-link' })
+      // #71: sent to a team or a person this browser isn't signed in as.
+      if (error?.code === 'TI401') return set({ status: 'team-only' })
       if (error) return set({ status: 'error', error: error.message })
       const sessionId = data[0].session_id
       joined = sessionId
@@ -197,6 +210,8 @@ export function connectLiveSession(
       // gone (links revoked) or `ended` only if sharing really stopped.
       const topic = client.channel(`session:${sessionId}`)
       topic.on('broadcast', { event: 'ended' }, reload)
+      // #71: a send may have cut this browser off; reloading checks (step 5).
+      topic.on('broadcast', { event: 'access' }, reload)
       topic.subscribe()
       channels.push(live, topic)
     } catch (e) {

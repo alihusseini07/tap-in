@@ -254,6 +254,20 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - Vitest and `node --test`;
   - in the browser: an anonymous page, a signed-in non-member and a member on a session seeded as sent to "Design (fake)";
   - Ali looks before `/clean-ui review`.
+- **Built (Dec 13), waiting for Ali's look before `/clean-ui review`:**
+  - **Page:**
+    - `liveSession.ts` has a `team-only` state: from a refused join, or when an `access` hint (or any reload) finds the session row gone and joining again is refused with TI401. A revoked link still reads as stopped.
+    - `TeamOnly.tsx`: signed out, "Sign in to watch", back to this link; signed in, the account's email and "Ask the host to send it to you".
+  - **Terminal:**
+    - `startShare` sends `open` and reads `limited_to` (`audienceFrom`, cleaned with `viewerName`).
+    - `sharingMessage` says "Only everyone on Design, Mia and you can open it", and how to open it to anyone; Claude's copy never names them.
+    - `/tap-in:collaborate anyone` is matched before teammates' names.
+  - **Found in the browser:** the seed script's links are `/d/` links (its "Live session" line opens `/s/` with the `/d/` token). A viewer who joined that way keeps watching a team-only session through it, which is the `/d/` gap Ali accepted. The check used a real `/s/` link.
+  - **Verified:**
+    - Vitest: 485 tests (5 new).
+    - `node --test`: 445 tests (5 new).
+    - Typecheck, lint and build.
+    - In the browser on `tap-in-71`: an anonymous viewer's open page switched to "This session is shared with a team" within seconds of the send, without a reload; the host's account still sees everything. Light and dark, desktop and 390 px.
 
 ### Stage 5: Widening through Claude, the `share_with` tool
 

@@ -224,6 +224,9 @@ async function startSharing(sessionId, event, words = "") {
   // #84: a name or role after the command sends the session to that
   // teammate. It's matched on the laptop; if it can't be, sharing doesn't
   // start, and when several match, Claude asks the host which one first.
+  // #71: `anyone` opens the link to anyone with it, even once it was sent to
+  // a team or a person. Matched before teammates' names.
+  if (/^anyone$/i.test(words.trim())) return shareAndSend(sessionId, event, "UserPromptSubmit", undefined, true);
   if (words.trim()) {
     if (typeof event.prompt_id !== "string") return null;
     const named = await collaborateRecipient(sessionId, event.prompt_id, words);
@@ -241,10 +244,11 @@ async function startSharing(sessionId, event, words = "") {
  * @param {Record<string, unknown>} event
  * @param {"UserPromptSubmit" | "PostToolUse"} hookEventName
  * @param {import("./share.mjs").Recipient} [to]
+ * @param {boolean} [open] open the link to anyone with it (#71)
  */
-async function shareAndSend(sessionId, event, hookEventName, to) {
+async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
   const promptId = typeof event.prompt_id === "string" ? event.prompt_id : undefined;
-  const { url, sent } = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to });
+  const { url, sent, limitedTo = [] } = await startShare(sessionId, event.cwd, { promptId, skills: projectSkills(projectRoot(event)), to, open });
   if (!url) {
     // Already sharing: the server is unreachable now, but the share stands.
     const share = liveShare(sessionId);
@@ -264,7 +268,7 @@ async function shareAndSend(sessionId, event, hookEventName, to) {
       words,
     );
   }
-  const message = sharingMessage(url, liveShare(sessionId));
+  const message = sharingMessage(url, liveShare(sessionId), limitedTo);
   if (!to) return withHostLine(hookEventName, message.host, message.claude);
   // Teammates' names are untrusted (#84): the host's block only, never Claude's.
   const origin = new URL(url).origin;

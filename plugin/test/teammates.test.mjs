@@ -19,6 +19,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { audienceFrom, audienceLine } from "../scripts/share.mjs";
 import { cleanTeammates, matchTeammate, teammateList } from "../scripts/teammates.mjs";
 import { sendLog, sendersDone } from "./senders.mjs";
 
@@ -133,6 +134,9 @@ let requests = [];
 let mode = "ok";
 /** Whether the server says the send worked. */
 let sendWorks = true;
+/** #71: who the server says the link is limited to (start's `limited_to`); undefined: not in the reply. */
+/** @type {unknown} */
+let limitedTo;
 /** @type {unknown} */
 let teammates = TEAMMATES;
 /** Stage 9b: the account's teams. Solo has only the host, so it can't be sent to. */
@@ -160,7 +164,14 @@ const server = createServer((req, res) => {
           ? { linked: false, teammates: [] }
           : { linked: true, teammates, teams: teamList }
         : body.action === "start"
-          ? { url: SHARE_URL, reused: false, linked: true, host_name: "Ali (fake)", ...(body.to || body.team_id ? { sent: sendWorks } : {}) }
+          ? {
+              url: SHARE_URL,
+              reused: false,
+              linked: true,
+              host_name: "Ali (fake)",
+              ...(body.to || body.team_id ? { sent: sendWorks } : {}),
+              ...(limitedTo !== undefined ? { limited_to: limitedTo } : {}),
+            }
           : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
   });
@@ -182,6 +193,7 @@ afterEach(() => {
   requests = [];
   mode = "ok";
   sendWorks = true;
+  limitedTo = undefined;
   teammates = TEAMMATES;
   teamList = TEAMS;
   if (home) rmSync(home, { recursive: true, force: true });
@@ -617,4 +629,59 @@ test("audit: a pre-answered call that does reach PermissionRequest clears the ma
   const preAnswered = pickInput({ answers: { "Which teammate did you mean?": PICK_LABELS[0] } });
   await runHook("PermissionRequest", questionEvent("PermissionRequest", { tool_input: preAnswered }));
   assert.equal(JSON.parse(readFileSync(commandFile(), "utf8")).asked, undefined);
+});
+
+// ---------------------------------------------------------------------------
+// Who can open the link (#71)
+// ---------------------------------------------------------------------------
+
+test("#71: once sent to Design, the host's line says only they (and the host) can open it, and how to open it to anyone", async () => {
+  freshHome();
+  limitedTo = [{ kind: "team", name: "Design" }];
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate design"));
+  const host = out(r.stdout).systemMessage;
+  assert.match(host, /Only everyone on Design and you can open it\./);
+  assert.match(host, /To let anyone with the link in: \/tap-in:collaborate anyone/);
+  assert.doesNotMatch(host, /Anyone with it can/);
+  // Claude hears who in general, never the names.
+  assert.match(forClaude(r.stdout), /Only the teams and people the host sent it to, and the host, can open this link/);
+  noNames(forClaude(r.stdout));
+});
+
+test("#71: plain /tap-in:collaborate on a limited session says who can open the link", async () => {
+  freshHome();
+  limitedTo = [
+    { kind: "team", name: "Design" },
+    { kind: "person", name: "Mia (fake)" },
+  ];
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate"));
+  assert.match(out(r.stdout).systemMessage, /Only everyone on Design, Mia \(fake\) and you can open it\./);
+  assert.equal(requests.some((b) => b.action === "teammates"), false);
+});
+
+test("#71: /tap-in:collaborate anyone opens the link, with no teammate lookup", async () => {
+  freshHome();
+  limitedTo = [];
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Anyone"));
+  const start = requests.find((b) => b.action === "start") ?? {};
+  assert.equal(start.open, true);
+  assert.equal("team_id" in start, false);
+  assert.equal(requests.some((b) => b.action === "teammates"), false);
+  assert.match(out(r.stdout).systemMessage, /Anyone with it can/);
+});
+
+test("#71: a plain share never sends open", async () => {
+  freshHome();
+  await runHook("UserPromptSubmit", prompt("/tap-in:collaborate"));
+  assert.equal("open" in (requests.find((b) => b.action === "start") ?? {}), false);
+});
+
+test("#71: the server's list is cleaned for the terminal, and a long one is cut", () => {
+  assert.deepEqual(audienceFrom([{ kind: "team", name: "Design\u001b[31m" }, { kind: "boss", name: "X" }, "junk", { kind: "person" }]), [
+    { kind: "team", name: "Design[31m" },
+  ]);
+  assert.deepEqual(audienceFrom("nope"), []);
+  const many = ["A", "B", "C", "D", "E"].map((name) => ({ kind: /** @type {const} */ ("person"), name }));
+  assert.equal(audienceLine(many), "A, B, C, 2 more and you");
+  assert.equal(audienceLine([{ kind: "team", name: "Ops" }]), "everyone on Ops and you");
 });

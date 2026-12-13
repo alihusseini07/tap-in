@@ -37,6 +37,7 @@ import { useNewAsk } from './session/useNewAsk.ts'
 import { useNow } from './session/useNow.ts'
 import { DecisionsContext } from './session/questionCall.ts'
 import { ViewerCanContext } from './session/viewerCan.ts'
+import TeamOnly from './session/TeamOnly.tsx'
 import { useStickToBottom } from './session/useStickToBottom.ts'
 
 // #100: the file panel (and Prism, for its syntax colours) loads only when a
@@ -221,6 +222,10 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
     )
   }
 
+  // #71: sent to a team or a person this browser isn't: say so, and how to get in.
+  if (state.status === 'team-only') {
+    return <TeamOnly path={`/${viaBrief ? 'd' : 's'}/${token}`} email={account.status === 'signed-in' ? account.account.email : null} />
+  }
   // A session link opened at /d/ has no decision: show it at its own address.
   const joined = state.status === 'live' || state.status === 'stopped'
   if (viaBrief && joined && state.decisionId === null) return <Navigate to={`/s/${token}`} replace />

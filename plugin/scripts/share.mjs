@@ -193,14 +193,19 @@ export function httpUrl(/** @type {unknown} */ value) {
  * one here, since only its /d/ link is sent to them.
  * @param {string} sessionId
  * @param {unknown} cwd the project folder, or nothing
- * @param {{ promptId?: string, skills?: { name: string, description: string | null }[], to?: Recipient }} [opts]
+ * #71: `open` (`/tap-in:collaborate anyone`) opens the link to anyone with it
+ * until sharing stops, even once it was sent to someone.
+ * @param {{ promptId?: string, skills?: { name: string, description: string | null }[], to?: Recipient, open?: boolean }} [opts]
  *   the /tap-in:collaborate command's turn; the project's skills viewers may
- *   pick (#78, skills.mjs's projectSkills: already redacted); who to send it to
- * @returns {Promise<{ url: string | null, sent?: boolean }>} the link, or null
+ *   pick (#78, skills.mjs's projectSkills: already redacted); who to send it
+ *   to; whether to open it to anyone
+ * @returns {Promise<{ url: string | null, sent?: boolean, limitedTo?: Audience[] }>} the link, or null
  *   if the server didn't give one; `sent`, whether it reached `to` (undefined
- *   when no one was named)
+ *   when no one was named); #71: `limitedTo`, who may open the link once it
+ *   was sent to someone (empty: anyone with it). Their names are untrusted:
+ *   for the host's line only.
  */
-export async function startShare(sessionId, cwd, { promptId, skills = [], to } = {}) {
+export async function startShare(sessionId, cwd, { promptId, skills = [], to, open = false } = {}) {
   const project = typeof cwd === "string" && cwd ? redact(basename(cwd)) : undefined;
   // #59: a linked Claude Code says whose session it is.
   const deviceKey = readDeviceKey() ?? undefined;
@@ -212,6 +217,7 @@ export async function startShare(sessionId, cwd, { promptId, skills = [], to } =
       skills,
       device_key: deviceKey,
       ...(to ? (to.whole ? { team_id: to.team_id } : { to: to.user_id, team_id: to.team_id }) : {}),
+      ...(open ? { open: true } : {}),
     },
     COMMAND_TIMEOUT_MS,
   );
@@ -226,7 +232,40 @@ export async function startShare(sessionId, cwd, { promptId, skills = [], to } =
     if (name) share.host_name = name;
   }
   writeShare(sessionId, share);
-  return to ? { url, sent: reply?.sent === true } : { url };
+  const limitedTo = audienceFrom(reply?.limited_to);
+  return to ? { url, sent: reply?.sent === true, limitedTo } : { url, limitedTo };
+}
+
+/**
+ * #71: who a link is limited to, as the server's `start` says: a team or a
+ * person by name. Names come from accounts, so they're cleaned for the
+ * host's terminal (viewerName) and kept off Claude's context.
+ * @typedef {{ kind: "team" | "person", name: string }} Audience
+ */
+
+/** @returns {Audience[]} the cleaned list; empty for anything malformed. */
+export function audienceFrom(/** @type {unknown} */ list) {
+  if (!Array.isArray(list)) return [];
+  /** @type {Audience[]} */
+  const out = [];
+  for (const item of list.slice(0, 20)) {
+    if (!item || typeof item !== "object") continue;
+    const kind = /** @type {{ kind?: unknown }} */ (item).kind;
+    const name = viewerName(/** @type {{ name?: unknown }} */ (item).name, 60);
+    if ((kind === "team" || kind === "person") && name) out.push({ kind, name });
+  }
+  return out;
+}
+
+/**
+ * #71: "everyone on Design (fake), Mia and you": who can open a limited
+ * link, for the host's line. Four at most, then how many more.
+ * @param {Audience[]} limitedTo
+ */
+export function audienceLine(limitedTo) {
+  const names = limitedTo.map((a) => (a.kind === "team" ? `everyone on ${a.name}` : a.name));
+  const shown = names.length > 4 ? [...names.slice(0, 3), `${names.length - 3} more`] : names;
+  return `${shown.join(", ")} and you`;
 }
 
 /**
@@ -295,19 +334,26 @@ export function sharedWhat() {
  * terminal (#80); `claude` the same news in plain words, for Claude's context.
  * @param {string} url
  * @param {Share | null} [share] the stored share, for the account
+ * @param {Audience[]} [limitedTo] who may open the link, once it was sent to someone (#71)
  * @returns {{ host: string, claude: string }}
  */
-export function sharingMessage(url, share) {
+export function sharingMessage(url, share, limitedTo = []) {
   const what = sharedWhat();
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
+  // #71: once sent to a team or a person, only they (and the host) can open
+  // it. Their names go on the host's line only; Claude's says who in general.
+  const limited = limitedTo.length > 0;
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
-      `Anyone with it can ${viewersCan()}.`,
+      limited ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan()}.` : `Anyone with it can ${viewersCan()}.`,
+      ...(limited ? [[dim("To let anyone with the link in: /tap-in:collaborate anyone")]] : []),
       [dim(`Shared, with secrets redacted: ${what}.`)],
       [dim("Stop with /tap-in:stop-sharing")],
     ]),
-    claude: `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+    claude: limited
+      ? `Tap In is sharing this session${as}. Only the teams and people the host sent it to, and the host, can open this link: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`
+      : `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   };
 }
 
