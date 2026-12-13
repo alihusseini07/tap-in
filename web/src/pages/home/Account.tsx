@@ -219,6 +219,15 @@ function ClaudeCode({
   // How many are linked (from the list), and the version agreed to (null: never; undefined: loading).
   // null: the list couldn't load (it offers Try again; Connect stays, as before #98).
   const [count, setCount] = useState<number | null | undefined>(undefined)
+  // #117: the list's count, for the page too. Stable, since Devices loads
+  // again whenever its onLoaded changes (pre-PR audit, round 2).
+  const loaded = useCallback(
+    (n: number | null) => {
+      setCount(n)
+      onCount(n)
+    },
+    [onCount],
+  )
   const [agreed, setAgreed] = useState<number | null | undefined>(undefined)
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
@@ -355,14 +364,7 @@ function ClaudeCode({
               Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
             </p>
           )}
-          <Devices
-            key={linked}
-            client={client}
-            onLoaded={(n) => {
-              setCount(n)
-              onCount(n)
-            }}
-          />
+          <Devices key={linked} client={client} onLoaded={loaded} />
           {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
         </>
       )}

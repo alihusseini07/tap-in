@@ -217,7 +217,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - The MCP server sends only the call file's match, never Claude's arguments, and works only while shared: it never starts sharing.
 - **Claude Code settings from the Settings page (#117, Ali, Dec 13).** A linked host sets, under "Claude Code settings" on `/settings`, the plugin settings that otherwise live under `/plugin` (`server_url` stays local only).
   - **The stricter wins, per setting:** file contents off if either says so (`filesOn`), notes wait if either says so (`wakesOn`), every brief asks if either says so (`askPromptFor`), and the hard-to-undo list is Claude Code's plus, from the account, Tap In's list and extra commands (`gatedPatterns`). The defaults add nothing.
-  - **Where it comes from:** `plugin_settings` (one row per account, own-row RLS, written only by `set_plugin_settings`), read by the hook function's `start` with the device key's account and returned as `settings`. If that read fails, sharing doesn't start. Never copied onto `sessions`: viewers never see it.
+  - **Where it comes from:** `plugin_settings` (one row per account, own-row RLS, written only by `set_plugin_settings`), read by the hook function's `start` with the device key's account and returned as `settings`. If that read fails, sharing doesn't start. Never copied onto `sessions`: viewers see only a matched extra command, on its approval card, as with `gated_commands`.
   - **On the laptop:** `startShare` keeps it with the share (`account`, checked by `accountSettingsFrom`), so it applies from the next share, and `/tap-in:collaborate` again reloads it. No fetch at SessionStart or per event (#107). The consent prompt before sharing uses Claude Code's settings only, which can only say more than is sent.
   - **The host's line** says what the page tightened ("From your Tap In settings: …", `accountLine`).
 - **What viewers can do is the host's choice (#71, Ali, Dec 13).** Three switches on `/settings` (`/account` until #117): answer permission prompts, answer Claude's questions, send notes (skill requests too). Everything is on until the host turns something off.
@@ -382,7 +382,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - Pool, the one brand colour (#89, Ali, Dec 10), scattered across the app, quiet but visible: the Tee drop mark, the top bar's diagonal tint, filled primary buttons, field edges, the side panel's header, viewers' and the host's bubbles, the selected option, the open card's outline, light Pool on hover, selection and the focus ring (the `brand` tokens, `accent` and `border-input` in `index.css`).
     - Real links (not text buttons) use `text-brand-text`.
     - Status keeps its own colours: the Live pill stays green, and "Sharing stopped" is red (#80).
-    - Claude's orange only for its own mark; the account page's Sign out is a button with a red accent (Ali, Dec 10, #59);
+    - Claude's orange only for its own mark; the Settings page's Sign out is a button with a red accent (Ali, Dec 10, #59);
   - no filled boxes for structure: space and soft lines instead;
   - sentence case;
   - motion through `motion/react`, short and eased, and instant under reduced motion.
@@ -591,7 +591,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - Every change asks first.
   - `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?".
   - `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard).
-  - `src/pages/home/AccountTeams.tsx` — the account page's team cards, with Leave.
+  - `src/pages/home/AccountTeams.tsx` — the Settings page's team cards, with Leave.
   - `src/lib/whatTapInDoes.ts` — the Agree page's one source (#98): its sections, `TERMS_VERSION`, what changed per version (`CHANGES`), and what it names for each part of the plugin (`PINNED`), which `whatTapInDoes.test.ts` checks against the plugin's own files.
   - `src/lib/welcome.ts` — who is sent to `/welcome` after signing in (`isFirstSignIn`, `goesToWelcome`).
   - `src/lib/dashboard.ts` — the dashboard's data (#60):
@@ -610,7 +610,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer),
     - `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place),
     - `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
-  - `src/pages/home/` — the account page's parts (#59):
+  - `src/pages/home/` — the Settings page's parts (#59; the account page until #117):
     - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
     - `Devices` (linked Claude Code, Disconnect after one confirm),
     - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),

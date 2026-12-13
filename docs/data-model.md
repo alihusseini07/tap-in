@@ -74,7 +74,7 @@ From the terminal, like `gh auth login`:
 - An unknown, pending or disconnected key shares as before, with no host.
 - Running `/tap-in:connect` again replaces the laptop's key: until the new link is approved, sessions aren't tied to the account.
 
-**Or from the web** (Stage 5): the signed-in account page's "Connect Claude Code" makes a one-time code tied to the account (`create_device_code`, 10 minutes; a new one replaces the account's earlier one). The host types `/tap-in:connect <code>`. The plugin makes its key and sends it with the code (`link_claim`), and `claim_device_code` makes the key one of the code's account's `devices` and spends the code. The host's terminal names the account and its email, since a code someone else made would link the laptop to their account; Claude is told neither. The page polls the account's devices while the code is shown, and says when it's connected.
+**Or from the web** (Stage 5): the signed-in Settings page's "Connect Claude Code" makes a one-time code tied to the account (`create_device_code`, 10 minutes; a new one replaces the account's earlier one). The host types `/tap-in:connect <code>`. The plugin makes its key and sends it with the code (`link_claim`), and `claim_device_code` makes the key one of the code's account's `devices` and spends the code. The host's terminal names the account and its email, since a code someone else made would link the laptop to their account; Claude is told neither. The page polls the account's devices while the code is shown, and says when it's connected.
 
 ## Tables
 
@@ -99,7 +99,7 @@ One row per account (`user_id`, `answer_prompts`, `answer_questions`, `send_note
 
 ### `plugin_settings`: Claude Code settings, per host account (#117)
 
-One row per account (`user_id`, `files_off`, `wake_off`, `ask_every_brief`, `gated_default`, `gated_extra text[]`, `updated_at`), written only by `set_plugin_settings`; an account reads its own. No row means nothing made stricter. The hook function's `start` reads a linked host's row with the secret key and returns it as `settings`; the plugin keeps it with the share, and the stricter of it and Claude Code's own setting wins. Never copied onto `sessions`, so viewers never read it. Deleted with the account.
+One row per account (`user_id`, `files_off`, `wake_off`, `ask_every_brief`, `gated_default`, `gated_extra text[]`, `updated_at`), written only by `set_plugin_settings`; an account reads its own. No row means nothing made stricter. The hook function's `start` reads a linked host's row with the secret key and returns it as `settings`; the plugin keeps it with the share, and the stricter of it and Claude Code's own setting wins. Never copied onto `sessions`, so viewers never read it; they see only a matched extra command, on its approval card, as with `gated_commands`. Deleted with the account.
 
 Browsers must name the columns they want, for example `select('id, title, host_name, project, status, created_at, ended_at, skills')`. `select('*')` fails, because it includes the hidden column. The generated types still list `claude_session_id`, because they describe the table rather than the browser's view of it.
 

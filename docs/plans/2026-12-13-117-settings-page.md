@@ -168,7 +168,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - the `plugin_settings` migration (`supabase migration new plugin_settings`);
   - `supabase/functions/hook/index.ts`: `start`, and its header comment;
   - `web/src/lib/database.types.ts` (`npm run db:types`);
-  - a `settings` seed mode in `seed-brief.mjs` (`settings [files-off] [wake-off] [ask-always] [no-list] ["extra, …"]` for the fake host "Ali (fake)"), in name order.
+  - a `settings` seed mode in `seed-brief.mjs` (`settings [files-off] [wake-off] [ask-always] [list] ["extra, …"]` for the fake host "Ali (fake)"), in name order.
 - **Verify:**
   - `supabase test db`, with a new `plugin_settings.test.sql`: own row only, anonymous and unconfirmed refused, the checks, defaults with no row;
   - `npm run typecheck:functions`;
@@ -309,7 +309,17 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `share.mjs` grew to 852 lines; the #117 block could be its own module (for `/pr-architecture-review`).
   - The Edge Function's `start` → `settings` path has no automatic test, only the Stage 1 local check and the real runs.
 
-**No round 2:** round 1's fixes were tests, words and two host-facing strings. A second round would re-check the same contracts, which round 1 found clean.
+**Round 2 (Dec 13):** round 1's fixes changed code and tests, so it ran. No blockers; all gates passed (plugin 481, web 510, pgTAP 1,007). Fixed:
+- **A double fetch of the device list:** `ClaudeCode` passed `Devices` a new `onLoaded` each render, and `Devices` loads again when it changes; it's a `useCallback` now. In the browser, `/settings` now makes two `devices` requests on load, both from StrictMode's double effect in development, and no more after the agreement loads.
+- **Leftover "account page" wording:** in `CLAUDE.md` and `data-model.md`.
+- **This plan:** the seed mode is `[list]`, not `[no-list]`.
+- **Viewers and the settings:** "viewers never see the settings" became "only a matched extra command, on its approval card", as with `gated_commands`.
+- **Not acted on:**
+  - `CHANGES[7]` doesn't repeat that a brief can send files Claude only read: `CHANGES[4]` already told accounts so.
+  - The `set_ask_prompt` prompt when not shared doesn't mention the Settings page; the page only makes Tap In ask more, so this is harmless.
+  - A host on an older plugin ignores the account's settings silently; only the missing "From your Tap In settings" line shows it.
+
+**No round 3:** round 2's only code fix is the `useCallback`, which the existing Account tests exercise; the rest is wording.
 
 ## Tests first
 
