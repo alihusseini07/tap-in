@@ -152,6 +152,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 1: The server — the account's settings and `start`'s reply
 
+**Done (Dec 13).**
+- `supabase test db`: 27 files and 1,007 tests pass, including the 25 in `plugin_settings.test.sql`, which failed before the migration.
+- Edge Functions type-check passes (Deno 2.1.4 in Docker).
+- Against the local function: a linked fake host gets `settings` (all off with no change; the seeded values after `settings files-off ask-always list "terraform apply, kubectl delete"`); an unlinked `start` gets none.
+- `migration up` on the shared stack also applied #71's two migrations, which it was missing.
+
 - **Goal:** the account's values exist, only the signed-in host writes or reads them, and `start` returns them for a linked host.
 - **Changes:**
   - the `plugin_settings` migration (`supabase migration new plugin_settings`);

@@ -21,6 +21,11 @@
 //     link once it was sent to a team or a person (empty: anyone with it),
 //     and "viewers": {"prompts", "questions", "notes"}, what viewers may do
 //     (the host's account switches, copied onto the session).
+//     #117: a linked host's reply also adds "settings": {"files_off",
+//     "wake_off", "ask_every_brief", "gated_default", "gated_extra"}, the
+//     plugin settings set on the Settings page (all off and empty with none),
+//     which only ever make the plugin stricter. Read before sharing starts:
+//     if the read fails, sharing doesn't start.
 //   {"action": "link_start", "device_key": "<43 base64url chars>",
 //    "platform"?: "macos" | "linux" | "windows" | "other"}
 //     -> {"url": "<web>/connect/<token>", "code": "XXXX-XXXX", "expires_at"}
@@ -360,6 +365,21 @@ export default {
         const found = await deviceAccount();
         if (found.error) return serverError("start", found.error);
         const host = found.data;
+        // #117: the host's plugin settings from the Settings page. They can
+        // only make the plugin stricter, so if they can't be read, sharing
+        // doesn't start: it never starts without them.
+        let settings = {};
+        if (host) {
+          const row = await db
+            .from("plugin_settings")
+            .select("files_off, wake_off, ask_every_brief, gated_default, gated_extra")
+            .eq("user_id", host.user_id)
+            .maybeSingle<{ files_off: boolean; wake_off: boolean; ask_every_brief: boolean; gated_default: boolean; gated_extra: string[] }>();
+          if (row.error) return serverError("start:settings", row.error);
+          settings = {
+            settings: row.data ?? { files_off: false, wake_off: false, ask_every_brief: false, gated_default: false, gated_extra: [] },
+          };
+        }
         // #84: `/tap-in:collaborate <name>` also sends the link to a teammate.
         const to = recipient(body);
         if (to === undefined) return badRequest();
@@ -411,7 +431,7 @@ export default {
         console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host, ...sent, open: body.open === true }));
         return Response.json(
           host
-            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent, ...limited, ...viewers }
+            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent, ...limited, ...viewers, ...settings }
             : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent, ...limited, ...viewers },
         );
       }
