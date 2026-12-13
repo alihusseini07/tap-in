@@ -10,14 +10,15 @@ import AccountTeams from './AccountTeams.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
+import NotificationSettings from './NotificationSettings.tsx'
 import ViewerPermissions from './ViewerPermissions.tsx'
 import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
  * the name edited in place, connecting inline): Profile, Claude Code, what
- * viewers can do (#71), teams, and signing out, as sections with soft lines
- * between them.
+ * viewers can do (#71), desktop notifications (#121), teams, and signing
+ * out, as sections with soft lines between them.
  */
 export default function Account({
   client,
@@ -43,6 +44,7 @@ export default function Account({
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} userId={account.userId} />
       <ViewerPermissions client={client} />
+      <NotificationSettings client={client} />
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>

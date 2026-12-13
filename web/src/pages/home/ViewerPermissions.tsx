@@ -126,7 +126,7 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
  * a knob from the theme's tokens. Off, the track keeps a 3:1 edge (WCAG
  * 1.4.11); on, it fills with Pool.
  */
-function Switch({
+export function Switch({
   label,
   hint,
   checked,

@@ -63,6 +63,40 @@ export function settingsFrom(row: unknown): NotificationSettings {
   return settings
 }
 
+const SELECT = Object.values(COLUMNS).join(', ')
+
+/** The account's switches for the settings page; no row is the defaults. */
+export async function myNotificationSettings(
+  client: Client,
+): Promise<{ ok: true; settings: NotificationSettings } | { ok: false }> {
+  try {
+    const { data, error } = await client.from('notification_settings').select(SELECT).maybeSingle()
+    return error ? { ok: false } : { ok: true, settings: settingsFrom(data) }
+  } catch {
+    return { ok: false }
+  }
+}
+
+/** Saves all five switches (set_notification_settings); `signed-out` when the account's session is gone. */
+export async function setNotificationSettings(
+  client: Client,
+  settings: NotificationSettings,
+): Promise<{ ok: true } | { ok: false; reason: 'signed-out' | 'failed' }> {
+  try {
+    const { error } = await client.rpc('set_notification_settings', {
+      p_sessions_to_me: settings.sessionsToMe,
+      p_sessions_to_team: settings.sessionsToTeam,
+      p_briefs_to_me: settings.briefsToMe,
+      p_briefs_to_team: settings.briefsToTeam,
+      p_invites: settings.invites,
+    })
+    if (!error) return { ok: true }
+    return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
+  } catch {
+    return { ok: false, reason: 'failed' }
+  }
+}
+
 /** A pending team invite, as far as a notification needs it. */
 export interface InviteItem {
   id: string
@@ -190,7 +224,7 @@ export function connectNotifier(client: Client, show: (notice: Notice) => void):
         client.rpc('my_sessions'),
         client.rpc('needs_me'),
         client.rpc('my_invitations'),
-        client.from('notification_settings').select('sessions_to_me, sessions_to_team, briefs_to_me, briefs_to_team, invites').maybeSingle(),
+        client.from('notification_settings').select(SELECT).maybeSingle(),
       ])
       if (closed || sessions.error || needs.error || invitations.error) return
       const now = candidates({

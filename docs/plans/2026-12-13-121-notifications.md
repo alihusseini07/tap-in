@@ -123,6 +123,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - Verify:
   - Vitest for the section: loading, failure and retry, a flip saving, each permission state.
   - The done-when, end to end on the local stack: Ali (fake) sends Noor (fake) a brief by name, she's notified, the click opens it; she turns "Briefs for you" off and the next one stays quiet.
+- **Built (Dec 13), waiting for Ali's look before `/clean-ui review`.**
+  - **What's there:** `NotificationSettings.tsx` on `/account`, under "What viewers can do".
+    - The browser's permission comes first, one state at a time: "Turn on desktop notifications" (the one filled button); "On in this browser" with "Send a test notification"; "Blocked in this browser" with how to allow it; or "This browser can't show desktop notifications".
+    - Then five switches, reusing `ViewerPermissions.tsx`'s `Switch` (now exported), ordered by how often they're asked about: briefs for you, sessions sent to you, team invites, then the two team ones.
+  - **Results:** Vitest 527 passed in 43 files, 10 of them new for the section; lint and typecheck clean. Rendered in light and dark at desktop width and at 390 × 844, with no sideways scroll.
+  - **Deviation:** a "Send a test notification" button, so Ali can check macOS lets Chrome show notifications (manual step 1) without seeding anything.
 
 ### Stage 4: the wording, the Agree page and the docs
 
