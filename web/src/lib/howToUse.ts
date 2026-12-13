@@ -179,25 +179,32 @@ export const SECTIONS: Section[] = [
   {
     id: 'settings',
     title: 'Settings',
-    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults. What viewers can do (answer permission prompts and Claude’s questions, send notes) is on your Settings page instead.',
+    intro: 'Two ways: in Claude Code, under `/plugin`, then Tap In’s options (leave them empty for the defaults); or, with a linked Claude Code, under “Claude Code settings” on your Settings page, for every Claude Code you link. The stricter of the two wins, and the Settings page’s apply from the next time you start sharing (type `/tap-in:collaborate` again to apply them to a session you’re sharing now). What viewers can do is on your Settings page only.',
     entries: [
       {
         title: 'Hard-to-undo commands: `gated_commands`',
         does: 'While shared, Bash commands that contain one of these always ask you first, even in auto mode, and you or a viewer can answer. Comma-separated; empty for Tap In’s own list; `none` turns it off.',
         examples: ['git push, rm -rf'],
+        notes: ['On your Settings page: “Always use Tap In’s hard-to-undo list” keeps it on even if this says `none`, and “Also ask before” adds more. Both add to this list, never take from it.'],
       },
       {
         title: 'Notes wake Claude: `wake_on_notes`',
         does: 'On by default: a viewer’s note or a teammate’s answer wakes Claude when it’s idle. `off` makes them wait for your next prompt.',
+        notes: ['On your Settings page: “Notes wait for my next prompt”.'],
       },
       {
         title: 'Share file changes: `share_files`',
         does: 'On by default: viewers can open the files Claude changes. `off` sends only line counts.',
+        notes: ['On your Settings page: “Don’t send file contents”.'],
       },
-      { title: 'Server: `server_url`', does: 'Tap In’s hosted server by default. Change it only to run your own.' },
+      {
+        title: 'Server: `server_url`',
+        does: 'Tap In’s hosted server by default. Change it only to run your own. Only in Claude Code: your account lives on a server, so it can’t say which one to use.',
+      },
       {
         title: 'When briefs ask you first: `set_ask_prompt`',
         does: 'By default Claude Code asks you only when a brief would start sharing. Tell Claude “ask me before every brief” to change it, or “only when it starts sharing” to change it back.',
+        notes: ['On your Settings page: “Ask me before every brief”.'],
       },
     ],
   },

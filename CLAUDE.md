@@ -83,6 +83,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
     - **`server_url` defaults to the hosted hook function** (#32). A default never reaches hooks (#1), so `share.mjs` repeats it as `DEFAULT_SERVER_URL`, and `server-url.test.mjs` keeps the two the same. `plugin.json`'s `network.hosts` names the host, for `validate` to list; it limits nothing.
     - **To use the local stack instead,** set the value with `--settings` (see "Commands"). A real value reaches hooks (`CLAUDE_PLUGIN_OPTION_SERVER_URL`) and the MCP server (`${user_config.server_url}`) alike. A shell-exported `CLAUDE_PLUGIN_OPTION_SERVER_URL` reaches only the hooks, because `.mcp.json` sets that variable itself.
+    - **A linked host's Settings page can tighten them (#117, Ali, Dec 13):** no file contents, notes that wait, a prompt before every brief, Tap In's list kept on, more commands that ask. See "Claude Code settings from the Settings page" under Key behaviours.
     - **Stop sharing before switching servers.** A share file doesn't record its server. So a stop left pending is retried, at the next launch, against whichever server that launch uses. The wrong server replies too, so the share file is dropped and the right one never hears the stop. Its links then stay open until the 60-minute idle end (#43). Only the session id goes to the wrong server.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
@@ -120,6 +121,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - `team_invite` (which makes a team's invite if it has none)
     - (#98) `agree_to_terms`.
     - (#71) `set_viewer_permissions`.
+    - (#117) `set_plugin_settings`.
 - **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
   - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
@@ -213,7 +215,12 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - **Widening a live session (#71):** the host's `/tap-in:collaborate <who>` or `anyone`, or Claude's `share_with` after the host's prompt.
     - `share_with`'s PreToolUse matches `who` on the laptop, keeps the match in its call file and forces `ask` every time, even in auto mode; the prompt is terminal-only (`NOT_SYNCED`), so a viewer can't approve it.
     - The MCP server sends only the call file's match, never Claude's arguments, and works only while shared: it never starts sharing.
-- **What viewers can do is the host's choice (#71, Ali, Dec 13).** Three switches on `/account`: answer permission prompts, answer Claude's questions, send notes (skill requests too). Everything is on until the host turns something off.
+- **Claude Code settings from the Settings page (#117, Ali, Dec 13).** A linked host sets, under "Claude Code settings" on `/settings`, the plugin settings that otherwise live under `/plugin` (`server_url` stays local only).
+  - **The stricter wins, per setting:** file contents off if either says so (`filesOn`), notes wait if either says so (`wakesOn`), every brief asks if either says so (`askPromptFor`), and the hard-to-undo list is Claude Code's plus, from the account, Tap In's list and extra commands (`gatedPatterns`). The defaults add nothing.
+  - **Where it comes from:** `plugin_settings` (one row per account, own-row RLS, written only by `set_plugin_settings`), read by the hook function's `start` with the device key's account and returned as `settings`. If that read fails, sharing doesn't start. Never copied onto `sessions`: viewers never see it.
+  - **On the laptop:** `startShare` keeps it with the share (`account`, checked by `accountSettingsFrom`), so it applies from the next share, and `/tap-in:collaborate` again reloads it. No fetch at SessionStart or per event (#107). The consent prompt before sharing uses Claude Code's settings only, which can only say more than is sent.
+  - **The host's line** says what the page tightened ("From your Tap In settings: …", `accountLine`).
+- **What viewers can do is the host's choice (#71, Ali, Dec 13).** Three switches on `/settings` (`/account` until #117): answer permission prompts, answer Claude's questions, send notes (skill requests too). Everything is on until the host turns something off.
   - **Account defaults, not per session:** `viewer_permissions` (one row per account), copied onto each of its sessions (`sessions.viewers_*`) by `start_sharing`, and onto live ones at once by a trigger. No plugin setting, so Claude can't loosen them.
   - **Enforced on the server:** `answer_decision` (approvals only), `answer_question` and `send_steer` refuse with `TI403`, except for the session's own host account (`viewer_may`). Decision briefs are always answerable.
   - **The page** reads the same columns (Realtime carries a change), says what's off, and drops those asks from its counts and banner; `start` returns them, so the host's line says only what viewers can do.
@@ -402,6 +409,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - share files, `startShare`, `settings.json` and `forWhom` (#8), `/ask-teammate`'s command files (#11), and `callFiles`, the one store for per-call files (ask_teammate's `calls/`, #8; #16's prompt notes in `prompts/`; #17's question files in `questions/`);
     - #59's device key (`device.json`), `postStatus` for a reply whose status matters, and (#100, Stage 7) the context Claude keeps (`readContext`, `writeContext`, in `context/`), `KEEP_CONTEXT` and `shareFiles`.
     - #71: `SHARE_TOOL`; `startShare`'s `open` and `limitedTo` (`audienceFrom`, `audienceLine`); the session's switches (`switchesFrom`, `viewersCan`).
+    - #117: the Settings page's Claude Code settings: `accountSettingsFrom` (`start`'s `settings`, kept as the share's `account`), `accountOf`, the stricter-wins rules (`filesOn`, `wakesOn`, `askPromptFor`) behind `shareFiles`, `wakeOnNotes` and `askPrompt` (each given the session), and `accountLine`.
   - `scripts/account.mjs` — `/tap-in:connect` (#59): from the terminal (`link_start`) or with a code from the web (`link_claim`); the link, code and email go to the host's line only. The device key file itself is in `share.mjs` (`readDeviceKey`, `newDeviceKey`, `saveDeviceKey`).
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
@@ -448,6 +456,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `devices`: linking Claude Code (#59)
     - `files`: file changes and a brief's files, their access and their deletion at a stop (#100)
     - `idle_sessions`: ending idle sessions (#43)
+    - `plugin_settings`: Claude Code settings from the Settings page, own row only, never on a session (#117)
     - `presence`: who can see and join presence (#15)
     - `questions`: Claude's questions (#17)
     - `record_and_claim`: recording a step and claiming in one call (#107: `record_and_claim`, `claim_delivery`)
@@ -484,6 +493,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `minimal`, `plain`
     - `questions` seeds a session where Claude asked questions, two waiting and one of each closed kind (#17)
     - `sent` sends the newest live session and its decisions to Noor's "Sent to you" (#84)
+    - `settings [files-off] [wake-off] [ask-always] [list] ["cmd, cmd"]` sets "Ali (fake)"'s Claude Code settings, as the Settings page does; other words are extra commands (#117)
     - `steer "…"` sends a note as the fake viewer Noor to the newest live session, seeded or a real one shared on the local stack (#14)
     - `step` posts a live step to the newest one
     - `stop` stops sharing the newest live session through `stop_sharing`, so open pages end with the stop line (#79)
@@ -506,15 +516,17 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `question_result` (#17) polls or closes them (`question_result`).
     - `start` (#4) also takes a `device_key` (#59) and stores the project's skills (#78).
       - #71: `open` opens the link to anyone (`open_link`); the reply adds `limited_to` (who may open it, `link_audience`) and `viewers` (the session's switches).
+      - #117: a linked host's reply adds `settings` (`plugin_settings`), read before sharing starts; a failed read stops the start.
     - `stop` (#4).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, `react-markdown` and `remark-gfm` for Claude's replies (#80), `prism-react-renderer` for the file panel's syntax colours (#100), Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages, in path order:
   - `/` (signed out, the homepage, #91; signed in, the dashboard, #60; from #84 until #60, signed in, Home: team invites (Join, Decline), then cards for what teammates sent you or your teams)
-  - `/account` (its name and linked Claude Code, with the setup steps when none is linked, #59, #98)
+  - `/account` (redirects to `/settings`, with its query, hash and state, #117)
   - `/connect/<token>` (approve linking Claude Code, #59)
   - `/d/<token>` (the same page as `/s/<token>`, with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50)
   - `/how-to-use` (every command, its fields, and the live page, readable signed out, #60)
   - `/join/<token>` (a team's invite link, #84)
   - `/s/<token>` (live session, opened from the `/collaborate` link)
+  - `/settings` (the account: its name and linked Claude Code, with the setup steps when none is linked, #59, #98; what viewers can do, #71; Claude Code settings, #117; teams; sign out. `/account` until #117)
   - `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98)
   - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
   - `/welcome` (setting up Claude Code, #98)
@@ -565,9 +577,10 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `viewerCan.ts` (#71; `ViewerCanContext`, `useHostOnly`: an ask the host turned off, worded as the host's)
     - `ViewerMenu` (the top bar's; name, theme, and everyone else watching, with the `Watchers` avatars that open it, #15)
   - `src/pages/SignInPage.tsx` — `/sign-in` (#59; Ali, Dec 10, after a Mobbin look): a centred column (`auth/AuthFrame.tsx`) with the email, six code boxes (`auth/CodeBoxes.tsx`, paste and auto-submit), then a new account's name; `auth/next.ts` keeps `?next=` on this site.
-  - `src/pages/AccountPage.tsx` is `/account`, and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
+  - `src/pages/AccountPage.tsx` is `/settings` (and `AccountRedirect`, `/account`'s redirect, #117), and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
   - `src/lib/teams.ts` — teams (#84): `myTeams`, `createTeam`, `inviteLink` (copy or reset), `inviteInfo`, `joinTeam`, `leaveTeam`, `removeMember`, `deleteTeam`, `setMemberRole`, `inviteByEmail` (the `invite` function), `pendingInvites`, `cancelInvite`, `myInvitations`, `answerInvitation`.
   - `src/lib/sends.ts` — what was sent to a team (`teamSends`, `sentLine`; what was sent to you is the dashboard's, #60).
+  - `src/lib/pluginSettings.ts` — Claude Code settings on the Settings page (#117): `myPluginSettings`, `setPluginSettings`, `parseCommands` and `commandsText` (the extra commands, checked as the server does), and `TAP_IN_LIST` (pinned to `gate.mjs`'s `DEFAULT_GATED` by a test).
   - `src/lib/permissions.ts` — what a viewer may do (#71): `viewerCan`, `mayAnswer`, `offLine`, and the account's `myViewerPermissions` and `setViewerPermissions`.
   - `src/lib/time.ts` — `timeAgo` and `timeLeft`. Plain functions, tested with a fake client.
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
@@ -592,7 +605,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Account and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
   - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
   - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
-  - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/account`; `AgreeStep` is also the account page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
+  - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/settings`; `AgreeStep` is also the Settings page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
   - `src/pages/landing/` — the homepage, signed out (#91):
     - `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer),
     - `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place),
@@ -601,6 +614,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
     - `Devices` (linked Claude Code, Disconnect after one confirm),
     - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
+    - `PluginSettings` (#117: "Claude Code settings", below what viewers can do, once a Claude Code is linked; switches saved as flipped, extra commands saved with a button) and `Switch` (the switch both use),
     - `ConnectCode` (a web code, waiting for it to be used),
     - `CommandBox` (a command with Copy, #98),
     - and `styles.ts`.

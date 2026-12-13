@@ -263,6 +263,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 5: The words — What Tap In does and doesn't do, How to use, docs
 
+**Done (Dec 13).**
+- **"What Tap In does", version 7** (`CHANGES[7]`): the Settings page's Claude Code settings in "Always" (`sharing/`), "With an account" and "Your controls".
+- **"What Tap In doesn't do" is the last section** (pinned by a test). It replaces "What it never does", and so drops its Supabase-key line (Ali, Dec 13).
+- **Line 8 says it as the code does:** a skill request is limited to the project's own skills, but a note is free text. So any note reaches Claude as the viewer's words, and Claude asks the host before going against their plan.
+- **How to use:** the Settings section gives both ways, and each setting has a note naming its switch on the page.
+- **Elsewhere:** `plugin.json`'s descriptions say the Settings page can tighten a setting; `CLAUDE.md`, `data-model.md`, `status.md` and `plan.md` are updated.
+- **Checks:** `npm test` passes (plugin 479, web 504), as do typecheck, lint and `validate:plugin`.
+
 - **Goal:** everything a host reads says what's true now.
 - **Changes:**
   - **`whatTapInDoes.ts`:**
