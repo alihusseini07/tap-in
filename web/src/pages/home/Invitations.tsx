@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { answerInvitation, myInvitations, type Invitation } from '../../lib/teams.ts'
+import { useOnVisible } from '../../lib/useOnVisible.ts'
 import { Icon } from '../session/icons.tsx'
 import { primaryButton, quietButton } from './styles.ts'
 
@@ -31,13 +32,7 @@ export default function Invitations({ client }: { client: SupabaseClient<Databas
     }
   }, [client, loads])
 
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') setLoads((n) => n + 1)
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  useOnVisible(load)
 
   if (invitations.length === 0) return null
   return (

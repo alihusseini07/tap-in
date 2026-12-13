@@ -7,6 +7,7 @@ import type { DashSession } from './dashboard.ts'
 import type { Database } from './database.types.ts'
 import type { Watcher } from './presence.ts'
 import { myTeams, type Team } from './teams.ts'
+import { useOnVisible } from './useOnVisible.ts'
 
 /** Someone on one of your teams, once, with each team you share and their role on it. */
 export interface Teammate {
@@ -46,13 +47,7 @@ export function useTeammates(client: SupabaseClient<Database>): TeammatesState {
       live = false
     }
   }, [client, loads])
-  useEffect(() => {
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') setLoads((n) => n + 1)
-    }
-    document.addEventListener('visibilitychange', onVisible)
-    return () => document.removeEventListener('visibilitychange', onVisible)
-  }, [])
+  useOnVisible(() => setLoads((n) => n + 1))
   return state
 }
 

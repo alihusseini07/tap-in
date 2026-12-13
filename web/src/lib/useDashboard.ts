@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
 import { connectDashboard, initialDashboard, type Dashboard, type DashboardState } from './dashboard.ts'
 import type { Database } from './database.types.ts'
+import { useOnVisible } from './useOnVisible.ts'
 
 /**
  * The signed-in dashboard's lists, kept live (#60), and a `reload` for
@@ -15,16 +16,12 @@ export function useDashboard(client: SupabaseClient<Database>): [DashboardState,
   useEffect(() => {
     const connected = connectDashboard(client, setState)
     dashboard.current = connected
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') connected.reload()
-    }
-    document.addEventListener('visibilitychange', onVisible)
     return () => {
-      document.removeEventListener('visibilitychange', onVisible)
       connected.stop()
       dashboard.current = null
     }
   }, [client])
+  useOnVisible(() => dashboard.current?.reload())
 
   return [state, () => dashboard.current?.reload()]
 }

@@ -1,7 +1,7 @@
-import { useReducedMotion } from 'motion/react'
-import { useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { SECTIONS, type Entry } from '../lib/howToUse.ts'
+import { useReveal } from '../lib/useReveal.ts'
 import CommandBox from './home/CommandBox.tsx'
 import Layout from './Layout.tsx'
 import SignedInAware from './SignedInAware.tsx'
@@ -179,22 +179,12 @@ function EntryItem({ entry }: { entry: Entry }) {
   const examples = entry.examples ?? []
   const prefix = useId()
   const fieldId = (name: string) => `${prefix}-field-${name.replace(/[<>]/g, '')}`
-  const [flashing, setFlashing] = useState<string | null>(null)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
-  const reduced = useReducedMotion()
+  const [flashing, reveal] = useReveal<string>()
   // A field in the command line jumps to its explanation, focuses it and
   // rings it briefly, as the dashboard's Need you tile does.
   const showField = (name: string, event: MouseEvent) => {
     event.preventDefault()
-    const row = document.getElementById(fieldId(name))
-    row?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'nearest' })
-    row?.focus({ preventScroll: true })
-    if (timer.current) clearTimeout(timer.current)
-    setFlashing(name)
-    timer.current = setTimeout(() => setFlashing(null), 900)
+    reveal(name, { scroll: document.getElementById(fieldId(name)), block: 'nearest' })
   }
   // A command with no fields that's also there to copy shows once, with Copy.
   const usage = entry.usage && !entry.copy?.includes(entry.usage) ? entry.usage : null

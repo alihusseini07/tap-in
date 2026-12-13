@@ -1,11 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useReducedMotion } from 'motion/react'
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { NeedsItem } from '../../lib/dashboard.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { useTeammates, watchingByUser } from '../../lib/teammates.ts'
 import { useDashboard } from '../../lib/useDashboard.ts'
+import { useReveal } from '../../lib/useReveal.ts'
 import { Icon } from '../session/icons.tsx'
 import { useNow } from '../session/useNow.ts'
 import Invitations from './Invitations.tsx'
@@ -32,17 +32,13 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
   const team = useTeammates(client)
   const onATeam = team.status === 'ready' ? team.onATeam : null
   const announcement = useNeedsAnnouncement(state.status === 'ready' ? state.needs : null)
-  const [flashing, flash] = useFlash()
-  const reduced = useReducedMotion()
+  const [flashing, reveal] = useReveal<true>()
 
   // The Need you tile brings the list into view, moves focus to it, and rings
   // it briefly (Ali, Dec 12).
   const showNeeds = (event: MouseEvent) => {
     event.preventDefault()
-    const section = document.getElementById('needs-section')
-    section?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
-    document.getElementById('needs-heading')?.focus({ preventScroll: true })
-    flash()
+    reveal(true, { scroll: document.getElementById('needs-section'), focus: document.getElementById('needs-heading') })
   }
 
   if (state.status === 'loading') return <DashboardSkeleton />
@@ -247,21 +243,6 @@ function useNeedsAnnouncement(needs: NeedsItem[] | null): string {
     seen.current = ids
   }, [needs])
   return text
-}
-
-/** True for a moment after `flash()`, then false again (the fade is the CSS transition). */
-function useFlash(): [boolean, () => void] {
-  const [on, setOn] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  useEffect(() => () => {
-    if (timer.current) clearTimeout(timer.current)
-  }, [])
-  const flash = () => {
-    if (timer.current) clearTimeout(timer.current)
-    setOn(true)
-    timer.current = setTimeout(() => setOn(false), 900)
-  }
-  return [on, flash]
 }
 
 /** The first load: the page's shape, quietly, so nothing jumps when it arrives. */

@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { describe, expect, test } from 'vitest'
 import type { Database } from './database.types.ts'
-import { itemsFrom, sentLine, sentToMe, teamSends } from './sends.ts'
+import { itemsFrom, sentLine, teamSends } from './sends.ts'
 
 // sends.ts with a fake client (#84). All data is fake.
 const SESSION_ROW = {
@@ -59,18 +59,13 @@ describe('itemsFrom', () => {
   })
 })
 
-describe('sentToMe', () => {
-  test('lists what the server returns', async () => {
-    const { client, calls } = fakeClient({ data: [DECISION_ROW, SESSION_ROW] })
-    const result = await sentToMe(client)
-    expect(calls).toEqual(['sent_to_me'])
-    expect(result.ok && result.items.length).toBe(2)
-  })
-
+describe('teamSends', () => {
+  // #60: was sentToMe's test; its caller went with the old Home, and teamSends maps errors the same way.
   test('not an account: signed-out; other errors and throws: failed', async () => {
-    expect(await sentToMe(fakeClient({ error: { code: '28000', message: 'x' } }).client)).toEqual({ ok: false, reason: 'signed-out' })
-    expect(await sentToMe(fakeClient({ error: { code: '500', message: 'x' } }).client)).toEqual({ ok: false, reason: 'failed' })
-    expect(await sentToMe(fakeClient('throw').client)).toEqual({ ok: false, reason: 'failed' })
+    const team = '00000000-0000-4000-8000-0000000084d1'
+    expect(await teamSends(fakeClient({ error: { code: '28000', message: 'x' } }).client, team)).toEqual({ ok: false, reason: 'signed-out' })
+    expect(await teamSends(fakeClient({ error: { code: '500', message: 'x' } }).client, team)).toEqual({ ok: false, reason: 'failed' })
+    expect(await teamSends(fakeClient('throw').client, team)).toEqual({ ok: false, reason: 'failed' })
   })
 })
 
