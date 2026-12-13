@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import HomePage from './HomePage.tsx'
@@ -91,6 +91,9 @@ test('signed in, / is the dashboard: teams, the account, what needs you and live
   expect(screen.getByText(/Nothing needs you right now/)).toBeTruthy()
   expect(screen.getByText(/No live sessions\. Share yours/)).toBeTruthy()
   const glance = screen.getByRole('list', { name: 'At a glance' })
+  // The Need you tile moves focus to the list's heading (Ali, Dec 12).
+  fireEvent.click(screen.getByRole('link', { name: /Need you/ }))
+  expect(document.activeElement?.id).toBe('needs-heading')
   expect([...glance.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
     ['0Need you', '#needs-heading'],
     ['0Live sessions', '#sessions-heading'],

@@ -1,5 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useRef, useState } from 'react'
+import { useReducedMotion } from 'motion/react'
+import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { Link } from 'react-router'
 import type { DashSession, NeedsItem } from '../../lib/dashboard.ts'
 import type { Database } from '../../lib/database.types.ts'
@@ -19,6 +20,8 @@ import Teammates from './Teammates.tsx'
 const card = 'rounded-card border border-border'
 /** An empty section: a dashed card with one next step. */
 const empty = `${card} border-dashed p-5 text-pretty text-muted`
+/** The brief ring round Needs you when its tile is clicked; it fades as it's removed. */
+const ring = 'ring-2 ring-attention ring-offset-2 ring-offset-background'
 /** How many watchers show as avatars before "+N". */
 const SHOWN = 3
 
@@ -35,6 +38,18 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
   const team = useTeammates(client)
   const onATeam = team.status === 'ready' ? team.onATeam : null
   const announcement = useNeedsAnnouncement(state.status === 'ready' ? state.needs : null)
+  const [flashing, flash] = useFlash()
+  const reduced = useReducedMotion()
+
+  // The Need you tile brings the list into view, moves focus to it, and rings
+  // it briefly (Ali, Dec 12).
+  const showNeeds = (event: MouseEvent) => {
+    event.preventDefault()
+    const section = document.getElementById('needs-section')
+    section?.scrollIntoView?.({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
+    document.getElementById('needs-heading')?.focus({ preventScroll: true })
+    flash()
+  }
 
   if (state.status === 'loading') return <p className="text-muted">Loading what needs you and your sessions…</p>
   if (state.status === 'signed-out') {
@@ -86,25 +101,28 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
           tone="attention"
           icon="ask"
           highlight={needs.length > 0}
+          onClick={showNeeds}
         />
         <StatTile href="#sessions-heading" label={sessions.length === 1 ? 'Live session' : 'Live sessions'} value={sessions.length} tone="success" />
       </ul>
 
-      <div className="grid grid-cols-1 gap-y-10 lg:grid-cols-[minmax(0,24rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
         {/* The rail: a rule to its right on desktop (Ali, Dec 12). On phones
             its parts take their own places, so sessions come before teammates. */}
         <div className="max-lg:contents lg:space-y-10 lg:border-r lg:border-border lg:pr-8">
           <div className="space-y-10">
             <Invitations client={client} />
-            <section aria-labelledby="needs-heading" className="scroll-mt-24 space-y-3">
+            <section id="needs-section" aria-labelledby="needs-heading" className="scroll-mt-24 space-y-3">
               <SectionHeading id="needs-heading" title="Needs you" count={needs.length} />
               {needs.length === 0 ? (
-                <p className={empty}>
+                <p className={`${empty} transition-shadow duration-700 ease-out ${flashing ? ring : ''}`}>
                   Nothing needs you right now. A decision shows here when a teammate sends it to you, or when Claude
                   asks one in a session you're watching.
                 </p>
               ) : (
-                <ul className={`${card} divide-y divide-border`}>
+                <ul
+                  className={`${card} divide-y divide-border transition-shadow duration-700 ease-out ${flashing ? ring : ''}`}
+                >
                   {needs.map((item) => (
                     <NeedRow key={item.decisionId} item={item} now={now} />
                   ))}
@@ -170,6 +188,7 @@ function StatTile({
   tone,
   icon,
   highlight = false,
+  onClick,
 }: {
   href: string
   label: string
@@ -178,11 +197,13 @@ function StatTile({
   icon?: 'ask'
   /** Something waits on you: an outline in the attention colour (Ali, Dec 12). */
   highlight?: boolean
+  onClick?: (event: MouseEvent) => void
 }) {
   return (
     <li className="min-w-0">
       <a
         href={href}
+        onClick={onClick}
         className={`flex h-full flex-col gap-2 rounded-card border p-3 transition-colors duration-150 sm:flex-row sm:items-center sm:gap-3 sm:p-4 ${
           highlight
             ? 'border-attention bg-attention-soft/40 hover:bg-attention-soft/70'
@@ -204,7 +225,8 @@ function StatTile({
 /** A section's heading, with how many it holds (none shown when empty). */
 function SectionHeading({ id, title, count }: { id: string; title: string; count: number }) {
   return (
-    <h2 id={id} className="flex items-baseline gap-2 text-base font-semibold">
+    // Focusable from code only: the Need you tile moves focus here.
+    <h2 id={id} tabIndex={-1} className="flex items-baseline gap-2 text-base font-semibold outline-none">
       {title}
       {count > 0 && <span className="text-sm font-normal text-muted tabular-nums">{count}</span>}
     </h2>
@@ -212,38 +234,47 @@ function SectionHeading({ id, title, count }: { id: string; title: string; count
 }
 
 /**
- * One open brief, kept quiet (Ali, Dec 12): the question, then the project and
- * when it was asked, with "For you" when it was sent to you by name. The whole
- * row opens it.
+ * One open brief (Ali, Dec 12): the question with its amber mark and a stripe
+ * down the left (stronger when it's for you), then the project and when. "For
+ * you" sits at the top right when it was sent to you by name. The whole row
+ * opens it.
  */
 function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
   return (
-    <li>
+    <li className="relative">
+      <span
+        aria-hidden
+        className={`absolute top-3 bottom-3 left-0 w-1 rounded-r-full ${item.forMe ? 'bg-attention' : 'bg-attention-border'}`}
+      />
       <Link
         to={item.path}
-        className="group flex items-center gap-3 px-4 py-3.5 transition-colors duration-150 first:rounded-t-card last:rounded-b-card hover:bg-brand-soft/30"
+        className={`group flex items-start gap-3 py-3.5 pr-3 pl-4 transition-colors duration-150 first:rounded-t-card last:rounded-b-card hover:bg-attention-soft/40 ${
+          item.forMe ? 'bg-attention-soft/25' : ''
+        }`}
       >
+        <span aria-hidden className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-full bg-attention-soft text-attention-text">
+          <Icon name="ask" className="size-3.5" />
+        </span>
         <span className="min-w-0 flex-1">
-          <span className="line-clamp-2 font-medium break-words text-pretty">
+          <span className="line-clamp-3 font-medium break-words text-pretty">
             <Summary text={item.question} wrap="words" />
           </span>
           <span className="mt-1 flex min-w-0 items-center gap-2 text-sm text-muted">
-            {item.forMe && (
-              <span className="shrink-0 rounded-full border border-attention-border bg-attention-soft px-1.5 text-xs font-medium text-attention-text">
-                For you
-              </span>
-            )}
             {item.project && <span className="min-w-0 truncate font-mono">{item.project}</span>}
             <time dateTime={item.askedAt} className="shrink-0 text-subtle tabular-nums">
               {timeAgo(item.askedAt, now)}
             </time>
           </span>
         </span>
-        {/* The word is for screen readers, the chevron for the eye. */}
+        <span className={`flex shrink-0 flex-col items-end gap-2 self-stretch ${item.forMe ? 'justify-between' : 'justify-center'}`}>
+          {item.forMe && (
+            <span className="rounded-full border border-attention bg-attention-soft px-2 py-0.5 text-xs font-semibold text-attention-text">For you</span>
+          )}
+          <Icon name="chevron" className="size-5 text-muted transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-attention-text" />
+        </span>
         <span className="sr-only">
           {item.senderName ? `, asked by ${item.senderName}` : item.hostName ? `, in ${item.hostName}'s session` : ''}. Answer
         </span>
-        <Icon name="chevron" className="size-5 shrink-0 text-muted transition-[color,translate] duration-150 group-hover:translate-x-0.5 group-hover:text-brand-text" />
       </Link>
     </li>
   )
@@ -294,13 +325,13 @@ function SessionCard({
         {(needs.you > 0 || needs.input > 0) && (
           <span className="flex flex-wrap gap-1.5">
             {needs.you > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-attention-border bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention-text">
+              <span className="inline-flex items-center gap-1 rounded-full border border-attention bg-attention-soft px-2 py-0.5 text-xs font-semibold text-attention-text">
                 <Icon name="ask" className="size-3.5" />
                 {needs.you} needs you
               </span>
             )}
             {needs.input > 0 && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs font-medium text-muted">
+              <span className="inline-flex items-center gap-1 rounded-full border border-attention-border bg-attention-soft px-2 py-0.5 text-xs font-medium text-attention-text">
                 <Icon name="ask" className="size-3.5" />
                 {needs.input} {needs.input === 1 ? 'needs' : 'need'} input
               </span>
@@ -367,4 +398,19 @@ function useNeedsAnnouncement(needs: NeedsItem[] | null): string {
     seen.current = ids
   }, [needs])
   return text
+}
+
+/** True for a moment after `flash()`, then false again (the fade is the CSS transition). */
+function useFlash(): [boolean, () => void] {
+  const [on, setOn] = useState(false)
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  useEffect(() => () => {
+    if (timer.current) clearTimeout(timer.current)
+  }, [])
+  const flash = () => {
+    if (timer.current) clearTimeout(timer.current)
+    setOn(true)
+    timer.current = setTimeout(() => setOn(false), 900)
+  }
+  return [on, flash]
 }
