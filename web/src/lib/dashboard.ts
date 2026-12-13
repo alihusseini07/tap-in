@@ -94,7 +94,10 @@ export function sessionsFrom(rows: unknown): DashSession[] {
   return sessions
 }
 
-/** Rows from needs_me, read safely, in the server's order (oldest first). */
+/**
+ * Rows from needs_me, read safely: briefs sent to this account by name first
+ * (Ali, Dec 12), then the rest, each in the server's order (oldest first).
+ */
 export function needsFrom(rows: unknown): NeedsItem[] {
   if (!Array.isArray(rows)) return []
   const items: NeedsItem[] = []
@@ -119,7 +122,8 @@ export function needsFrom(rows: unknown): NeedsItem[] {
       forMe: row.for_me === true,
     })
   }
-  return items
+  // A stable sort: the server's oldest-first order holds within each group.
+  return items.sort((a, b) => Number(b.forMe) - Number(a.forMe))
 }
 
 export type DashboardStatus = 'loading' | 'ready' | 'failed' | 'signed-out'

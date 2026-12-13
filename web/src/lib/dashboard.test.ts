@@ -104,6 +104,17 @@ describe('needsFrom', () => {
     )
   })
 
+  test('briefs sent to you by name come first, each group oldest first', () => {
+    const id = (n: number) => `00000000-0000-4000-8000-0000000000${n}0`
+    const rows = [
+      needRow({ decision_id: id(1), question: 'Oldest, open' }),
+      needRow({ decision_id: id(2), question: 'Older, for you', for_me: true }),
+      needRow({ decision_id: id(3), question: 'Newer, open' }),
+      needRow({ decision_id: id(4), question: 'Newest, for you', for_me: true }),
+    ]
+    expect(needsFrom(rows).map((n) => n.question)).toEqual(['Older, for you', 'Newest, for you', 'Oldest, open', 'Newer, open'])
+  })
+
   test('drops rows with a bad id, link, question or time', () => {
     expect(
       needsFrom([

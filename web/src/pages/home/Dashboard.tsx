@@ -234,18 +234,13 @@ function SectionHeading({ id, title, count }: { id: string; title: string; count
 }
 
 /**
- * One open brief (Ali, Dec 12): the question with its amber mark and a stripe
- * down the left (stronger when it's for you), then the project and when. "For
- * you" sits at the top right when it was sent to you by name. The whole row
- * opens it.
+ * One open brief (Ali, Dec 12): the question with its amber mark, then the
+ * project and when. One sent to you by name has a faint amber wash and "For
+ * you" at the top right. The whole row opens it.
  */
 function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
   return (
-    <li className="relative">
-      <span
-        aria-hidden
-        className={`absolute top-3 bottom-3 left-0 w-1 rounded-r-full ${item.forMe ? 'bg-attention' : 'bg-attention-border'}`}
-      />
+    <li>
       <Link
         to={item.path}
         className={`group flex items-start gap-3 py-3.5 pr-3 pl-4 transition-colors duration-150 first:rounded-t-card last:rounded-b-card hover:bg-attention-soft/40 ${
