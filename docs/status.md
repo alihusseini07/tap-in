@@ -2,12 +2,7 @@
 
 What each finished issue added, one line per issue, in the order they were finished. `CLAUDE.md` links here.
 
-How to add to it (#115):
-
-- When an issue is done, add its line at the end, in the same form: what it added, then its issue number in brackets.
-- Git merges this file with `merge=union` (`.gitattributes`), so two branches that each add a line both keep theirs, with no conflict.
-- That's local git only: GitHub's merge button reportedly ignores it, so merge `main` into the branch locally before merging the PR.
-- Change an older line in a change of its own: if two branches edit the same line, union keeps both versions.
+When an issue is done, add its line at the end, in the same form: what it added, then its issue number in brackets. How and why (it merges with `merge=union`): `CLAUDE.md`, "Working agreement" (#115).
 
 ## Done
 

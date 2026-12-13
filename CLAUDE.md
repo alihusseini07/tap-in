@@ -116,16 +116,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - `set_member_role`
       - `team_invite` (which makes a team's invite if it has none)
     - (#98) `agree_to_terms`.
-- **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Its other pages, each with the issue that added it:
-  - `/`: since #84, signed in, Home: team invites (Join, Decline), then cards for what teammates sent you or your teams. Since #91, signed out, `/` is the homepage. Since #60, signed in, `/` is the dashboard.
-  - `/account` (#59)
-  - `/connect/<token>` (approving a linked Claude Code, #59)
-  - `/how-to-use` explains every command (#60)
-  - `/join/<token>` (a team's invite link, #84)
-  - `/sign-in` (#59)
-  - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
-  - `/welcome` (setting up Claude Code, #98)
-  - `/what-tap-in-does` (everything the plugin does and sends, readable signed out, #98)
+- **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
   - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
     - Live only: a stop takes a session off at once.
@@ -491,15 +482,17 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `start` (#4) also takes a `device_key` (#59) and stores the project's skills (#78).
     - `stop` (#4).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, `react-markdown` and `remark-gfm` for Claude's replies (#80), `prism-react-renderer` for the file panel's syntax colours (#100), Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages, in path order:
-  - `/` (signed out, the homepage, #91; signed in, the dashboard, #60)
+  - `/` (signed out, the homepage, #91; signed in, the dashboard, #60; from #84 until #60, signed in, Home: team invites (Join, Decline), then cards for what teammates sent you or your teams)
   - `/account` (its name and linked Claude Code, with the setup steps when none is linked, #59, #98)
   - `/connect/<token>` (approve linking Claude Code, #59)
   - `/d/<token>` (the same page as `/s/<token>`, with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50)
   - `/how-to-use` (every command, its fields, and the live page, readable signed out, #60)
-  - `/s/<token>` (live session)
+  - `/join/<token>` (a team's invite link, #84)
+  - `/s/<token>` (live session, opened from the `/collaborate` link)
   - `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98)
+  - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
   - `/welcome` (setting up Claude Code, #98)
-  - `/what-tap-in-does` (the Agree page, readable signed out, #98)
+  - `/what-tap-in-does` (the Agree page: everything the plugin does and sends, readable signed out, #98)
   - `vercel.json` — the Vercel deploy (#32): the install command (`cd .. && npm ci -w web`, which skips the root's Claude Code CLI), the rewrite to `index.html`, and the `Referrer-Policy` header.
   - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale, with `text-display` for the homepage's headline and the `terminal` colours for its drawing of Claude Code (#91).
     - Components use only these, never palette classes or `dark:`, so a restyle is a token change.

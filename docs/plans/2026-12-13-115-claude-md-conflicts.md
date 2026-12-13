@@ -11,6 +11,7 @@
 3. A test merge of two branches, each adding an issue's status line and a pgTAP bullet, goes through with no conflict, by `git merge` and by `git rebase`. It runs in a scratch clone of this repo.
 4. Every fact is kept. A word-level check of the old file against the new `CLAUDE.md` plus `docs/status.md` finds nothing missing except list glue ("of", "and", ";"). The status's 32 clauses map one to one to the status file's lines (33: #80 and #84 were run together).
 5. The working agreement says how to add to the status and to a list.
+6. Each of the web app's pages is listed once in `CLAUDE.md`, with its path, what it does and its issue (added Dec 13, from the architecture review).
 
 ## What a scratch test already showed (Stage 0)
 
@@ -104,6 +105,16 @@ Why not union on `CLAUDE.md`, or moving more lists to their own union files: the
   - `npm test`: plugin 440 passed, web 456 passed.
   - The done-when merge, run again on the final file: clean by `merge` and `rebase`; two bullets in the same gap still conflict.
 
+### Stage 4: one list of pages (added Dec 13)
+
+- Goal: the pages are listed once. The architecture review found two sorted lists of them (Architecture's Web app bullet and Repo layout's `web/`), already disagreeing. Ali chose to fix it in this issue rather than a new one, and #115's body now says so.
+- Changes: `CLAUDE.md` only. `web/`'s list takes each page's path, what it does and its issue from both lists, plus the two it lacked (`/teams`, `/join/<token>`), checked against the routes in `web/src/App.tsx`. The Web app bullet keeps its lead (the live session, the decision panel, `/d/` links), the signed-in top bar and the dashboard's data, and says where the pages are listed.
+- Verify: the check script (only facts that were listed twice may go); the 11 routes in `App.tsx`, apart from the catch-all, each have one bullet.
+- **Done (Dec 13).**
+  - The check script, against the audit commit: what's missing is the status file's how-to (the architecture review's first finding) and page facts that were listed twice. Additions: "until", "opened from the `/collaborate` link", and the pointer.
+  - All 11 routes have a bullet. No line is over 400 characters.
+  - `/`'s old Home (#84), shown signed in until the dashboard (#60), is kept as "from #84 until #60".
+
 ## Tests first
 
 No code changes, so no unit tests. The check script and the scratch-clone merges are the tests, and they run before each stage is reported. The merge test was first seen failing in Stage 0 (end-appended bullets conflict).
@@ -115,7 +126,7 @@ No code changes, so no unit tests. The check script and the scratch-clone merges
 
 ## Out of scope
 
-- Changing what `CLAUDE.md` says, or trimming it.
+- Changing what `CLAUDE.md` says, or trimming it, apart from listing the pages once (Stage 4).
 - Changing `/pre-pr-audit` or `/pr-architecture-review`.
 - Long lines in other docs (`docs/plan.md`, `docs/data-model.md`, plan docs).
 
@@ -132,4 +143,10 @@ No code changes, so no unit tests. The check script and the scratch-clone merges
   - "GitHub's merge button ignores `merge=union`" became "reportedly ignores", in `CLAUDE.md` and `docs/status.md`: it rests on community reports, and Manual step 1 would check it;
   - entries for other files that were still run together under `TeamsPage.tsx` (`JoinTeamPage.tsx`, `SentToYou.tsx`, `AccountTeams.tsx`) and `whatTapInDoes.ts` (`welcome.ts`) each have their own bullet now. This was there before #115.
 - **No round 2:** round 1's fixes were docs only, so a new round would re-check nothing new.
+
+## Architecture review
+
+- **Round 1 (Dec 13):** no Strong findings, two for Ali to judge. He took both:
+  - **Worth exploring, acted on:** the union rule was written in full in both `docs/status.md` and `CLAUDE.md`'s working agreement. The status file now keeps only the line format and points to the working agreement, which already said everything (add at the end, union, change an older line on its own, merge `main` in locally).
+  - **Speculative, acted on in this issue (Stage 4):** the pages are listed twice, as two sorted lists (Architecture's Web app bullet and Repo layout's `web/`), and they already disagree (`/teams`, `/join/<token>`). It changes what `CLAUDE.md` says, which the issue first ruled out. Ali chose to do it here rather than in a new issue, and #115's body was rewritten to include it.
 
