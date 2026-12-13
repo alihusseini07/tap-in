@@ -419,6 +419,19 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - **Follow-up:** Ali found the Why redundant ("the user asked to remove the whole temp folder") where it should say why the viewer is asked (it's hard to undo). That's #112, out of this ticket.
   - **Still to do after the merge:** hosted numbers for Stage 4's one-call claim (Manual steps 1 and 3).
 
+### Pre-PR audit (Dec 12, `/let-go`)
+
+- **Round 1:** every section passed.
+  - **Checked:**
+    - invariants: nothing new sent, the sender gets stdin only, `record_and_claim` server-only, print-then-ack;
+    - gitleaks, with both checkouts mounted;
+    - plugin 439/439 on Node 24 and 20, web 407/407, pgTAP 846;
+    - the contract shapes, types, lint, typecheck, build, the Edge Functions' `deno check` and `validate:plugin`;
+    - against the own stack.
+  - **Fixed:** `send.mjs` started its detached sender without `windowsHide`. On Windows a detached child gets its own console window, so one could flash on every shared tool call. The spawn options are now `SENDER_SPAWN`, with `windowsHide: true`; a new test pins them and failed first (no export). Plugin 440/440 and typecheck pass.
+  - **Ali's call:** whether "What Tap In does" should name the short-lived background sender, and so bump `TERMS_VERSION`. Nothing new is sent or stored; #43's detached stop-finisher isn't named either.
+  - **Noted:** #43's stop-finisher (`session-end.mjs`) spawns without `windowsHide` too. That's from before this change and runs only at a launch or session end, so it's left for a follow-up.
+
 ## Tests first
 
 - **Stage 1:** no plugin change, so no new plugin tests. The bench scripts check their own runs (every run exited 0, and each fake share was stopped).

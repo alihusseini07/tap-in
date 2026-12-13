@@ -28,6 +28,16 @@ import { post } from "./share.mjs";
 export const SEND = "--send";
 /** The hook script, which the detached sender runs. */
 const HOOK_SCRIPT = fileURLToPath(new URL("./hook.mjs", import.meta.url));
+/**
+ * How the sender is started: detached, so it outlives the hook; stdin only,
+ * for the requests; and (#107, audit) with no console window on Windows,
+ * where a detached child would otherwise get one on every shared tool call.
+ */
+export const SENDER_SPAWN = {
+  detached: true,
+  stdio: /** @type {["pipe", "ignore", "ignore"]} */ (["pipe", "ignore", "ignore"]),
+  windowsHide: true,
+};
 /** Longest the hook waits for the child to take its requests (ms). A file change can be over 1 MB. */
 const HAND_OFF_MS = 2000;
 /** Longest the child waits for its stdin (ms). */
@@ -72,7 +82,7 @@ export function sendDetached(requests, script = HOOK_SCRIPT) {
     };
     try {
       noteSender("started");
-      const child = spawn(process.execPath, [script, SEND], { detached: true, stdio: ["pipe", "ignore", "ignore"] });
+      const child = spawn(process.execPath, [script, SEND], SENDER_SPAWN);
       child.on("error", () => done(false));
       child.stdin.on("error", () => done(false));
       child.unref();

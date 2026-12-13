@@ -11,7 +11,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { SEND, sendDetached } from "../scripts/send.mjs";
+import { SEND, SENDER_SPAWN, sendDetached } from "../scripts/send.mjs";
 
 const hookMjs = fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url));
 const SESSION = "00000000-0000-4000-8000-000000000107";
@@ -75,6 +75,12 @@ process.stdin.on("end", () => writeFileSync(${JSON.stringify(seen)}, JSON.string
   assert.deepEqual(got.argv, [SEND]);
   assert.equal(JSON.stringify(got.argv).includes(SESSION), false, "no session id on the command line");
   assert.deepEqual(JSON.parse(got.stdin), requests);
+});
+
+test("the sender is detached, gets only stdin, and never opens a console window on Windows (#107, audit)", () => {
+  // A detached child on Windows gets a console of its own unless it's hidden:
+  // without windowsHide, a window would flash on every shared tool call.
+  assert.deepEqual(SENDER_SPAWN, { detached: true, stdio: ["pipe", "ignore", "ignore"], windowsHide: true });
 });
 
 test("sendDetached: nothing to send starts nothing", async () => {
