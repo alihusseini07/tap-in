@@ -103,7 +103,7 @@ Each setting on the account can only tighten what Claude Code's own setting does
 ### Web
 
 - **`web/src/lib/pluginSettings.ts`:** `myPluginSettings` and `setPluginSettings`, like `permissions.ts`, tested with a fake client.
-- **"Claude Code settings" section** on the Settings page, after "Claude Code" and before "What viewers can do". Shown only when a Claude Code is linked: without one, nothing reads it.
+- **"Claude Code settings" section** on the Settings page, below "What viewers can do" (Ali, Dec 13). Shown only when a Claude Code is linked: without one, nothing reads it.
   - Three switches (the `Switch` from `ViewerPermissions`, moved out to share), each saved as it's flipped.
   - The commands: a "Tap In's list" switch, showing the list, and an "Also ask before" field (chips or a comma list; settled in `clean-ui build`), saved with a button.
   - Wording follows How to use.
@@ -124,9 +124,10 @@ Each setting on the account can only tighten what Claude Code's own setting does
   1. **Send anything before you share.** Nothing leaves your laptop until you share, except the three exceptions under "Always".
   2. **Look beyond Claude Code.** It sees only Claude Code's own events: never your screen, other apps, or your clipboard (it only writes `/tap-in:connect`'s link to it).
   3. **Send your whole project.** Files Claude only reads, your transcript, and Claude's text between actions never leave your laptop. Some things are read on your laptop only: `.env` values, to redact them.
-  4. **Send your secrets.**
-     - They're redacted on your laptop before anything is sent.
+  4. **Send or keep your secrets** (Ali, Dec 13: about secrets in general, not one kind of key).
+     - Keys, tokens, passwords and `.env` values are redacted on your laptop before anything is sent.
      - Secret-named and gitignored files are never sent at all.
+     - Tap In's server keeps no secret of yours: only a one-way hash of the device key that links your Claude Code, which Disconnect turns off.
      - Redaction is best effort, which is why only a short list of fields can be sent.
   5. **Keep it.**
      - Nothing is stored before you share.
@@ -136,10 +137,14 @@ Each setting on the account can only tighten what Claude Code's own setting does
   7. **Give viewers your laptop.**
      - Viewers can't run commands or open your files themselves. They can only do what "What someone with the link can do" lists, and you can turn those off.
      - An approval answers only a prompt your own settings raised, runs that one call once, and adds no permission rules.
-  8. **Change your Claude Code settings.** Its own choices live in `~/.claude/tap-in/`.
-  9. **Let Claude or a viewer share for you.** Only you start sharing, stop it, or let more people in.
-  10. **Send your session to an AI service,** or use anyone's Claude login. Claude Code runs under your own plan, and Tap In's server runs no model.
-  11. **Keep your device key.** The server stores only a one-way hash of it, and Disconnect turns it off.
+  8. **Let others run your commands or skills** (Ali, Dec 13).
+     - Viewers can't type into your Claude Code.
+     - They can't run Claude Code's commands, Tap In's commands, your personal skills or plugins' skills.
+     - From the live page, they can only ask Claude to run one of the project's own skills: one Claude may run on its own (never one marked for you only). Claude gets it as that viewer's request, checked on your laptop first, and asks you before following one that goes against your plan.
+     - Turning off notes on the Settings page turns these requests off too.
+  9. **Change your Claude Code settings.** Its own choices live in `~/.claude/tap-in/`.
+  10. **Let Claude or a viewer share for you.** Only you start sharing, stop it, or let more people in.
+  11. **Send your session to an AI service,** or use anyone's Claude login. Claude Code runs under your own plan, and Tap In's server runs no model.
 - **Not "none of your data is stored":** what's sent is stored on Tap In's server (Supabase, in Canada) while it's shared and for 7 days after. Line 5 says that plainly instead.
 - **Checked before it goes on the page:** each line traced to the code.
   - Line 6's "see who's watching" covers only browsers on the page (presence, #15).

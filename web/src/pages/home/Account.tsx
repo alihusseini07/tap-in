@@ -16,9 +16,10 @@ import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } 
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
- * the name edited in place, connecting inline): Profile, Claude Code, its
- * settings (#117, once one is linked), what viewers can do (#71), teams,
- * and signing out, as sections with soft lines between them.
+ * the name edited in place, connecting inline): Profile, Claude Code, what
+ * viewers can do (#71), Claude Code's settings (#117, once one is linked;
+ * Ali, Dec 13: below what viewers can do), teams, and signing out, as
+ * sections with soft lines between them.
  */
 export default function Account({
   client,
@@ -46,8 +47,8 @@ export default function Account({
       )}
       <Profile client={client} account={account} onSaved={onChange} />
       <ClaudeCode client={client} userId={account.userId} onCount={setLinked} />
-      {typeof linked === 'number' && linked > 0 && <PluginSettings client={client} />}
       <ViewerPermissions client={client} />
+      {typeof linked === 'number' && linked > 0 && <PluginSettings client={client} />}
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
