@@ -6,7 +6,7 @@ How to add to it (#115):
 
 - When an issue is done, add its line at the end, in the same form: what it added, then its issue number in brackets.
 - Git merges this file with `merge=union` (`.gitattributes`), so two branches that each add a line both keep theirs, with no conflict.
-- That's local git only: GitHub's merge button ignores it, so merge `main` into the branch locally before merging the PR.
+- That's local git only: GitHub's merge button reportedly ignores it, so merge `main` into the branch locally before merging the PR.
 - Change an older line in a change of its own: if two branches edit the same line, union keeps both versions.
 
 ## Done
@@ -36,7 +36,7 @@ How to add to it (#115):
 - The live timeline shows each time the host started and stopped sharing, with the time, as steps the server writes itself (#79).
 - The web app has its brand: Pool, one brand colour across both themes, the Tee drop mark and "tap in" wordmark, a favicon and a touch icon (#89).
 - A new account is walked through setting up Claude Code at `/welcome` (agree to what Tap In does, install, connect, try it), a skipped setup is finished on `/account`, each account's agreement to a version of the public "What Tap In does" page is stored, and tests fail when the plugin gains something that page doesn't name (#98).
-- Polish from the phone test (#80): Claude's replies render as safe Markdown, Tap In's lines in the host's terminal are coloured blocks with a quiet marker under each prompt, a gated command's approval says what it does in Claude's words, and a new ask shows in a banner above the note bar.
+- Polish from the phone test: Claude's replies render as safe Markdown, Tap In's lines in the host's terminal are coloured blocks with a quiet marker under each prompt, a gated command's approval says what it does in Claude's words, and a new ask shows in a banner above the note bar (#80).
 - Accounts make teams (members with roles; invites by link or email; the owner removes members or deletes the team), and a linked host's `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>` sends the live session or the decision to a teammate by name or role, or to a whole team, where it shows on their home page at `/` (and the team's page) until sharing stops; when several match, Claude asks the host which one, in the terminal only (#84).
 - While shared, each Write and Edit also sends its redacted diff and the whole file after it (never for secret-named, gitignored or outside files), a brief sends the project files it affects, and a viewer opens them in a file panel on the left of the live page, with syntax colours; the host's `share_files` setting turns it off, and the text is deleted when sharing stops (#100).
 - An approval for a Bash command shows "Why" Claude runs it, above "What it does", from the end of Claude's own description of the command (#105).

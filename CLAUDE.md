@@ -331,7 +331,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
   - When an issue is done, add its line at the end of `docs/status.md`, not to this file. That file merges with `merge=union` (`.gitattributes`), so both branches' lines are kept. Change an older line there in a change of its own: under union, two edits to the same line both stay.
   - Add to a list here as a new bullet, in its place in the list's order (the growing lists are sorted by name: a test file, a seed mode, an action, a path). Two branches' bullets then usually land in different places and merge cleanly; two added at the end of the same list conflict.
   - Keep each line under about 400 characters: split a long one into sub-bullets.
-  - Merge `main` into the branch locally before merging its PR: GitHub's merge button ignores `merge=union`.
+  - Merge `main` into the branch locally before merging its PR: GitHub's merge button reportedly ignores `merge=union`.
 - **Review before every PR.** Before opening a PR, Ali runs `/pre-pr-audit` (mechanical checks; any failure is fixed first) and `/pr-architecture-review` (complexity the change doesn't need). Claude doesn't start either skill on its own; when an issue's work is ready, it suggests that Ali run them.
 - If something outside the current issue needs doing, flag it (or draft a new issue) instead of quietly doing it.
 
@@ -553,9 +553,12 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `TeamSection`: the open team's header, with Invite and the owner's Delete; its members with roles and a "…" menu each (`RowMenu`: Change role, Remove, Leave); pending invites; and "Sent to this team";
     - `InviteDialog`: an email and role, or the link to copy or reset;
     - `Modal`.
-
-    Every change asks first. `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?". `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard). `src/pages/home/AccountTeams.tsx` — the account page's team cards, with Leave.
-  - `src/lib/whatTapInDoes.ts` — the Agree page's one source (#98): its sections, `TERMS_VERSION`, what changed per version (`CHANGES`), and what it names for each part of the plugin (`PINNED`), which `whatTapInDoes.test.ts` checks against the plugin's own files. `src/lib/welcome.ts` — who is sent to `/welcome` after signing in (`isFirstSignIn`, `goesToWelcome`).
+    - Every change asks first.
+  - `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?".
+  - `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard).
+  - `src/pages/home/AccountTeams.tsx` — the account page's team cards, with Leave.
+  - `src/lib/whatTapInDoes.ts` — the Agree page's one source (#98): its sections, `TERMS_VERSION`, what changed per version (`CHANGES`), and what it names for each part of the plugin (`PINNED`), which `whatTapInDoes.test.ts` checks against the plugin's own files.
+  - `src/lib/welcome.ts` — who is sent to `/welcome` after signing in (`isFirstSignIn`, `goesToWelcome`).
   - `src/lib/dashboard.ts` — the dashboard's data (#60):
     - `sessionsFrom` and `needsFrom` (rows read safely; briefs for you by name first);
     - `connectDashboard` (load at once and on every `SUBSCRIBED`; reload, gathered for 800 ms, on the inbox hint, changes to sessions and decisions, and each listed session's stop topic; a step moves "last active"; listen-only presence for up to 20 joined sessions; stop topics for up to 60).

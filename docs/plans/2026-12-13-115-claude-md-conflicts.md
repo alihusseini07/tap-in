@@ -124,3 +124,12 @@ No code changes, so no unit tests. The check script and the scratch-clone merges
 1. Scope: every line over 400 characters, as the done-when line says (Stage 3 included).
 2. List order: name order; the working agreement says to insert a bullet in its place.
 3. The status is linked from `CLAUDE.md`, not imported.
+
+## Pre-PR audit
+
+- **Round 1 (Dec 13):** passes, with no blockers. Its own checks agree: no line over 400 characters, no words lost, union on `docs/status.md` only, and its own two-branch merge test was clean. It raised three nits, all fixed:
+  - the #80 status line had its number mid-line; it's now at the end, as the file's how-to asks;
+  - "GitHub's merge button ignores `merge=union`" became "reportedly ignores", in `CLAUDE.md` and `docs/status.md`: it rests on community reports, and Manual step 1 would check it;
+  - entries for other files that were still run together under `TeamsPage.tsx` (`JoinTeamPage.tsx`, `SentToYou.tsx`, `AccountTeams.tsx`) and `whatTapInDoes.ts` (`welcome.ts`) each have their own bullet now. This was there before #115.
+- **No round 2:** round 1's fixes were docs only, so a new round would re-check nothing new.
+
