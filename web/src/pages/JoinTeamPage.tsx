@@ -62,7 +62,7 @@ function JoinView({ client }: { client: SupabaseClient<Database> }) {
         <p className="text-pretty">It was reset, or its team no longer exists. Ask a teammate for the team's new link.</p>
         <p className="pt-2">
           <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
-            Your teams
+            Go to Teams
           </Link>
         </p>
       </Layout>
@@ -85,7 +85,7 @@ function JoinView({ client }: { client: SupabaseClient<Database> }) {
         <p className="text-pretty">This invite is for a team you're already on.</p>
         <p className="pt-2">
           <Link to="/teams" className={`${primaryButton} inline-flex items-center`}>
-            Your teams
+            Go to Teams
           </Link>
         </p>
       </Layout>

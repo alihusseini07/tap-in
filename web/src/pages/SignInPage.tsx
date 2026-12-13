@@ -17,7 +17,7 @@ import { goesToWelcome, isFirstSignIn } from '../lib/welcome.ts'
 import { isCurrent } from '../lib/whatTapInDoes.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
-import { NEXT_KEY, safeNext } from './auth/next.ts'
+import { NEXT_KEY, safeNext, signInReason } from './auth/next.ts'
 import { NAME_KEY, WithSupabase } from './connection.tsx'
 import { primaryButton, quietButton, textInput } from './ui/styles.ts'
 
@@ -226,7 +226,7 @@ function EmailAndCode({
     return (
       <AuthFrame
         title="Sign in to Tap In"
-        subtitle="Or create an account. We'll email you a code, so there's no password."
+        subtitle={signInReason(next)}
         footer="Links from teammates work without an account."
       >
         <form onSubmit={submitEmail} className="space-y-4" noValidate>
@@ -347,6 +347,11 @@ function NameStep({
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
+    // Nothing typed: say what to do, not the length rule (#87 review).
+    if (!value.trim()) {
+      setError('Enter your name, or skip for now.')
+      return
+    }
     setBusy(true)
     setError(null)
     const result = await setAccountName(client, value)

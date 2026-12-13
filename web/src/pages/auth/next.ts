@@ -18,5 +18,16 @@ export function safeNext(next: string | null | undefined): string {
  */
 export const NEXT_KEY = 'tap-in:sign-in-next'
 
+/**
+ * The sign-in page's subtitle, saying why when a link sent the visitor here
+ * (#87): approving Claude Code or joining a team. Otherwise the plain one.
+ */
+export function signInReason(next: string): string {
+  const how = "We'll email you a code, so there's no password."
+  if (next.startsWith('/connect/')) return `Sign in or create an account to connect Claude Code. ${how}`
+  if (next.startsWith('/join/')) return `Sign in or create an account to join the team. ${how}`
+  return `Or create an account. ${how}`
+}
+
 /** The sign-in page's address, returning to `path` afterwards. */
 export const signInPath = (path: string) => `/sign-in?next=${encodeURIComponent(path)}`

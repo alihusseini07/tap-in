@@ -87,7 +87,8 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
       Signed in as <span className="font-medium break-words text-muted">{email}</span>.{' '}
       <button
         type="button"
-        className="font-medium text-brand-text underline-offset-4 hover:underline"
+        // A 44 px tap area without changing the line (#87 review, WCAG 2.5.8).
+        className="relative font-medium text-brand-text underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline"
         onClick={() => {
           void signOut(client).then(() => navigate(signInPath(`/connect/${token}`), { replace: true }))
         }}
