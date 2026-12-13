@@ -659,7 +659,7 @@ supabase functions serve     # Edge Functions at http://127.0.0.1:54321/function
 supabase stop                # stop the local stack
 supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
-node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed; only viewers join presence; a send hints only its recipient's inbox (local; 4 anonymous sign-ins and 2 admin-made fake accounts per run)
+node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed; only viewers join presence; a send hints only its recipient's inbox; a new brief and a team invite hint theirs (#121) (local; 4 anonymous sign-ins and 2 admin-made fake accounts per run)
 node supabase/tests/account-check.mjs   # signing in with emailed codes keeps a browser's joins (local; reads Mailpit; 2 anonymous sign-ins and 2 emails per run)
 node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, invite, watch, limit, settings, stop, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema

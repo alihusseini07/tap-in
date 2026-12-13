@@ -204,6 +204,13 @@ Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
   - **Status order:** `docs/status.md`'s #121 line moved after #117's (the union merge had put it above).
 - **Results:** plugin 481, web 553, Realtime 74.
 
+**Pre-PR audit, round 3 (Dec 13).** All gates passed; nothing blocking.
+- **Fixed:** CLAUDE.md's `realtime-check.mjs` command comment now names #121's checks.
+- **No round 4:** round 3 fixed only a doc comment.
+- **Still open:**
+  - #121's issue body still says email;
+  - the Web Push follow-up issue isn't drafted.
+
 
 ## Tests first
 
