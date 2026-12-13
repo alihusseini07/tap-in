@@ -381,6 +381,7 @@ None. Merging deploys the migrations (#83). Nothing changes in the Supabase or V
 - Per-person or per-link permissions beyond the team-only rule, e.g. a `/d/` link that can answer only its own decision.
 - Limiting a brief's `/d/` link to its recipients (Ali, Dec 13: leave it open).
 - Telling Claude or the host's terminal which switches are off.
+- **Telling teammates when something is sent to them:** [#121](https://github.com/alihusseini07/tap-in/issues/121) (Ali, Dec 13), by email, with switches on the Settings page. #117 also renames `/account` to `/settings`.
 - **The plugin's own settings on `/account`:** `gated_commands`, `wake_on_notes`, `share_files`, `server_url`, `set_ask_prompt`. Ali, Dec 13: [#117](https://github.com/alihusseini07/tap-in/issues/117), with the terminal way kept.
 - Limiting an opened link again, or removing someone, while live: stop sharing and share again.
 - `share_with` starting sharing: it works only on a shared session.
