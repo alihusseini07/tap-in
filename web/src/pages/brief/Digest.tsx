@@ -30,13 +30,18 @@ export function DigestInfo({
   const now = useNow(30_000) // so "Answer by" turns into "has passed" on its own
   const others = useOtherQuestions(decision) // #17: the rest of a question's call
   const brief = parseBrief(decision.brief)
+  // #112: an approval's why_you and undo are Tap In's reason the host (and so
+  // a viewer) is asked: they lead its Why, said once, rather than a small line
+  // here and a row under "What it affects". Keyed by kind, so approvals from
+  // older plugins read the same way.
+  const approval = decision.kind === 'approval'
   return (
     <div className="space-y-8">
       {/* Under the question: why it's yours (small), where it stands, then the
           host's note as a message from them (Ali, Dec 9). */}
       <div className="space-y-5">
         <div className="space-y-1.5">
-          {brief.whyYou && (
+          {brief.whyYou && !approval && (
             <p className="text-sm text-subtle">
               <Summary text={brief.whyYou} />
             </p>
@@ -52,12 +57,17 @@ export function DigestInfo({
         {brief.hostNote && <HostNote note={brief.hostNote} hostName={hostName} />}
       </div>
 
-      {/* #105: an approval's why, in Claude's own words, read first (Ali,
-          Dec 12). Only approvals send one. */}
-      {brief.why && (
-        <Section title="Why">
-          <Claim key={decision.id} text={brief.why} more="Show the whole reason" />
-        </Section>
+      {/* #105: an approval's why, read first (Ali, Dec 12). #112: led by Tap
+          In's reason, then Claude's own words, marked as Claude's (Ali,
+          Dec 13). Only approvals send a why. */}
+      {approval ? (
+        <ApprovalWhy key={decision.id} brief={brief} />
+      ) : (
+        brief.why && (
+          <Section title="Why">
+            <Claim key={decision.id} text={brief.why} more="Show the whole reason" />
+          </Section>
+        )
       )}
 
       <Context context={brief.context} />
@@ -70,10 +80,10 @@ export function DigestInfo({
         </Section>
       )}
 
-      {(brief.affects.length > 0 || brief.undo) && (
+      {(brief.affects.length > 0 || (brief.undo && !approval)) && (
         <Section title="What it affects">
           <dl className="space-y-2">
-            {brief.undo && (
+            {brief.undo && !approval && (
               <Row label="Undo">
                 <span className="inline-flex items-center gap-2">
                   <Dot tone={brief.undo === 'hard' ? 'waiting' : 'done'} />
@@ -114,6 +124,41 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
       <h3 className="text-base font-semibold text-foreground">{title}</h3>
       {children}
     </section>
+  )
+}
+
+/**
+ * An approval's Why (#112): why you're asked, in Tap In's words (hard to undo,
+ * and which list or setting asked), then why Claude runs it, in Claude's.
+ */
+function ApprovalWhy({ brief }: { brief: BriefFields }) {
+  const hard = brief.undo === 'hard'
+  if (!brief.whyYou && !hard && !brief.why) return null
+  return (
+    <Section title="Why">
+      <dl className="space-y-3">
+        {(brief.whyYou || hard) && (
+          <Row label="Why you’re asked">
+            {hard && (
+              <span className="flex items-center gap-2 font-medium">
+                <Dot tone="waiting" />
+                Hard to undo
+              </span>
+            )}
+            {brief.whyYou && (
+              <p className="text-pretty">
+                <Summary text={brief.whyYou} />
+              </p>
+            )}
+          </Row>
+        )}
+        {brief.why && (
+          <Row label="Claude says">
+            <Claim text={brief.why} more="Show the whole reason" />
+          </Row>
+        )}
+      </dl>
+    </Section>
   )
 }
 
