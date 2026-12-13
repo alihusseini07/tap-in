@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import { myViewerPermissions, setViewerPermissions, type ViewerCan } from '../../lib/permissions.ts'
 import { quietButton } from './styles.ts'
@@ -34,6 +34,8 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
   const [can, setCan] = useState<ViewerCan | null | undefined>(undefined)
   const [saving, setSaving] = useState<keyof ViewerCan | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Said after each save, so the host knows it reached their live sessions (clean-ui review).
+  const [saved, setSaved] = useState(false)
   const [attempt, setAttempt] = useState(0)
 
   useEffect(() => {
@@ -53,9 +55,10 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
     setCan(next)
     setSaving(key)
     setError(null)
+    setSaved(false)
     const result = await setViewerPermissions(client, next)
     setSaving(null)
-    if (result.ok) return
+    if (result.ok) return setSaved(true)
     setCan(before)
     setError(
       result.reason === 'signed-out'
@@ -96,6 +99,8 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
                   hint={hint}
                   checked={can[key]}
                   busy={saving === key}
+                  // One save at a time: the others wait, visibly (clean-ui review).
+                  disabled={saving !== null}
                   onChange={() => void flip(key)}
                 />
               </li>
@@ -106,6 +111,9 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
               {error}
             </p>
           )}
+          <p aria-live="polite" className="text-sm text-success-text empty:hidden">
+            {saved ? "Saved. Sessions you're sharing now follow it." : ''}
+          </p>
           <p className="text-sm text-pretty text-subtle">Decision briefs you send can always be answered.</p>
         </>
       )}
@@ -123,31 +131,45 @@ function Switch({
   hint,
   checked,
   busy,
+  disabled,
   onChange,
 }: {
   label: string
   hint: string
   checked: boolean
   busy: boolean
+  disabled: boolean
   onChange: () => void
 }) {
+  // Named by the label alone; the hint is its description (clean-ui review).
+  const labelId = useId()
+  const hintId = useId()
   return (
-    <label className="relative flex min-h-11 cursor-pointer items-start justify-between gap-4 py-3">
+    <label
+      className={`relative flex min-h-11 items-start justify-between gap-4 py-3 ${disabled ? (busy ? 'cursor-progress' : 'cursor-not-allowed') : 'cursor-pointer'}`}
+    >
       <span className="min-w-0">
-        <span className="block font-medium">{label}</span>
-        <span className="mt-0.5 block text-sm text-pretty text-muted">{hint}</span>
+        <span id={labelId} className="block font-medium">
+          {label}
+        </span>
+        <span id={hintId} className="mt-0.5 block text-sm text-pretty text-muted">
+          {hint}
+        </span>
       </span>
       <input
         type="checkbox"
         role="switch"
         checked={checked}
+        disabled={disabled}
+        aria-labelledby={labelId}
+        aria-describedby={hintId}
         aria-busy={busy || undefined}
         onChange={onChange}
         className="peer sr-only"
       />
       <span
         aria-hidden
-        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-colors duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring ${
+        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:opacity-60 ${
           checked ? 'border-accent bg-accent' : 'border-border-input bg-transparent'
         }`}
       >

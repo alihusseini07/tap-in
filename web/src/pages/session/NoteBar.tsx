@@ -115,16 +115,26 @@ export default function NoteBar({
 
   // #71: no box when notes are off; one line where it would be. Once
   // sharing stops, the stopped box says so instead.
+  // Read out when it changes under an open page (role="status"); a note
+  // being written then stays, as text to copy (clean-ui review).
   if (off && !stopped) {
     return (
       <div className="shrink-0 px-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] sm:px-6 lg:px-10">
-        <p className="flex items-center justify-center gap-2 rounded-card border border-border px-4 py-3 text-center text-sm text-pretty text-muted">
-          <svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0 text-subtle" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <rect x="5" y="11" width="14" height="9" rx="2" />
-            <path d="M8 11V8a4 4 0 0 1 8 0v3" />
-          </svg>
-          The host turned off notes to Claude from this page.
-        </p>
+        <div className="space-y-2 rounded-card border border-border px-4 py-3">
+          <p role="status" className="flex items-center justify-center gap-2 text-center text-sm text-pretty text-muted">
+            <svg aria-hidden viewBox="0 0 24 24" className="size-4 shrink-0 text-subtle" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <rect x="5" y="11" width="14" height="9" rx="2" />
+              <path d="M8 11V8a4 4 0 0 1 8 0v3" />
+            </svg>
+            The host turned off notes to Claude from this page.
+          </p>
+          {body.trim() !== '' && (
+            <div className="border-t border-border pt-2">
+              <p className="text-xs text-subtle">Your note wasn't sent. Copy it if you want to keep it:</p>
+              <p className="mt-1 max-h-24 overflow-y-auto text-sm break-words whitespace-pre-wrap select-all">{body}</p>
+            </div>
+          )}
+        </div>
       </div>
     )
   }

@@ -185,8 +185,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - **Found in the screenshots:** the waiting line ("Answer by 1:35 PM") still asked the viewer to answer. It now reads "Claude is waiting for the host to answer it in their terminal." (`decisionStatus`'s `hostOnly`, through a small `ViewerCanContext`), and the timeline card says "View" instead of "Answer".
     - **Counts:** the Decisions count and the banner's "more waiting" count only asks the viewer can answer, and the banner doesn't come up for the others.
   - **Seed mode:** `seed-brief.mjs limit [prompts] [questions] [notes]`.
+  - **Ali's look (Dec 13):** it looks good, so the panel keeps its "Approve or deny" heading. He asked for the plugin's settings on `/account` (now #117) and for uninstall steps on How to use (Stage 6).
+  - **`/clean-ui review` (Dec 13):** five findings. Ali picked 1–4, now fixed:
+    1. When notes turn off, the line is read out (`role="status"`), and a note being written stays as text to copy.
+    2. A "Saved" line after each switch saves.
+    3. Each switch is named by its label alone, with its hint as its description.
+    4. While one switch saves, the others are disabled, visibly.
+    - **Left as is:** the Pool edge of an off switch in dark mode, which is what meets 3:1.
+    - **Re-checked in the browser:** both themes, plus the real flow, a switch on `/account` updating an open viewer page within seconds (the viewer on a second address, so it isn't the host).
   - **Verified:**
-    - Vitest: 477 tests (21 new);
+    - Vitest: 480 tests after the fixes;
     - typecheck, lint and build;
     - in the browser on `tap-in-71`: light and dark, desktop and 390 × 844, no sideways scroll;
     - a switch flipped on `/account` is still off after a reload.
@@ -267,6 +275,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - asking Claude ("let Noor see this too"), and the prompt that follows;
     - the `/account` switches;
     - on the live page, what a viewer sees when an action is off or the session is limited to a team;
+    - **turning Tap In off or uninstalling it** (Ali, Dec 13): the `/plugin` steps, and what happens to a session being shared then, checked in a real session first;
   - `howToUse.test.ts`'s pins for the new keyword and tool;
   - `docs/plan.md`'s #71 line;
   - `docs/status.md`'s line.
@@ -300,6 +309,7 @@ None. Merging deploys the migrations (#83). Nothing changes in the Supabase or V
 - Per-person or per-link permissions beyond the team-only rule, e.g. a `/d/` link that can answer only its own decision.
 - Limiting a brief's `/d/` link to its recipients (Ali, Dec 13: leave it open).
 - Telling Claude or the host's terminal which switches are off.
+- **The plugin's own settings on `/account`:** `gated_commands`, `wake_on_notes`, `share_files`, `server_url`, `set_ask_prompt`. Ali, Dec 13: [#117](https://github.com/alihusseini07/tap-in/issues/117), with the terminal way kept.
 - Limiting an opened link again, or removing someone, while live: stop sharing and share again.
 - `share_with` starting sharing: it works only on a shared session.
 

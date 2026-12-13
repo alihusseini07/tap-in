@@ -1023,6 +1023,21 @@ describe('what the host lets viewers do (#71)', () => {
     expect(screen.queryByRole('button', { name: 'Send note' })).toBeNull()
   })
 
+  test('notes turned off while a viewer writes: said out loud, and the unsent note stays to copy', () => {
+    const view = show({})
+    fireEvent.change(screen.getByRole('textbox', { name: /note/i }), { target: { value: 'Fake unsent note' } })
+    liveState = { ...liveState, session: { ...session, viewers_send_notes: false } }
+    view.rerender(
+      <MemoryRouter initialEntries={['/s/fake-token']}>
+        <Routes>
+          <Route path="/s/:token" element={<SessionPage />} />
+        </Routes>
+      </MemoryRouter>,
+    )
+    expect(screen.getAllByRole('status').some((s) => s.textContent?.includes('turned off notes'))).toBe(true)
+    expect(screen.getByText('Fake unsent note')).toBeTruthy()
+  })
+
   test('prompts off: the approval says the host answers it, with no Approve or Deny, and nothing counts as needing you', () => {
     show({ session: promptsOff, decisionId: approval().id, timeline: withRows({ decisions: [approval()] }) }, '/d/fake-token')
     const panel = screen.getByRole('region', { name: 'Decision' })

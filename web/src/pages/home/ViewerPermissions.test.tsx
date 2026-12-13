@@ -41,6 +41,33 @@ test("shows the account's switches, and a flip saves all three", async () => {
   await waitFor(() =>
     expect(saved).toEqual([{ p_answer_prompts: false, p_answer_questions: false, p_send_notes: true }]),
   )
+  // Said once it's saved; the switches are usable again.
+  await waitFor(() => expect(screen.getByText("Saved. Sessions you're sharing now follow it.")).toBeTruthy())
+  expect(toggle('Send notes to Claude').disabled).toBe(false)
+})
+
+test('a switch is named by its label alone, with its hint as its description', async () => {
+  render(<ViewerPermissions client={fakeClient(null).client} />)
+  const prompts = await screen.findByRole('switch', { name: 'Answer permission prompts' })
+  expect(prompts.getAttribute('aria-describedby')).toBeTruthy()
+  expect(document.getElementById(prompts.getAttribute('aria-describedby')!)?.textContent).toContain('Approve or deny')
+})
+
+test('while one switch saves, the others wait', async () => {
+  let finish = () => {}
+  const client = {
+    from: () => {
+      const query = { select: () => query, maybeSingle: async () => ({ data: null, error: null }) }
+      return query
+    },
+    rpc: () => new Promise((resolve) => (finish = () => resolve({ data: {}, error: null }))),
+  } as unknown as SupabaseClient<Database>
+  render(<ViewerPermissions client={client} />)
+  await waitFor(() => expect(toggle('Send notes to Claude').checked).toBe(true))
+  fireEvent.click(toggle('Send notes to Claude'))
+  expect(toggle('Answer permission prompts').disabled).toBe(true)
+  finish()
+  await waitFor(() => expect(toggle('Answer permission prompts').disabled).toBe(false))
 })
 
 test("a save that fails puts the switch back and says why", async () => {
