@@ -144,7 +144,7 @@ test('signed in, each brief opens on its decision and each session opens its lin
   const answer = await screen.findByRole('link', { name: /one page or a wizard/ })
   expect(answer.getAttribute('href')).toBe('/s/fakeTokenAAAAAAAAAAAAA?decision=00000000-0000-4000-8000-0000000000d1')
   expect(answer.textContent).toContain("In Ali (fake)'s session")
-  expect(answer.textContent).toContain('asked 4 min ago')
+  expect(answer.textContent).toContain('4 min ago')
   expect(hrefs(/app-a/).filter((h) => h === '/s/fakeTokenAAAAAAAAAAAAA')).toHaveLength(1)
   const sent = screen.getByRole('link', { name: /app-b/ })
   expect(sent.getAttribute('href')).toBe('/s/fakeTokenBBBBBBBBBBBBB')

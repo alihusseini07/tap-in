@@ -42,10 +42,11 @@ export default function Invitations({ client }: { client: SupabaseClient<Databas
   if (invitations.length === 0) return null
   return (
     <section aria-labelledby="invitations-heading" className="space-y-3">
-      <h2 id="invitations-heading" className="text-sm font-medium text-muted">
+      <h2 id="invitations-heading" className="text-base font-semibold">
         Team invites
       </h2>
-      <ul className="grid gap-4 sm:grid-cols-2">
+      {/* One column in the dashboard's left column; two on a mid-width page. */}
+      <ul className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-1">
         {invitations.map((invitation) => (
           <InvitationCard key={invitation.id} client={client} invitation={invitation} onAnswered={load} />
         ))}

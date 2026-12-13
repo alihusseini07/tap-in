@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Wordmark } from './Logo.tsx'
+import SignedInNav from './SignedInNav.tsx'
 import ThemeToggle from './ThemeToggle.tsx'
 
 /**
@@ -39,12 +40,24 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
 
 // The shell for simple pages (home, not found, the name form, connection
 // messages): the top bar over a readable column. The live session has its own
-// full-width chat layout.
-export default function Layout({ title, children }: { title: ReactNode; children: ReactNode }) {
+// full-width chat layout. #60: `nav` puts the signed-in pages' links in the
+// bar (Home, Teams, Account); `wide` gives the page the bar's width (the
+// dashboard's two columns).
+export default function Layout({
+  title,
+  children,
+  nav = false,
+  wide = false,
+}: {
+  title: ReactNode
+  children: ReactNode
+  nav?: boolean
+  wide?: boolean
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar end={<ThemeToggle />} />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
+      <TopBar end={nav ? <SignedInNav /> : <ThemeToggle />} />
+      <main className={`mx-auto w-full flex-1 px-4 py-8 sm:px-6 ${wide ? 'max-w-6xl' : 'max-w-3xl'}`}>
         <h1 className="text-2xl font-semibold text-balance break-words">{title}</h1>
         <div className="mt-4 space-y-3 text-pretty text-foreground">{children}</div>
       </main>

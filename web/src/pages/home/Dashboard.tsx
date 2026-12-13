@@ -8,6 +8,7 @@ import { myTeams } from '../../lib/teams.ts'
 import { timeAgo } from '../../lib/time.ts'
 import { useDashboard } from '../../lib/useDashboard.ts'
 import { Initials } from '../session/Avatar.tsx'
+import Invitations from './Invitations.tsx'
 import { Icon } from '../session/icons.tsx'
 import { Summary } from '../session/parts.tsx'
 import { useNow } from '../session/useNow.ts'
@@ -21,9 +22,10 @@ const empty = `${card} border-dashed p-5 text-pretty text-muted`
 const SHOWN = 3
 
 /**
- * The signed-in dashboard's lists (#60): what needs you, then your live
- * sessions with who's watching, both kept live by useDashboard. Team invites
- * sit above them (Invitations.tsx).
+ * The signed-in dashboard (#60): team invites and what needs you on the left,
+ * your live sessions with who's watching on the right (Ali, Dec 12: use the
+ * page's width); one column on phones and mid widths, Needs you first. The
+ * lists are kept live by useDashboard.
  */
 export default function Dashboard({ client }: { client: SupabaseClient<Database> }) {
   const [state, reload] = useDashboard(client)
@@ -57,29 +59,33 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
 
   const { needs, sessions, watchers } = state
   return (
-    <div className="space-y-10">
+    <div className="grid grid-cols-1 gap-x-10 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)]">
       {/* Read out when something new needs you, without moving focus. */}
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
 
-      <section aria-labelledby="needs-heading" className="space-y-3">
-        <SectionHeading id="needs-heading" title="Needs you" count={needs.length} attention />
-        {needs.length === 0 ? (
-          <p className={empty}>
-            Nothing needs you right now. A decision shows here when a teammate sends it to you, or when Claude asks one
-            in a session you're watching.
-          </p>
-        ) : (
-          <ul className={`${card} divide-y divide-border`}>
-            {needs.map((item) => (
-              <NeedRow key={item.decisionId} item={item} now={now} />
-            ))}
-          </ul>
-        )}
-      </section>
+      {/* The inbox: stays in view while the sessions scroll (desktop). */}
+      <div className="space-y-10 lg:sticky lg:top-24 lg:self-start">
+        <Invitations client={client} />
+        <section aria-labelledby="needs-heading" className="space-y-3">
+          <SectionHeading id="needs-heading" title="Needs you" count={needs.length} />
+          {needs.length === 0 ? (
+            <p className={empty}>
+              Nothing needs you right now. A decision shows here when a teammate sends it to you, or when Claude asks one
+              in a session you're watching.
+            </p>
+          ) : (
+            <ul className={`${card} divide-y divide-border`}>
+              {needs.map((item) => (
+                <NeedRow key={item.decisionId} item={item} now={now} />
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
 
-      <section aria-labelledby="sessions-heading" className="space-y-3">
+      <section aria-labelledby="sessions-heading" className="min-w-0 space-y-3">
         <SectionHeading id="sessions-heading" title="Live sessions" count={sessions.length} />
         {sessions.length === 0 ? (
           <div className={empty}>
@@ -109,19 +115,12 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
   )
 }
 
-function SectionHeading({ id, title, count, attention = false }: { id: string; title: string; count: number; attention?: boolean }) {
+/** A section's heading, with how many it holds (none shown when empty). */
+function SectionHeading({ id, title, count }: { id: string; title: string; count: number }) {
   return (
-    <h2 id={id} className="flex items-center gap-2 text-sm font-medium text-muted">
+    <h2 id={id} className="flex items-baseline gap-2 text-base font-semibold">
       {title}
-      {count > 0 && (
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums ${
-            attention ? 'border border-attention-border bg-attention-soft text-attention-text' : 'bg-fill text-muted'
-          }`}
-        >
-          {count}
-        </span>
-      )}
+      {count > 0 && <span className="text-sm font-normal text-muted tabular-nums">{count}</span>}
     </h2>
   )
 }
@@ -146,24 +145,17 @@ function NeedRow({ item, now }: { item: NeedsItem; now: number }) {
           <span className="line-clamp-3 font-medium break-words text-pretty">
             <Summary text={item.question} wrap="words" />
           </span>
-          <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-muted">
-            <span className="min-w-0 break-words">{from}</span>
-            {item.project && (
-              <>
-                <span aria-hidden>·</span>
-                <span className="min-w-0 truncate font-mono text-subtle">{item.project}</span>
-              </>
-            )}
-            <span aria-hidden>·</span>
-            <time dateTime={item.askedAt} className="text-subtle tabular-nums">
-              asked {timeAgo(item.askedAt, now)}
+          <span className="mt-1 block text-sm break-words text-muted">
+            {from} ·{' '}
+            <time dateTime={item.askedAt} className="tabular-nums">
+              {timeAgo(item.askedAt, now)}
             </time>
           </span>
+          {item.project && <span className="mt-0.5 block truncate font-mono text-sm text-subtle">{item.project}</span>}
         </span>
-        <span className="mt-1 inline-flex shrink-0 items-center gap-1 text-sm font-medium text-brand-text">
-          Answer
-          <Icon name="chevron" className="size-4 transition-transform duration-150 group-hover:translate-x-0.5" />
-        </span>
+        {/* The whole row answers; the word is for screen readers, the chevron for the eye. */}
+        <span className="sr-only">Answer</span>
+        <Icon name="chevron" className="mt-1 size-5 shrink-0 text-brand-text transition-transform duration-150 group-hover:translate-x-0.5" />
       </Link>
     </li>
   )
@@ -217,10 +209,11 @@ function WatchingNow({ watching, joined }: { watching: Watcher[]; joined: boolea
   const shown = watching.slice(0, SHOWN)
   const rest = watching.length - shown.length
   const names = watching.map((w) => w.name)
-  const line =
-    names.length === 1 ? `${names[0]} watching` : names.length === 2 ? `${names[0]} and ${names[1]} watching` : `${names[0]} and ${names.length - 1} others watching`
+  // One name fits; for more, a count, with every name on hover and for screen readers.
+  const line = names.length === 1 ? `${names[0]} watching` : `${names.length} watching`
   return (
     <span className="flex min-w-0 items-center gap-2" title={names.join(', ')}>
+      <span className="sr-only">Watching now: {names.join(', ')}.</span>
       <span aria-hidden className="flex shrink-0 items-center -space-x-2">
         {shown.map((w) => (
           <Initials key={w.userId} name={w.name} small className="border border-brand/70 ring-2 ring-background" />
@@ -231,7 +224,9 @@ function WatchingNow({ watching, joined }: { watching: Watcher[]; joined: boolea
           </span>
         )}
       </span>
-      <span className="min-w-0 truncate text-muted">{line}</span>
+      <span aria-hidden className="min-w-0 truncate text-muted">
+        {line}
+      </span>
     </span>
   )
 }

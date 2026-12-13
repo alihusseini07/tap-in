@@ -1,11 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { Link } from 'react-router'
 import type { Database } from '../lib/database.types.ts'
 import { getSupabase } from '../lib/supabase.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import Dashboard from './home/Dashboard.tsx'
-import Invitations from './home/Invitations.tsx'
-import { secondaryButton } from './home/styles.ts'
 import Landing from './landing/Landing.tsx'
 import Layout from './Layout.tsx'
 
@@ -29,22 +26,9 @@ function HomeFor({ client }: { client: SupabaseClient<Database> }) {
   }
   if (state.status === 'signed-in') {
     return (
-      <Layout title="Home">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <p className="text-pretty text-muted">What needs you, and the live sessions you're in, as they happen.</p>
-          <div className="flex gap-2">
-            <Link to="/teams" className={`${secondaryButton} inline-flex items-center`}>
-              Teams
-            </Link>
-            <Link to="/account" className={`${secondaryButton} inline-flex items-center`}>
-              Account
-            </Link>
-          </div>
-        </div>
-        <div className="space-y-10 pt-4">
-          <Invitations client={client} />
-          <Dashboard client={client} />
-        </div>
+      // Teams and Account are in the top bar (Ali, Dec 12).
+      <Layout title="Home" nav wide>
+        <Dashboard client={client} />
       </Layout>
     )
   }

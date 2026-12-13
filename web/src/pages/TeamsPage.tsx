@@ -52,7 +52,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
 
   if (account.status === 'loading') {
     return (
-      <Layout title={TITLE}>
+      <Layout title={TITLE} nav>
         <p className="text-muted">Loading your teams…</p>
       </Layout>
     )
@@ -75,7 +75,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
   }
 
   return (
-    <Layout title={TITLE}>
+    <Layout title={TITLE} nav>
       <p className="text-pretty text-muted">
         Send your live session or a decision from Claude Code to a teammate or a whole team, by name, role or team:{' '}
         <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:collaborate &lt;name&gt;</code> or{' '}

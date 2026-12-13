@@ -28,7 +28,7 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
 
   if (state.status === 'loading') {
     return (
-      <Layout title="Your account">
+      <Layout title="Your account" nav>
         <p className="text-muted">Checking whether you're signed in…</p>
       </Layout>
     )
@@ -36,7 +36,7 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'signed-out') return <Navigate to={signInPath('/account')} replace />
 
   return (
-    <Layout title="Account">
+    <Layout title="Account" nav>
       <Account
         client={client}
         account={state.account}
