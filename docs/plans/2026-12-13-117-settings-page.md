@@ -327,6 +327,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Fixed (Strong):** the linked count was kept twice, as `Account`'s `linked` and `ClaudeCode`'s `count`, synced through `onCount` and a `useCallback`; that mirror caused round 2's double fetch. `Account` now owns `count` and passes it and `setCount` to `ClaudeCode`, and `Devices` gets the stable `setCount`. Web tests (510), typecheck and lint pass. In the browser, `/settings` still makes two `devices` requests on load, both from StrictMode, and the section still shows below "What viewers can do".
 - **Left for later (Worth exploring):** the stricter-wins rule is split between `share.mjs` and `gate.mjs`. One import-free `settings.mjs` would keep it in one place and trim `share.mjs`; worth doing when another setting is added, e.g. #121's switches.
 
+## CI (Dec 13)
+
+The PR's first run failed `plugin-node20` on one test, `SIGTERM (/exit): exit 0, nothing printed` (listen.test.mjs).
+- **Cause:** a race from #78. The listener wrote its lock before setting its SIGTERM handler, and the test sends SIGTERM as soon as the lock shows, so a slow runner could kill it with no exit code. In use, a SIGTERM in that gap ended the listener anyway, only without exit 0.
+- **Not caused by #117:** this PR's change to `listen.mjs` runs before the lock.
+- **History:** it's the only time this test failed in the last 15 failed CI runs.
+- **Fixed:** the handler is set before the lock is written. Plugin: 481 tests pass, and `listen.test.mjs` passed five runs in a row.
+
 ## Tests first
 
 - **pgTAP `plugin_settings.test.sql`:**
