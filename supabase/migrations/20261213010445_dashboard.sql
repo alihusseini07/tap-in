@@ -127,8 +127,11 @@ begin
   end if;
   return query
     with candidates as (
+      -- From the account's own viewers rows, so it never scans every decision.
       select d.id from public.decisions d
-       where public.can_view_session(d.session_id)
+       where d.kind = 'choice' and d.status = 'open'
+         and d.session_id in (select v.session_id from public.viewers v where v.user_id = (select auth.uid()))
+         and public.can_view_session(d.session_id)
       union
       select sl.decision_id from public.my_sent_links() sl where sl.decision_id is not null
     )
