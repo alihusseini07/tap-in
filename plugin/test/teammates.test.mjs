@@ -729,12 +729,13 @@ test("#71: share_with a role is refused (never by role)", async () => {
   assert.equal(existsSync(shareCall()), false);
 });
 
-test("#71: share_with a shared first name is refused, listing who matches for Claude to ask the host", async () => {
+test("#71: share_with a shared first name is refused without naming who matches (Ali, Dec 13)", async () => {
   freshHome();
   seedShare();
   const r = await runHook("PreToolUse", shareWith("PreToolUse", { tool_input: { who: "noor" } }));
   assert.equal(decision(r.stdout).permissionDecision, "deny");
-  assert.match(decision(r.stdout).permissionDecisionReason, /"Noor Khan, Designer \(Design\)", "Noor Ali, Designer \(Eng\)"/);
+  assert.match(decision(r.stdout).permissionDecisionReason, /Ask the host for the person's full name/);
+  assert.doesNotMatch(decision(r.stdout).permissionDecisionReason, /Khan|Ali|Designer|Design|Eng/);
 });
 
 test("#71: share_with from an unlinked Claude Code is refused, pointing at /tap-in:connect", async () => {

@@ -124,7 +124,7 @@
     - **Not shared:** have the host run `/tap-in:collaborate <who>`. The tool never starts sharing.
     - **Not linked:** have the host run `/tap-in:connect`.
     - **No match:** a reason for Claude.
-    - **Several matches:** the reason gives the matches' labels, so Claude can ask the host which and call again with the full name. Their names reach Claude's context, as #84's pick question already allows.
+    - **Several matches:** refused without their names (Ali, Dec 13, after the audit): Claude asks the host for the full name. Claude's reply reaches the live page, and a viewer's note could have prompted the call. So sign-up and the account page now ask for a full name.
   - **The host's line** after it's sent: the same "Sent to …" block as the command.
   - **What Claude gets:** a confirmation only, without the teammate's name (#84: teammates' names are untrusted).
 - **Cost (Ali's condition):**
@@ -366,6 +366,11 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - whether `share_with`'s several-matches refusal should name the matches;
     - a PR-description line for the 453-line viewer permissions migration (mostly copied function bodies);
     - `hook.mjs` grew to about 860 lines (`shareWithPre` and `shareWithRan` could move out).
+  - **Ali's answers (Dec 13):**
+    - `share_with`'s several-matches refusal no longer names them;
+    - sign-up and the account page ask for a "Full name";
+    - How to use's Settings section points to the account page's switches (review finding 1; finding 2 left as is).
+    - Re-checked: plugin 464 tests, web 492, typecheck and lint.
   - **No round 2:** round 1 fixed only `CLAUDE.md` and the status line, and the merge brought in `main`'s own reviewed code, rechecked by every gate above.
   - **Still open:** an interactive `share_with` run, whether disabling the plugin takes effect in an open session, and the hook benchmark.
 - **Verify:**

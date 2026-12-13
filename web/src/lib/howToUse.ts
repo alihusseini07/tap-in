@@ -179,7 +179,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'settings',
     title: 'Settings',
-    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults.',
+    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults. What viewers can do (answer permission prompts and Claude’s questions, send notes) is on your account page instead.',
     entries: [
       {
         title: 'Hard-to-undo commands: `gated_commands`',

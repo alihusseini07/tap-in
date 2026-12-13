@@ -360,11 +360,15 @@ function NameStep({
     onDone()
   }
 
+  // #71 (Ali, Dec 13): a full name, since hosts send by name and a first name two people share matches neither.
   return (
-    <AuthFrame title="What should teammates call you?" subtitle="They see it when you watch a session or answer a decision.">
+    <AuthFrame
+      title="What’s your full name?"
+      subtitle="Teammates see it when you watch a session or answer a decision, and hosts send you sessions and briefs by it."
+    >
       <form onSubmit={save} className="space-y-4" noValidate>
         <label className="block">
-          <span className="text-sm font-medium">Your name</span>
+          <span className="text-sm font-medium">Full name</span>
           <input
             className={textInput}
             name="display-name"
@@ -372,7 +376,7 @@ function NameStep({
             maxLength={NAME_MAX}
             autoFocus={focusOnOpen()}
             value={value}
-            placeholder="Noor"
+            placeholder="Noor Khan"
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? 'name-error' : undefined}
             onChange={(event) => setValue(event.target.value)}

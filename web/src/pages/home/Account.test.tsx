@@ -32,7 +32,7 @@ function page(name: string | null, onSignOut = () => {}) {
 test('an account with no name: the field starts from the name this browser used, ready to save', () => {
   localStorage.setItem('tap-in:viewer-name', 'Noor')
   render(page(null))
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Noor')
+  expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Noor')
   expect(screen.getByRole('button', { name: 'Save name' })).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull()
   localStorage.clear()
@@ -40,7 +40,7 @@ test('an account with no name: the field starts from the name this browser used,
 
 test('a saved name: no Save until it changes, then Save and Cancel; Cancel puts it back', () => {
   render(page('Noor'))
-  const field = screen.getByLabelText('Name') as HTMLInputElement
+  const field = screen.getByLabelText('Full name') as HTMLInputElement
   expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull()
   fireEvent.change(field, { target: { value: 'Noor K' } })
   expect(screen.getByRole('button', { name: 'Save name' })).toBeTruthy()
@@ -52,7 +52,7 @@ test('a saved name: no Save until it changes, then Save and Cancel; Cancel puts 
 test('a name that arrives after the page loaded fills the field, with nothing to save (a sign-in link moves the joins after it)', () => {
   const { rerender } = render(page(null))
   rerender(page('Noor'))
-  expect((screen.getByLabelText('Name') as HTMLInputElement).value).toBe('Noor')
+  expect((screen.getByLabelText('Full name') as HTMLInputElement).value).toBe('Noor')
   expect(screen.queryByRole('button', { name: 'Save name' })).toBeNull()
 })
 

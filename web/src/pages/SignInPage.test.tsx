@@ -111,7 +111,7 @@ test('the email, then a pasted code signs in by itself; a new account names itse
   )
   fake.listeners.forEach((listener) => listener('SIGNED_IN', { user: fake.user }))
 
-  const name = await screen.findByLabelText('Your name')
+  const name = await screen.findByLabelText('Full name')
   expect((name as HTMLInputElement).value).toBe('Noor')
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(await screen.findByText('Approve page')).toBeTruthy()

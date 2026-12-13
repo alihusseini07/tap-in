@@ -68,7 +68,6 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - **Terminal only:** PermissionRequest marks it as shown and never syncs it to the page (`pickShown`).
       - **Picking:** PostToolUse accepts only one of the labels, and only from a question the hook saw shown with no answers filled in (`takePick`). It then sets the brief's recipient, or for `/tap-in:collaborate` starts sharing and sends.
       - **The exception:** the matches' names and roles are in Claude's question, the only place a teammate's name reaches Claude's context.
-      - #71: and `share_with`'s refusal when several match, so Claude can ask the host which.
     - **Teammates' names are untrusted:** apart from that question, they go only on the host's line and the consent prompt (`withHostLine`).
     - **When it falls through:**
       - `/tap-in:collaborate <words>` doesn't start sharing when it can't send: not linked, no match, or the lookup failed.
