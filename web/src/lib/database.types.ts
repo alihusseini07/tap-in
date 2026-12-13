@@ -183,6 +183,20 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"notification_settings": {
+                  Row: {
+                    "briefs_to_me": boolean,"briefs_to_team": boolean,"invites": boolean,"sessions_to_me": boolean,"sessions_to_team": boolean,"updated_at": string,"user_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "briefs_to_me"?: boolean,"briefs_to_team"?: boolean,"invites"?: boolean,"sessions_to_me"?: boolean,"sessions_to_team"?: boolean,"updated_at"?: string,"user_id": string
+                  }
+                  Update: {
+                    "briefs_to_me"?: boolean,"briefs_to_team"?: boolean,"invites"?: boolean,"sessions_to_me"?: boolean,"sessions_to_team"?: boolean,"updated_at"?: string,"user_id"?: string
+                  }
+                  Relationships: [
+                    
+                  ]
                 },"profiles": {
                   Row: {
                     "created_at": string,"display_name": string,"updated_at": string,"user_id": string
@@ -762,6 +776,22 @@ isOneToOne: false
 "set_member_role":
 { Args: { "p_role": string,"p_team_id": string,"p_user_id": string }; Returns: undefined
                            },
+"set_notification_settings":
+{ Args: { "p_briefs_to_me": boolean,"p_briefs_to_team": boolean,"p_invites": boolean,"p_sessions_to_me": boolean,"p_sessions_to_team": boolean }; Returns: {
+              "briefs_to_me": boolean,
+"briefs_to_team": boolean,
+"invites": boolean,
+"sessions_to_me": boolean,
+"sessions_to_team": boolean,
+"updated_at": string,
+"user_id": string
+            }
+                          SetofOptions: {
+        from: "*"
+        to: "notification_settings"
+        isOneToOne: true
+        isSetofReturn: false
+      } },
 "set_profile_name":
 { Args: { "p_name": string }; Returns: {
               "created_at": string,

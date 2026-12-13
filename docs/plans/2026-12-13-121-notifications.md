@@ -75,6 +75,9 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - a new pgTAP file, `notifications.test.sql`: defaults with no row; an account sets and reads only its own row; anonymous users and unconfirmed emails refused (`28000`); the triggers fire without error where Realtime is absent, as in CI.
   - `realtime-check.mjs` gains two checks: an invite hints only the invitee's inbox, and a new brief hints a joined account but not the host or an anonymous viewer.
   - `supabase test db` and the Realtime check pass locally.
+- **Done (Dec 13).**
+  - **Results:** on this branch's own local stack (`tap-in-121`, run from a scratch copy of `supabase/`, so #117's worktree keeps the shared `tap-in` stack), `supabase test db` passes 1012 tests in 27 files. `notifications.test.sql` has 30, all failing before the migration and none skipped after. `realtime-check.mjs` passes 74 checks; its two new hint checks fail with the triggers disabled.
+  - **Deviation:** there's no `my_notification_settings()`. The page reads its own row directly (RLS: an account reads its own), as `myViewerPermissions` does, and uses the defaults when there is none.
 
 ### Stage 2: the notifier
 
