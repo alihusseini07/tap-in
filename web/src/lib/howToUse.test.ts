@@ -36,6 +36,12 @@ describe('How to use Tap In names everything a host types or sets', () => {
     expect(text).toContain(`\`${setting}\``)
   })
 
+  test('only commands to run as they are have Copy: no made-up names, roles or codes', () => {
+    const copies = SECTIONS.flatMap((s) => s.entries.flatMap((e) => e.copy ?? []))
+    expect(copies).toContain('/tap-in:collaborate')
+    for (const command of copies) expect(command).not.toMatch(/Noor|designer|Design|ABCD/)
+  })
+
   test('every section and entry has words, and ids are unique', () => {
     expect(new Set(SECTIONS.map((s) => s.id)).size).toBe(SECTIONS.length)
     for (const section of SECTIONS) {

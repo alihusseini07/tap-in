@@ -17,7 +17,9 @@ export interface Entry {
   does: string
   /** The fields after the command, each explained. */
   fields?: { name: string; means: string }[]
-  /** Ready to copy. */
+  /** Commands to run as they are, with Copy. */
+  copy?: string[]
+  /** Examples with made-up names, roles or codes: shown, not copied (Ali, Dec 12). */
   examples?: string[]
   /** Worth knowing. */
   notes?: string[]
@@ -40,7 +42,7 @@ export const SECTIONS: Section[] = [
       {
         title: 'Install the plugin',
         does: 'Adds Tap In to Claude Code. Nothing is shared until you choose to share a session.',
-        examples: ['claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in'],
+        copy: ['claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in'],
         notes: ['Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.'],
       },
       {
@@ -53,7 +55,8 @@ export const SECTIONS: Section[] = [
             means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your account page and type it here.',
           },
         ],
-        examples: ['/tap-in:connect', '/tap-in:connect ABCD-EFGH'],
+        copy: ['/tap-in:connect'],
+        examples: ['/tap-in:connect ABCD-EFGH'],
       },
     ],
   },
@@ -72,12 +75,14 @@ export const SECTIONS: Section[] = [
             means: 'Optional, once Claude Code is linked: a teammate’s name, a role (“designer”) or a team’s name. The session then shows on their dashboard too, so you don’t pass the link around. A unique first name is enough; if several people match, Claude asks you which one.',
           },
         ],
-        examples: ['/tap-in:collaborate', '/tap-in:collaborate Noor', '/tap-in:collaborate designer', '/tap-in:collaborate Design'],
+        copy: ['/tap-in:collaborate'],
+        examples: ['/tap-in:collaborate Noor', '/tap-in:collaborate designer', '/tap-in:collaborate Design'],
       },
       {
         usage: '/tap-in:stop-sharing',
         title: 'Stop sharing',
         does: 'Turns off every link to this session at once. Viewers can no longer read, steer or answer.',
+        copy: ['/tap-in:stop-sharing'],
         notes: [
           'Sharing also stops when you quit Claude Code, `/clear` or `/resume`, and after an hour with no activity from your Claude Code.',
           'Everything sent in a session is deleted 7 days after sharing stops.',
@@ -110,7 +115,8 @@ export const SECTIONS: Section[] = [
           },
           { name: '<note>', means: 'Optional: anything you want them to read first. Up to 280 characters; secrets are hidden.' },
         ],
-        examples: ['/tap-in:ask-teammate', '/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate designer one page or a wizard?'],
+        copy: ['/tap-in:ask-teammate'],
+        examples: ['/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate designer one page or a wizard?'],
       },
     ],
   },
@@ -186,6 +192,7 @@ export function pageText(): string {
       entry.title,
       entry.does,
       ...(entry.fields ?? []).flatMap((f) => [f.name, f.means]),
+      ...(entry.copy ?? []),
       ...(entry.examples ?? []),
       ...(entry.notes ?? []),
     ]),

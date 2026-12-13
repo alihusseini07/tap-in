@@ -25,10 +25,26 @@ test('every section has a heading, and "On this page" links to each', () => {
   }
 })
 
-test('commands show what to type, and examples can be copied', () => {
-  show()
-  expect(screen.getByText('/tap-in:collaborate [<who>]')).toBeTruthy()
-  expect(screen.getByText('/tap-in:ask-teammate [<who>] [<note>]')).toBeTruthy()
-  expect(screen.getAllByRole('button', { name: 'Copy' }).length).toBeGreaterThan(5)
+test('commands show what to type, with their fields outlined', () => {
+  const { container } = show()
+  const lines = [...container.querySelectorAll('code')].map((code) => code.textContent)
+  expect(lines).toContain('/tap-in:collaborate [<who>]')
+  expect(lines).toContain('/tap-in:ask-teammate [<who>] [<note>]')
+  const usage = [...container.querySelectorAll('code')].find((code) => code.textContent === '/tap-in:collaborate [<who>]')
+  expect([...(usage?.querySelectorAll('span') ?? [])].map((span) => span.textContent)).toEqual(['<who>'])
   expect(screen.getByRole('link', { name: 'What Tap In does' }).getAttribute('href')).toBe('/what-tap-in-does')
+})
+
+test('only commands to run as they are have Copy (Ali, Dec 12); made-up examples are shown without it', () => {
+  show()
+  expect(screen.getAllByRole('button', { name: 'Copy' })).toHaveLength(5)
+  expect(screen.getByText('/tap-in:collaborate Noor')).toBeTruthy()
+})
+
+test('a legend says how commands, fields and notes look', () => {
+  show()
+  const legend = screen.getByRole('region', { name: 'How to read this page' })
+  expect(legend.textContent).toContain('A command or an example')
+  expect(legend.textContent).toContain('A field')
+  expect(legend.textContent).toContain('A note')
 })
