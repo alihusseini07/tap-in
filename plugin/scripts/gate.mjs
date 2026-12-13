@@ -25,7 +25,7 @@
 // and the prompt stays terminal-only.
 
 import { createHash } from "node:crypto";
-import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, callFiles, post } from "./share.mjs";
+import { ASK_TOOL, SET_CONTEXT_TOOL, SET_PROMPT_TOOL, SHARE_TOOL, callFiles, post } from "./share.mjs";
 import { cut, cutBlock, stepFor, str, textCleaner } from "./steps.mjs";
 import { TONE, block, splitWhy } from "./text.mjs";
 import { viewerName, viewerText } from "./answers.mjs";
@@ -84,7 +84,7 @@ const MAX_WHY = 500;
  * - AskUserQuestion is Claude's question, not a permission prompt: question.mjs
  *   syncs it (#17).
  */
-const NOT_SYNCED = new Set([ASK_TOOL, SET_PROMPT_TOOL, SET_CONTEXT_TOOL, "ExitPlanMode", "AskUserQuestion"]);
+const NOT_SYNCED = new Set([ASK_TOOL, SET_PROMPT_TOOL, SET_CONTEXT_TOOL, SHARE_TOOL, "ExitPlanMode", "AskUserQuestion"]);
 /** Prompt notes older than this belong to calls that never finished. */
 const NOTE_MAX_AGE_MS = 3600 * 1000;
 

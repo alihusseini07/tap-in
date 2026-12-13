@@ -18,7 +18,9 @@
 //     #71: with "open": true (`/tap-in:collaborate anyone`), the /s/ link
 //     opens to anyone with it until sharing stops. The reply adds
 //     "limited_to": [{"kind": "team" | "person", "name"}], who may open the
-//     link once it was sent to a team or a person (empty: anyone with it).
+//     link once it was sent to a team or a person (empty: anyone with it),
+//     and "viewers": {"prompts", "questions", "notes"}, what viewers may do
+//     (the host's account switches, copied onto the session).
 //   {"action": "link_start", "device_key": "<43 base64url chars>",
 //    "platform"?: "macos" | "linux" | "windows" | "other"}
 //     -> {"url": "<web>/connect/<token>", "code": "XXXX-XXXX", "expires_at"}
@@ -389,11 +391,28 @@ export default {
         const limited = audience.error
           ? {}
           : { limited_to: ((audience.data ?? []) as { kind: string; name: string }[]).map((a) => ({ kind: a.kind, name: a.name })) };
+        // #71: what viewers may do, so the host's line says only that. A failed
+        // read leaves it out: the plugin then says what it always said.
+        const switches = await db
+          .from("sessions")
+          .select("viewers_answer_prompts, viewers_answer_questions, viewers_send_notes")
+          .eq("id", data.session_id)
+          .maybeSingle<{ viewers_answer_prompts: boolean; viewers_answer_questions: boolean; viewers_send_notes: boolean }>();
+        if (switches.error) console.error(JSON.stringify({ where: "start:viewers", code: switches.error.code ?? "unknown" }));
+        const viewers = switches.data
+          ? {
+              viewers: {
+                prompts: switches.data.viewers_answer_prompts,
+                questions: switches.data.viewers_answer_questions,
+                notes: switches.data.viewers_send_notes,
+              },
+            }
+          : {};
         console.log(JSON.stringify({ action: "start", session: data.session_id, reused: data.reused, linked: !!host, ...sent, open: body.open === true }));
         return Response.json(
           host
-            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent, ...limited }
-            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent, ...limited },
+            ? { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, linked: true, host_name: host.display_name, ...sent, ...limited, ...viewers }
+            : { url: `${WEB_URL}/s/${data.token}`, reused: data.reused, ...sent, ...limited, ...viewers },
         );
       }
 

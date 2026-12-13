@@ -530,6 +530,19 @@ test("Tap In's own tools stay terminal-only", async () => {
   assert.equal(requests.length, 0);
 });
 
+test("#71: share_with's prompt stays terminal-only too, so a viewer can't approve it", async () => {
+  freshHome();
+  seedShare();
+  const base = { session_id: SESSION, cwd: CWD, prompt_id: PROMPT_ID };
+  const tool_input = { who: "anyone" };
+  const tool_name = "mcp__plugin_tap-in_tapin__share_with";
+  await runHook("PreToolUse", { ...base, hook_event_name: "PreToolUse", tool_name, tool_input, tool_use_id: "toolu_gate_share" });
+  requests = [];
+  const r = await runHook("PermissionRequest", { ...base, hook_event_name: "PermissionRequest", tool_name, tool_input });
+  assert.equal(r.stdout, "");
+  assert.equal(requests.length, 0);
+});
+
 test("the command is redacted before it's sent", async () => {
   freshHome();
   seedShare();

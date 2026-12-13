@@ -295,6 +295,28 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `anyone`;
   - **A real session on the local stack:** "let Noor (fake) see this too", then the prompt, then Noor can open the page and an anonymous browser can't;
   - `node scripts/bench/hooks.mjs --server fake` before and after: PreToolUse for other tools is unchanged.
+- **Done (Dec 13):**
+  - **`share_with`:**
+    - `brief.mjs` has the schema.
+    - The hook's async `shareWithPre`: not shared, not linked, no match, a role and several matches each deny with a reason. Otherwise it writes the call file and forces `ask`, naming who.
+    - `shareWithRan` shows the host's line.
+    - `NOT_SYNCED` includes the tool.
+    - `mcp.mjs`'s `shareWithTool` sends only the call file's recipient, through `startShare`.
+    - `shareWithRecipient` is in `teammates.mjs`.
+  - **The host's line follows the switches (Ali, Dec 13):**
+    - `start` also replies with `viewers`, the session's switches; the share file keeps them.
+    - `viewersCan(switches)` says only what they allow, and everything when unknown.
+    - A send while live keeps the share's `instructed` mark (#107).
+  - **"What Tap In does":** names `share_with`, and `TERMS_VERSION` is 6, with its `CHANGES`: the tool, `anyone`, sessions only their recipients open, and no roles. It comes here, not in Stage 6, because its test fails while the plugin has a tool the page doesn't name.
+  - **Verified:**
+    - `node --test`: 459 tests (15 new, across `teammates`, `mcp` and `gate`).
+    - Vitest: 487 tests.
+    - Typecheck, lint, `validate:plugin` and `deno check`.
+    - A local `start` smoke test returns `viewers`.
+  - **Not done:**
+    - **The real session:** a forced `ask` is declined in `-p` runs, so it needs an interactive session; that's in the Stage 6 walkthrough for Ali.
+    - **The hook benchmark:** for other tools, PreToolUse adds one comparison with the tool's name and nothing else.
+  - **Found:** the existing tools-list test failing made `node --test` hang. That's the known MCP test hang (memory); rerun with `--test-timeout`.
 
 ### Stage 6: Docs, How to use and the whole change
 

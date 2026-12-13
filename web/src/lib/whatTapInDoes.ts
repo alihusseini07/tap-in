@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 5
+export const TERMS_VERSION = 6
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -44,6 +44,13 @@ export const CHANGES: Record<number, string[]> = {
   ],
   // #105: a "why" beside "What it does".
   5: ['A permission prompt for a Bash command now also sends why Claude runs it: while you share, Tap In asks Claude to end its description of the command with why, and the page shows that part apart.'],
+  // #71: share_with, `anyone`, sessions only their recipients open, no roles.
+  6: [
+    'A new tool, `share_with`: when you ask Claude to let someone else into a session you’re sharing (“let Noor see this too”, “open this for anyone”), Tap In asks you first, every time, in your terminal only, then sends it to them. It looks up your teammates and teams with your device key, as `/tap-in:collaborate <who>` does.',
+    '`/tap-in:collaborate anyone` opens a session you’re sharing to anyone with its link.',
+    'A session you send to a team or to people by name opens only for them and you. Sending it again adds people.',
+    '`<who>` is now a teammate’s name or a team’s name, never a role.',
+  ],
 }
 
 /** A line, or a line with its own list under it. */
@@ -106,6 +113,7 @@ export const SECTIONS: Section[] = [
           '`ask_teammate` writes a decision brief. Claude can call it on its own. If the session isn’t shared yet, you’re asked first, even in auto mode. Once it’s shared, Claude writes briefs without asking, unless you’ve asked to be asked every time.',
           '`set_ask_prompt` chooses when you’re asked before a brief. Claude can make it ask more on its own; asking less needs your OK.',
           '`set_context` keeps the task’s goal, the decisions so far and the constraints, on your laptop, so viewers see them with Claude’s questions and briefs. While you share, Tap In asks Claude to update it just before it asks you a question or writes a brief, when something changed.',
+          '`share_with` lets a teammate, a team or anyone into a session you’re sharing, when you ask Claude to. You’re asked first every time, even in auto mode, and the prompt stays in your terminal, so a viewer can’t approve it. Only who Tap In matched on your laptop is sent, never Claude’s words.',
         ],
       },
     ],
@@ -260,7 +268,7 @@ export const PINNED = {
     Stop: 'when Claude finishes a turn',
   },
   settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
-  tools: ['ask_teammate', 'set_ask_prompt', 'set_context'],
+  tools: ['ask_teammate', 'set_ask_prompt', 'set_context', 'share_with'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [
     'calls/',

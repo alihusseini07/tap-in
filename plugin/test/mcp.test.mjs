@@ -81,7 +81,12 @@ const server = createServer((req, res) => {
     if (body.action === "ask" && mode === "not-live") return res.writeHead(409).end('{"error":"not live"}');
     const reply =
       body.action === "start"
-        ? { url: SHARE_URL, reused: false }
+        ? {
+            url: SHARE_URL,
+            reused: false,
+            // #84, #71: a send's result, and who the link is limited to then.
+            ...(body.to || body.team_id ? { sent: sendWorks, limited_to: [{ kind: "team", name: "Design" }] } : {}),
+          }
         : body.action === "ask"
           ? { url: BRIEF_URL, decision_id: "00000000-0000-4000-8000-0000000000d1", reused: false, ...(body.to ? { sent: sendWorks } : {}) }
           : {};
@@ -244,12 +249,12 @@ test("a line that isn't JSON: a parse error, and the server keeps going", async 
   await mcp.close();
 });
 
-test("tools/list: ask_teammate (only question required, #88), set_ask_prompt and set_context (#100)", async () => {
+test("tools/list: ask_teammate (only question required, #88), set_ask_prompt, share_with (#71) and set_context (#100)", async () => {
   fresh();
   const mcp = startMcp();
   const { tools } = (await mcp.request("tools/list")).result;
   const names = tools.map((/** @type {any} */ t) => t.name);
-  assert.deepEqual(names, ["ask_teammate", "set_ask_prompt", "set_context"]);
+  assert.deepEqual(names, ["ask_teammate", "set_ask_prompt", "share_with", "set_context"]);
   const ask = tools[0];
   assert.deepEqual(ask.inputSchema.required, ["question"]);
   for (const key of ["role", "assignee", "options", "recommendation", "recommendation_reason", "why_you", "affects", "undo", "does", "context", "evidence", "blocking"]) {
@@ -932,4 +937,79 @@ test("stdout holds only JSON-RPC messages", async () => {
   // Every line parsed as JSON (the client throws otherwise); each is JSON-RPC.
   for (const msg of mcp.received) assert.equal(msg.jsonrpc, "2.0");
   assert.equal(mcp.received.length, 4);
+});
+
+// ---------------------------------------------------------------------------
+// share_with (#71)
+// ---------------------------------------------------------------------------
+
+/** Pretend share_with's PreToolUse matched someone (or anyone) and asked the host. */
+function seedShareWith(/** @type {object} */ plan) {
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(TOOL_USE_ID), JSON.stringify({ session_id: SESSION, share_with: plan }));
+}
+
+test("#71: share_with sends the session to whom the hook matched, never Claude's words, and keeps the names from Claude", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedShareWith({ to: KAI });
+  const mcp = startMcp();
+  const res = await mcp.call("share_with", { who: "Someone else entirely" });
+  await mcp.close();
+  assert.equal(res.result.isError, undefined, text(res));
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0]?.action, "start");
+  assert.equal(requests[0]?.to, KAI.user_id);
+  assert.equal(requests[0]?.team_id, KAI.team_id);
+  assert.match(text(res), /^Done: Tap In sent the session/);
+  assert.doesNotMatch(text(res), /\bKai\b|Design|Someone/, "names stay out of Claude's context");
+  const shared = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8")).shared;
+  assert.deepEqual(shared, { to_name: "Kai (Design)", sent: true, limited_to: [{ kind: "team", name: "Design" }] });
+});
+
+test("#71: share_with anyone opens the link", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedShareWith({ open: true });
+  const mcp = startMcp();
+  const res = await mcp.call("share_with", { who: "anyone" });
+  await mcp.close();
+  assert.equal(requests[0]?.open, true);
+  assert.equal("to" in (requests[0] ?? {}), false);
+  assert.match(text(res), /anyone with this session's link can open it now/);
+});
+
+test("#71: share_with with no call file (the hook didn't ask the host) sends nothing", async () => {
+  fresh();
+  seedShare(SESSION);
+  const mcp = startMcp({ env: { CLAUDE_CODE_SESSION_ID: SESSION } });
+  const res = await mcp.call("share_with", { who: "anyone" });
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.equal(requests.length, 0);
+  assert.match(text(res), /couldn't confirm this with the host/);
+});
+
+test("#71: share_with on a session that stopped sharing sends nothing", async () => {
+  fresh();
+  seedShareWith({ open: true });
+  const mcp = startMcp();
+  const res = await mcp.call("share_with", { who: "anyone" });
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.equal(requests.length, 0);
+});
+
+test("#71: share_with that the server couldn't send says so, as an error", async () => {
+  fresh();
+  seedShare(SESSION);
+  seedDeviceKey();
+  seedShareWith({ to: KAI });
+  sendWorks = false;
+  const mcp = startMcp();
+  const res = await mcp.call("share_with", { who: "Kai" });
+  await mcp.close();
+  assert.equal(res.result.isError, true);
+  assert.match(text(res), /Not sent/);
 });

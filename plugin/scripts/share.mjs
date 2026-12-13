@@ -42,6 +42,8 @@ export const ASK_TOOL = "mcp__plugin_tap-in_tapin__ask_teammate";
 export const SET_PROMPT_TOOL = "mcp__plugin_tap-in_tapin__set_ask_prompt";
 /** #100, Stage 7: the context Claude keeps for viewers' questions and briefs. */
 export const SET_CONTEXT_TOOL = "mcp__plugin_tap-in_tapin__set_context";
+/** #71: let someone else open a live session, or anyone; the host is asked every time. */
+export const SHARE_TOOL = "mcp__plugin_tap-in_tapin__share_with";
 
 /**
  * What's stored while a session is shared. `stop_pending` means sharing was
@@ -53,7 +55,8 @@ export const SET_CONTEXT_TOOL = "mcp__plugin_tap-in_tapin__set_context";
  * started; `host_name` is that account's name, if it has one. `instructed`
  * (#107): Claude has been given DESCRIBE_COMMANDS and KEEP_CONTEXT for this
  * share, so the host's prompts don't repeat them.
- * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string, instructed?: boolean }} Share
+ * @typedef {{ prompts: boolean, questions: boolean, notes: boolean }} ViewerSwitches
+ * @typedef {{ url: string, started_at: string, stop_pending?: boolean, command_prompt_id?: string, linked?: boolean, host_name?: string, instructed?: boolean, viewers?: ViewerSwitches }} Share
  */
 
 /** Where Tap In keeps its local files. TAP_IN_HOME is for tests. */
@@ -226,6 +229,13 @@ export async function startShare(sessionId, cwd, { promptId, skills = [], to, op
   /** @type {Share} */
   const share = { url, started_at: new Date().toISOString() };
   if (promptId !== undefined) share.command_prompt_id = promptId;
+  // #71: sent again while live (a send, or share_with), the same share keeps
+  // its mark that Claude was given Tap In's instructions (#107).
+  const before = liveShare(sessionId);
+  if (before?.url === url && before.instructed) share.instructed = true;
+  // #71: what viewers may do, from the host's account switches.
+  const viewers = switchesFrom(reply?.viewers);
+  if (viewers) share.viewers = viewers;
   if (deviceKey && reply?.linked === true) {
     share.linked = true;
     const name = viewerName(reply.host_name, 60);
@@ -286,10 +296,28 @@ export function shareFiles() {
   return (process.env.CLAUDE_PLUGIN_OPTION_SHARE_FILES ?? "").trim().toLowerCase() !== "off";
 }
 
-/** What viewers can do, for the host's sharing message and ask_teammate's consent prompt. */
-export function viewersCan() {
-  const steer = wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer";
-  return `watch, ${steer}, answer Claude's questions, and approve or deny actions Claude asks you about`;
+/** #71: the server's `viewers` (the session's switches), or null when it's missing or malformed. */
+export function switchesFrom(/** @type {unknown} */ v) {
+  if (!v || typeof v !== "object") return null;
+  const { prompts, questions, notes } = /** @type {Record<string, unknown>} */ (v);
+  return typeof prompts === "boolean" && typeof questions === "boolean" && typeof notes === "boolean" ? { prompts, questions, notes } : null;
+}
+
+/**
+ * What viewers can do, for the host's sharing message and ask_teammate's
+ * consent prompt. #71: with the session's switches (from the host's account
+ * page), only what they allow; without them (not shared yet, or an older
+ * server), everything, which errs on the side of saying more.
+ * @param {ViewerSwitches | null} [can]
+ */
+export function viewersCan(can = null) {
+  const parts = ["watch"];
+  if (!can || can.notes) parts.push(wakeOnNotes() ? "steer (a note wakes Claude when it's idle)" : "steer");
+  if (!can || can.questions) parts.push("answer Claude's questions");
+  if (!can || can.prompts) parts.push("approve or deny actions Claude asks you about");
+  if (parts.length === 1) return "watch";
+  if (parts.length === 2) return parts.join(" and ");
+  return `${parts.slice(0, -1).join(", ")}, and ${parts.at(-1)}`;
 }
 
 /**
@@ -346,14 +374,14 @@ export function sharingMessage(url, share, limitedTo = []) {
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
-      limited ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan()}.` : `Anyone with it can ${viewersCan()}.`,
+      limited ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan(share?.viewers)}.` : `Anyone with it can ${viewersCan(share?.viewers)}.`,
       ...(limited ? [[dim("To let anyone with the link in: /tap-in:collaborate anyone")]] : []),
       [dim(`Shared, with secrets redacted: ${what}.`)],
       [dim("Stop with /tap-in:stop-sharing")],
     ]),
     claude: limited
       ? `Tap In is sharing this session${as}. Only the teams and people the host sent it to, and the host, can open this link: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`
-      : `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan()}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
+      : `Tap In is sharing this session${as}. Anyone with this link can ${viewersCan(share?.viewers)}: ${url} · ${what[0]?.toUpperCase()}${what.slice(1)} are shared, with secrets redacted. · Stop with /tap-in:stop-sharing`,
   };
 }
 
@@ -467,10 +495,14 @@ function sweepDir(/** @type {string} */ dir, /** @type {number} */ maxAgeMs) {
  * with /tap-in:ask-teammate (`source: "host"`, with their note, raw: the MCP
  * server redacts it, #11), and the teammate they named (`to`, #84); and,
  * once the brief went out, what was sent (from the MCP server): `delivered`
- * is whether the server put it in the named teammate's list.
+ * is whether the server put it in the named teammate's list. #71: for
+ * share_with, who the hook matched and the host approved (`share_with`), and
+ * then what the MCP server did (`shared`).
  * @typedef {{
  *   session_id: string, may_start?: boolean, source?: "host", host_note?: string, to?: Recipient,
- *   sent?: { who: string, brief_url: string, session_url?: string, to_name?: string, delivered?: boolean }
+ *   sent?: { who: string, brief_url: string, session_url?: string, to_name?: string, delivered?: boolean },
+ *   share_with?: { open: true } | { to: Recipient },
+ *   shared?: { open: true } | { to_name: string, sent: boolean, limited_to: Audience[] }
  * }} CallRecord
  */
 

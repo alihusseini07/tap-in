@@ -19,7 +19,7 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { audienceFrom, audienceLine } from "../scripts/share.mjs";
+import { audienceFrom, audienceLine, switchesFrom, viewersCan } from "../scripts/share.mjs";
 import { cleanTeammates, matchTeammate, teammateList } from "../scripts/teammates.mjs";
 import { sendLog, sendersDone } from "./senders.mjs";
 
@@ -125,6 +125,9 @@ let requests = [];
 let mode = "ok";
 /** Whether the server says the send worked. */
 let sendWorks = true;
+/** #71: the session's switches in start's reply (`viewers`); undefined: not in the reply. */
+/** @type {unknown} */
+let viewersReply;
 /** #71: who the server says the link is limited to (start's `limited_to`); undefined: not in the reply. */
 /** @type {unknown} */
 let limitedTo;
@@ -162,6 +165,7 @@ const server = createServer((req, res) => {
               host_name: "Ali (fake)",
               ...(body.to || body.team_id ? { sent: sendWorks } : {}),
               ...(limitedTo !== undefined ? { limited_to: limitedTo } : {}),
+              ...(viewersReply !== undefined ? { viewers: viewersReply } : {}),
             }
           : {};
     res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify(reply));
@@ -185,6 +189,7 @@ afterEach(() => {
   mode = "ok";
   sendWorks = true;
   limitedTo = undefined;
+  viewersReply = undefined;
   teammates = TEAMMATES;
   teamList = TEAMS;
   if (home) rmSync(home, { recursive: true, force: true });
@@ -675,4 +680,100 @@ test("#71: the server's list is cleaned for the terminal, and a long one is cut"
   const many = ["A", "B", "C", "D", "E"].map((name) => ({ kind: /** @type {const} */ ("person"), name }));
   assert.equal(audienceLine(many), "A, B, C, 2 more and you");
   assert.equal(audienceLine([{ kind: "team", name: "Ops" }]), "everyone on Ops and you");
+});
+
+// ---------------------------------------------------------------------------
+// share_with (#71): Claude widening a live session, the host asked each time
+// ---------------------------------------------------------------------------
+
+const SHARE_TOOL = "mcp__plugin_tap-in_tapin__share_with";
+const SHARE_ID = "toolu_fake_share_71a1";
+const shareCall = () => join(home, "calls", `${SHARE_ID}.json`);
+const shareWith = (/** @type {string} */ name, /** @type {Record<string, unknown>} */ extra = {}) =>
+  event(name, { tool_name: SHARE_TOOL, tool_use_id: SHARE_ID, tool_input: { who: "Noor Khan" }, ...extra });
+const decision = (/** @type {string} */ stdout) => out(stdout).hookSpecificOutput;
+
+test("#71: share_with on a session that isn't shared is refused, and asks nothing", async () => {
+  freshHome();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse"));
+  assert.equal(decision(r.stdout).permissionDecision, "deny");
+  assert.match(decision(r.stdout).permissionDecisionReason, /isn't sharing this session/);
+  assert.equal(existsSync(shareCall()), false);
+});
+
+test("#71: share_with a teammate by full name asks the host, naming them, and keeps who for the MCP server", async () => {
+  freshHome();
+  seedShare();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse"));
+  assert.equal(decision(r.stdout).permissionDecision, "ask");
+  assert.match(decision(r.stdout).permissionDecisionReason, /^Tap In: let Noor Khan, Designer \(Design\) open this live session\?/);
+  assert.equal(JSON.parse(readFileSync(shareCall(), "utf8")).share_with.to.user_id, NOOR_K);
+});
+
+test("#71: share_with anyone asks the host, with no teammate lookup", async () => {
+  freshHome();
+  seedShare();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse", { tool_input: { who: "Anyone" } }));
+  assert.equal(decision(r.stdout).permissionDecision, "ask");
+  assert.match(decision(r.stdout).permissionDecisionReason, /open this live session to anyone with its link/);
+  assert.equal(requests.some((b) => b.action === "teammates"), false);
+  assert.deepEqual(JSON.parse(readFileSync(shareCall(), "utf8")).share_with, { open: true });
+});
+
+test("#71: share_with a role is refused (never by role)", async () => {
+  freshHome();
+  seedShare();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse", { tool_input: { who: "designer" } }));
+  assert.equal(decision(r.stdout).permissionDecision, "deny");
+  assert.match(decision(r.stdout).permissionDecisionReason, /a role doesn't count/);
+  assert.equal(existsSync(shareCall()), false);
+});
+
+test("#71: share_with a shared first name is refused, listing who matches for Claude to ask the host", async () => {
+  freshHome();
+  seedShare();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse", { tool_input: { who: "noor" } }));
+  assert.equal(decision(r.stdout).permissionDecision, "deny");
+  assert.match(decision(r.stdout).permissionDecisionReason, /"Noor Khan, Designer \(Design\)", "Noor Ali, Designer \(Eng\)"/);
+});
+
+test("#71: share_with from an unlinked Claude Code is refused, pointing at /tap-in:connect", async () => {
+  freshHome(false);
+  seedShare();
+  const r = await runHook("PreToolUse", shareWith("PreToolUse"));
+  assert.equal(decision(r.stdout).permissionDecision, "deny");
+  assert.match(decision(r.stdout).permissionDecisionReason, /\/tap-in:connect/);
+});
+
+test("#71: share_with's PostToolUse shows the host who it went to and who can open the link, then forgets the call", async () => {
+  freshHome();
+  seedShare();
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(
+    shareCall(),
+    JSON.stringify({ session_id: SESSION, shared: { to_name: "Noor Khan, Designer (Design)", sent: true, limited_to: [{ kind: "person", name: "Noor Khan" }] } }),
+  );
+  const r = await runHook("PostToolUse", shareWith("PostToolUse", { tool_response: [] }));
+  assert.match(out(r.stdout).systemMessage, /Sent to Noor Khan, Designer \(Design\)/);
+  assert.match(out(r.stdout).systemMessage, /Only Noor Khan and you can open the link\./);
+  assert.equal(existsSync(shareCall()), false);
+});
+
+test("#71: what viewers can do follows the session's switches; unknown, it says everything", () => {
+  const all = viewersCan();
+  assert.match(all, /^watch, steer .*, answer Claude's questions, and approve or deny actions Claude asks you about$/);
+  assert.equal(viewersCan({ prompts: false, questions: false, notes: false }), "watch");
+  assert.equal(viewersCan({ prompts: false, questions: true, notes: false }), "watch and answer Claude's questions");
+  assert.doesNotMatch(viewersCan({ prompts: false, questions: true, notes: true }), /approve or deny/);
+  assert.deepEqual(switchesFrom({ prompts: false, questions: true, notes: true }), { prompts: false, questions: true, notes: true });
+  assert.equal(switchesFrom({ prompts: "no", questions: true, notes: true }), null);
+  assert.equal(switchesFrom(null), null);
+});
+
+test("#71: the host's sharing line says only what the account's switches allow", async () => {
+  freshHome();
+  limitedTo = [];
+  viewersReply = { prompts: false, questions: true, notes: false };
+  const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate"));
+  assert.match(out(r.stdout).systemMessage, /Anyone with it can watch and answer Claude's questions\./);
 });
