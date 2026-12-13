@@ -52,7 +52,7 @@ export const SECTIONS: Section[] = [
         fields: [
           {
             name: '<code>',
-            means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your account page and type it here.',
+            means: 'Leave it out to get a link and a code in your terminal: open the link, check the code matches, and approve. Or make a code on your Settings page and type it here.',
           },
         ],
         copy: ['/tap-in:connect'],
@@ -172,14 +172,14 @@ export const SECTIONS: Section[] = [
       },
       {
         title: 'What viewers can do',
-        does: 'On your account page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
+        does: 'On your Settings page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
       },
     ],
   },
   {
     id: 'settings',
     title: 'Settings',
-    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults. What viewers can do (answer permission prompts and Claude’s questions, send notes) is on your account page instead.',
+    intro: 'In Claude Code: under `/plugin`, then Tap In’s options. Leave them empty for the defaults. What viewers can do (answer permission prompts and Claude’s questions, send notes) is on your Settings page instead.',
     entries: [
       {
         title: 'Hard-to-undo commands: `gated_commands`',
@@ -218,7 +218,7 @@ export const SECTIONS: Section[] = [
         copy: ['claude plugin uninstall tap-in@tap-in', 'claude plugin marketplace remove tap-in'],
         notes: [
           'Tap In keeps a few files on your laptop in `~/.claude/tap-in`: this Claude Code’s link to your account, your choice for `set_ask_prompt`, and notes about sessions. Delete that folder to remove them.',
-          'On your account page, Disconnect this Claude Code, so its link to your account stops working.',
+          'On your Settings page, Disconnect this Claude Code, so its link to your account stops working.',
         ],
       },
     ],

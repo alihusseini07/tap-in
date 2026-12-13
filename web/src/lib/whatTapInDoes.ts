@@ -194,7 +194,7 @@ export const SECTIONS: Section[] = [
       'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
       'Answer Claude’s multiple-choice questions in your place (5 minutes).',
       'Answer decision briefs.',
-      'On your account page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
+      'On your Settings page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
       'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
     ],
   },
@@ -226,7 +226,7 @@ export const SECTIONS: Section[] = [
           'the team’s owner can remove members or delete the team.',
         ],
       },
-      'Disconnect from your account page.',
+      'Disconnect from your Settings page.',
     ],
   },
   {
@@ -247,8 +247,8 @@ export const SECTIONS: Section[] = [
     items: [
       'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
-      'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
-      'What viewers can do: on your account page.',
+      'Stopping: `/tap-in:stop-sharing`, and Disconnect on your Settings page.',
+      'What viewers can do: on your Settings page.',
       'Turning it off for now: `claude plugin disable tap-in@tap-in` (`enable` turns it back on).',
       'Removing it: `claude plugin uninstall tap-in@tap-in` (or `/plugin uninstall tap-in@tap-in` in Claude Code), then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
     ],

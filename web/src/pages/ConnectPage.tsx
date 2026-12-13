@@ -116,8 +116,8 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
               from it now show your name as the host. You can close this page and go back to your terminal.
             </span>
           </p>
-          <Link to="/account" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
-            Go to your account
+          <Link to="/settings" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+            Go to Settings
           </Link>
         </div>
       </AuthFrame>
@@ -132,8 +132,8 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
             The link stops working in a few minutes. To connect later, run <code className={inlineCode}>/tap-in:connect</code>{' '}
             in Claude Code again.
           </p>
-          <Link to="/account" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
-            Go to your account
+          <Link to="/settings" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+            Go to Settings
           </Link>
         </div>
       </AuthFrame>

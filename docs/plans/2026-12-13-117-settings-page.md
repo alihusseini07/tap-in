@@ -242,6 +242,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 4: `/account` becomes `/settings`
 
+**Done (Dec 13).**
+- Web: 503 tests pass, including the new `AccountRedirect.test.tsx` and the `/account` cases in `next.test.ts` and `SignInPage.test.tsx`. Typecheck and lint pass; the plugin's 479 tests pass (`account.mjs`'s two lines now say "Settings page").
+- **In the browser:** `/account?from=old` lands on `/settings?from=old`, titled "Settings", with "Settings" current in the top bar.
+- **Deviation:** `safeNext` also turns an old `?next=/account` into `/settings`, so a first sign-in from an old link still reaches `/welcome`.
+- **Words:** "Go to your account" became "Go to Settings" (`/welcome`, the approve page); the viewer menu says "Settings"; "account page" became "Settings page" in `whatTapInDoes.ts` and `howToUse.ts` (rewording only).
+
 - **Goal:** the page is "Settings" everywhere, and old links still work.
 - **Changes:**
   - `App.tsx` routes;

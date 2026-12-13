@@ -79,12 +79,12 @@ test('the animation is hidden from screen readers, with a sentence in its place'
 
 const ACCOUNT = { id: '00000000-0000-4000-8000-0000000000e2', is_anonymous: false, email: 'fake-noor@example.com' }
 
-test('signed in, / is the dashboard: teams, the account, what needs you and live sessions', async () => {
+test('signed in, / is the dashboard: teams, settings, what needs you and live sessions', async () => {
   fake.user = ACCOUNT
   show()
   expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeTruthy()
   expect(hrefs('Teams')).toEqual(['/teams'])
-  expect(hrefs('Account')).toEqual(['/account'])
+  expect(hrefs('Settings')).toEqual(['/settings'])
   expect(screen.queryByRole('heading', { name: HEADLINE })).toBeNull()
   expect(await screen.findByRole('heading', { level: 2, name: 'Needs you' })).toBeTruthy()
   expect(screen.getByRole('heading', { level: 2, name: 'Live sessions' })).toBeTruthy()

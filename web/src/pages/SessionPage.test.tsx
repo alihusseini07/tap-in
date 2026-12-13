@@ -210,26 +210,26 @@ describe('the session page', () => {
     expect(await screen.findByLabelText('Your name')).toBeTruthy()
   })
 
-  test('#59: a signed-in account joins under its name, with no name form, and its menu leads to the account', () => {
+  test('#59: a signed-in account joins under its name, with no name form, and its menu leads to Settings', () => {
     localStorage.clear()
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
     show({})
     expect(screen.queryByLabelText('Your name')).toBeNull()
     expect(joinedAs.at(-1)).toBe('Noor')
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    expect(screen.getByRole('link', { name: 'Your account' }).getAttribute('href')).toBe('/account')
+    expect(screen.getByRole('link', { name: 'Settings' }).getAttribute('href')).toBe('/settings')
   })
 
-  test('#60: signed in, the menu has no Change name, and leads to the dashboard, teams and account in this tab', () => {
+  test('#60: signed in, the menu has no Change name, and leads to the dashboard, teams and settings in this tab', () => {
     accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
     show({})
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
     expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull()
-    const links = ['Dashboard', 'Your teams', 'Your account'].map((name) => screen.getByRole('link', { name }))
+    const links = ['Dashboard', 'Your teams', 'Settings'].map((name) => screen.getByRole('link', { name }))
     expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
       ['/', null],
       ['/teams', null],
-      ['/account', null],
+      ['/settings', null],
     ])
     expect(screen.queryByRole('link', { name: /^Sign in/ })).toBeNull()
   })

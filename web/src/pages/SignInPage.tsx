@@ -23,7 +23,7 @@ import { primaryButton, quietButton, textInput } from './home/styles.ts'
 
 // Signing in and signing up, one page (#59, Ali, Dec 10): the email, then
 // the six-digit code from it, then, for a new account, its name. Afterwards
-// it goes back to `?next=` (a path on this site), or the account page; a new
+// it goes back to `?next=` (a path on this site), or the Settings page; a new
 // account with nothing set up goes to /welcome instead (#98).
 
 /**
@@ -63,9 +63,9 @@ function SignIn({ client }: { client: SupabaseClient<Database> }) {
   const next = safeNext(params.get('next') ?? localStorage.getItem(NEXT_KEY))
   const [account, refresh] = useAccount(client)
   const [skipName, setSkipName] = useState(false)
-  // How many of this browser's joins came along, for the account page to say.
+  // How many of this browser's joins came along, for the Settings page to say.
   const [moved, setMoved] = useState(0)
-  // Coming from Sign out on the account page: say it worked.
+  // Coming from Sign out on the Settings page: say it worked.
   const signedOut = (useLocation().state as { signedOut?: boolean } | null)?.signedOut === true
 
   if (account.status === 'loading') {
@@ -108,7 +108,7 @@ function AfterSignIn({ client, next, moved }: { client: SupabaseClient<Database>
   useEffect(() => {
     let live = true
     const decide = async () => {
-      if (next !== '/account') return next
+      if (next !== '/settings') return next
       const { data } = await client.auth.getSession()
       if (!isFirstSignIn(data.session?.user)) return next
       const [agreed, devices] = await Promise.all([agreedVersion(client), listDevices(client)])
