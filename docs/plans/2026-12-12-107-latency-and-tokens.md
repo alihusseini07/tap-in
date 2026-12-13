@@ -131,6 +131,76 @@ Measure first, with scripts we keep so the "after" numbers come from the same ru
 - **fewer `set_context` requests:** ask Claude to call it beside another call rather than alone, or only before a question or brief, or merge it into `ask_teammate` and drop it;
 - **shorter wording:** a shorter Bash-description instruction, and shorter tool descriptions if they turn out not to be deferred.
 
+## Baseline (Stage 1, Dec 12)
+
+Measured on Ali's Mac (Node 26.8.1, Claude Code 2.1.337 pinned, Opus 5.5) with `scripts/bench/` (see its README). Hosted numbers: Ali's runs in his own terminal, the same evening.
+
+### The fixed task, end to end
+
+`node scripts/bench/session.mjs --config none,unshared,shared-local --runs 3`. Adding `slugify` with tests to a fake project. Median [min–max] of 3 runs; only the task's turn.
+
+| | no plugin | unshared | shared, local stack | shared, hosted |
+| --- | --- | --- | --- | --- |
+| Task time (s) | 20 [20–24] | 20 [20–24] | **32** [27–33] | **25** [24–26] |
+| API time (s) | 20 [20–25] | 20 [19–24] | 23 [22–25] | 23 [21–24] |
+| Tap In hooks' time (s) | 0 | 1.3 [1.3–1.3] | **17** [13–32] | **8.1** [7.6–8.3] |
+| Hooks over 1 s | 0 | 0 | 5 [4–12] | 0 |
+| Model requests | 6 [5–6] | 6 [6–6] | 5 [4–6] | 5 [5–5] |
+| Requests only for Tap In | 0 | 0 | 0 [0–1] | 0 [0–1] |
+| `set_context` calls | 0 | 0 | 1 in every run | 1 in every run |
+| ToolSearch calls (loading `set_context`) | 0 | 0 | 1 in every run | 1 in every run |
+| Output tokens | 2,448 | 2,316 | 2,408 | 2,475 |
+| Input tokens, all (cache read) | 238k (212k) | 240k (214k) | 208k (193k) | 212k (197k) |
+| Bash description (chars) | 18 | 18 | **132** [124–154] | **126** [118–133] |
+| Warm-up turn's input tokens | 28,744 | 28,141 | 28,754 | 29,435 |
+| Cost (US cents) | 42 | 41 | 33 | 33 |
+
+The hooks' time can exceed the task's added time: Claude Code runs a turn's parallel tool calls' hooks side by side.
+
+### Each hook, alone
+
+`node scripts/bench/hooks.mjs --server fake|local|hosted`, 20 runs. Ali's hosted run was on a busier machine: Node itself started in 44 ms there, not 25. Median, p90 and max in ms.
+
+| | fake server (the script's own cost) | local stack | hosted |
+| --- | --- | --- | --- |
+| `node -e 0` | 25 · 31 · 35 | 26 · 33 · 37 | 44 · 51 · 51 |
+| Node plus every module `hook.mjs` imports | 37 · 79 · 304 | 38 · 42 · 44 | 67 · 80 · 81 |
+| Any unshared hook | 38–39 · ~50 · ~70 | 39–40 · ~55 · ~70 | 63–73 · ~80 · ~95 |
+| Shared PreToolUse | 53–54 · ~90 · ~140 | 88–119 · **~3,075** · 3,092 | **258–309** · ~400 · 753 |
+| Shared PostToolUse (Read, Bash) | 53 · ~90 · ~120 | 113–116 · **1,015–3,073** · 3,088 | **366–390** · ~470 · 634 |
+| Shared PostToolUse (Edit, Write) | 79 · ~140 · ~190 | 116–124 · **3,130–5,105** · 5,142 | **380–408** · ~570 · 1,333 |
+| Shared UserPromptSubmit, Stop | 54 · ~75 · ~120 | 97–138 · **~3,070** · 3,101 | 343–382 · ~455 · 774 |
+| One request, new connection: refused / step / step + claims | | 4 / 6 / 9 | 171 / 165 / 263 |
+| One request, kept-alive connection | | 3 / 6 / 8 | 64 / 126 / 184 |
+
+30 of the 200 shared local hooks took over 0.9 s, mostly exactly 3.07 s (the hook's `EVENT_TIMEOUT_MS`) or 5.1 s (`FILE_TIMEOUT_MS`). They came in bursts, around runs 6–8. Hosted: 1 of 200 (a 1.3 s Edit upload).
+
+### What the numbers say
+
+- **On the local stack, almost all of sharing's cost is hooks waiting out the request timeout, not the requests themselves.**
+  - A request takes 6–9 ms, but every few seconds of steady traffic the local edge runtime logs "CPU time soft limit reached" for the function's isolate, then "early termination" or "CPU time hard limit reached… request has been cancelled by supervisor", and boots a new one.
+  - Requests caught in that window hang until the hook gives up (3 s, or 5 s for a file), and their step or file is lost.
+  - **Hosted doesn't stall:** 1 of 200 shared hooks went over 0.9 s. So the stalls are a local-stack problem; they explain most of #105's "super slow" local test.
+- **On hosted, sharing costs about 5 s on a 20 s task (25 s against 20), about a quarter:**
+  - **Hooks:** each shared hook waits on one round trip to the hosted function, about 300 ms for PreToolUse and 400 ms for PostToolUse, so about 0.7 s per tool call, 8 s over the task. Part of it overlaps with the model's streaming and with parallel tool calls, so about 2.5 s shows in the task's time (task time minus API time: 2.5 s shared, about 0 unshared).
+  - **The round trip itself:** a new connection costs about 100 ms of the ~170 ms (a kept-alive one: 64 ms for a refused request). Each hook is a fresh process, so every request pays it.
+  - **Claiming answers and notes** adds about 100 ms on the server (263 ms against 165 ms): `record_step`, `claim_answers` and `claim_steers`, one after another.
+  - **The model's side:** API time rose about 2.7 s, with the same number of requests: ToolSearch and `set_context` in every run, longer Bash descriptions, and Tap In's per-prompt context. That's within the runs' spread (20–25 s with no plugin), so it's an upper bound.
+- **Tap In's own script is cheap:**
+  - about 38 ms per unshared hook, 25 ms of it Node's start;
+  - about 54 ms per shared hook against an instant server, and 79 ms for a Write or Edit (`git check-ignore` and redaction);
+  - unshared, 1.3 s over a 20 s task (about 20 hooks).
+- **Tool definitions cost next to nothing.**
+  - Claude Code defers MCP tools behind ToolSearch, in `-p` as in this interactive session. The warm-up turn's input is within noise with and without the plugin.
+  - The cost moved: Claude calls ToolSearch to load `set_context` before its first use.
+- **`set_context` and ToolSearch were called once each in every shared run,** but usually beside other tool calls. They added at most one model request, and API time rose about 3 s.
+- **Bash descriptions grow sevenfold while shared** (18 to 132 characters, about 30 more output tokens per Bash call), from `DESCRIBE_COMMANDS`. Small in time.
+- **Detached children survive.**
+  - In `-p`, children that PreToolUse, PostToolUse and Stop hooks spawned detached, then exited, finished their work, even 8 s after the run ended.
+  - Interactive is still to be checked (in the last stage's real test).
+  - Not waiting on the network (cut B) is possible.
+- **The idle listener (#78)** ran in the background in these `-p` runs (stream-json input), not in line as `docs/claude-code-integration.md` says for `-p`.
+
 ## Stages
 
 Each stage ends in a working, verifiable state; Ali reviews it before the next one starts.
@@ -142,23 +212,95 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `scripts/bench/hooks.mjs`, `scripts/bench/session.mjs`, a fake project fixture and a short `scripts/bench/README.md`. Nothing in `plugin/`, `supabase/` or `web/` changes.
   - A "Baseline" section here with the tables.
 - **Verify:** the scripts run against the fake server and the local stack. Each run's fake session is stopped. A spot check of one run's tokens against its stream-json output.
+- **Done (Dec 12):**
+  - `scripts/bench/hooks.mjs`, `session.mjs`, `fixture/`, `README.md`, and a `.gitignore` for `results/`. The local numbers and the probe's answer are in "Baseline" above.
+  - The probe was a throwaway plugin in the scratchpad, not kept.
+  - **Changed from the plan:** the hook bench reads stdin and timings itself, and the session bench takes each hook's time from Claude Code's debug log (`--debug-file`), whose lines carry it.
+  - **Hosted:** Ali ran Manual steps 1 and 2 (Dec 12); the numbers are in "Baseline".
 
 ### Stage 2: Choose the cuts
 
 - **Goal:** with Ali, pick which candidate cuts to make from Stage 1's numbers, and rewrite Stages 3 onward here.
 - **Changes:** this doc only.
 - **Verify:** Ali agrees the stages.
+- **Done (Dec 12): Ali's choices.**
+  - **Hooks:** detach only. The PreToolUse step, the file upload and the ack leave the blocking path. PostToolUse keeps claiming answers and notes every time, so they keep today's timing. A "claim only every ~5 s" throttle comes later, and only if re-measuring shows PostToolUse still adds up (Ali asked the trade-off: about 1 s more of blocking saved on the bench task, for notes up to ~5 s later).
+  - **`set_context`:** called only when it's needed, and the two instructions sent once per share, not on every prompt.
+  - **The local stack:** try `policy = "oneshot"`; keep it only if the stalls go and requests stay fast.
+  - **Not chosen:** a background sender per session (an outbox), dropping `set_context`, and shorter tool descriptions (they're deferred, so nearly free).
 
-### Stages 3 and on: the cuts (provisional, rewritten in Stage 2)
+### Stage 3: Hooks that don't wait on the network
 
-A likely shape, most gain per risk first:
+- **Goal:** a shared tool call blocks on one round trip (PostToolUse's claim), not two or three; about 0.7 s down to about 0.35 s on hosted.
+- **Changes:**
+  - **A detached sender,** `hook.mjs --send`, like #43's `--finish-stop`:
+    - the hook spawns it detached and writes the requests to its stdin as JSON (never on the command line, where `ps` shows the session id);
+    - it waits only until the child has taken them (local, a few ms), then exits;
+    - the child posts them in order, each with today's timeout, then exits. It fails open, like the hook.
+  - **PreToolUse:** its step post goes to the sender, so the hook no longer waits for the reply.
+    - `{"live": false}` from it is lost. The next hook that waits for a reply (PostToolUse, the prompt, Stop) still sees it and drops the share, as today.
+    - `record_step` already takes steps out of order: a late PreToolUse after its PostToolUse does nothing.
+  - **PostToolUse of Write and Edit:** the step and its claim stay blocking. Once the step is recorded, the file change goes to the sender, since `record_file` needs the step row. That removes the 5 s `FILE_TIMEOUT_MS` hold.
+  - **The ack (#10, #14):** posted by the sender after the hook has written its output, so print-then-ack still holds.
+    - If the sender's ack is lost, the answers come again after 60 s, labelled as possibly seen already, as today.
+  - **Unchanged:** UserPromptSubmit, Stop and PostToolUseFailure keep their blocking post, since their reply carries deliveries or ends the share. So do PermissionRequest's waits (#16, #17) and the commands.
+  - **The local stack:** try `policy = "oneshot"` in `supabase/config.toml`'s `[edge_runtime]`, and run `hooks.mjs --server local` before and after. Keep it only if the stalls go and requests stay fast; otherwise revert it and note the stalls in CLAUDE.md, so local tests aren't read as hosted speed.
+- **Verify:**
+  - tests seen failing first:
+    - a shared PreToolUse returns without waiting for a slow server;
+    - its step still reaches the server;
+    - a Write's file change lands after its step;
+    - answers are printed, then acked once, with the ack sent after the output;
+    - the sender's stdin and argv carry no session id on the command line;
+    - a server that never answers holds no hook past today's limits;
+  - `npm test`, `npm run typecheck`, `validate:plugin`;
+  - `hooks.mjs --server fake|local` again, and a `session.mjs` round on local; Ali's hosted runs come in Stage 7.
 
-3. **Hook process cost (A),** and the PreToolUse step, ack and file upload off the blocking path (B, small), if the probe says detached children survive.
-4. **Server (C):** one database call per `event`; a migration plus pgTAP tests.
-5. **Tokens and turns (D):** instructions once per share; fewer `set_context` requests. The Agree page and `TERMS_VERSION` if what Claude is asked to do or what's sent changes.
-6. **After numbers and a real test:** the same Stage 1 runs, the before-and-after tables here, Ali's real interactive test, then the docs: CLAUDE.md, `docs/claude-code-integration.md`, `docs/data-model.md`.
+### Stage 4: One database call per delivering event
 
-The bigger outbox and sender (B) gets its own stage only if Stage 1 shows the network round trip is still most of the cost after 3 and 4.
+- **Goal:** PostToolUse's round trip loses the two extra database calls (claiming answers, then notes): about 100 ms on hosted (event with claims 263 ms against 165 ms without).
+- **Changes:**
+  - a migration with one database function that records the step and leases answers and notes under one claim, with today's rules (at most 5 answers and 3 notes, the 60 s lease, a step for a session that isn't live returns "not live");
+  - the Edge Function's `event` uses it when `deliver` is set;
+  - `record_step`, `claim_answers` and `claim_steers` stay, for `listen` and the rest;
+  - `docs/data-model.md`, and regenerated types if the browser's types change.
+- **Verify:**
+  - pgTAP tests of the new function against the existing claim tests' cases;
+  - `supabase test db`, `npm run typecheck:functions`;
+  - the bench's request timings on local.
+  - Hosted "after" numbers come after the merge deploys it (Q3).
+
+### Stage 5: Claude's extra work
+
+- **Goal:** most turns make no Tap In calls, and the two instructions aren't repeated on every prompt.
+- **Changes:**
+  - **`KEEP_CONTEXT`:** asks Claude to call `set_context` only just before it asks the host a question or calls `ask_teammate` (where viewers see the context), and only when it changed. `set_context`'s description says the same.
+  - **Once per share:** `DESCRIBE_COMMANDS` and `KEEP_CONTEXT` are sent with the first prompt after sharing starts, not on every prompt. They're sent again after a compaction, from SessionStart's `compact`, which can add context.
+    - The share file remembers that they were sent.
+    - `ask_teammate` already sends `DESCRIBE_COMMANDS` when it starts sharing.
+  - **The Agree page** (`whatTapInDoes.ts`): its wording on when Tap In asks Claude to keep the context. Nothing new is sent, so `TERMS_VERSION` stays.
+- **Verify:**
+  - tests seen failing first:
+    - the instructions come on the first shared prompt and not the second;
+    - they come again after `compact`;
+    - `KEEP_CONTEXT`'s new wording;
+  - the Agree page's test;
+  - a `session.mjs` round on local: `set_context` and ToolSearch calls should drop to 0 on this task (it asks no questions), and Bash descriptions shouldn't grow back.
+
+### Stage 6 (only if needed): Claim every few seconds
+
+- After Stages 3–5, re-run the bench. If PostToolUse's claim still adds up (for example, in quick runs of tool calls), PostToolUse claims at most every ~5 s per session. Stop and the host's prompts always claim.
+- Ali decides from the numbers whether this stage happens.
+
+### Stage 7: After numbers, a real test, the docs
+
+- **Measure again:** the Stage 1 runs again, on local and hosted (Manual steps 1 and 2; hosted server numbers after the merge), with before-and-after tables here.
+- **Ali's real test:** an interactive session, shared on hosted (Manual step 4). It also checks that detached senders survive interactively, not only in `-p`.
+- **The docs:**
+  - CLAUDE.md;
+  - `docs/claude-code-integration.md`: the sender, and the listener running in the background in stream-json `-p`;
+  - `docs/data-model.md`;
+  - the bench README.
 
 ## Tests first
 
