@@ -128,6 +128,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - The browser's permission comes first, one state at a time: "Turn on desktop notifications" (the one filled button); "On in this browser" with "Send a test notification"; "Blocked in this browser" with how to allow it; or "This browser can't show desktop notifications".
     - Then five switches, reusing `ViewerPermissions.tsx`'s `Switch` (now exported), ordered by how often they're asked about: briefs for you, sessions sent to you, team invites, then the two team ones.
   - **Results:** Vitest 527 passed in 43 files, 10 of them new for the section; lint and typecheck clean. Rendered in light and dark at desktop width and at 390 × 844, with no sideways scroll.
+  - **Ali's check (Dec 13):** the test notification and a real `invite` notification both reached his desktop. At first nothing showed: a test tab from Stage 2, with the fake `Notification` recorder in it, still held the leader lock and caught every notification. Closing every `localhost:5181` tab fixed it.
+    - The risk it shows: the lock's holder gets every notification, and nothing checks that it can show them. Real tabs can, but Web Push should not repeat the design.
+    - Browser checks need fresh tabs.
+  - **Ali's calls (Dec 13):**
+    - Notify even while a Tap In tab has focus, as built.
+    - Add a one-time dashboard nudge (`NotifyNudge.tsx`): a quiet outlined line above the tiles, with a bell, "Get a desktop notification when something needs you, while a Tap In tab is open", Turn on and ×.
+      - It shows only while this browser hasn't been asked; × hides it for good (`localStorage`).
+      - After Turn on, it says they're on and links to the account page's switches.
   - **Deviation:** a "Send a test notification" button, so Ali can check macOS lets Chrome show notifications (manual step 1) without seeding anything.
 
 ### Stage 4: the wording, the Agree page and the docs

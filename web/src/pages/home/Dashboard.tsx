@@ -10,6 +10,7 @@ import { Icon } from '../session/icons.tsx'
 import { useNow } from '../session/useNow.ts'
 import Invitations from './Invitations.tsx'
 import NeedRow from './NeedRow.tsx'
+import NotifyNudge from './NotifyNudge.tsx'
 import SessionCard from './SessionCard.tsx'
 import { card, inlineCode } from './styles.ts'
 import Teammates from './Teammates.tsx'
@@ -81,6 +82,9 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
       <p className="sr-only" aria-live="polite">
         {announcement}
       </p>
+
+      {/* Desktop notifications, until they're on or dismissed (#121). */}
+      <NotifyNudge />
 
       {/* Two tiles (Ali, Dec 12: a "Watching now" count only repeated the cards' watchers). */}
       <ul aria-label="At a glance" className="grid grid-cols-2 gap-3 sm:gap-4">
