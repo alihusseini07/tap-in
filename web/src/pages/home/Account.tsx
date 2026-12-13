@@ -10,14 +10,15 @@ import AccountTeams from './AccountTeams.tsx'
 import ConfirmDialog from './ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
+import PluginSettings from './PluginSettings.tsx'
 import ViewerPermissions from './ViewerPermissions.tsx'
 import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,
- * the name edited in place, connecting inline): Profile, Claude Code, what
- * viewers can do (#71), teams, and signing out, as sections with soft lines
- * between them.
+ * the name edited in place, connecting inline): Profile, Claude Code, its
+ * settings (#117, once one is linked), what viewers can do (#71), teams,
+ * and signing out, as sections with soft lines between them.
  */
 export default function Account({
   client,
@@ -33,6 +34,9 @@ export default function Account({
   onChange: () => Promise<void>
   onSignOut: () => void
 }) {
+  // #117: how many Claude Code are linked (the Claude Code section's list), so
+  // their settings show only once there's one to apply to.
+  const [linked, setLinked] = useState<number | null | undefined>(undefined)
   return (
     <div className="divide-y divide-border pt-4">
       {notice && (
@@ -41,7 +45,8 @@ export default function Account({
         </p>
       )}
       <Profile client={client} account={account} onSaved={onChange} />
-      <ClaudeCode client={client} userId={account.userId} />
+      <ClaudeCode client={client} userId={account.userId} onCount={setLinked} />
+      {typeof linked === 'number' && linked > 0 && <PluginSettings client={client} />}
       <ViewerPermissions client={client} />
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
@@ -196,7 +201,16 @@ const laterKey = (userId: string) => `tap-in:agree-later:${userId}:${TERMS_VERSI
  *   Tap In does", a notice asking it to (Ali, Dec 11: "Not now" hides it in
  *   this browser for this version; nothing stops working meanwhile).
  */
-function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; userId: string }) {
+function ClaudeCode({
+  client,
+  userId,
+  onCount,
+}: {
+  client: SupabaseClient<Database>
+  userId: string
+  /** #117: tells the page how many are linked, once the list loads. */
+  onCount: (count: number | null) => void
+}) {
   const [connecting, setConnecting] = useState(false)
   // Bumped when the page links a Claude Code, so the list loads again.
   const [linked, setLinked] = useState(0)
@@ -340,7 +354,14 @@ function ClaudeCode({ client, userId }: { client: SupabaseClient<Database>; user
               Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
             </p>
           )}
-          <Devices key={linked} client={client} onLoaded={setCount} />
+          <Devices
+            key={linked}
+            client={client}
+            onLoaded={(n) => {
+              setCount(n)
+              onCount(n)
+            }}
+          />
           {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
         </>
       )}

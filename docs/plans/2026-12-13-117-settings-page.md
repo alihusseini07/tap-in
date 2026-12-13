@@ -196,6 +196,19 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 ### Stage 3: The Settings page's "Claude Code settings" section
 
+**Built (Dec 13); waiting for Ali's look before `/clean-ui review`.**
+- `npm test` (web: 500, including `pluginSettings.test.ts`, which pins `TAP_IN_LIST` to `gate.mjs`'s `DEFAULT_GATED`; the pin caught a missing `gh repo delete`), `npm run typecheck` and `npm run lint` pass.
+- **In the browser, as Ali (fake):** light and dark, desktop and phone (390 × 844 iframes, `scrollWidth` 390).
+  - A switch saves at once, with the saved line.
+  - "See the list" opens Tap In's list.
+  - A repeated command shows "Each command once." with Save disabled.
+  - Saved commands reach `plugin_settings`.
+- **The Stage 2 real run, with settings saved from the page:** "From your Tap In settings: no file contents; Tap In's hard-to-undo list and 3 more commands ask first", and no `files` row.
+- **What was built:**
+  - The section shows only once the Claude Code list has loaded with at least one linked (`onCount` from the Claude Code section).
+  - `Switch` moved to its own file, shared with "What viewers can do".
+  - Inline code in the section stays on one line, so `/tap-in:collaborate` doesn't break mid-word.
+
 - **Goal:** a linked host sets the four controls on the account page.
 - **Changes:**
   - `web/src/lib/pluginSettings.ts` (with tests);
