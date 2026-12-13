@@ -205,9 +205,19 @@ function parseEnvLine(/** @type {string} */ line) {
 }
 
 /**
+ * #118: the variables the shell sets to a folder. `pwd` makes a name secret
+ * (DB_PWD), so PWD counted as secret-named, and its value, the working
+ * folder, was hidden in every absolute project path. OLDPWD reads as one word
+ * and isn't caught today; it's here so a change to the words can't start.
+ * Only knownValues skips them: `PWD=…`, `--pwd …` and `"pwd": …` in text are
+ * still hidden.
+ */
+const FOLDER_VARIABLES = new Set(["PWD", "OLDPWD"]);
+
+/**
  * The literal values to hide wherever they appear, longest first: every
  * value worth hiding in the project folder's .env files, and the values of
- * secret-named environment variables. Never throws: what can't be read is
+ * secret-named environment variables, but never the working folder's. Never throws: what can't be read is
  * skipped, and the patterns still apply.
  * @param {string | null} dir the project folder (steps.mjs's projectDir), or null
  * @param {Record<string, string | undefined>} env
@@ -217,7 +227,7 @@ export function knownValues(dir, env) {
   /** @type {Set<string>} */
   const values = new Set();
   for (const [name, value] of Object.entries(env)) {
-    if (typeof value === "string" && value.length >= MIN_KNOWN && isSecretName(name) && !harmless(value)) values.add(value);
+    if (typeof value === "string" && value.length >= MIN_KNOWN && isSecretName(name) && !FOLDER_VARIABLES.has(name) && !harmless(value)) values.add(value);
   }
   if (dir) {
     let files = /** @type {string[]} */ ([]);
