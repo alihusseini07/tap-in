@@ -86,8 +86,40 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **An account signs in with an email code** (Supabase Auth; hosted emails go through custom SMTP). The page moves the anonymous browser's joins to it with a one-time ticket (`begin_account_move`, then `finish_account_move`). Access still goes through `viewers` rows and live links, so stopping sharing cuts an account off too.
     - **A linked host's account joins its own session** through the `/s/` link when sharing starts (`start_sharing`'s `p_host_user`).
     - **Every account function refuses anonymous users** and users without a confirmed email (`is_account()`), since anyone with a link holds the `authenticated` role. Email confirmations are on, locally and hosted: otherwise an anonymous user could attach anyone's email without proving it.
-  - Browsers write only through `answer_decision` and `send_steer`, and (#59) the account functions: `begin_account_move` (anonymous browsers too), `finish_account_move`, `set_profile_name`, `approve_device_link`, `create_device_code` and `revoke_device`; (#98) `agree_to_terms`; and (#84) the team functions: `create_team`, `team_invite` (which makes a team's invite if it has none), `reset_team_invite`, `join_team`, `leave_team`, `remove_member`, `delete_team`, `set_member_role`, `invite_to_team` (through the `invite` Edge Function, which also emails an address with no account), `cancel_invitation`, `accept_invitation` and `decline_invitation`. Details: `docs/data-model.md`.
-- **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Since #59 also `/sign-in`, `/account` and `/connect/<token>` (approving a linked Claude Code). Since #98 also `/welcome` (setting up Claude Code) and `/what-tap-in-does` (everything the plugin does and sends, readable signed out). Since #84 also `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete) and `/join/<token>` (a team's invite link), and signed in, `/` is Home: team invites (Join, Decline), then cards for what teammates sent you or your teams. Since #91, signed out, `/` is the homepage. Since #60, signed in, `/` is the dashboard, `/how-to-use` explains every command, and the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
+  - Browsers write only through these functions (details: `docs/data-model.md`):
+    - `answer_decision` and `send_steer`;
+    - (#59) the account functions:
+      - `approve_device_link`
+      - `begin_account_move` (anonymous browsers too)
+      - `create_device_code`
+      - `finish_account_move`
+      - `revoke_device`
+      - `set_profile_name`
+    - (#84) the team functions:
+      - `accept_invitation`
+      - `cancel_invitation`
+      - `create_team`
+      - `decline_invitation`
+      - `delete_team`
+      - `invite_to_team` (through the `invite` Edge Function, which also emails an address with no account)
+      - `join_team`
+      - `leave_team`
+      - `remove_member`
+      - `reset_team_invite`
+      - `set_member_role`
+      - `team_invite` (which makes a team's invite if it has none)
+    - (#98) `agree_to_terms`.
+- **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Its other pages, each with the issue that added it:
+  - `/`: since #84, signed in, Home: team invites (Join, Decline), then cards for what teammates sent you or your teams. Since #91, signed out, `/` is the homepage. Since #60, signed in, `/` is the dashboard.
+  - `/account` (#59)
+  - `/connect/<token>` (approving a linked Claude Code, #59)
+  - `/how-to-use` explains every command (#60)
+  - `/join/<token>` (a team's invite link, #84)
+  - `/sign-in` (#59)
+  - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
+  - `/welcome` (setting up Claude Code, #98)
+  - `/what-tap-in-does` (everything the plugin does and sends, readable signed out, #98)
+  - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name). Live only: a stop takes a session off at once. Realtime on `sessions`, `decisions` and `steps` (RLS-filtered), #13's `session:<id>` stop topics, and a private Broadcast topic `inbox:<user id>` where triggers hint a send or a sent brief closing, which RLS can't carry; only that account may listen. Each live session's presence is joined listening only, never tracked. Details: `docs/data-model.md`.
   - **Hosted on Vercel at https://tap-in-live.vercel.app** (#32): a static Vite build of `web/`, deployed on every push to `main`, with a preview for every branch. Previews need a Vercel login; production is public.
   - `web/vercel.json` serves `index.html` for every path, so `/s/` and `/d/` links open and reload, and sends `Referrer-Policy: no-referrer`, since links carry their token in the path.
@@ -283,14 +315,81 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `templates/invite.html` — the team invite email (#84), sent by the `invite` function to an address with no account. The hosted project's "Invite user" template is set to it by hand (see "Deploying").
   - `templates/sign_in.html` — the sign-in email (#59): a 6-digit code and a link. The hosted project's "Magic Link" and "Confirm signup" templates are set to it by hand (see "Deploying").
   - `migrations/` — the schema. Create a migration with `supabase migration new <name>`, never by hand.
-  - `tests/database/` — pgTAP tests of the access rules, of starting and stopping sharing, of recording steps, of creating decisions (#8), of leasing and acknowledging answers (#10) and steers (#14), of ending idle sessions (#43), of who can see and join presence (#15), of approvals (#16), of Claude's questions (#17), of the project's skills and skill requests (#78), of accounts, linking Claude Code and web codes (#59: `accounts`, `devices`, `web_codes`), of the stop push, of the `sharing` steps written when sharing starts and stops (#79), of agreeing to what Tap In does (#98: `agreements`), of teams, invites and sends (#84: `teams`), and of file changes and a brief's files, their access and their deletion at a stop (#100: `files`), of deleting ended sessions after 7 days (#101: `retention`), of recording a step and claiming in one call (#107: `record_and_claim`, `claim_delivery`), and of the dashboard's lists, its inbox hints and their policy (#60: `dashboard`) (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI).
-  - `tests/realtime-check.mjs` — checks that live updates reach only browsers with a live link, that stopping sharing pushes `ended` to open pages (#13) but never the stop step (#79), that only viewers can join a session's presence channel (#15), that deleting an ended session sends other pages id-only deletes, none through the live page's filters (#101), and that a send hints only its recipient's private `inbox:` topic and the dashboard's presence join doesn't count as watching (#60; two fake accounts made with the admin API).
-  - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link (`full` adds two more decisions to flip through; `minimal`, `plain`; `step` posts a live step to the newest one; `steer "…"` sends a note as the fake viewer Noor to the newest live session, seeded or a real one shared on the local stack (#14); `demo` is `full` plus the permission prompts a real session would hit, ending on a waiting `git push`; `approvals` seeds a session with a waiting permission prompt and one of each closed kind, and `approve` or `reject "…"` answers the newest live session's waiting prompt as Noor (#16); `questions` seeds a session where Claude asked questions, two waiting and one of each closed kind, and `answer "…" …` answers the newest live session's waiting questions as Noor, with the labels given or each one's first option (#17); `approve-device` approves the newest pending `/tap-in:connect` link as the fake account `fake-host@example.com` "Ali (fake)" (#59); `team` puts "Ali (fake)" and "Noor (fake)" (`fake-noor@example.com`) on the fake team "Design (fake)" and prints its invite link, and `sent` sends the newest live session and its decisions to Noor's "Sent to you" (#84); `dashboard` gives "Noor (fake)" a dashboard: a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her by name, and her own, with "Sam (fake)" (`fake-sam@example.com`) on the team and roles; `watch [project]` has two fake viewers and Ali (fake) watch a seeded session for 10 minutes, for the avatars and the Teammates panel (#60); `stop` stops sharing the newest live session through `stop_sharing`, so open pages end with the stop line (#79); `clean` deletes them, and the fake accounts). Seeded sessions open with a start step (#79) (#9, #50), and their Write and Edit rows carry file changes (a file edited twice, a new file, a too-big file), with two files attached to the full decision's brief (#100).
+  - `tests/database/` — pgTAP tests (`supabase test db`; the push's message checks skip where Realtime isn't running, as in CI), one file each (`<name>.test.sql`), in name order:
+    - `access`: the access rules
+    - `accounts`: accounts (#59)
+    - `agreements`: agreeing to what Tap In does (#98)
+    - `answers`: leasing and acknowledging answers (#10)
+    - `approvals`: approvals (#16)
+    - `collaborate`: starting and stopping sharing
+    - `dashboard`: the dashboard's lists, its inbox hints and their policy (#60)
+    - `decisions`: creating decisions (#8)
+    - `devices`: linking Claude Code (#59)
+    - `files`: file changes and a brief's files, their access and their deletion at a stop (#100)
+    - `idle_sessions`: ending idle sessions (#43)
+    - `presence`: who can see and join presence (#15)
+    - `questions`: Claude's questions (#17)
+    - `record_and_claim`: recording a step and claiming in one call (#107: `record_and_claim`, `claim_delivery`)
+    - `retention`: deleting ended sessions after 7 days (#101)
+    - `session_ended`: the stop push
+    - `sharing_steps`: the `sharing` steps written when sharing starts and stops (#79)
+    - `skills`: the project's skills and skill requests (#78)
+    - `steers`: leasing and acknowledging steers (#14)
+    - `steps`: recording steps
+    - `team_invitations`: invites (#84)
+    - `team_sends`: sends (#84)
+    - `teams`: teams (#84)
+    - `web_codes`: web codes (#59)
+  - `tests/realtime-check.mjs` — checks that:
+    - live updates reach only browsers with a live link;
+    - stopping sharing pushes `ended` to open pages (#13) but never the stop step (#79);
+    - only viewers can join a session's presence channel (#15);
+    - deleting an ended session sends other pages id-only deletes, none through the live page's filters (#101);
+    - a send hints only its recipient's private `inbox:` topic and the dashboard's presence join doesn't count as watching (#60; two fake accounts made with the admin API).
+  - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link. Seeded sessions open with a start step (#79) (#9, #50), and their Write and Edit rows carry file changes (a file edited twice, a new file, a too-big file), with two files attached to the full decision's brief (#100). Its modes, in name order:
+    - `answer "…" …` answers the newest live session's waiting questions as Noor, with the labels given or each one's first option (#17)
+    - `approvals` seeds a session with a waiting permission prompt and one of each closed kind (#16)
+    - `approve` or `reject "…"` answers the newest live session's waiting prompt as Noor (#16)
+    - `approve-device` approves the newest pending `/tap-in:connect` link as the fake account `fake-host@example.com` "Ali (fake)" (#59)
+    - `clean` deletes them, and the fake accounts
+    - `dashboard` gives "Noor (fake)" a dashboard: a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her by name, and her own, with "Sam (fake)" (`fake-sam@example.com`) on the team and roles (#60)
+    - `demo` is `full` plus the permission prompts a real session would hit, ending on a waiting `git push`
+    - `full` adds two more decisions to flip through
+    - `minimal`, `plain`
+    - `questions` seeds a session where Claude asked questions, two waiting and one of each closed kind (#17)
+    - `sent` sends the newest live session and its decisions to Noor's "Sent to you" (#84)
+    - `steer "…"` sends a note as the fake viewer Noor to the newest live session, seeded or a real one shared on the local stack (#14)
+    - `step` posts a live step to the newest one
+    - `stop` stops sharing the newest live session through `stop_sharing`, so open pages end with the stop line (#79)
+    - `team` puts "Ali (fake)" and "Noor (fake)" (`fake-noor@example.com`) on the fake team "Design (fake)" and prints its invite link (#84)
+    - `watch [project]` has two fake viewers and Ali (fake) watch a seeded session for 10 minutes, for the avatars and the Teammates panel (#60)
   - `tests/account-check.mjs` — signing in with real emailed codes on the local stack (read from Mailpit) keeps a browser's joins, on a second browser too, and a stop still cuts the account off (#59).
   - `tests/local.mjs` — what those scripts share: the local stack's keys (refusing anything but the local stack) and `must()`.
   - `tests/check-functions.sh` — `deno check` on every Edge Function, behind `npm run typecheck:functions` and CI's `edge-functions` job (#42).
-  - `functions/hook/` — the Edge Function the plugin calls: `start`, `stop` and `event` actions (#4), `ask` (#8), `ack` (#10), `gate` and `gate_result` (#16), `question` and `question_result` (#17), `link_start` and `link_claim` (#59, with no session id; `start` also takes a `device_key`), and `listen` (#78). `event` records steps through `record_step` (#5), replies `{"live": false}` when the session isn't live (#43), and with `deliver: true` also leases pending answers (`claim_answers`, #10) and steers (`claim_steers`, #14) under one claim id, all in one database call (`record_and_claim`, #107; the lease alone is `claim_delivery`, which `listen` uses too); `ask` creates a decision and its `/d/` link through `create_decision`; `ack` marks a claim's answers and steers delivered (`ack_answers`, `ack_steers`); `gate` puts a permission prompt on the page (`create_approval`) and `gate_result` polls or closes it (`approval_result`); `question` puts Claude's questions on the page (`create_questions`) and `question_result` polls or closes them (`question_result`); `listen` is the idle listener's lease, the same claims as `deliver` with no step, waiting up to `wait_s` (20 s) on the server; `start` also stores the project's skills (#78); `file` stores a Write's or Edit's file change through `record_file`, and `ask` a brief's `files` through `record_brief_files` (#100). It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`; on the hosted project, a secret set to `https://tap-in-live.vercel.app`, #32).
-- `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, `react-markdown` and `remark-gfm` for Claude's replies (#80), `prism-react-renderer` for the file panel's syntax colours (#100), Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages: `/` (signed out, the homepage, #91; signed in, the dashboard, #60), `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98), `/welcome` (setting up Claude Code, #98), `/what-tap-in-does` (the Agree page, readable signed out, #98), `/how-to-use` (every command, its fields, and the live page, readable signed out, #60), `/account` (its name and linked Claude Code, with the setup steps when none is linked, #59, #98), `/s/<token>` (live session), `/d/<token>` (the same page with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50), and `/connect/<token>` (approve linking Claude Code, #59).
+  - `functions/hook/` — the Edge Function the plugin calls. It builds links from `TAP_IN_WEB_URL` (default `http://localhost:5173`; on the hosted project, a secret set to `https://tap-in-live.vercel.app`, #32). Its actions, in name order:
+    - `ack` (#10) marks a claim's answers and steers delivered (`ack_answers`, `ack_steers`).
+    - `ask` (#8) creates a decision and its `/d/` link through `create_decision`, and stores a brief's `files` through `record_brief_files` (#100).
+    - `event` (#4) records steps through `record_step` (#5), replies `{"live": false}` when the session isn't live (#43), and with `deliver: true` also leases pending answers (`claim_answers`, #10) and steers (`claim_steers`, #14) under one claim id, all in one database call (`record_and_claim`, #107; the lease alone is `claim_delivery`, which `listen` uses too).
+    - `file` (#100) stores a Write's or Edit's file change through `record_file`.
+    - `gate` (#16) puts a permission prompt on the page (`create_approval`).
+    - `gate_result` (#16) polls or closes it (`approval_result`).
+    - `link_claim` (#59, with no session id).
+    - `link_start` (#59, with no session id).
+    - `listen` (#78) is the idle listener's lease, the same claims as `deliver` with no step, waiting up to `wait_s` (20 s) on the server.
+    - `question` (#17) puts Claude's questions on the page (`create_questions`).
+    - `question_result` (#17) polls or closes them (`question_result`).
+    - `start` (#4) also takes a `device_key` (#59) and stores the project's skills (#78).
+    - `stop` (#4).
+- `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, `react-markdown` and `remark-gfm` for Claude's replies (#80), `prism-react-renderer` for the file panel's syntax colours (#100), Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages, in path order:
+  - `/` (signed out, the homepage, #91; signed in, the dashboard, #60)
+  - `/account` (its name and linked Claude Code, with the setup steps when none is linked, #59, #98)
+  - `/connect/<token>` (approve linking Claude Code, #59)
+  - `/d/<token>` (the same page as `/s/<token>`, with the decision panel open on that decision; `?decision=<id>` keeps the open decision in the address) (#50)
+  - `/how-to-use` (every command, its fields, and the live page, readable signed out, #60)
+  - `/s/<token>` (live session)
+  - `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98)
+  - `/welcome` (setting up Claude Code, #98)
+  - `/what-tap-in-does` (the Agree page, readable signed out, #98)
   - `vercel.json` — the Vercel deploy (#32): the install command (`cd .. && npm ci -w web`, which skips the root's Claude Code CLI), the rewrite to `index.html`, and the `Referrer-Policy` header.
   - `src/index.css` — the theme (#50): semantic colour tokens with light and dark values, mapped into Tailwind with `@theme inline` (`bg-surface`, `text-muted`, `border-border-input`…), two radii (`rounded-control`, `rounded-card`) and the type scale, with `text-display` for the homepage's headline and the `terminal` colours for its drawing of Claude Code (#91). Components use only these, never palette classes or `dark:`, so a restyle is a token change. `index.html` sets the theme before first paint; `src/lib/theme.ts` keeps it and the browser bar in step.
   - `src/lib/database.types.ts` — generated Supabase types (`npm run db:types`); don't edit by hand.
@@ -306,7 +405,23 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/lib/skills.ts` — `skillsFrom` (the session's `skills`, read safely), `leadingCommand` (a note typed as `/name`) and `hostOnlyCommand` (a plugin's command, a built-in or a lone `/name`, which the note bar won't send) (#78).
   - `src/lib/timeline.ts` — merges rows by id, orders the timeline, and splits summaries into code spans.
   - `src/pages/SessionPage.tsx` — the live page: a full-width chat (host prompts and steers as bubbles on the right; Claude's replies and action rows on the left), the note bar (#14), and the decision panel beside it on desktop or full screen on phones (#50).
-  - `src/pages/session/` — the live page's parts: `Markdown` (Claude's replies, #80); `AskBanner` and `useNewAsk` (a new ask's banner above the note bar, #80); entries (`StepItem` with `StepGroup`, `SharingLine` for when the host started or stopped sharing (#79), `DecisionItem`, `ClosedApproval` for a closed permission prompt or question that folds out in place (#16, #17), `SteerItem`), `DecisionPanel` (flips through open decisions; one answered while it's open keeps its place, #17), `questionCall.ts` (`useOtherQuestions`: the rest of a question's call, from the page's `DecisionsContext`, #17), the top bar's `DecisionsButton` and `ViewerMenu` (name, theme, and everyone else watching, with the `Watchers` avatars that open it, #15), `Avatar` (initials), `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78), `NameForm`, the `useAnnouncements` and `useStickToBottom` hooks, icons and helpers; and (#100) `FilePanel` (the file panel: the files list, or a file's Changes and File views, loaded lazily with Prism), `FilesButton`, `useFileTexts` (fetches `file_texts` on open) and `filesContext` (rows and a brief's Touches open a file).
+  - `src/pages/session/` — the live page's parts, in name order:
+    - `AskBanner` and `useNewAsk` (a new ask's banner above the note bar, #80)
+    - `Avatar` (initials)
+    - `DecisionPanel` (flips through open decisions; one answered while it's open keeps its place, #17)
+    - `DecisionsButton` (the top bar's)
+    - entries: `StepItem` with `StepGroup`, `SharingLine` for when the host started or stopped sharing (#79), `DecisionItem`, `ClosedApproval` for a closed permission prompt or question that folds out in place (#16, #17), `SteerItem`
+    - `FilePanel` (#100; the file panel: the files list, or a file's Changes and File views, loaded lazily with Prism)
+    - `FilesButton` (#100)
+    - `filesContext` (#100; rows and a brief's Touches open a file)
+    - icons and helpers
+    - `Markdown` (Claude's replies, #80)
+    - `NameForm`
+    - `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78)
+    - `questionCall.ts` (`useOtherQuestions`: the rest of a question's call, from the page's `DecisionsContext`, #17)
+    - the `useAnnouncements` and `useStickToBottom` hooks
+    - `useFileTexts` (#100; fetches `file_texts` on open)
+    - `ViewerMenu` (the top bar's; name, theme, and everyone else watching, with the `Watchers` avatars that open it, #15)
   - `src/pages/SignInPage.tsx` — `/sign-in` (#59; Ali, Dec 10, after a Mobbin look): a centred column (`auth/AuthFrame.tsx`) with the email, six code boxes (`auth/CodeBoxes.tsx`, paste and auto-submit), then a new account's name; `auth/next.ts` keeps `?next=` on this site. `src/pages/AccountPage.tsx` is `/account`, and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
   - `src/lib/teams.ts` — teams (#84): `myTeams`, `createTeam`, `inviteLink` (copy or reset), `inviteInfo`, `joinTeam`, `leaveTeam`, `removeMember`, `deleteTeam`, `setMemberRole`, `inviteByEmail` (the `invite` function), `pendingInvites`, `cancelInvite`, `myInvitations`, `answerInvitation`. `src/lib/sends.ts` — what was sent to a team (`teamSends`, `sentLine`; what was sent to you is the dashboard's, #60). `src/lib/time.ts` — `timeAgo` and `timeLeft`. Plain functions, tested with a fake client.
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
@@ -317,8 +432,17 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 
     Every change asks first. `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?". `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard). `src/pages/home/AccountTeams.tsx` — the account page's team cards, with Leave.
   - `src/lib/whatTapInDoes.ts` — the Agree page's one source (#98): its sections, `TERMS_VERSION`, what changed per version (`CHANGES`), and what it names for each part of the plugin (`PINNED`), which `whatTapInDoes.test.ts` checks against the plugin's own files. `src/lib/welcome.ts` — who is sent to `/welcome` after signing in (`isFirstSignIn`, `goesToWelcome`).
-  - `src/lib/dashboard.ts` — the dashboard's data (#60): `sessionsFrom` and `needsFrom` (rows read safely; briefs for you by name first) and `connectDashboard` (load at once and on every `SUBSCRIBED`; reload, gathered for 800 ms, on the inbox hint, changes to sessions and decisions, and each listed session's stop topic; a step moves "last active"; listen-only presence for up to 20 joined sessions; stop topics for up to 60). `useDashboard.ts` wraps it, reloading when the tab comes back (`useOnVisible.ts`, also used by the dashboard's invites and teammates). `src/lib/useReveal.ts` — jump, focus and ring briefly: the Need you tile and How to use's fields. `src/lib/teammates.ts` — your teammates once each across teams, with each team's role (`teammatesFrom`), who's watching which session (`watchingByUser`), `useTeammates`. `src/lib/howToUse.ts` — How to use's one source (#60): sections and entries (what to type, its fields, commands to copy, made-up examples, notes), pinned to the plugin's commands and settings by `howToUse.test.ts`.
-  - `src/pages/home/Dashboard.tsx` — the dashboard (#60): the Need you and Live sessions tiles (Need you outlined in amber while anything waits; it jumps to the list, focuses it and rings it), the rail (`Invitations.tsx`, Needs you, `Teammates.tsx`) split by a rule from the sessions (at most three cards to a row), and a skeleton while it loads. `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Account and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out. `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known. `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
+  - `src/lib/dashboard.ts` — the dashboard's data (#60):
+    - `sessionsFrom` and `needsFrom` (rows read safely; briefs for you by name first);
+    - `connectDashboard` (load at once and on every `SUBSCRIBED`; reload, gathered for 800 ms, on the inbox hint, changes to sessions and decisions, and each listed session's stop topic; a step moves "last active"; listen-only presence for up to 20 joined sessions; stop topics for up to 60).
+    - `useDashboard.ts` wraps it, reloading when the tab comes back (`useOnVisible.ts`, also used by the dashboard's invites and teammates).
+  - `src/lib/useReveal.ts` — jump, focus and ring briefly: the Need you tile and How to use's fields.
+  - `src/lib/teammates.ts` — your teammates once each across teams, with each team's role (`teammatesFrom`), who's watching which session (`watchingByUser`), `useTeammates`.
+  - `src/lib/howToUse.ts` — How to use's one source (#60): sections and entries (what to type, its fields, commands to copy, made-up examples, notes), pinned to the plugin's commands and settings by `howToUse.test.ts`.
+  - `src/pages/home/Dashboard.tsx` — the dashboard (#60): the Need you and Live sessions tiles (Need you outlined in amber while anything waits; it jumps to the list, focuses it and rings it), the rail (`Invitations.tsx`, Needs you, `Teammates.tsx`) split by a rule from the sessions (at most three cards to a row), and a skeleton while it loads.
+  - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Account and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
+  - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
+  - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
   - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/account`; `AgreeStep` is also the account page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
   - `src/pages/landing/` — the homepage, signed out (#91): `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer), `DecisionLoop` (the looping picture: one view at a time, Sam's Claude Code or the teammate's brief, for a designer, an architect and a team lead; plays only on screen, still under reduced motion, hidden from screen readers with a sentence in its place), `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
   - `src/pages/home/` — the account page's parts (#59): `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version), `Devices` (linked Claude Code, Disconnect after one confirm), `ConnectCode` (a web code, waiting for it to be used), `CommandBox` (a command with Copy, #98), and `styles.ts`.

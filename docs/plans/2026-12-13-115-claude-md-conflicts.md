@@ -70,6 +70,13 @@ Why not union on `CLAUDE.md`, or moving more lists to their own union files: the
 - Verify:
   - the check script;
   - the done-when merge: in a scratch clone of this branch, two branches each add a status line and a pgTAP bullet. Both `merge` and `rebase` must be clean.
+- **Done (Dec 13).**
+  - Split into one bullet per item: the browser write functions (grouped by issue, as before, each group's functions in name order), the web app's pages, the pgTAP list, `realtime-check.mjs`'s checks, the seed modes, the hook function's actions, `web/`'s pages, `src/pages/session/`'s parts, and the entries run together on the `src/lib/dashboard.ts` and `Dashboard.tsx` lines (each file now has its own bullet).
+  - Sorted by name: pgTAP by test file, seed modes, hook actions, pages by path, the live page's parts, and each group of browser functions. `realtime-check.mjs`'s checks have no name to sort by, so they keep their order.
+  - Small additions, to key the sorted lists: each pgTAP bullet starts with its test file's name, and `/d/<token>` says it's "the same page as `/s/<token>`", now that `/s/` comes after it.
+  - Duplicates folded: the hook actions were listed once by name and again with what they do. Each is now one bullet.
+  - The check script, against Stage 1: only list glue is missing ("of" ×19, "and" ×28, "that" ×3, "also" ×4, "since", "is"), plus the action names now named once. The additions are the test-file keys, issue numbers repeated per item, and the lead-ins ("in name order").
+  - The done-when merge, in a scratch clone: two branches each adding a status line and a pgTAP bullet merge clean by `merge` and `rebase`, whether the bullets are far apart or in adjacent gaps. Two bullets in the same gap (both at the end) still conflict, as Stage 0 found.
 
 ### Stage 3: the long prose lines
 
