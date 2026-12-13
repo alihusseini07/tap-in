@@ -155,6 +155,10 @@ test('signed in, each brief opens on its decision and each session opens its lin
   expect(answer.textContent).toContain("in Ali (fake)'s session")
   expect(answer.textContent).toContain('4 min ago')
   expect(hrefs(/app-a/).filter((h) => h === '/s/fakeTokenAAAAAAAAAAAAA')).toHaveLength(1)
+  // A card's name is short, not the whole card read out (the review).
+  expect(screen.getByRole('link', { name: "app-a, hosted by Ali (fake), 1 needs input. Watch" }).getAttribute('href')).toBe(
+    '/s/fakeTokenAAAAAAAAAAAAA',
+  )
   const sent = screen.getByRole('link', { name: /app-b/ })
   expect(sent.getAttribute('href')).toBe('/s/fakeTokenBBBBBBBBBBBBB')
   expect(sent.textContent).toContain('Not opened yet')

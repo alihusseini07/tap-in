@@ -51,7 +51,7 @@ export default function Dashboard({ client }: { client: SupabaseClient<Database>
     flash()
   }
 
-  if (state.status === 'loading') return <p className="text-muted">Loading what needs you and your sessions…</p>
+  if (state.status === 'loading') return <DashboardSkeleton />
   if (state.status === 'signed-out') {
     return (
       <p className="text-pretty text-muted" role="alert">
@@ -225,8 +225,10 @@ function StatTile({
 /** A section's heading, with how many it holds (none shown when empty). */
 function SectionHeading({ id, title, count }: { id: string; title: string; count: number }) {
   return (
-    // Focusable from code only: the Need you tile moves focus here.
-    <h2 id={id} tabIndex={-1} className="flex items-baseline gap-2 text-base font-semibold outline-none">
+    // Focusable from code only (the Need you tile moves focus here); the
+    // global focus ring shows when that came from the keyboard. The scroll
+    // margin keeps it clear of the sticky top bar when a tile jumps to it.
+    <h2 id={id} tabIndex={-1} className="flex scroll-mt-24 items-baseline gap-2 rounded-control text-base font-semibold">
       {title}
       {count > 0 && <span className="text-sm font-normal text-muted tabular-nums">{count}</span>}
     </h2>
@@ -289,10 +291,17 @@ function SessionCard({
   now: number
 }) {
   const host = session.isHost ? 'You are hosting' : session.hostName ? `Hosted by ${session.hostName}` : 'Hosted by a teammate'
+  // A short name for screen readers, not the whole card read out.
+  const asks = [
+    needs.you > 0 ? `${needs.you} ${needs.you === 1 ? 'needs' : 'need'} you` : '',
+    needs.input > 0 ? `${needs.input} ${needs.input === 1 ? 'needs' : 'need'} input` : '',
+  ].filter(Boolean)
+  const label = [session.project ?? 'A shared session', host.charAt(0).toLowerCase() + host.slice(1), ...asks].join(', ') + `. ${session.isHost ? 'Open' : 'Watch'}`
   return (
     <li className="min-w-0">
       <Link
         to={session.path}
+        aria-label={label}
         className={`${card} group flex h-full flex-col gap-3 p-5 transition-colors duration-150 hover:border-brand-border hover:bg-brand-soft/30`}
       >
         <span className="flex items-center justify-between gap-3">
@@ -322,7 +331,7 @@ function SessionCard({
             {needs.you > 0 && (
               <span className="inline-flex items-center gap-1 rounded-full border border-attention bg-attention-soft px-2 py-0.5 text-xs font-semibold text-attention-text">
                 <Icon name="ask" className="size-3.5" />
-                {needs.you} needs you
+                {needs.you} {needs.you === 1 ? 'needs' : 'need'} you
               </span>
             )}
             {needs.input > 0 && (
@@ -408,4 +417,33 @@ function useFlash(): [boolean, () => void] {
     timer.current = setTimeout(() => setOn(false), 900)
   }
   return [on, flash]
+}
+
+/** The first load: the page's shape, quietly, so nothing jumps when it arrives. */
+function DashboardSkeleton() {
+  const block = 'rounded-card border border-border motion-safe:animate-pulse'
+  return (
+    <div aria-busy="true" className="space-y-8">
+      <p className="sr-only" role="status">
+        Loading what needs you and your sessions…
+      </p>
+      <div aria-hidden className="grid grid-cols-2 gap-3 sm:gap-4">
+        <div className={`${block} h-19`} />
+        <div className={`${block} h-19`} />
+      </div>
+      <div aria-hidden className="grid grid-cols-1 gap-y-10 lg:grid-cols-[minmax(0,26rem)_minmax(0,1fr)]">
+        <div className="space-y-3 lg:border-r lg:border-border lg:pr-8">
+          <div className="h-5 w-24 rounded-md bg-fill" />
+          <div className={`${block} h-40`} />
+        </div>
+        <div className="space-y-3 lg:pl-8">
+          <div className="h-5 w-28 rounded-md bg-fill" />
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-[repeat(auto-fill,minmax(max(18rem,calc((100%-2rem)/3)),1fr))]">
+            <div className={`${block} h-40`} />
+            <div className={`${block} h-40`} />
+          </div>
+        </div>
+      </div>
+    </div>
+  )
 }

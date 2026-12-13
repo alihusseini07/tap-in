@@ -17,7 +17,6 @@ export default function Teammates({
   watching: Map<string, DashSession[]>
   className?: string
 }) {
-  if (state.status === 'loading') return null
   const teammates = state.status === 'ready' ? state.teammates : []
   const ordered = [...teammates].sort((a, b) => Number(watching.has(b.userId)) - Number(watching.has(a.userId)))
 
@@ -32,7 +31,9 @@ export default function Teammates({
           Manage teams
         </Link>
       </div>
-      {state.status === 'failed' ? (
+      {state.status === 'loading' ? (
+        <p className="text-sm text-muted">Loading your teammates…</p>
+      ) : state.status === 'failed' ? (
         <p className="text-sm text-pretty text-muted">Couldn't load your teammates. They'll show when you come back to this tab.</p>
       ) : teammates.length === 0 ? (
         <p className="rounded-card border border-dashed border-border p-5 text-pretty text-muted">
@@ -74,12 +75,12 @@ function TeammateRow({ teammate, sessions }: { teammate: Teammate; sessions: Das
           {teammate.name}
         </span>
         {sessions.length > 0 && (
-          <span className="block text-sm break-words text-success-text">
+          <span className="block text-sm break-words text-muted">
             Watching{' '}
             {sessions.map((session, i) => (
               <span key={session.id}>
                 {i > 0 && ', '}
-                <Link to={session.path} className="font-mono hover:underline">
+                <Link to={session.path} className="font-mono text-brand-text hover:underline">
                   {session.project ?? 'a session'}
                 </Link>
               </span>

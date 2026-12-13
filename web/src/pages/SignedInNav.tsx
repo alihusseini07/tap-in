@@ -6,19 +6,19 @@ import { getSupabase } from '../lib/supabase.ts'
 import { useTheme } from '../lib/theme.ts'
 import ThemeToggle from './ThemeToggle.tsx'
 
-/** The signed-in pages the bar links to; the wordmark is Home on desktop. */
+/** The signed-in pages the bar links to (the dashboard is `/`, #60). */
 const LINKS = [
-  { to: '/', label: 'Home', desktop: false },
+  { to: '/', label: 'Dashboard', desktop: true },
   { to: '/teams', label: 'Teams', desktop: true },
   { to: '/account', label: 'Account', desktop: true },
 ] as const
 
 /**
- * The top bar's controls on signed-in pages (#60, Ali, Dec 12): Home, Teams
- * and Account. On desktop, Teams and Account as links (the wordmark is Home)
- * and the theme toggle, each its own control. On phones, one menu button with
- * Home, Teams, Account, light or dark mode, and Sign out. The current page is
- * marked (`aria-current`).
+ * The top bar's controls on signed-in pages (#60, Ali, Dec 12): Dashboard,
+ * Teams and Account. On desktop, each a link, and the theme toggle. On phones,
+ * one menu button with the same links, light or dark mode, and Sign out. The
+ * current page is marked (`aria-current`), so the bar always says where you
+ * are (the review's Trunk Test).
  */
 export default function SignedInNav() {
   return (
