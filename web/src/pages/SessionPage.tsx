@@ -7,7 +7,7 @@ import { sendAnswer } from '../lib/answer.ts'
 import { awaitingAnswer, byAsked, decisionOrder } from '../lib/brief.ts'
 import { attachedPath, changedFiles, entriesFor, fileOfStep } from '../lib/files.ts'
 import { sendSteer } from '../lib/steer.ts'
-import { mayAnswer, offLine, viewerCan } from '../lib/permissions.ts'
+import { mayAnswer, viewerCan } from '../lib/permissions.ts'
 import { skillsFrom } from '../lib/skills.ts'
 import type { Database } from '../lib/database.types.ts'
 import { peekLink, type LiveState } from '../lib/liveSession.ts'
@@ -350,7 +350,6 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
       onSelect={flipTo}
       stopped={stopped}
       answeringFor={answeringFor}
-      lockedFor={(d) => offLine(d.kind, can)}
       hostName={state.session?.host_name ?? null}
       onClose={close}
     />

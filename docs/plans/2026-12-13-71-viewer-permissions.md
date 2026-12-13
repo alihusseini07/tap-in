@@ -371,6 +371,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - sign-up and the account page ask for a "Full name";
     - How to use's Settings section points to the account page's switches (review finding 1; finding 2 left as is).
     - Re-checked: plugin 464 tests, web 492, typecheck and lint.
+  - **`/pr-architecture-review` (Dec 13):**
+    - **Strong, fixed:** `DecisionControls` reads its "turned off" line from `ViewerCanContext` (`offLine`), and the `lockedFor` and `locked` props through `DecisionPanel` and `DecisionView` are gone.
+    - **Worth exploring, skipped:** keeping `limited_to` in the share file next to `viewers`. It would store teammates' names in a file on the laptop and change `ask_teammate`'s line, for a small tidy-up.
+    - Vitest 492, typecheck, lint and build pass.
   - **No round 2:** round 1 fixed only `CLAUDE.md` and the status line, and the merge brought in `main`'s own reviewed code, rechecked by every gate above.
   - **Still open:** an interactive `share_with` run, whether disabling the plugin takes effect in an open session, and the hook benchmark.
 - **Verify:**
