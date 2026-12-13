@@ -171,6 +171,10 @@ export const SECTIONS: Section[] = [
         does: 'Make a team, invite people by link or email, and give each person a role. Hosts send sessions and decisions to a teammate by name, or to a team.',
       },
       {
+        title: 'Desktop notifications',
+        does: 'On your account page (or the dashboard’s prompt), turn them on for this browser. While a Tap In tab is open, even in the background, your computer shows a notification when a brief needs you, a session is sent to you or your team, or you’re invited to a team. Choose which there; sent to your teams is off at first.',
+      },
+      {
         title: 'What viewers can do',
         does: 'On your account page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
       },

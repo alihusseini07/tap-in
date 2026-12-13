@@ -95,7 +95,7 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 ## Tovi's check-in notes (Dec 8)
 
 - A dashboard of collaborators and sessions.
-- Notifications for "my intervention is needed".
+- Notifications for "my intervention is needed". #121: desktop notifications while a Tap In tab is open, for briefs that need you, sessions sent to you or your team, and team invites; Web Push (tabs closed) is a follow-up.
 - A visually rich experience for someone coming in. #50 addresses this: the live chat with the decision panel, in light and dark.
 - Managing multiple sessions.
 

@@ -171,7 +171,8 @@ export async function post(body, timeoutMs) {
 /**
  * Who a brief is for: "Maya (designer)", "Maya", "the designer" or "a
  * teammate". Who Claude (or the host's words) suggests, not someone it was
- * sent to: Tap In notifies nobody (#88). Used for the host's prompt and
+ * sent to: Tap In notifies nobody (#88), except a teammate or team the host
+ * named, whose browser can notify them (#121). Used for the host's prompt and
  * lines (hook.mjs) and the tool's reply (mcp.mjs), never on the page.
  * Callers redact and shorten the values first, as their output needs.
  * @param {string | null | undefined} role

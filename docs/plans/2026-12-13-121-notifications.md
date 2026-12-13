@@ -164,6 +164,14 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `docs/status.md`'s line.
 - Verify: `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `npm run validate:plugin`; `whatTapInDoes.test.ts` and `howToUse.test.ts` pass.
 
+- **Done (Dec 13).**
+  - **Plugin:** a brief or session sent to a teammate or team the host named now says "…, and their browser can notify them". This covers the consent prompts, the host's lines, `mcp.mjs`'s results and `share_with`'s. `ask_teammate`'s description says Tap In notifies nobody unless the host named a teammate or team. Briefs with no recipient keep "Nobody is notified: you pass it on".
+  - **Docs:**
+    - "What Tap In does": only its "notifies nobody" item, and `TERMS_VERSION` stays 6, since nothing new is sent.
+    - How to use gains a "Desktop notifications" entry.
+    - CLAUDE.md as new bullets (#115), plus `docs/plan.md`'s notifications line and `docs/status.md`'s line.
+  - **Results:** plugin 464 passed (Node 26), web 535 passed, typecheck, lint, build and `validate:plugin` clean.
+
 Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
 
 ## Tests first

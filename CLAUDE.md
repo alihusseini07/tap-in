@@ -44,6 +44,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **It says "Brief ready" only when the server confirms,** and the PostToolUse hook shows the host the brief link to pass on, in a blue block: "Brief ready for the designer", then "Send them this link: …" (#80).
     - **Nothing says a brief was sent to anyone (#88).** Tap In notifies nobody: the host passes the link on. The role is who Claude (or the host's words) suggests, shown only in the terminal; `role` is optional, and a brief with none is for "a teammate".
     - **The one exception is a brief sent to a teammate or a team (#84).** It's on their Tap In pages once the server confirms (`sent`), so the host's line and the tool's result say so. There's still no email or push.
+      - Since #121, their browser can also notify them: an open Tap In tab shows a desktop notification (`useNotifier`), and the host's line and the consent prompt say so. Briefs with no recipient still notify nobody.
   - **`/ask-teammate` (#11)** is a host-only skill: Claude writes the brief for the current decision and sends it with `ask_teammate`, so #8's consent, redaction and links apply unchanged.
     - **The UserPromptSubmit hook keeps the command's turn and the host's words** locally (`~/.claude/tap-in/commands/<session_id>.json`, deleted at that turn's Stop). An `ask_teammate` call in that turn (same `prompt_id`) is marked `source = 'host'` and carries the words as the host's note. Claude can't set either.
     - **The note** is the host's text exactly as typed, redacted, cut to 280 characters (`prepareHostNote`), sent as `brief.host_note`, and shown in the decision panel as a speech bubble with "From <host>" above it (#50). A forced prompt says the note goes with the brief.
@@ -120,6 +121,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - `team_invite` (which makes a team's invite if it has none)
     - (#98) `agree_to_terms`.
     - (#71) `set_viewer_permissions`.
+    - (#121) `set_notification_settings`.
 - **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
   - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
@@ -448,6 +450,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `devices`: linking Claude Code (#59)
     - `files`: file changes and a brief's files, their access and their deletion at a stop (#100)
     - `idle_sessions`: ending idle sessions (#43)
+    - `notifications`: an account's notification switches, and the invite and new-brief inbox hints (#121)
     - `presence`: who can see and join presence (#15)
     - `questions`: Claude's questions (#17)
     - `record_and_claim`: recording a step and claiming in one call (#107: `record_and_claim`, `claim_delivery`)
@@ -470,6 +473,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - deleting an ended session sends other pages id-only deletes, none through the live page's filters (#101);
     - a host's switch reaches an open page as an update to its session (#71);
     - a session sent to someone stops reaching anyone else, who hears `access` and can't join again or its presence (#71);
+    - a new brief hints the accounts that joined its session but not its host, and a team invite hints the invitee (#121);
     - a send hints only its recipient's private `inbox:` topic and the dashboard's presence join doesn't count as watching (#60; two fake accounts made with the admin API).
   - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link. Seeded sessions open with a start step (#79) (#9, #50), and their Write and Edit rows carry file changes (a file edited twice, a new file, a too-big file), with two files attached to the full decision's brief (#100). Its modes, in name order:
     - `answer "…" …` answers the newest live session's waiting questions as Noor, with the labels given or each one's first option (#17)
@@ -480,6 +484,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `dashboard` gives "Noor (fake)" a dashboard: a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her by name, and her own, with "Sam (fake)" (`fake-sam@example.com`) on the team and roles (#60)
     - `demo` is `full` plus the permission prompts a real session would hit, ending on a waiting `git push`
     - `full` adds two more decisions to flip through
+    - `invite` has "Ali (fake)" invite "Noor (fake)" to the fake team "Research (fake)", a new invite each run, for her desktop notification (#121)
     - `limit [prompts] [questions] [notes]` turns those viewer actions off on the newest live session, and the rest on (#71)
     - `minimal`, `plain`
     - `questions` seeds a session where Claude asked questions, two waiting and one of each closed kind (#17)
@@ -585,10 +590,16 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `sessionsFrom` and `needsFrom` (rows read safely; briefs for you by name first);
     - `connectDashboard` (load at once and on every `SUBSCRIBED`; reload, gathered for 800 ms, on the inbox hint, changes to sessions and decisions, and each listed session's stop topic; a step moves "last active"; listen-only presence for up to 20 joined sessions; stop topics for up to 60).
     - `useDashboard.ts` wraps it, reloading when the tab comes back (`useOnVisible.ts`, also used by the dashboard's invites and teammates).
+    - The inbox topic is shared through `src/lib/inbox.ts` (`listenInbox`, #121): supabase-js keeps one channel per topic, and subscribing it twice throws.
+  - `src/lib/notifications.ts` — desktop notifications (#121), while a Tap In tab is open:
+    - `candidates` and `newNotices` (what notifies, its words and link; the first load only records, a resend never notifies);
+    - `connectNotifier` (the inbox hint, then `my_sessions`, `needs_me`, `my_invitations` and the switches), `withLeaderLock` (one tab leads, by Web Lock), and `myNotificationSettings` / `setNotificationSettings`.
+    - `useNotifier.ts`, mounted once in `App`, shows them with the browser's `Notification` for an account that granted it; `askPermission` and `usePermission` for the settings.
   - `src/lib/useReveal.ts` — jump, focus and ring briefly: the Need you tile and How to use's fields.
   - `src/lib/teammates.ts` — your teammates once each across teams, with each team's role (`teammatesFrom`), who's watching which session (`watchingByUser`), `useTeammates`.
   - `src/lib/howToUse.ts` — How to use's one source (#60): sections and entries (what to type, its fields, commands to copy, made-up examples, notes), pinned to the plugin's commands and settings by `howToUse.test.ts`.
   - `src/pages/home/Dashboard.tsx` — the dashboard (#60): the Need you and Live sessions tiles (Need you outlined in amber while anything waits; it jumps to the list, focuses it and rings it), the rail (`Invitations.tsx`, Needs you, `Teammates.tsx`) split by a rule from the sessions (at most three cards to a row), and a skeleton while it loads.
+    - #121: `NotifyNudge.tsx` above the tiles, "Get notified when something needs you" with Turn on and ×, until this browser is asked or it's dismissed.
   - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Account and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
   - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
   - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
@@ -601,6 +612,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
     - `Devices` (linked Claude Code, Disconnect after one confirm),
     - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
+    - `NotificationSettings` (#121: "Desktop notifications", this browser's permission and the account's five switches),
     - `ConnectCode` (a web code, waiting for it to be used),
     - `CommandBox` (a command with Copy, #98),
     - and `styles.ts`.
@@ -634,7 +646,7 @@ supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed; only viewers join presence; a send hints only its recipient's inbox (local; 4 anonymous sign-ins and 2 admin-made fake accounts per run)
 node supabase/tests/account-check.mjs   # signing in with emailed codes keeps a browser's joins (local; reads Mailpit; 2 anonymous sign-ins and 2 emails per run)
-node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, watch, limit, stop, clean)
+node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, invite, watch, limit, stop, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 node scripts/bench/hooks.mjs --server fake   # each hook's time (#107; also local, hosted)
 node scripts/bench/session.mjs --runs 3      # a fixed task with and without Tap In: time, requests, tokens (#107; uses your Claude plan)

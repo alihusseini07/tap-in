@@ -168,7 +168,7 @@ async function askTeammate(args, toolUseId) {
   // The teammate's name stays out of Claude's context (#84): it's untrusted.
   const lines = delivered
     ? [
-        `Brief ready, and Tap In sent it to the teammate the host named: it's in their Tap In list. ${after}`,
+        `Brief ready, and Tap In sent it to the teammate the host named: it's in their Tap In list, and their browser can notify them. ${after}`,
         `Tell the host it was sent, and that they can also pass on this brief link: ${briefUrl}`,
       ]
     : [
@@ -254,7 +254,7 @@ async function shareWithTool(toolUseId) {
   });
   if (open) return result("Done: anyone with this session's link can open it now, until the host stops sharing.");
   return started.sent === true
-    ? result("Done: Tap In sent the session to the teammate or team the host approved; it's on their Tap In pages, and they can open the link.")
+    ? result("Done: Tap In sent the session to the teammate or team the host approved; it's on their Tap In pages, and their browser can notify them, and they can open the link.")
     : result("Not sent: Tap In couldn't send the session to them (they may have left the team, or this Claude Code was disconnected). Nothing changed. Tell the host.", true);
 }
 

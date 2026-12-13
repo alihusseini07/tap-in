@@ -9,7 +9,7 @@
 // closed). prepareHostNote does the same for the host's /tap-in:ask-teammate
 // note (#11), which comes from the hook, never from Claude's arguments.
 
-const ASK_DESCRIPTION = `Turn a decision that belongs to someone else (a designer, architect, team lead…) into a short brief, through Tap In, with a link the host passes on to them. Tap In notifies nobody. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
+const ASK_DESCRIPTION = `Turn a decision that belongs to someone else (a designer, architect, team lead…) into a short brief, through Tap In, with a link the host passes on to them. Tap In notifies nobody unless the host named a teammate or team. Returns at once: don't make that decision yourself; carry on with work that doesn't depend on it. Their answer reaches you later as a message from Tap In.
 
 If the session isn't shared yet, calling this starts sharing it (Tap In asks the host first): anyone with its link can watch the session, steer it, answer your questions to the host, and approve or deny actions you ask the host about. Give the host the brief link from the result to pass on.
 
