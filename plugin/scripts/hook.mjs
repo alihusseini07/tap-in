@@ -117,6 +117,7 @@ import { QUESTION_TOOL, questionPermissionRequest, questionRan } from "./questio
 import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen.mjs";
 import { projectRoot, projectSkills } from "./skills.mjs";
 import { askRecipient, collaborateRecipient, pickCalled, pickShown, takePick, teammateLabel } from "./teammates.mjs";
+import { SEND, sendDetached, sendFromStdin } from "./send.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -130,13 +131,20 @@ const SESSION_END_STDIN_MS = 500;
 const EVENT_TIMEOUT_MS = 3000;
 /** Longest the ack after printing answers may take (#10): event + ack stay well inside 10 s. */
 const ACK_TIMEOUT_MS = 3000;
-/** #100: a file change's upload, sent beside its step, never holding it up. */
+/** #100: a file change's upload, sent after its step by the detached sender (#107). */
 const FILE_TIMEOUT_MS = 5000;
 /** Events whose additionalContext reaches Claude (#10, Stage 1): these ask for answers and steers. */
 const DELIVERY_EVENTS = new Set(["UserPromptSubmit", "PostToolUse", "PostToolUseFailure", "Stop"]);
 /** The ack to send once the output is written (#10, #14), if answers or steers were printed. */
 /** @type {Record<string, unknown> | null} */
 let pendingAck = null;
+/**
+ * #107: requests no one waits for, handed to a detached sender once the
+ * output is written (send.mjs), in this order: steps and file changes, then
+ * the ack.
+ * @type {import("./send.mjs").Outgoing[]}
+ */
+const detached = [];
 
 /** #84: a teammate's name after it sends them the session. */
 const COLLABORATE = /^\s*\/tap-in:collaborate(?:\s+|$)([\s\S]*)$/;
@@ -684,21 +692,28 @@ async function eventOutput(sessionId, name, event) {
   // #10, #14: ask for answers and steers only where the context reaches the main
   // agent: a subagent's context stays in the subagent (Stage 1).
   const deliver = DELIVERY_EVENTS.has(name) && !event.agent_id;
-  const sent = post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
-  // #100: a Write's or Edit's diff and whole file, as its own request beside
-  // the step (the step row exists since PreToolUse), so a failed upload
-  // can't lose the step or the delivery. Built once the step is on its way.
-  // A slow one can hold the hook's reply (and any answers or notes in it) up
-  // to its 5 s cap; the hook has to wait, or exiting would cut the upload.
-  const file =
-    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
-  const [reply] = await Promise.all([sent, file ? post(file, FILE_TIMEOUT_MS) : null]);
+  // #107: PreToolUse's reply was only read for {"live": false}, which the
+  // next hook that waits gets too, so its step goes to the detached sender and
+  // Claude doesn't wait for the round trip. record_step takes a late
+  // PreToolUse after its PostToolUse as a no-op.
+  if (name === "PreToolUse") {
+    detached.push({ body, timeoutMs: EVENT_TIMEOUT_MS });
+    return null;
+  }
+  const reply = await post(deliver ? { ...body, deliver: true } : body, EVENT_TIMEOUT_MS);
   // The server ended the share already, e.g. after 60 idle minutes (#43):
   // stop here too, so the host isn't shown a dead link.
   if (reply?.live === false) {
     deleteShare(sessionId);
     return { systemMessage: SERVER_ENDED() };
   }
+  // #100: a Write's or Edit's diff and whole file, as its own request, so a
+  // failed upload can't lose the step or the delivery. #107: sent by the
+  // detached sender once the step is recorded (record_file needs its row), so
+  // the upload never holds the hook up.
+  const file =
+    name === "PostToolUse" && FILE_TOOLS.has(String(event.tool_name)) && shareFiles() ? fileChangeFor(sessionId, event) : null;
+  if (file) detached.push({ body: file, timeoutMs: FILE_TIMEOUT_MS });
   const delivered = deliver ? deliveryOutput(reply, { cwd: projectRoot(event) }) : null;
 
   const hostPrompt = name === "UserPromptSubmit" && body.kind === "prompt";
@@ -735,18 +750,22 @@ async function main() {
       await finishStops();
       return 0;
     }
+    if (name === SEND) {
+      await sendFromStdin();
+      return 0;
+    }
     const raw = await readStdin(name === "SessionEnd" ? SESSION_END_STDIN_MS : STDIN_TIMEOUT_MS);
     const event = JSON.parse(raw);
     if (event === null || typeof event !== "object") return 0;
     if (name === LISTEN) return await listen(event);
     const output = await handle(name, event);
-    if (!output) return 0;
     // Wait for the write: Node writes to a pipe asynchronously on macOS.
-    await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
+    if (output) await new Promise((resolve) => process.stdout.write(JSON.stringify(output), () => resolve(undefined)));
     // #10, #14: answers or steers were printed, so ack their claim. If the
     // ack is lost, they come again after the lease, marked as possibly seen
-    // already.
-    if (pendingAck) await post(pendingAck, ACK_TIMEOUT_MS);
+    // already. #107: the detached sender posts it, after the output.
+    if (output && pendingAck) detached.push({ body: pendingAck, timeoutMs: ACK_TIMEOUT_MS });
+    await sendDetached(detached);
   } catch {
     // Fail open: print nothing.
   }

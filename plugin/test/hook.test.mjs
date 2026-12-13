@@ -14,6 +14,7 @@ import { after, afterEach, before, test } from "node:test";
 import { stepFor } from "../scripts/steps.mjs";
 import { DESCRIBE_COMMANDS, KEEP_CONTEXT } from "../scripts/share.mjs";
 import { unwrap } from "./blocks.mjs";
+import { sendLog, sendersDone } from "./senders.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
@@ -111,6 +112,8 @@ let deliverReply = null;
 let ackHangs = false;
 /** #100: the `file` request never gets an answer. */
 let fileHangs = false;
+/** #107: how long an `event` waits before its answer (ms). */
+let eventDelayMs = 0;
 const server = createServer((req, res) => {
   let raw = "";
   req.on("data", (c) => (raw += c));
@@ -124,6 +127,10 @@ const server = createServer((req, res) => {
     const body = requests.at(-1)?.body ?? {};
     if (body.action === "ack" && ackHangs) return;
     if (body.action === "file" && fileHangs) return;
+    if (body.action === "event" && eventDelayMs > 0) {
+      setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end("{}"), eventDelayMs);
+      return;
+    }
     if (body.action === "stop" && stopDelayMs > 0) {
       setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end('{"links_revoked":1}'), stopDelayMs);
       return;
@@ -167,6 +174,7 @@ afterEach(() => {
   deliverReply = null;
   ackHangs = false;
   fileHangs = false;
+  eventDelayMs = 0;
   if (home) rmSync(home, { recursive: true, force: true });
   home = "";
 });
@@ -203,9 +211,12 @@ async function waitFor(/** @type {() => boolean} */ check, /** @type {string} */
 function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {} } = {}) {
   return new Promise((resolve) => {
     const started = Date.now();
+    const tapInHome = home || freshHome();
     const env = {
       ...process.env,
-      TAP_IN_HOME: home || freshHome(),
+      TAP_IN_HOME: tapInHome,
+      // #107: so the requests a hook leaves to its detached sender are in before the test looks.
+      TAP_IN_SEND_LOG: sendLog(tapInHome),
       CLAUDE_PLUGIN_OPTION_SERVER_URL: url,
       CLAUDE_PID: pid,
       // #78: the project's skills come from here; never this repo's own when the tests run inside Claude Code.
@@ -222,7 +233,8 @@ function runHook(name, input, { url = serverUrl, pid = "4242", env: extraEnv = {
     const killer = setTimeout(() => child.kill("SIGKILL"), 15000);
     child.on("close", (status) => {
       clearTimeout(killer);
-      resolve({ status, stdout, stderr, ms: Date.now() - started });
+      const ms = Date.now() - started;
+      sendersDone(sendLog(tapInHome)).then(() => resolve({ status, stdout, stderr, ms }));
     });
     child.stdin.end(input);
   }).then((r) => /** @type {{ status: number, stdout: string, stderr: string, ms: number }} */ (r));
@@ -363,6 +375,21 @@ test("PreToolUse, shared: a started step with the concrete action, prints nothin
   assert.deepEqual(requests.map((q) => q.body), [
     { ...base("PreToolUse"), tool_use_id: "toolu_test", tool_name: "Read", summary: "Reading `src/fake-signup.tsx`" },
   ]);
+});
+
+test("#107: a shared PreToolUse doesn't wait for the server: the hook exits before a slow reply, and the step still arrives", async () => {
+  freshHome();
+  seedShare(SESSION);
+  eventDelayMs = 2000;
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse"));
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(r.stdout, "");
+  assert.ok(r.ms < 1500, `the hook took ${r.ms} ms`);
+  assert.deepEqual(
+    requests.map((q) => q.body.summary),
+    ["Reading `src/fake-signup.tsx`"],
+    "the detached sender still sent the step",
+  );
 });
 
 test("PostToolUse, shared: the finished step with a short result and its duration", async () => {
@@ -882,6 +909,8 @@ test("shared: an Edit in the project sends its file change, redacted, in its own
   const file = requests.find((q) => q.body.action === "file");
   assert.equal(step?.body.result, "+1 −1");
   assert.equal(JSON.stringify(step?.body).includes("THREE"), false);
+  // #107: the file change goes after its step, which record_file needs.
+  assert.deepEqual(requests.map((q) => q.body.action), ["event", "file"]);
   assert.deepEqual(file?.body, {
     action: "file",
     session_id: SESSION,
@@ -926,7 +955,8 @@ test("shared: a file upload that never answers doesn't hold up the step or the d
   const r = await runHook("PostToolUse", edit("src/app.ts"));
   assert.equal(r.status, 0, r.stderr);
   assert.match(r.stdout, /fake note while uploading/);
-  assert.ok(r.ms < 7000, `took ${r.ms} ms`);
+  // #107: the upload is the detached sender's, so it holds the hook up not at all (before: up to its 5 s cap).
+  assert.ok(r.ms < 2500, `took ${r.ms} ms`);
   assert.ok(requests.some((q) => q.body.action === "ack"));
 });
 
@@ -1911,7 +1941,8 @@ test("an ack that never gets an answer: the output still goes out, and the hook 
   const r = await runHook("PostToolUse", sampleEvent("PostToolUse"));
   assert.equal(r.status, 0, r.stderr);
   assert.match(out(r.stdout).hookSpecificOutput.additionalContext, /Two-step/);
-  assert.ok(r.ms < 6000, `took ${r.ms} ms`);
+  // #107: the detached sender posts the ack, so the hook doesn't wait for it (before: up to 3 s).
+  assert.ok(r.ms < 2500, `took ${r.ms} ms`);
 });
 
 // ---------------------------------------------------------------------------

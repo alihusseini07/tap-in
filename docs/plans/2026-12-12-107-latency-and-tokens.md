@@ -256,6 +256,54 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `npm test`, `npm run typecheck`, `validate:plugin`;
   - `hooks.mjs --server fake|local` again, and a `session.mjs` round on local; Ali's hosted runs come in Stage 7.
 
+- **Progress (Dec 12):**
+  - **Built:**
+    - `plugin/scripts/send.mjs`: `sendDetached` and `sendFromStdin`, as `hook.mjs --send`;
+    - `hook.mjs`: PreToolUse's step, a Write's or Edit's file change (after its step) and the ack go to the sender;
+    - `TAP_IN_SEND_LOG`, for tests only: it notes each sender started and done, so tests wait for them (`test/senders.mjs`).
+  - **Tests:**
+    - New: a slow server no longer holds up PreToolUse; the file change goes after its step; `send.test.mjs` (stdin only, never argv; in order; malformed requests skipped).
+    - Tightened: a hanging file upload or ack no longer holds the hook (under 2.5 s; it was 5 s and 3 s).
+    - The new and tightened timing checks fail against the committed hook (2.1 s, 5.1 s, 3.1 s). The order check passes there too, since the old hook sent the two requests side by side in that order.
+    - Plugin tests 436/436, typecheck and `validate:plugin` pass.
+  - **The local stack, and what the stalls really were:**
+    - **The first run was unreliable:** the main checkout (`feat/dashboard`) shares the `tap-in` local stack and reset its database and applied its own migration mid-run (`PGRST202` errors), and the edge runtime was OOM-killed (exit 137), with 4–5 stacks in Docker's 7.75 GB.
+    - **Unused stacks stopped,** with Ali's OK: `tap-in-15`, `tap-in-79` and the lone `tap-in-84-edge`, none used by any checkout and idle since Dec 10–11. Their data volumes are kept. Docker's memory in use went from about 6.5 GB to 3.1 GB. `subkonshis-298` (not Tap In) is still running.
+    - **This branch's own stack:** `tap-in-107`, ports 57xxx, run from a scratch copy of `supabase/` with its own `config.toml`, so no tracked file changes. It's re-synced from the branch before each run, and runs without studio, analytics, vector, imgproxy, mailpit, the pooler or storage. The bench scripts take `--local-url`, and `hooks.mjs` takes `--hook`, to run the committed hook for comparison.
+    - **The stalls were Docker's memory, not the runtime's policy.** On the own stack, the same bench had no stalls and logged no CPU-limit lines. So `policy = "oneshot"` isn't needed, and `config.toml` is unchanged. Stage 1's shared-local column overstates the local cost.
+  - **Before and after on the own stack** (`hooks.mjs --server local`, 20 runs, median · p90 · max ms; the network is about 3 ms here):
+
+    | | committed hook | Stage 3 |
+    | --- | --- | --- |
+    | Shared PreToolUse | 76–78 · ~90 · 136 | **43–44** · ~55 · 67 |
+    | Shared PostToolUse (Read, Bash) | 80 · ~95 · 98 | 77–78 · ~97 · 136 |
+    | Shared PostToolUse (Edit, Write) | 91 · ~140 · 346 | **78–79** · ~93 · 104 |
+    | Shared UserPromptSubmit, Stop | 78–80 · ~92 · 103 | 76–78 · ~88 · 98 |
+
+  - **A real run on the own stack** (`session.mjs --config shared-local --runs 1`): 20 s, 2 s in Tap In's hooks, no hook over 1 s, tests pass. Every tool step on the stack ended `done` or `failed` (none left `running`), and file changes were stored. So detached steps and uploads land in a real Claude Code run.
+  - **Hosted, before and after** (Ali's runs, Dec 12; plugin only, so no deploy):
+
+    | `hooks.mjs --server hosted`, median · p90 ms | committed hook | Stage 3 |
+    | --- | --- | --- |
+    | Shared PreToolUse | 258–309 · ~400 | **52–64** · ~65 |
+    | Shared PostToolUse (Read, Bash) | 366–390 · ~470 | 406–435 · ~500 (unchanged: it still claims) |
+    | Shared PostToolUse (Edit, Write) | 380–408 · ~570 | 403–423 · ~690 (the upload no longer adds, the claim still does) |
+    | Shared UserPromptSubmit, Stop | 343–382 · ~455 | 356–420 · ~670 |
+    | Any unshared hook | 63–73 | 38–39 (a less busy machine: `node -e 0` 44 ms then, 25 ms now) |
+
+    | `session.mjs --config shared-hosted`, 3 runs | committed hook | Stage 3 |
+    | --- | --- | --- |
+    | Tap In hooks' time (s) | 8.1 [7.6–8.3] | **5.3** [4.8–6.4] |
+    | PreToolUse, median per run (ms) | 271–331 | **77–78** |
+    | PostToolUse, median per run (ms) | 398–441 | 307–395 |
+    | Task time minus API time (s): what tools and hooks add | 2.5, 2.0, 2.5 | **0.6, −0.5, 0.7** |
+    | Task time (s) | 25.2 [23.6–25.7] | 24.9 [21.6–25.1] |
+    | API time (s) | 22.7 [21.0–23.7] | 24.3 [22.1–24.5] |
+
+    - **Read:** hook time per task fell by about 2.8 s, and what tools and hooks add to the task fell from about 2.5 s to about 0.6 s.
+    - **The task time barely moved** because API time varies by a few seconds between rounds (it rose 1.6 s here with the same model requests); the hooks' share is what Stage 3 changes.
+    - **What's left in the hooks** is PostToolUse's, the prompt's and Stop's single round trip, which carries the claim: about 300–400 ms each. Stage 4 trims the database part of it.
+
 ### Stage 4: One database call per delivering event
 
 - **Goal:** PostToolUse's round trip loses the two extra database calls (claiming answers, then notes): about 100 ms on hosted (event with claims 263 ms against 165 ms without).

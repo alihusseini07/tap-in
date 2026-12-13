@@ -8,7 +8,7 @@ All data is fake: a scratch `TAP_IN_HOME`, a fake project, and fake sessions who
 
 ```sh
 node scripts/bench/hooks.mjs --server fake    # an instant in-process server: the script's own cost
-node scripts/bench/hooks.mjs --server local   # the local stack (supabase start; supabase functions serve)
+node scripts/bench/hooks.mjs --server local   # the local stack (supabase start; supabase functions serve); --local-url for other ports
 node scripts/bench/hooks.mjs --server hosted  # the hosted function (run it in your own terminal)
 ```
 

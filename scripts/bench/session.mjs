@@ -4,7 +4,7 @@
 // (#107; plan: docs/plans/2026-12-12-107-latency-and-tokens.md). Not shipped
 // in the plugin. Uses your Claude plan: each run is one small coding task.
 //
-//   node scripts/bench/session.mjs [--config none,unshared,shared-local] [--runs 3]
+//   node scripts/bench/session.mjs [--config none,unshared,shared-local] [--runs 3] [--local-url URL]
 //
 // Configurations:
 // - none: no Tap In;
@@ -34,7 +34,6 @@ import { fileURLToPath } from "node:url";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
 const CLAUDE = join(REPO, "node_modules", ".bin", "claude");
-const LOCAL_URL = "http://127.0.0.1:54321/functions/v1/hook";
 const CONFIGS = ["none", "unshared", "shared-local", "shared-hosted"];
 
 const TASK =
@@ -50,6 +49,8 @@ function arg(name, fallback) {
 }
 const configs = arg("config", "none,unshared,shared-local").split(",");
 const RUNS = Number(arg("runs", "3"));
+/** shared-local's server: the local stack, or one on other ports. */
+const LOCAL_URL = arg("local-url", "http://127.0.0.1:54321/functions/v1/hook");
 if (!configs.every((c) => CONFIGS.includes(c)) || !Number.isInteger(RUNS) || RUNS < 1) {
   console.error(`usage: node scripts/bench/session.mjs [--config ${CONFIGS.join(",")}] [--runs 3]`);
   process.exit(1);

@@ -2,11 +2,15 @@
 // Times each Tap In hook the way Claude Code runs it (#107; plan:
 // docs/plans/2026-12-12-107-latency-and-tokens.md). Not shipped in the plugin.
 //
-//   node scripts/bench/hooks.mjs [--server fake|local|hosted] [--runs 20]
+//   node scripts/bench/hooks.mjs [--server fake|local|hosted] [--runs 20] [--local-url URL] [--hook path/to/hook.sh]
+//
+// --hook runs another copy of the plugin's hook (e.g. the committed one, from
+// `git archive HEAD plugin/scripts`), for before-and-after numbers.
 //
 // - fake: an in-process server that answers at once, so "shared" is the
 //   script's own cost (as the plugin's tests do).
-// - local: the local stack (`supabase start`, `supabase functions serve`).
+// - local: the local stack (`supabase start`, `supabase functions serve`);
+//   --local-url for a stack on other ports.
 // - hosted: the hosted function, the plugin's default. Run it in your own
 //   terminal: inside a Claude Code session with Tap In, the guard (#14) stops
 //   commands that reach it.
@@ -36,7 +40,6 @@ import { fileURLToPath } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "..", "..");
-const HOOK_SH = join(REPO, "plugin", "scripts", "hook.sh");
 
 // ---------------------------------------------------------------------------
 // Arguments
@@ -49,6 +52,8 @@ function arg(name, fallback) {
 }
 const SERVER = arg("server", "fake");
 const RUNS = Number(arg("runs", "20"));
+const LOCAL_URL = arg("local-url", "http://127.0.0.1:54321/functions/v1/hook");
+const HOOK_SH = arg("hook", join(REPO, "plugin", "scripts", "hook.sh"));
 if (!["fake", "local", "hosted"].includes(SERVER) || !Number.isInteger(RUNS) || RUNS < 1) {
   console.error("usage: node scripts/bench/hooks.mjs [--server fake|local|hosted] [--runs 20]");
   process.exit(1);
@@ -72,7 +77,7 @@ writeFileSync(join(project, ".gitignore"), ".env\n");
 let fakeServer = null;
 /** The function's URL for this run. */
 async function serverUrlFor(/** @type {string} */ which) {
-  if (which === "local") return "http://127.0.0.1:54321/functions/v1/hook";
+  if (which === "local") return LOCAL_URL;
   if (which === "hosted") {
     // The plugin's own default, so this file never spells it out.
     delete process.env.CLAUDE_PLUGIN_OPTION_SERVER_URL;
@@ -303,7 +308,7 @@ const pct = (/** @type {number[]} */ xs, /** @type {number} */ p) => {
   return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))] ?? NaN;
 };
 const r = (/** @type {number} */ x) => Math.round(x);
-console.log(`\nTap In hook bench · server: ${SERVER} · runs: ${RUNS} · node ${process.version} · ${new Date().toISOString()}`);
+console.log(`\nTap In hook bench · server: ${SERVER} · runs: ${RUNS} · node ${process.version} · hook: ${HOOK_SH} · ${new Date().toISOString()}`);
 if (firstRequestMs !== null) console.log(`First request of the run (cold?): ${r(firstRequestMs)} ms`);
 console.log(`${"label".padEnd(34)} ${"median".padStart(7)} ${"p90".padStart(7)} ${"max".padStart(7)}`);
 for (const [label, xs] of Object.entries(samples)) {
@@ -312,5 +317,5 @@ for (const [label, xs] of Object.entries(samples)) {
 const outDir = join(HERE, "results");
 mkdirSync(outDir, { recursive: true });
 const file = join(outDir, `hooks-${SERVER}-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-writeFileSync(file, JSON.stringify({ server: SERVER, runs: RUNS, node: process.version, firstRequestMs, samples }, null, 1));
+writeFileSync(file, JSON.stringify({ server: SERVER, runs: RUNS, node: process.version, hook: HOOK_SH, firstRequestMs, samples }, null, 1));
 console.log(`\nEvery sample: ${file}`);
