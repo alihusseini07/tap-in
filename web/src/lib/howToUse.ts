@@ -68,15 +68,25 @@ export const SECTIONS: Section[] = [
       {
         usage: '/tap-in:collaborate [<who>]',
         title: 'Start sharing',
-        does: 'Shares this session and prints its link. Anyone with the link sees what Claude does as it does it, and can send Claude a note, answer its questions and approve or deny what it asks you. Run it again while sharing to see the link again.',
+        does: 'Shares this session and prints its link. Anyone with the link sees what Claude does as it does it, and can send Claude a note, answer its questions and approve or deny what it asks you, unless you’ve turned those off in your settings. Run it again while sharing to see the link again.',
         fields: [
           {
             name: '<who>',
-            means: 'Optional, once Claude Code is linked: a teammate’s name or a team’s name (never a role: someone you didn’t mean may have it). The session then shows on their dashboard too, so you don’t pass the link around. A unique first name is enough; if several people match, Claude asks you which one.',
+            means: 'Optional, once Claude Code is linked: a teammate’s name or a team’s name (never a role: someone you didn’t mean may have it). The session shows on their dashboard too, and from then on only the people and teams you’ve sent it to, and you, can open the link. A unique first name is enough; if several people match, Claude asks you which one. `anyone` opens the link to anyone with it instead.',
           },
         ],
         copy: ['/tap-in:collaborate'],
-        examples: ['/tap-in:collaborate Noor', '/tap-in:collaborate designer', '/tap-in:collaborate Design'],
+        examples: ['/tap-in:collaborate Noor', '/tap-in:collaborate Design', '/tap-in:collaborate anyone'],
+        notes: [
+          'Already sharing? Run it again with another name to let them in too: everyone you sent it to before keeps access.',
+          'Once a session is sent to someone, anyone else who was watching is cut off. `/tap-in:collaborate anyone` lets anyone with the link back in, until you stop sharing.',
+        ],
+      },
+      {
+        title: 'Let someone in by asking Claude',
+        does: 'While you share, ask Claude in your own words to let a teammate, a team or anyone in. Claude Code asks you first, every time, naming who, even in auto mode, and the question stays in your terminal: a viewer can’t approve it, and a viewer’s note can’t get anyone in without you.',
+        examples: ['Let Noor Khan see this too.', 'Share this with the Design team.', 'Open this session for anyone.'],
+        notes: ['Claude uses its `share_with` tool. It works only while the session is shared; to start sharing with someone, type `/tap-in:collaborate <who>`.'],
       },
       {
         usage: '/tap-in:stop-sharing',
@@ -116,7 +126,7 @@ export const SECTIONS: Section[] = [
           { name: '<note>', means: 'Optional: anything you want them to read first. Up to 280 characters; secrets are hidden.' },
         ],
         copy: ['/tap-in:ask-teammate'],
-        examples: ['/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate designer one page or a wizard?'],
+        examples: ['/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate Design one page or a wizard?'],
       },
     ],
   },
@@ -135,6 +145,13 @@ export const SECTIONS: Section[] = [
       {
         title: 'Approve or deny, and answer Claude’s questions',
         does: 'While shared, the host’s permission prompts and Claude’s multiple-choice questions show here too. Whoever answers first decides: you on the page, or the host in their terminal.',
+        notes: [
+          'The host chooses in their settings whether viewers may answer permission prompts, answer Claude’s questions or send notes. What they turned off says so on the page; decision briefs can always be answered.',
+        ],
+      },
+      {
+        title: 'When a link won’t open',
+        does: 'If the host sent the session to a team or to people by name, only they and the host can open it. Sign in with your Tap In account if that’s you; otherwise ask the host to send it to you.',
       },
       { title: 'Open files', does: 'Open a changed file’s diff and the whole file from a Write or Edit step, or from Files.' },
       { title: 'See who’s watching', does: 'The avatars in the top bar are everyone else on the page right now.' },
@@ -152,6 +169,10 @@ export const SECTIONS: Section[] = [
       {
         title: 'Teams',
         does: 'Make a team, invite people by link or email, and give each person a role. Hosts send sessions and decisions to a teammate by name, or to a team.',
+      },
+      {
+        title: 'What viewers can do',
+        does: 'On your account page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
       },
     ],
   },
@@ -177,6 +198,28 @@ export const SECTIONS: Section[] = [
       {
         title: 'When briefs ask you first: `set_ask_prompt`',
         does: 'By default Claude Code asks you only when a brief would start sharing. Tell Claude “ask me before every brief” to change it, or “only when it starts sharing” to change it back.',
+      },
+    ],
+  },
+  {
+    id: 'turn-off',
+    title: 'Turn Tap In off or uninstall it',
+    intro: 'In a terminal, or under `/plugin` in Claude Code. Stop sharing first with `/tap-in:stop-sharing`: a share left on ends by itself after an hour with no activity from your Claude Code.',
+    entries: [
+      {
+        title: 'Turn it off for now',
+        does: 'Disables the plugin: no hooks run and nothing is shared or sent until you turn it on again. Start a new Claude Code session afterwards.',
+        copy: ['claude plugin disable tap-in@tap-in'],
+        notes: ['To turn it back on: `claude plugin enable tap-in@tap-in`.'],
+      },
+      {
+        title: 'Uninstall it',
+        does: 'Removes the plugin from Claude Code. Remove its marketplace too, so it doesn’t offer updates.',
+        copy: ['claude plugin uninstall tap-in@tap-in', 'claude plugin marketplace remove tap-in'],
+        notes: [
+          'Tap In keeps a few files on your laptop in `~/.claude/tap-in`: this Claude Code’s link to your account, your choice for `set_ask_prompt`, and notes about sessions. Delete that folder to remove them.',
+          'On your account page, Disconnect this Claude Code, so its link to your account stops working.',
+        ],
       },
     ],
   },

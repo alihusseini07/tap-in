@@ -146,7 +146,7 @@ export const SECTIONS: Section[] = [
       'Permission prompts: the question, why you’re asked, and for Bash the whole command and Claude’s own description of what it does and why it runs it (only the path for file edits). While you share, Tap In asks Claude to make that description say what the command changes, whether it can be undone, and why.',
       'Claude’s multiple-choice questions and their options, with the goal, decisions and constraints Claude keeps (`set_context`), and which options you picked if you answer in the terminal.',
       'Decision briefs (with what saying yes does, and Claude’s kept context when the brief has none of its own), and your note from `/tap-in:ask-teammate`. A brief also sends the current text of up to 5 project files it says it affects, with the same rules as the files Claude changes.',
-      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team.',
+      'When you send to a teammate or a team: which teammate (or team) gets the link, with your device key so the server can check you share that team. With `/tap-in:collaborate anyone`, that the link should open to anyone.',
     ],
   },
   {
@@ -175,9 +175,10 @@ export const SECTIONS: Section[] = [
   {
     id: 'who-sees',
     title: 'Who can see it',
-    summary: 'Anyone with the link, with no sign-in.',
+    summary: 'Anyone with the link, with no sign-in, until you send it to someone.',
     items: [
       'Anyone with the link, with no sign-in.',
+      'Once you send a session to a team or to people by name (`/tap-in:collaborate <who>`, or Claude’s `share_with` after you approve it), only they and you can open its link, signed in; anyone else watching is cut off. Sending it again adds people. `/tap-in:collaborate anyone` opens it to anyone with the link again, until you stop sharing. A brief’s own link still opens for anyone with it.',
       'Tap In notifies nobody: you pass links on yourself. A session or brief you send to a teammate or a team also shows on their Tap In pages while it’s shared (the teammate’s home page, or every member’s, and the team’s page); no email or other notification goes out.',
     ],
   },
@@ -193,6 +194,7 @@ export const SECTIONS: Section[] = [
       'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
       'Answer Claude’s multiple-choice questions in your place (5 minutes).',
       'Answer decision briefs.',
+      'On your account page you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
       'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
     ],
   },
@@ -246,7 +248,9 @@ export const SECTIONS: Section[] = [
       'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your account page.',
-      'Removing it: `/plugin uninstall tap-in@tap-in`, then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
+      'What viewers can do: on your account page.',
+      'Turning it off for now: `claude plugin disable tap-in@tap-in` (`enable` turns it back on).',
+      'Removing it: `claude plugin uninstall tap-in@tap-in` (or `/plugin uninstall tap-in@tap-in` in Claude Code), then delete `~/.claude/tap-in/`, which uninstalling leaves behind.',
     ],
   },
 ]

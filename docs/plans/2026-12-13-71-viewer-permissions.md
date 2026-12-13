@@ -341,6 +341,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `howToUse.test.ts`'s pins for the new keyword and tool;
   - `docs/plan.md`'s #71 line;
   - `docs/status.md`'s line.
+- **Built (Dec 13), waiting for Ali's look before the final `/clean-ui review`:**
+  - **How to use:**
+    - Start sharing explains who can open a sent session, with `anyone`, adding people while live, and no role examples.
+    - New entries: "Let someone in by asking Claude" (`share_with`), what viewers see when the host turned something off, "When a link won't open", and "What viewers can do".
+    - A new section, "Turn Tap In off or uninstall it": `claude plugin disable` and `enable`, `uninstall`, `marketplace remove` (checked against the pinned CLI's `--help`), the local folder and Disconnect.
+    - Its Copy test lists the new commands.
+  - **What Tap In does:** who can see a sent session, the switches, turning it off and removing it.
+  - **`CLAUDE.md`:** a line at a time (#115). The browser function, the tool and no roles, Key behaviours (widening, the switches, sessions sent to someone), the pgTAP list, Realtime checks, the seed's `limit`, `start`'s reply and the repo layout.
+  - **The other docs:** `docs/data-model.md`, the line in `docs/plan.md`, and `docs/status.md`.
+  - **Not checked in a real session:** whether disabling the plugin takes effect in a session already open. So the page says to start a new session afterwards, and to stop sharing first.
 - **Verify:**
   - `npm test`, `npm run typecheck`, `npm run lint`, `npm run build`, `supabase test db`, `realtime-check.mjs`;
   - `/clean-ui review` across the whole change;

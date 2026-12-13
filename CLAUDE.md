@@ -53,7 +53,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **From the web:** the account page gives a one-time code, and the host types `/tap-in:connect <code>` (`link_claim`). The host's line names the account and its email, since someone else's code would link the laptop to their account.
     - **The key** is kept in `~/.claude/tap-in/device.json` (0600) only once the server took it. `startShare` sends it with `start`, so the session records its host, and the sharing message names the account ("sharing this session as Ali").
     - **The link, code and email reach the host only** (`systemMessage`), never Claude's context. The prompt is never sent as a step, and while shared that turn's reply isn't sent either (`command_prompt_id`): a viewer who got the link could approve it as themselves.
-  - **Sending to a teammate or a team (#84, `scripts/teammates.mjs`):** a linked host types `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who> <note>`, where `<who>` is a teammate's name, a role ("designer") or a team's name (Ali, Dec 11).
+  - **Sending to a teammate or a team (#84, `scripts/teammates.mjs`):** a linked host types `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who> <note>`, where `<who>` is a teammate's name or a team's name (Ali, Dec 11), never a role (#71, Ali, Dec 13: people the host didn't mean may have it).
     - **The lookup:** the UserPromptSubmit hook sends `teammates` with the device key only, and gets the account's teammates (`[{user_id, name, role, team_id, team}]`) and teams (`[{team_id, name, members}]`).
       - It matches the start of the host's words on the laptop: a whole name, role or team name (up to 4 words), else a unique first name.
       - A team of one (only the host) can't be sent to.
@@ -77,7 +77,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2).
       - The skill sets `disable-model-invocation`, so Claude can't run it.
       - Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
-    - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8), and `mcp__plugin_tap-in_tapin__set_context` (#100, Stage 7).
+    - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8), `mcp__plugin_tap-in_tapin__set_context` (#100, Stage 7), and `mcp__plugin_tap-in_tapin__share_with` (#71).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
     - **`server_url` defaults to the hosted hook function** (#32). A default never reaches hooks (#1), so `share.mjs` repeats it as `DEFAULT_SERVER_URL`, and `server-url.test.mjs` keeps the two the same. `plugin.json`'s `network.hosts` names the host, for `validate` to list; it limits nothing.
     - **To use the local stack instead,** set the value with `--settings` (see "Commands"). A real value reaches hooks (`CLAUDE_PLUGIN_OPTION_SERVER_URL`) and the MCP server (`${user_config.server_url}`) alike. A shell-exported `CLAUDE_PLUGIN_OPTION_SERVER_URL` reaches only the hooks, because `.mcp.json` sets that variable itself.
@@ -116,6 +116,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - `set_member_role`
       - `team_invite` (which makes a team's invite if it has none)
     - (#98) `agree_to_terms`.
+    - (#71) `set_viewer_permissions`.
 - **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
   - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
@@ -202,6 +203,16 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - Best effort; the other three don't depend on it.
     - While working on Tap In with the plugin loaded, Claude can't run a Bash command whose text names the folder or the hook URL, even one that only mentions it: a `curl` to the function (the hosted one, by default, since #32), `ls ~/.claude/tap-in`, a `grep` for the path, or a commit or PR message that quotes it (Ali chose "always on", Dec 9).
     - Use a session without the plugin for that.
+  - **Widening a live session (#71):** the host's `/tap-in:collaborate <who>` or `anyone`, or Claude's `share_with` after the host's prompt.
+    - `share_with`'s PreToolUse matches `who` on the laptop, keeps the match in its call file and forces `ask` every time, even in auto mode; the prompt is terminal-only (`NOT_SYNCED`), so a viewer can't approve it.
+    - The MCP server sends only the call file's match, never Claude's arguments, and works only while shared: it never starts sharing.
+- **What viewers can do is the host's choice (#71, Ali, Dec 13).** Three switches on `/account`: answer permission prompts, answer Claude's questions, send notes (skill requests too). Everything is on until the host turns something off.
+  - **Account defaults, not per session:** `viewer_permissions` (one row per account), copied onto each of its sessions (`sessions.viewers_*`) by `start_sharing`, and onto live ones at once by a trigger. No plugin setting, so Claude can't loosen them.
+  - **Enforced on the server:** `answer_decision` (approvals only), `answer_question` and `send_steer` refuse with `TI403`, except for the session's own host account (`viewer_may`). Decision briefs are always answerable.
+  - **The page** reads the same columns (Realtime carries a change), says what's off, and drops those asks from its counts and banner; `start` returns them, so the host's line says only what viewers can do.
+- **A session sent to someone opens only for them (#71, Ali, Dec 13).** Once its `/s/` link is in `sends` or `team_sends`, only those people, current members of those teams, and the host can use it (`link_open_to`).
+  - **Everywhere at once:** `viewer_name` checks it, so RLS, Realtime, presence and the browser functions follow, and `join_session` refuses with `TI401`; a send pushes `access` on `session:<id>` and open pages join again to learn they're cut off.
+  - **Adding and opening:** another send adds people; `open_link` (`/tap-in:collaborate anyone`) opens it to anyone until sharing stops. A brief's `/d/` link keeps today's rule (Ali, Dec 13).
 - **Stopping sharing revokes every link** (`/s/` and `/d/`) and ends the session. Viewers can no longer read, steer or answer.
   - **It also deletes the session's file texts** (#100, Ali, Dec 11): whole files are a bigger thing to keep than steps. The `files` rows and the steps' counts stay, so a re-share shows those edits with counts only. The idle end deletes them too.
   - **Everything else is deleted 7 days after sharing stops** (#101, Ali, Dec 12): `delete_ended_sessions`, run daily by `pg_cron` (`delete-ended-sessions`, 04:00 UTC; the 7 days are only in that call).
@@ -438,14 +449,18 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `steers`: leasing and acknowledging steers (#14)
     - `steps`: recording steps
     - `team_invitations`: invites (#84)
+    - `team_only`: a session sent to someone opens only for them and the host; adding, opening, `link_status` (#71)
     - `team_sends`: sends (#84)
     - `teams`: teams (#84)
+    - `viewer_permissions`: what viewers can do, copied onto sessions and enforced (#71)
     - `web_codes`: web codes (#59)
   - `tests/realtime-check.mjs` — checks that:
     - live updates reach only browsers with a live link;
     - stopping sharing pushes `ended` to open pages (#13) but never the stop step (#79);
     - only viewers can join a session's presence channel (#15);
     - deleting an ended session sends other pages id-only deletes, none through the live page's filters (#101);
+    - a host's switch reaches an open page as an update to its session (#71);
+    - a session sent to someone stops reaching anyone else, who hears `access` and can't join again or its presence (#71);
     - a send hints only its recipient's private `inbox:` topic and the dashboard's presence join doesn't count as watching (#60; two fake accounts made with the admin API).
   - `tests/seed-brief.mjs` — seeds a fake session on the local stack, with every kind of step and a decision, and prints its `/d/` link. Seeded sessions open with a start step (#79) (#9, #50), and their Write and Edit rows carry file changes (a file edited twice, a new file, a too-big file), with two files attached to the full decision's brief (#100). Its modes, in name order:
     - `answer "…" …` answers the newest live session's waiting questions as Noor, with the labels given or each one's first option (#17)
@@ -456,6 +471,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `dashboard` gives "Noor (fake)" a dashboard: a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her by name, and her own, with "Sam (fake)" (`fake-sam@example.com`) on the team and roles (#60)
     - `demo` is `full` plus the permission prompts a real session would hit, ending on a waiting `git push`
     - `full` adds two more decisions to flip through
+    - `limit [prompts] [questions] [notes]` turns those viewer actions off on the newest live session, and the rest on (#71)
     - `minimal`, `plain`
     - `questions` seeds a session where Claude asked questions, two waiting and one of each closed kind (#17)
     - `sent` sends the newest live session and its decisions to Noor's "Sent to you" (#84)
@@ -480,6 +496,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `question` (#17) puts Claude's questions on the page (`create_questions`).
     - `question_result` (#17) polls or closes them (`question_result`).
     - `start` (#4) also takes a `device_key` (#59) and stores the project's skills (#78).
+      - #71: `open` opens the link to anyone (`open_link`); the reply adds `limited_to` (who may open it, `link_audience`) and `viewers` (the session's switches).
     - `stop` (#4).
 - `web/` — Vite + React + TypeScript, Tailwind v4, React Router, Motion (`motion/react`) for animation, `react-markdown` and `remark-gfm` for Claude's replies (#80), `prism-react-renderer` for the file panel's syntax colours (#100), Geist and Geist Mono (`@fontsource-variable`, self-hosted); tests with Vitest. Pages, in path order:
   - `/` (signed out, the homepage, #91; signed in, the dashboard, #60; from #84 until #60, signed in, Home: team invites (Join, Decline), then cards for what teammates sent you or your teams)
@@ -531,15 +548,18 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - icons and helpers
     - `Markdown` (Claude's replies, #80)
     - `NameForm`
-    - `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78)
+    - `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78; one line when the host turned notes off, #71)
     - `questionCall.ts` (`useOtherQuestions`: the rest of a question's call, from the page's `DecisionsContext`, #17)
+    - `TeamOnly` (#71; a session sent to people this browser isn't: sign in, or another account)
     - the `useAnnouncements` and `useStickToBottom` hooks
     - `useFileTexts` (#100; fetches `file_texts` on open)
+    - `viewerCan.ts` (#71; `ViewerCanContext`, `useHostOnly`: an ask the host turned off, worded as the host's)
     - `ViewerMenu` (the top bar's; name, theme, and everyone else watching, with the `Watchers` avatars that open it, #15)
   - `src/pages/SignInPage.tsx` — `/sign-in` (#59; Ali, Dec 10, after a Mobbin look): a centred column (`auth/AuthFrame.tsx`) with the email, six code boxes (`auth/CodeBoxes.tsx`, paste and auto-submit), then a new account's name; `auth/next.ts` keeps `?next=` on this site.
   - `src/pages/AccountPage.tsx` is `/account`, and `src/pages/ConnectPage.tsx` the approve page, which sends a signed-out visitor to `/sign-in` and back.
   - `src/lib/teams.ts` — teams (#84): `myTeams`, `createTeam`, `inviteLink` (copy or reset), `inviteInfo`, `joinTeam`, `leaveTeam`, `removeMember`, `deleteTeam`, `setMemberRole`, `inviteByEmail` (the `invite` function), `pendingInvites`, `cancelInvite`, `myInvitations`, `answerInvitation`.
   - `src/lib/sends.ts` — what was sent to a team (`teamSends`, `sentLine`; what was sent to you is the dashboard's, #60).
+  - `src/lib/permissions.ts` — what a viewer may do (#71): `viewerCan`, `mayAnswer`, `offLine`, and the account's `myViewerPermissions` and `setViewerPermissions`.
   - `src/lib/time.ts` — `timeAgo` and `timeLeft`. Plain functions, tested with a fake client.
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
     - team tabs (`?team=<id>`, wrapping on phones) and "New team";
@@ -571,6 +591,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/pages/home/` — the account page's parts (#59):
     - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
     - `Devices` (linked Claude Code, Disconnect after one confirm),
+    - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
     - `ConnectCode` (a web code, waiting for it to be used),
     - `CommandBox` (a command with Copy, #98),
     - and `styles.ts`.

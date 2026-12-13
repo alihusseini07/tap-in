@@ -50,6 +50,10 @@ test('only commands to run as they are have Copy (Ali, Dec 12); made-up examples
     'Copy /tap-in:collaborate',
     'Copy /tap-in:stop-sharing',
     'Copy /tap-in:ask-teammate',
+    // #71: turning Tap In off or uninstalling it.
+    'Copy claude plugin disable tap-in@tap-in',
+    'Copy claude plugin uninstall tap-in@tap-in',
+    'Copy claude plugin marketplace remove tap-in',
   ])
   expect(screen.getByText('/tap-in:collaborate Noor')).toBeTruthy()
 })
