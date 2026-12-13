@@ -635,13 +635,36 @@ isOneToOne: false
               "created_at": string,"expires_at": string,"invitation_id": string,"invited_by_name": string,"member_count": number,"role": string,"team_id": string,"team_name": string
             }[]
                            },
+"my_joined_link":
+{ Args: { "p_decision_id"?: string,"p_session_id": string }; Returns: {
+              "decision_id": string,"token": string
+            }[]
+                           },
+"my_sent_links":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "by_name": boolean,"decision_id": string,"sender_name": string,"sent_at": string,"session_id": string,"team_name": string,"token": string
+            }[]
+                           },
+"my_sessions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "host_name": string,"is_host": boolean,"joined": boolean,"last_active_at": string,"link_kind": string,"project": string,"sender_name": string,"session_id": string,"started_at": string,"team_name": string,"token": string
+            }[]
+                           },
 "my_teams":
 { Args: Record<PropertyKey, never>; Returns: {
               "display_name": string,"is_me": boolean,"is_owner": boolean,"joined_at": string,"role": string,"team_created_at": string,"team_id": string,"team_name": string,"user_id": string
             }[]
                            },
+"needs_me":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "asked_at": string,"decision_id": string,"host_name": string,"link_kind": string,"own_link": boolean,"project": string,"question": string,"sender_name": string,"session_id": string,"team_name": string,"token": string
+            }[]
+                           },
 "new_device_code":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"notify_inbox":
+{ Args: { "p_user": string }; Returns: undefined
                            },
 "profile_name":
 { Args: Record<PropertyKey, never>; Returns: string
