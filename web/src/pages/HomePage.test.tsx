@@ -1,13 +1,14 @@
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router'
 import { afterEach, expect, test, vi } from 'vitest'
 import HomePage from './HomePage.tsx'
 
-// / (#91): the homepage signed out, #84's Home signed in. A fake client;
+// / (#91): the homepage signed out, #60's dashboard signed in. A fake client;
 // all data is fake.
 const fake = vi.hoisted(() => ({
   user: null as Record<string, unknown> | null,
   missing: false,
+  rpc: {} as Record<string, unknown[]>,
 }))
 
 vi.mock('../lib/supabase.ts', () => {
@@ -16,7 +17,13 @@ vi.mock('../lib/supabase.ts', () => {
       getSession: async () => ({ data: { session: fake.user ? { user: fake.user } : null }, error: null }),
       onAuthStateChange: () => ({ data: { subscription: { unsubscribe: () => {} } } }),
     },
-    rpc: async () => ({ data: [], error: null }),
+    realtime: { setAuth: async () => {} },
+    channel: () => {
+      const channel = { on: () => channel, subscribe: () => channel, presenceState: () => ({}) }
+      return channel
+    },
+    removeChannel: async () => {},
+    rpc: async (fn: string) => ({ data: fake.rpc[fn] ?? [], error: null }),
     from: () => ({ select: () => ({ maybeSingle: async () => ({ data: null, error: null }) }) }),
   }
   return { getSupabase: () => (fake.missing ? { missing: ['VITE_SUPABASE_URL'] } : client) }
@@ -26,6 +33,7 @@ afterEach(() => {
   cleanup()
   fake.user = null
   fake.missing = false
+  fake.rpc = {}
 })
 
 const HEADLINE = 'Pull the right teammate into your Claude Code session.'
@@ -69,13 +77,105 @@ test('the animation is hidden from screen readers, with a sentence in its place'
   expect(screen.getByText(/A short animation: in Claude Code, Sam asks Claude for a feature/)).toBeTruthy()
 })
 
-test('signed in, / is still Home: teams, the account, and what was sent to you', async () => {
-  fake.user = { id: 'fake-user', is_anonymous: false, email: 'fake-host@example.com' }
+const ACCOUNT = { id: '00000000-0000-4000-8000-0000000000e2', is_anonymous: false, email: 'fake-noor@example.com' }
+
+test('signed in, / is the dashboard: teams, the account, what needs you and live sessions', async () => {
+  fake.user = ACCOUNT
   show()
-  expect(await screen.findByRole('heading', { level: 1, name: 'Home' })).toBeTruthy()
+  expect(await screen.findByRole('heading', { level: 1, name: /^Good (morning|afternoon|evening)/ })).toBeTruthy()
   expect(hrefs('Teams')).toEqual(['/teams'])
   expect(hrefs('Account')).toEqual(['/account'])
   expect(screen.queryByRole('heading', { name: HEADLINE })).toBeNull()
+  expect(await screen.findByRole('heading', { level: 2, name: 'Needs you' })).toBeTruthy()
+  expect(screen.getByRole('heading', { level: 2, name: 'Live sessions' })).toBeTruthy()
+  expect(screen.getByText(/Nothing needs you right now/)).toBeTruthy()
+  expect(screen.getByText(/No live sessions\. Share yours/)).toBeTruthy()
+  const glance = screen.getByRole('list', { name: 'At a glance' })
+  // The Need you tile moves focus to the list's heading (Ali, Dec 12).
+  fireEvent.click(screen.getByRole('link', { name: /Need you/ }))
+  expect(document.activeElement?.id).toBe('needs-heading')
+  expect([...glance.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([
+    ['0Need you', '#needs-heading'],
+    ['0Live sessions', '#sessions-heading'],
+  ])
+})
+
+test('signed in, the top bar has Dashboard, Teams and Account, with How to use under More', async () => {
+  fake.user = ACCOUNT
+  show()
+  await screen.findByRole('heading', { level: 2, name: 'Needs you' })
+  expect(hrefs('Dashboard')).toEqual(['/'])
+  expect(screen.getByRole('link', { name: 'Dashboard' }).getAttribute('aria-current')).toBe('page')
+  expect(screen.queryByRole('link', { name: 'How to use' })).toBeNull()
+  const more = screen.getByRole('button', { name: 'More' })
+  fireEvent.click(more)
+  expect(more.getAttribute('aria-expanded')).toBe('true')
+  expect(hrefs('How to use')).toEqual(['/how-to-use'])
+  expect(hrefs('What Tap In does')).toEqual(['/what-tap-in-does'])
+})
+
+test('signed in, each brief opens on its decision and each session opens its link', async () => {
+  fake.user = ACCOUNT
+  const at = new Date(Date.now() - 4 * 60_000).toISOString()
+  fake.rpc = {
+    needs_me: [
+      {
+        decision_id: '00000000-0000-4000-8000-0000000000d1',
+        session_id: '00000000-0000-4000-8000-000000000001',
+        question: 'Fake: one page or a wizard?',
+        project: 'app-a',
+        host_name: 'Ali (fake)',
+        token: 'fakeTokenAAAAAAAAAAAAA',
+        link_kind: 'session',
+        own_link: false,
+        sender_name: null,
+        team_name: null,
+        asked_at: at,
+      },
+    ],
+    my_sessions: [
+      {
+        session_id: '00000000-0000-4000-8000-000000000001',
+        project: 'app-a',
+        host_name: 'Ali (fake)',
+        is_host: false,
+        joined: true,
+        token: 'fakeTokenAAAAAAAAAAAAA',
+        link_kind: 'session',
+        sender_name: null,
+        team_name: null,
+        started_at: at,
+        last_active_at: at,
+      },
+      {
+        session_id: '00000000-0000-4000-8000-000000000002',
+        project: 'app-b',
+        host_name: 'Ali (fake)',
+        is_host: false,
+        joined: false,
+        token: 'fakeTokenBBBBBBBBBBBBB',
+        link_kind: 'session',
+        sender_name: 'Ali (fake)',
+        team_name: 'Design (fake)',
+        started_at: at,
+        last_active_at: at,
+      },
+    ],
+  }
+  show()
+  const answer = await screen.findByRole('link', { name: /one page or a wizard/ })
+  expect(answer.getAttribute('href')).toBe('/s/fakeTokenAAAAAAAAAAAAA?decision=00000000-0000-4000-8000-0000000000d1')
+  // Whose session it is, for screen readers only (the session's card shows the host).
+  expect(answer.textContent).toContain("in Ali (fake)'s session")
+  expect(answer.textContent).toContain('4 min ago')
+  expect(hrefs(/app-a/).filter((h) => h === '/s/fakeTokenAAAAAAAAAAAAA')).toHaveLength(1)
+  // A card's name is short, not the whole card read out (the review).
+  expect(screen.getByRole('link', { name: "app-a, hosted by Ali (fake), 1 needs input. Watch" }).getAttribute('href')).toBe(
+    '/s/fakeTokenAAAAAAAAAAAAA',
+  )
+  const sent = screen.getByRole('link', { name: /app-b/ })
+  expect(sent.getAttribute('href')).toBe('/s/fakeTokenBBBBBBBBBBBBB')
+  expect(sent.textContent).toContain('Not opened yet')
 })
 
 test('with no Supabase settings, the homepage shows without signing in', () => {

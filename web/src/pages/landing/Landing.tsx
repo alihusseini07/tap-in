@@ -74,6 +74,9 @@ export default function Landing({ showSignIn }: { showSignIn: boolean }) {
             <Link to="/what-tap-in-does" className={footerLink}>
               What Tap In does
             </Link>
+            <Link to="/how-to-use" className={footerLink}>
+              How to use
+            </Link>
             {showSignIn && (
               <Link to="/welcome" className={footerLink}>
                 Set up Tap In

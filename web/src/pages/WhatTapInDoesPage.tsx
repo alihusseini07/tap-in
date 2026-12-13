@@ -3,6 +3,7 @@ import { TERMS_VERSION } from '../lib/whatTapInDoes.ts'
 import Sections from './agree/Sections.tsx'
 import { primaryButton } from './home/styles.ts'
 import Layout from './Layout.tsx'
+import SignedInAware from './SignedInAware.tsx'
 import { Summary } from './session/parts.tsx'
 
 /**
@@ -11,11 +12,21 @@ import { Summary } from './session/parts.tsx'
  * (/welcome) or on the account page. #91's homepage and the README link here.
  */
 export default function WhatTapInDoesPage() {
+  // #60: signed in, the top bar has the signed-in pages' links (this page is under More).
+  return <SignedInAware>{(signedIn) => <Page nav={signedIn} />}</SignedInAware>
+}
+
+function Page({ nav }: { nav: boolean | null }) {
   return (
-    <Layout title="What Tap In does">
+    <Layout title="What Tap In does" nav={nav}>
       <p className="text-muted">
         Tap In is a Claude Code plugin. It lets you share a session live with a link, and ask a teammate for one decision
-        while Claude keeps working. This is everything it does on your laptop, and everything it sends.
+        while Claude keeps working. This is everything it does on your laptop, and everything it sends. For the
+        commands and what to type,{' '}
+        <Link to="/how-to-use" className="font-medium text-brand-text underline">
+          see How to use Tap In
+        </Link>
+        .
       </p>
       <p className="text-sm text-muted">
         <Summary wrap="words" text="Agreeing records that you’ve read it. It isn’t a lock: the plugin is public on GitHub, so anyone can install it without this page. Sharing still starts only when you choose: when you type `/tap-in:collaborate`, or when you approve Claude’s `ask_teammate` starting it." />

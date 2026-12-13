@@ -1,9 +1,10 @@
-// What teammates sent this account (#84): a host's `/tap-in:collaborate
-// <name>` sends their live session's /s/ link, and `/tap-in:ask-teammate
-// <name>` a decision's /d/ link. The server lists only items whose link
-// still opens (sent_to_me), so a stop or the idle end takes them away.
-// Opening one joins through its link, like anyone with it. Plain functions,
-// tested with a fake client. Plan: docs/plans/2026-12-11-84-teams.md.
+// What teammates sent a team (#84): a host's `/tap-in:collaborate <team>`
+// sends their live session's /s/ link, and `/tap-in:ask-teammate <team>` a
+// decision's /d/ link. The server lists only items whose link still opens
+// (team_sends_for), so a stop or the idle end takes them away. Opening one
+// joins through its link, like anyone with it. What was sent to you shows on
+// the dashboard (#60, dashboard.ts). Plain functions, tested with a fake
+// client. Plan: docs/plans/2026-12-11-84-teams.md.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Database } from './database.types.ts'
 
@@ -27,7 +28,7 @@ export interface SentItem {
 /** Link tokens are 22 URL-safe characters (links.token). */
 const TOKEN = /^[A-Za-z0-9_-]{16,64}$/
 
-/** Rows from sent_to_me, read safely: one with a bad kind or token drops out. */
+/** Rows from team_sends_for (as sent_to_me gives them, #84), read safely: one with a bad kind or token drops out. */
 export function itemsFrom(rows: unknown): SentItem[] {
   if (!Array.isArray(rows)) return []
   const items: SentItem[] = []
@@ -50,19 +51,6 @@ export function itemsFrom(rows: unknown): SentItem[] {
     })
   }
   return items
-}
-
-/** The account's list, newest first. */
-export async function sentToMe(
-  client: Client,
-): Promise<{ ok: true; items: SentItem[] } | { ok: false; reason: 'signed-out' | 'failed' }> {
-  try {
-    const { data, error } = await client.rpc('sent_to_me')
-    if (error) return { ok: false, reason: error.code === '28000' ? 'signed-out' : 'failed' }
-    return { ok: true, items: itemsFrom(data) }
-  } catch {
-    return { ok: false, reason: 'failed' }
-  }
 }
 
 /** Stage 9b: what was sent to a whole team, live only, for its members. */

@@ -19,8 +19,9 @@ select plan(19);
 select has_table('realtime', 'messages', 'realtime.messages exists (the presence policies need it)');
 select set_eq(
   $$select policyname::text from pg_policies where schemaname = 'realtime' and tablename = 'messages'$$,
-  array['viewers receive presence in their sessions', 'viewers track presence in their sessions'],
-  'realtime.messages has exactly the two presence policies'
+  array['viewers receive presence in their sessions', 'viewers track presence in their sessions',
+        'accounts receive their inbox hints'],
+  'realtime.messages has the two presence policies and #60''s inbox policy'
 );
 
 -- ---------------------------------------------------------------------------

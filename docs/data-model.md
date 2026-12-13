@@ -8,7 +8,7 @@ The tables in Supabase that the plugin and the web app (the live session page, w
 | --- | --- | --- | --- |
 | **The server** (our Edge Function) | the Supabase secret key, kept in the function's environment | everything | everything (RLS doesn't apply) |
 | **A teammate's browser** | the publishable key, signed in anonymously, then joined with a link | the sessions it joined through a live link: the session, its steps, decisions and steers | only through `answer_decision` and `send_steer` |
-| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile and its agreement (#98); its teams' members by name and role, its pending invites, and what teammates sent it or its teams (#84) | the same, plus its own name (`set_profile_name`), moving a browser's joins to it (`finish_account_move`), agreeing to "What Tap In does" (`agree_to_terms`, #98), and its teams (#84: `create_team`, `join_team`, `leave_team`, `reset_team_invite`, `remove_member`, `delete_team`, `set_member_role`, `invite_to_team` through the `invite` function, `cancel_invitation`, `accept_invitation`, `decline_invitation`) |
+| **A signed-in account** (#59, optional) | the publishable key, signed in with an email code | the same as a teammate's browser: the sessions it joined through a live link, from any browser it signs in on; plus its own profile and its agreement (#98); its teams' members by name and role, its pending invites, and what teammates sent it or its teams (#84); its live sessions and the open briefs waiting on it (#60) | the same, plus its own name (`set_profile_name`), moving a browser's joins to it (`finish_account_move`), agreeing to "What Tap In does" (`agree_to_terms`, #98), and its teams (#84: `create_team`, `join_team`, `leave_team`, `reset_team_invite`, `remove_member`, `delete_team`, `set_member_role`, `invite_to_team` through the `invite` function, `cancel_invitation`, `accept_invitation`, `decline_invitation`) |
 | **Anyone with just the publishable key** | not signed in (`anon` role) | nothing | nothing |
 
 - **The plugin never holds a Supabase key.** It sends its events to the Edge Function (`supabase/functions/hook/`), which writes them.
@@ -271,7 +271,7 @@ Server-only tables: browsers read and write them only through the functions belo
     - The reply is `{invitation_id}` either way, so it never says whether an address has an account. Errors: `401` not an account, `404` no such team, `400` a bad address or role (or your own), `409` already on the team.
     - The email is the "Invite user" template (`supabase/templates/invite.html`), set by hand on hosted.
 - **`team_sends`** (#84, Stage 9b, Ali, Dec 11): `id`, `team_id`, `sender`, `link_token`, `created_at`, one row per team and link.
-  - Sending to a whole team: members see it on the team's page (`team_sends_for`) and on their home page (`sent_to_me`, with `team_name`), but not the sender.
+  - Sending to a whole team: members see it on the team's page (`team_sends_for`) and on their dashboard (#60: `my_sessions` and `needs_me`, with `team_name`; before, `sent_to_me`), but not the sender.
   - It goes with the team and with the link.
   - `send_to_team` (server) needs the sender on the team.
 - **`sends`:** `id`, `recipient`, `sender`, `team_id`, `link_token`, `created_at`.
@@ -322,6 +322,8 @@ Each runs with the owner's rights and checks the caller itself.
 | `my_invitations()` | #84. The caller's pending invites, to its confirmed email, for teams it isn't on: `invitation_id`, `team_id`, `team_name`, `role`, `invited_by_name`, `member_count`, `created_at`, `expires_at`. | `28000` |
 | `accept_invitation(p_invitation_id)` / `decline_invitation(p_invitation_id)` | #84. Join with the invite's role (returns the team's id), or decline. Only the account the invite was sent to. | `28000`; `P0002` |
 | `sent_to_me()` | #84. What teammates sent the caller, newest first: `send_id`, `kind` (`session` or `decision`), `token`, `session_id`, `decision_id`, `sender_name`, `project`, `question`, `team_name` (Stage 9b: set when it was sent to a whole team), `created_at`. Only links still live in a live session; one row per link, a send by name first; never the caller's own team sends. | `28000` |
+| `my_sessions()` | #60. The dashboard's sessions: one row per **live** session the caller joined through a live link (its own hosted sessions included, #59) or was sent, by name or to one of its teams: `session_id`, `project`, `host_name`, `is_host` (`host_user` is the caller; the column itself stays hidden), `joined`, `token` and `link_kind` (`session` or `decision`: a live link to open it, the caller's own if it joined, else the one sent, an `/s/` before a `/d/`), `sender_name` and `team_name` (only for one sent and not yet opened), `started_at`, `last_active_at` (`session_last_seen`, the idle end's measure). Most recently active first. Nothing ended, no content. | `28000` not an account |
+| `needs_me()` | #60. The dashboard's "Needs you": one row per **open decision brief** (`kind = 'choice'`, `status = 'open'`) in a live session the caller doesn't host, that was sent to it or its teams (live link), or is in a session it joined: `decision_id`, `session_id`, `question`, `project`, `host_name`, `token`, `link_kind`, `own_link` (the token is the brief's own `/d/` link; otherwise the page adds `?decision=<id>`), `sender_name` and `team_name` (only when sent and not opened through a link of the caller's own), `asked_at`. Oldest first. Never approvals or questions (Ali, Dec 12: they close within minutes and stay on the live page). | `28000` not an account |
 | `team_sends_for(p_team_id)` | #84, Stage 9b. What was sent to the whole team, live only, newest first, for its members: `send_id`, `kind`, `token`, `sender_name`, `project`, `question`, `created_at`. | `28000`; `P0002` not on the team |
 | `set_profile_name(p_name)` | #59. Sets the account's name (trimmed), and makes it the name on all its `viewers` rows. | `28000` not an account; `23514` blank or over 60 characters |
 
@@ -411,11 +413,17 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
   - So the trigger `broadcast_session_ended` on `sessions` calls `realtime.send('{}', 'ended', 'session:<id>', false)` whenever a session's status turns `ended`, by any path.
   - The topic is public: no Realtime policies. Anyone who knows a session's id can hear that it ended (the payload is empty), and can also send `ended` on it. So the page only treats it as a hint: it reloads the session row, and only a missing row (links revoked) or `ended` means sharing stopped.
   - `realtime.send()` and `realtime.messages` are created by the Realtime service, not the database image. CI starts the database only, so there the trigger skips the send (it catches `undefined_function`; stopping still works) and pgTAP's message checks skip. `realtime-check.mjs` checks the push end to end.
+- **The inbox hint (#60)** reaches the dashboard where RLS can't: a send to an account that hasn't joined the session (`sends` and `team_sends` are server-only and unpublished), and a sent brief that someone else answered.
+  - Triggers (`hint_send` on `sends`, `hint_team_send` on `team_sends`, every member but the sender, and `hint_decision_closed` on `decisions` when a brief stops being `open`, to everyone its `/d/` link was sent to) call `notify_inbox`, which sends an empty `sent` Broadcast on the **private** topic `inbox:<user id>`. Without `realtime.send()` (CI) it does nothing, as #13's.
+  - **Private, so only the account listens:** one policy on `realtime.messages`, "accounts receive their inbox hints", lets a signed-in, non-anonymous browser receive (`select`) Broadcast only on `inbox:<its own id>`. No `insert` policy: no browser can send on it. User ids aren't secret to teammates (`my_teams` returns them), so a public topic would show a teammate when someone is sent things.
+  - The page treats it as a hint and reloads `my_sessions` and `needs_me`. It also reloads on `session:<id>` (#13) for each listed session, on changes to `sessions` and `decisions` (RLS-filtered), and when the tab comes back.
+  - pgTAP (`dashboard.test.sql`) checks the triggers and the policy; `realtime-check.mjs` checks the hint end to end.
 - **Presence (#15)** uses Realtime Presence on a private channel, not a table.
   - **The topic is `presence:<session id>`,** separate from #13's channels. Each page tracks `{ name }` under its anonymous user id as the presence key, so one browser with several tabs counts once.
   - **Private, so only viewers get in.** Two policies on `realtime.messages` (migration `presence_access`) let a signed-in browser receive (`select`) and track (`insert`) presence on `presence:<uuid>` only when `can_view_session(<uuid>)` is true: the same rule as every table. Anyone else is refused at join, including a browser that knows the session id but has no live link. pgTAP (`presence.test.sql`) and `realtime-check.mjs` check it.
   - **Presence must be on when the channel joins.** Realtime checks presence policies only if the join asks for presence, which supabase-js does when a `presence` listener is set before `subscribe()`. Without one, it checks Broadcast policies only, and the join is refused.
   - **A join is checked once.** Realtime caches the result until the browser sends a new token. A browser already in the channel keeps it after its link is revoked (seen in `realtime-check.mjs`), until its next token refresh, when Realtime re-checks and closes it. So the page leaves the channel when sharing stops.
+  - **The dashboard listens without tracking (#60):** it joins each live session's channel with a presence listener (needed to join) and never calls `track()`, so it sees who's watching without counting as a watcher (`realtime-check.mjs`).
   - **The payload is the browser's own:** the page keys and dedupes by user id, leaves itself out, cuts names to 60 characters and renders them as text. Names are self-chosen, as everywhere else.
   - `realtime.messages` comes from Realtime's own migrations. With the pinned CLI, a database-only start (`supabase db start`, as in CI) has it too, so pgTAP checks the policies there. The migration still creates them only if the table exists.
 
@@ -437,6 +445,7 @@ Ali chose this on Dec 9 so that no answer is lost; a rare duplicate is labelled.
 | #78 wake an idle Claude | the same claims through the Edge Function's `listen` (the plugin's idle listener) and `ack`; no step recorded |
 | #84 teams and sending by name | the team tables through the browser functions above; `account_teammates` and `send_to_teammate` through the Edge Function's `teammates`, `start` and `ask` |
 | #100 file panel | `files` and `file_texts` through `record_file` (the Edge Function's `file`) and `record_brief_files` (its `ask`); the page loads `files` with the session, hears new ones through Realtime, and fetches a file's `file_texts` when it's opened; `stop_sharing` deletes the texts |
+| #60 dashboard | `my_sessions` and `needs_me`; Realtime on `sessions`, `decisions` and `steps` (unfiltered, RLS applies), the private `inbox:<user id>` hint, #13's `session:<id>` topics, and listen-only presence on each live session |
 | #98 onboarding | `agreements` through `agree_to_terms` (the Agree step, on `/welcome` and `/account`); `create_device_code` and `devices` (#59) for the Connect step |
 
 Approvals (#16) are decisions of kind `approval`. Storage for question cards (#17) is decided when that issue is built (Ali, Dec 8).
@@ -448,7 +457,7 @@ Approvals (#16) are decisions of kind `approval`. Storage for question cards (#1
 | `supabase db reset` | the migrations apply to a fresh local database |
 | `supabase test db` | the access rules: pgTAP tests in `supabase/tests/database/` |
 | `node supabase/tests/account-check.mjs` | #59. Signing in with an emailed code keeps a browser's joins, on a second browser too, and a stop still cuts the account off. Local stack only; reads the codes from Mailpit; uses 2 anonymous sign-ins and 2 emails per run, and cleans up after itself. |
-| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13); a file change's `files` row reaches viewers, without text (#100). Local stack only; uses 4 anonymous sign-ins per run, and cleans up after itself. |
+| `node supabase/tests/realtime-check.mjs` | live updates reach only browsers with a live link, and stopping sharing pushes `ended` to them (#13); a file change's `files` row reaches viewers, without text (#100); a send hints only the recipient's private inbox, and the dashboard's presence join doesn't count as watching (#60). Local stack only; uses 4 anonymous sign-ins and 2 admin-made fake accounts per run, and cleans up after itself. |
 
 All test data is fake.
 
@@ -461,7 +470,7 @@ Project `tap-in`, ref `felvhjsudefownltvgub` (#32). Deploy steps, checks and das
 3. Create migrations with `supabase migration new <name>`, never by hand. Another AXL repo (palladium) had two branches pick the same hand-written version.
 
 On the hosted project, as checked in #32, all four match the local stack:
-- **The presence policies:** their migration skips them with only a notice if `realtime.messages` doesn't exist, so check that they're there.
+- **The presence policies, and (#60) the inbox policy:** their migrations skip them with only a notice if `realtime.messages` doesn't exist, so check that they're there.
 - **The `pg_cron` jobs:** `end-idle-sessions` and (#101) `delete-ended-sessions`.
 - **The Realtime publication.**
 - **The grants.** The project was created with "Grant API access to new tables automatically" on. The first migration's `revoke` undoes that, so `anon` has nothing and `authenticated` only reads.

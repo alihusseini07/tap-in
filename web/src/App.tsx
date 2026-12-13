@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router'
 import AccountPage from './pages/AccountPage.tsx'
 import ConnectPage from './pages/ConnectPage.tsx'
 import HomePage from './pages/HomePage.tsx'
+import HowToUsePage from './pages/HowToUsePage.tsx'
 import JoinTeamPage from './pages/JoinTeamPage.tsx'
 import NotFoundPage from './pages/NotFoundPage.tsx'
 import SessionPage from './pages/SessionPage.tsx'
@@ -11,8 +12,8 @@ import WelcomePage from './pages/WelcomePage.tsx'
 import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 
 // Page URLs (#2):
-//   /           signed out, the homepage (#91); signed in, Home: team invites
-//               and what teammates sent you (#84)
+//   /           signed out, the homepage (#91); signed in, the dashboard: what
+//               needs you, your live sessions and teammates (#60)
 //   /s/<token>  live session, opened from the /collaborate link (#13)
 //   /d/<token>  a decision's link (#9): the live session with the decision
 //               panel open on it (#50)
@@ -25,6 +26,8 @@ import WhatTapInDoesPage from './pages/WhatTapInDoesPage.tsx'
 //               a new account lands here after signing up (#98)
 //   /what-tap-in-does  everything the plugin does and sends, readable signed
 //               out; what an account agrees to (#98)
+//   /how-to-use every command, its fields, and the live page, readable
+//               signed out (#60)
 //   /teams      your teams: make one, its invite link, members, leave (#84)
 //   /join/<token>  a team's invite link: join it (#84)
 export default function App() {
@@ -40,6 +43,7 @@ export default function App() {
       <Route path="/connect/:token" element={<ConnectPage />} />
       <Route path="/welcome" element={<WelcomePage />} />
       <Route path="/what-tap-in-does" element={<WhatTapInDoesPage />} />
+      <Route path="/how-to-use" element={<HowToUsePage />} />
       <Route path="/teams" element={<TeamsPage />} />
       <Route path="/join/:token" element={<JoinTeamPage />} />
       <Route path="*" element={<NotFoundPage />} />

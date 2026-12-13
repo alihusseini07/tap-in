@@ -19,3 +19,6 @@ export const textInput =
 
 /** Inline code, e.g. a command to type (#50: inline code keeps a small radius). */
 export const inlineCode = 'rounded-md bg-fill px-1.5 py-0.5 font-mono text-sm break-words'
+
+/** A card: a soft outline, no fill (the house style, #50; #60's dashboard). */
+export const card = 'rounded-card border border-border'

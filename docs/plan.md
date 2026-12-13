@@ -101,6 +101,8 @@ Multiplayer for Claude Code. AXL hackathon, week of Dec 7, 2026 · showcase Mon 
 
 Slack DM delivery (#23) covers part of the notifications point. The dashboard and multi-session management are their own milestone, not a stretch goal (Ali, Dec 9): **M6 · Dashboard + accounts** (#62), with optional accounts (#59), teams and sending a session or decision to someone by name (#84), the dashboard (#60) and managing several sessions (#61).
 
+**The dashboard (Ali, Dec 12, #60):** signed in, `/` shows what needs you (open decision briefs, sent to you by name first; never permission prompts or Claude's questions, which close within minutes), your live sessions (live only: a stop takes one off at once) with who's watching now, and your teammates. It's live through Realtime, with a private per-account inbox hint for what row-level security can't carry. `/how-to-use` explains every command and its fields.
+
 **Accounts (Ali, Dec 10, #59):**
 
 - **Links still work with no login.** An account is optional: it's for being the same person across browsers and sessions (the dashboard, teams, asks sent by name). "Teammates never log in" is now "links work without logging in; accounts are optional".

@@ -206,7 +206,32 @@ describe('the session page', () => {
     expect(screen.queryByLabelText('Your name')).toBeNull()
     expect(joinedAs.at(-1)).toBe('Noor')
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    expect(screen.getByRole('link', { name: /^Your account\s*\(opens in a new tab\)$/ }).getAttribute('href')).toBe('/account')
+    expect(screen.getByRole('link', { name: 'Your account' }).getAttribute('href')).toBe('/account')
+  })
+
+  test('#60: signed in, the menu has no Change name, and leads to the dashboard, teams and account in this tab', () => {
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    show({})
+    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
+    expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull()
+    const links = ['Dashboard', 'Your teams', 'Your account'].map((name) => screen.getByRole('link', { name }))
+    expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
+      ['/', null],
+      ['/teams', null],
+      ['/account', null],
+    ])
+    expect(screen.queryByRole('link', { name: /^Sign in/ })).toBeNull()
+  })
+
+  test('#60 review: Escape closes the menu and gives focus back to the avatar', async () => {
+    show({})
+    const avatar = screen.getByRole('button', { name: 'You: Maya' })
+    fireEvent.click(avatar)
+    expect(screen.getByText(/Watching as/)).toBeTruthy()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.activeElement).toBe(avatar)
+    // It fades out (AnimatePresence) before it leaves the page.
+    await waitFor(() => expect(screen.queryByText(/Watching as/)).toBeNull())
   })
 
   test('#59: an account wins over a name this browser remembered', () => {
@@ -223,22 +248,22 @@ describe('the session page', () => {
     expect(screen.getByText('Connecting…')).toBeTruthy()
   })
 
-  test('#59: a signed-in viewer changing their name changes the account\'s', async () => {
-    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+  test('#59: a signed-in account with no name names itself here, and the account takes it', async () => {
+    // #60: the menu has no Change name when signed in; an account with no
+    // name yet still gets the name form, which saves to the account.
+    localStorage.clear()
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     show({})
-    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(accountNames).toEqual(['Noor K']))
   })
 
   test('#59: a name the account could not save is still used on this page', async () => {
-    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: 'Noor' } }
+    localStorage.clear()
+    accountState = { status: 'signed-in', account: { userId: 'u1', email: 'noor@example.com', name: null } }
     accountNameSaves = false
     show({})
-    fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Change name' }))
     fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Noor K' } })
     fireEvent.click(screen.getByRole('button', { name: 'Join' }))
     await waitFor(() => expect(joinedAs.at(-1)).toBe('Noor K'))

@@ -18,6 +18,8 @@
 //   node supabase/tests/seed-brief.mjs approve-device # approves the newest pending /tap-in:connect link as the fake account "Ali (fake)" (#59)
 //   node supabase/tests/seed-brief.mjs team      # puts "Ali (fake)" and "Noor (fake)" (fake-noor@example.com) on the fake team "Design (fake)" and prints its invite link (#84)
 //   node supabase/tests/seed-brief.mjs sent      # sends the newest live session and its decisions to "Noor (fake)" as "Ali (fake)", for her "Sent to you" at / (#84; runs `team` first)
+//   node supabase/tests/seed-brief.mjs dashboard # "Noor (fake)"'s dashboard at / (#60): a session of Ali's she joined with an open brief, one sent to her team with a brief sent to her, and her own (runs `team` first)
+//   node supabase/tests/seed-brief.mjs watch [project] # two fake viewers and Ali (fake) watch the newest seeded session with an /s/ link (or that project's) for 10 minutes, for the dashboard's avatars (#60); Ctrl+C ends it
 //   node supabase/tests/seed-brief.mjs stop      # stops sharing the newest live session, seeded or real, as /tap-in:stop-sharing does (#79)
 //   node supabase/tests/seed-brief.mjs clean     # deletes every session this script made, the fake accounts and their teams
 //
@@ -328,7 +330,7 @@ async function clean(server) {
     "delete sessions",
   );
   console.log(`Deleted ${gone.length} seeded session(s), with their steps, decisions and links.`);
-  for (const [email, make] of [[FAKE_HOST_EMAIL, fakeHost], [FAKE_NOOR_EMAIL, fakeNoor]]) {
+  for (const [email, make] of [[FAKE_HOST_EMAIL, fakeHost], [FAKE_NOOR_EMAIL, fakeNoor], [FAKE_SAM_EMAIL, fakeSam]]) {
     const user = await make(server, false);
     if (!user) continue;
     // #84: a team's owner can't be deleted while it owns one; the fake teams go first.
@@ -344,6 +346,9 @@ const FAKE_HOST_EMAIL = "fake-host@example.com";
 /** #84: the fake teammate `team` puts on the fake team. */
 const FAKE_NOOR_EMAIL = "fake-noor@example.com";
 
+/** #60: a third fake teammate, for the dashboard's Teammates panel. */
+const FAKE_SAM_EMAIL = "fake-sam@example.com";
+
 /** A fake account's user id, made (with `name`) when `create` and it's missing; else null. */
 async function fakeAccount(server, email, name, create) {
   const { users } = must(await server.auth.admin.listUsers({ perPage: 1000 }), "list users");
@@ -358,6 +363,8 @@ async function fakeAccount(server, email, name, create) {
 const fakeHost = (server, create) => fakeAccount(server, FAKE_HOST_EMAIL, "Ali (fake)", create);
 /** #84: the fake teammate's user id, made (named "Noor (fake)") when `create` and it's missing; else null. */
 const fakeNoor = (server, create) => fakeAccount(server, FAKE_NOOR_EMAIL, "Noor (fake)", create);
+/** #60: the third fake teammate's user id, made (named "Sam (fake)") when `create` and it's missing; else null. */
+const fakeSam = (server, create) => fakeAccount(server, FAKE_SAM_EMAIL, "Sam (fake)", create);
 
 /**
  * #84: "Ali (fake)" and "Noor (fake)" on the fake team "Design (fake)",
@@ -410,6 +417,176 @@ async function sendToNoor(server) {
     if (id) sent += 1;
   }
   console.log(`Sent ${sent} link(s) from "${latest.project ?? "(no project)"}" to Noor (fake). Sign in at ${webUrl("/sign-in")} as ${FAKE_NOOR_EMAIL} (the code is in the local inbox) and open ${webUrl("/")}.`);
+}
+
+/**
+ * #60: "Noor (fake)"'s dashboard. Three live sessions, made with
+ * start_sharing and create_decision as the Edge Function would:
+ * - fake-checkout, Ali's: Noor joined it; an open brief (Needs you, through
+ *   her /s/ link) and an answered one (not);
+ * - fake-billing-api, Ali's: not joined; sent to the team "Design (fake)",
+ *   and one brief sent to Noor by name (Needs you, through its /d/ link);
+ * - fake-docs-site, Noor's own: an open brief that doesn't need her.
+ * Sign in as fake-noor@example.com and open /.
+ */
+async function seedDashboard(server) {
+  await seedTeam(server);
+  const host = await fakeHost(server, false);
+  const noor = await fakeNoor(server, false);
+  const [team] = must(await server.from("teams").select("id").eq("owner_id", host).eq("name", "Design (fake)").limit(1), "find the fake team");
+  // A third teammate, and roles, for the Teammates panel.
+  const sam = await fakeSam(server, true);
+  must(await server.from("team_members").upsert([{ team_id: team.id, user_id: sam }], { ignoreDuplicates: true }), "add Sam");
+  for (const [user, role] of [[host, "Lead dev"], [noor, "Designer"], [sam, "Backend"]]) {
+    must(await server.from("team_members").update({ role }).eq("team_id", team.id).eq("user_id", user), "set a role");
+  }
+  const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString();
+
+  const share = async (project, hostUser, startedMinutesAgo) => {
+    const id = `${PREFIX}${randomUUID()}`;
+    const [started] = must(await server.rpc("start_sharing", { p_claude_session_id: id, p_project: project, p_host_user: hostUser }), "start sharing");
+    must(await server.from("sessions").update({ created_at: ago(startedMinutesAgo) }).eq("id", started.session_id), "age the session");
+    must(await server.from("steps").update({ started_at: ago(startedMinutesAgo) }).eq("session_id", started.session_id), "age its start step");
+    // "Last active" counts links too (session_last_seen).
+    must(await server.from("links").update({ created_at: ago(startedMinutesAgo) }).eq("token", started.token), "age its link");
+    return { claudeId: id, sessionId: started.session_id, token: started.token };
+  };
+  const step = (sessionId, minutesAgo, tool_name, summary, detail) => ({
+    session_id: sessionId,
+    kind: "tool",
+    tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+    tool_name,
+    summary,
+    detail,
+    status: "done",
+    started_at: ago(minutesAgo),
+    finished_at: ago(minutesAgo),
+  });
+  const ask = async (session, question, minutesAgo, options) => {
+    const [made] = must(
+      await server.rpc("create_decision", {
+        p_claude_session_id: session.claudeId,
+        p_question: question,
+        p_tool_use_id: `toolu_fake_seed_${randomUUID()}`,
+        p_options: options.map((label) => ({ label })),
+        p_recommendation: options[0],
+        p_recommendation_reason: "Fake: the simpler option for now.",
+        p_brief: { why_you: "Fake: you own this part of the product." },
+      }),
+      "create a decision",
+    );
+    must(await server.from("decisions").update({ created_at: ago(minutesAgo) }).eq("id", made.decision_id), "age the decision");
+    must(await server.from("links").update({ created_at: ago(minutesAgo) }).eq("decision_id", made.decision_id), "age its link");
+    return made;
+  };
+
+  // fake-checkout: Noor joined it through its /s/ link.
+  const checkout = await share("fake-checkout", host, 40);
+  must(
+    await server.from("viewers").insert({ session_id: checkout.sessionId, user_id: noor, link_token: checkout.token, display_name: "Noor (fake)" }),
+    "Noor joins fake-checkout",
+  );
+  must(
+    await server.from("steps").insert([
+      step(checkout.sessionId, 30, "Read", "Reading `src/checkout/Cart.tsx`", "120 lines"),
+      step(checkout.sessionId, 12, "Edit", "Editing `src/checkout/Steps.tsx`", "+24 −6"),
+      step(checkout.sessionId, 2, "Bash", "Running `npm test -- checkout`", "12 passed"),
+    ]),
+    "steps in fake-checkout",
+  );
+  await ask(checkout, "Fake: one-page checkout, or a three-step wizard?", 9, ["One page", "Three-step wizard"]);
+  const answered = await ask(checkout, "Fake: keep guest checkout?", 25, ["Keep it", "Drop it"]);
+  must(await server.from("decisions").update({ status: "answered", answer: "Keep it", answered_by: "Ali (fake)" }).eq("id", answered.decision_id), "answer one");
+
+  // fake-billing-api: sent to the team, and a brief sent to Noor by name.
+  const billing = await share("fake-billing-api", host, 20);
+  must(await server.from("steps").insert([step(billing.sessionId, 6, "Grep", "Searching the code for `invoice`", "9 matches")]), "steps in fake-billing-api");
+  const invoices = await ask(billing, "Fake: store invoice PDFs in Postgres or in object storage?", 4, ["Object storage", "Postgres"]);
+  must(await server.rpc("send_to_team", { p_sender: host, p_team_id: team.id, p_link_token: billing.token }), "send fake-billing-api to the team");
+  must(await server.rpc("send_to_teammate", { p_sender: host, p_recipient: noor, p_team_id: team.id, p_link_token: invoices.token }), "send the brief to Noor");
+
+  // fake-docs-site: Noor's own; its brief doesn't need her.
+  const docs = await share("fake-docs-site", noor, 8);
+  must(await server.from("steps").insert([step(docs.sessionId, 1, "Write", "Writing `docs/getting-started.md`", "+48 −0")]), "steps in fake-docs-site");
+  await ask(docs, "Fake: a sidebar or tabs for the docs?", 3, ["Sidebar", "Tabs"]);
+
+  console.log(`Noor (fake)'s dashboard: 3 live sessions, 2 briefs that need her.`);
+  console.log(`Sign in at ${webUrl("/sign-in")} as ${FAKE_NOOR_EMAIL} (the code is in the local inbox) and open ${webUrl("/")}.`);
+  console.log(`For avatars: node supabase/tests/seed-brief.mjs watch fake-checkout`);
+}
+
+/**
+ * #60: two fake viewers (anonymous browsers) watch the newest seeded live
+ * session with an /s/ link (or the one named `project`), and Ali (fake) signed in, tracking presence as the live page does, for 10
+ * minutes or until Ctrl+C, then sign out and are deleted. Uses 2 anonymous
+ * sign-ins.
+ */
+async function watch(server, keys, project) {
+  let query = server
+    .from("sessions")
+    .select("id, project, links!links_session_id_fkey!inner(token, decision_id, revoked_at)")
+    .like("claude_session_id", `${PREFIX}%`)
+    .eq("status", "live")
+    .is("links.decision_id", null)
+    .is("links.revoked_at", null);
+  if (project) query = query.eq("project", project);
+  const [session] = must(await query.order("created_at", { ascending: false }).limit(1), "find a seeded session");
+  if (!session) throw new Error("No seeded live session with an /s/ link. Run this script with `dashboard` first.");
+  const token = session.links[0].token;
+  const viewers = [];
+  const leave = async () => {
+    for (const v of viewers) {
+      await v.client.removeAllChannels();
+      // The anonymous viewers are deleted; Ali (fake) stays (`clean` deletes him).
+      if (v.userId) await server.auth.admin.deleteUser(v.userId);
+    }
+  };
+  process.once("SIGINT", () => void leave().then(() => process.exit(0)));
+  try {
+    for (const name of ["Priya (fake)", "Omar (fake)"]) {
+      const client = createClient(keys.url, keys.publishable, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { session: auth, user } = must(await client.auth.signInAnonymously(), `${name}: sign in`);
+      viewers.push({ client, userId: user.id });
+      await client.realtime.setAuth(auth.access_token);
+      must(await client.rpc("join_session", { p_token: token, p_display_name: name }), `${name}: join`);
+      const channel = client.channel(`presence:${session.id}`, { config: { private: true, presence: { key: user.id } } });
+      channel.on("presence", { event: "sync" }, () => {});
+      await new Promise((resolve, reject) => {
+        channel.subscribe((status) => {
+          if (status === "SUBSCRIBED") resolve(undefined);
+          else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(`${name}: ${status}`));
+        });
+      });
+      await channel.track({ name });
+    }
+    // #60: Ali (fake) too, signed in, so the dashboard's Teammates panel
+    // shows a teammate watching. A one-time code from the admin API (no email).
+    const host = await fakeHost(server, false);
+    if (host) {
+      const link = must(await server.auth.admin.generateLink({ type: "magiclink", email: FAKE_HOST_EMAIL }), "Ali (fake): a code");
+      const client = createClient(keys.url, keys.publishable, { auth: { persistSession: false, autoRefreshToken: false } });
+      const { session: auth } = must(
+        await client.auth.verifyOtp({ email: FAKE_HOST_EMAIL, token: link.properties.email_otp, type: "email" }),
+        "Ali (fake): sign in",
+      );
+      viewers.push({ client, userId: null });
+      await client.realtime.setAuth(auth.access_token);
+      must(await client.rpc("join_session", { p_token: token, p_display_name: "Ali (fake)" }), "Ali (fake): join");
+      const channel = client.channel(`presence:${session.id}`, { config: { private: true, presence: { key: host } } });
+      channel.on("presence", { event: "sync" }, () => {});
+      await new Promise((resolve, reject) => {
+        channel.subscribe((status) => {
+          if (status === "SUBSCRIBED") resolve(undefined);
+          else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") reject(new Error(`Ali (fake): ${status}`));
+        });
+      });
+      await channel.track({ name: "Ali (fake)" });
+    }
+    console.log(`Priya (fake), Omar (fake) and Ali (fake) are watching "${session.project}" for 10 minutes (Ctrl+C to stop).`);
+    await new Promise((resolve) => setTimeout(resolve, 10 * 60_000));
+  } finally {
+    await leave();
+  }
 }
 
 /**
@@ -965,7 +1142,7 @@ async function stop(server) {
 
 async function main() {
   const arg = process.argv[2] ?? "full";
-  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "stop"];
+  const extra = ["clean", "step", "steer", "approvals", "approve", "reject", "questions", "answer", "approve-device", "team", "sent", "dashboard", "watch", "stop"];
   if (!extra.includes(arg) && arg !== "demo" && !(arg in DECISIONS)) {
     console.error(`Unknown option "${arg}". Use one of: ${[...Object.keys(DECISIONS), "demo", ...extra].join(", ")}.`);
     process.exit(2);
@@ -983,6 +1160,8 @@ async function main() {
   else if (arg === "approve-device") await approveDevice(server);
   else if (arg === "team") await seedTeam(server);
   else if (arg === "sent") await sendToNoor(server);
+  else if (arg === "dashboard") await seedDashboard(server);
+  else if (arg === "watch") await watch(server, keys, process.argv[3]?.trim());
   else await seed(server, arg);
 }
 

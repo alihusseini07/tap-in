@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Wordmark } from './Logo.tsx'
+import SignedInNav from './SignedInNav.tsx'
 import ThemeToggle from './ThemeToggle.tsx'
 
 /**
@@ -39,13 +40,29 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
 
 // The shell for simple pages (home, not found, the name form, connection
 // messages): the top bar over a readable column. The live session has its own
-// full-width chat layout.
-export default function Layout({ title, children }: { title: ReactNode; children: ReactNode }) {
+// full-width chat layout. #60: `nav` puts the signed-in pages' links in the
+// bar (Dashboard, Teams, Account, More); `wide` gives the page the whole width, with side
+// space that grows with the screen (the dashboard's columns, Ali, Dec 12).
+export default function Layout({
+  title,
+  children,
+  nav = false,
+  wide = false,
+  large = false,
+}: {
+  title: ReactNode
+  children: ReactNode
+  /** Signed in: the signed-in links; null: not known yet, so the bar's end stays empty. */
+  nav?: boolean | null
+  wide?: boolean
+  /** A bigger heading: the page's one most important line (the dashboard's greeting). */
+  large?: boolean
+}) {
   return (
     <div className="flex min-h-dvh flex-col">
-      <TopBar end={<ThemeToggle />} />
-      <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8 sm:px-6">
-        <h1 className="text-2xl font-semibold text-balance break-words">{title}</h1>
+      <TopBar end={nav === null ? null : nav ? <SignedInNav /> : <ThemeToggle />} />
+      <main className={`mx-auto w-full flex-1 py-8 ${wide ? 'px-[clamp(1rem,5vw,8rem)]' : 'max-w-3xl px-4 sm:px-6'}`}>
+        <h1 className={`font-semibold text-balance break-words ${large ? 'text-2xl sm:text-3xl' : 'text-2xl'}`}>{title}</h1>
         <div className="mt-4 space-y-3 text-pretty text-foreground">{children}</div>
       </main>
     </div>

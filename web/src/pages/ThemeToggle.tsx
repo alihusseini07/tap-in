@@ -10,7 +10,7 @@ export default function ThemeToggle() {
       aria-label={`Switch to ${next} mode`}
       title={`Switch to ${next} mode`}
       onClick={() => setTheme(next)}
-      className="flex size-10 items-center justify-center rounded-control text-muted transition-colors duration-150 hover:bg-fill hover:text-foreground active:bg-fill-strong"
+      className="flex size-10 items-center justify-center rounded-control border border-transparent text-muted transition-colors duration-150 hover:border-brand-border hover:text-foreground"
     >
       {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
     </button>

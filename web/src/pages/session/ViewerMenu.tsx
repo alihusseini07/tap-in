@@ -13,7 +13,11 @@ import Watchers from './Watchers.tsx'
  * open the same menu (#15). The menu holds who they're watching as, everyone
  * else watching (on phones the only place for every name), Change name, and
  * light or dark mode, so the bar itself stays quiet. Escape or a click outside
- * closes it. #59: it also leads to the account, or to signing in.
+ * closes it. #59: it also leads to the account, or to signing in. #60 (Ali,
+ * Dec 12): signed in, there's no Change name (the name is the account's, set
+ * on its page), and it leads to the dashboard, your teams and your account,
+ * in this tab (Ali, Dec 12). Sign in, signed out, still opens a new tab, so
+ * signing in doesn't leave the session.
  */
 export default function ViewerMenu({
   name,
@@ -30,6 +34,7 @@ export default function ViewerMenu({
   const [open, setOpen] = useState(false)
   const [theme, setTheme] = useTheme()
   const root = useRef<HTMLDivElement>(null)
+  const button = useRef<HTMLButtonElement>(null)
   const shown = name || 'Guest'
   const listId = useId()
   const reduced = useReducedMotion()
@@ -46,6 +51,8 @@ export default function ViewerMenu({
       if (event.key !== 'Escape') return
       event.stopPropagation()
       setOpen(false)
+      // Back to the avatar, so a keyboard user doesn't lose their place (#60 review).
+      button.current?.focus()
     }
     document.addEventListener('pointerdown', onDown)
     window.addEventListener('keydown', onKey, true)
@@ -62,6 +69,7 @@ export default function ViewerMenu({
         type="button"
         aria-haspopup="true"
         aria-expanded={open}
+        ref={button}
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
         // On phones the tap area grows to 44 px without changing the look.
@@ -102,31 +110,51 @@ export default function ViewerMenu({
               </div>
             )}
             <div className="border-t border-border pt-1.5">
-              <MenuButton
-                onClick={() => {
-                  setOpen(false)
-                  onChangeName()
-                }}
-              >
-                Change name
-              </MenuButton>
+              {!signedIn && (
+                <MenuButton
+                  onClick={() => {
+                    setOpen(false)
+                    onChangeName()
+                  }}
+                >
+                  Change name
+                </MenuButton>
+              )}
               <MenuButton onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}>
                 {theme === 'dark' ? 'Light mode' : 'Dark mode'}
               </MenuButton>
-              {/* #59: opens in a new tab, so leaving doesn't close the session. */}
-              <Link
-                to={signedIn ? '/account' : signInPath(location.pathname)}
-                target="_blank"
-                className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
-              >
-                {signedIn ? 'Your account' : 'Sign in'}{' '}
-                <span className="sr-only">(opens in a new tab)</span>
-              </Link>
+            </div>
+            <div className="mt-1.5 border-t border-border pt-1.5">
+              {signedIn ? (
+                <>
+                  <MenuLink to="/">Dashboard</MenuLink>
+                  <MenuLink to="/teams">Your teams</MenuLink>
+                  <MenuLink to="/account">Your account</MenuLink>
+                </>
+              ) : (
+                <MenuLink to={signInPath(location.pathname)} newTab>
+                  Sign in
+                </MenuLink>
+              )}
             </div>
           </motion.div>
         )}
       </AnimatePresence>
     </div>
+  )
+}
+
+/** A page of the app; `newTab` keeps the session open here (#59's Sign in). */
+function MenuLink({ to, newTab = false, children }: { to: string; newTab?: boolean; children: ReactNode }) {
+  return (
+    <Link
+      to={to}
+      target={newTab ? '_blank' : undefined}
+      className="flex w-full items-center rounded-control px-2.5 py-2 text-left text-sm text-foreground transition-colors duration-150 hover:bg-fill"
+    >
+      {children}
+      {newTab && <span className="sr-only"> (opens in a new tab)</span>}
+    </Link>
   )
 }
 

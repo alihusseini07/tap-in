@@ -10,9 +10,12 @@ export default function CommandBox({
   command,
   label = 'Copy',
   copiedMessage = 'Copied the command.',
+  copyName,
 }: {
   command: string
   label?: string
+  /** The button's name for screen readers, where several sit on one page (#60: "Copy /tap-in:collaborate"). */
+  copyName?: string
   /** What's announced once it's copied (#84: a team's invite link). */
   copiedMessage?: string
 }) {
@@ -33,6 +36,7 @@ export default function CommandBox({
         </code>
         <button
           type="button"
+          aria-label={copyName}
           className={`${quietButton} self-end sm:self-auto`}
           onClick={() => {
             const fail = () => {

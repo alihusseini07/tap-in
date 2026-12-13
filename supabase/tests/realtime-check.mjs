@@ -2,7 +2,9 @@
 // with a link, stopping sharing pushes `ended` to them (#13), and only they
 // can join the session's private presence channel (#15). #100: a file
 // change's `files` row reaches viewers too, without its text. #101: deleting
-// an ended session sends other pages id-only deletes, none of their own rows. pgTAP
+// an ended session sends other pages id-only deletes, none of their own rows.
+// #60: a send hints the recipient's private `inbox:<id>` topic and nobody
+// else's, and the dashboard's presence join listens without tracking. pgTAP
 // (`supabase test db`) covers reads and writes; it can't open a Realtime
 // subscription, so this script does, against the local stack.
 //
@@ -14,7 +16,8 @@
 // a few rows as the server, checks who received what, then deletes everything
 // it created. Exit code 0 means every check passed.
 //
-// Note: each run uses 4 anonymous sign-ins. Supabase limits those per IP
+// Note: each run uses 4 anonymous sign-ins, plus two fake accounts made with
+// the admin API (no email sent), deleted at the end. Supabase limits those per IP
 // address (`[auth.rate_limit] anonymous_users` in supabase/config.toml).
 
 import { randomUUID } from "node:crypto";
@@ -122,6 +125,21 @@ async function openBrowser(name, keys, token, browsers, sessionId) {
     });
     await subscribe(topic, name);
   }
+  return browser;
+}
+
+/**
+ * A fake account (#60): made confirmed with the admin API (no email), signed
+ * in with a password. Added to `browsers`, so it's deleted at the end.
+ */
+async function openAccount(name, email, keys, server, browsers) {
+  const password = `fake-${randomUUID()}`;
+  const { user } = must(await server.auth.admin.createUser({ email, password, email_confirm: true }), `${name}: create`);
+  const client = createClient(keys.url, keys.publishable, NO_SESSION);
+  const browser = { name, client, userId: user.id, events: [], deletes: [] };
+  browsers.push(browser);
+  const { session } = must(await client.auth.signInWithPassword({ email, password }), `${name}: sign in`);
+  await client.realtime.setAuth(session.access_token);
   return browser;
 }
 
@@ -410,6 +428,58 @@ async function main() {
       `deleting session A sent Omar ${omar.deletes.length} deletes unfiltered, ` +
         `${omarPage.length} through the page's filters, Eve (no link) ${eve.deletes.length}`,
     );
+
+    // --- Phase 5: the dashboard (#60) ----------------------------------------
+    // Two fake accounts, made with the admin API (confirmed, no email sent).
+    // Noor joins session B. A send reaches her private `inbox:<id>` topic and
+    // nobody else's; only she can listen there. Her dashboard's presence join
+    // listens without tracking: she sees Omar watching, he never sees her.
+    const noor = await openAccount("Noor", `fake-dash-${run}-noor@example.com`, keys, server, browsers);
+    const sam = await openAccount("Sam", `fake-dash-${run}-sam@example.com`, keys, server, browsers);
+    must(await noor.client.rpc("join_session", { p_token: sessionLinkB, p_display_name: noor.name }), "noor: join B");
+
+    const inbox = (browser, userId, hints) => {
+      const channel = browser.client.channel(`inbox:${userId}`, { config: { private: true } });
+      channel.on("broadcast", { event: "sent" }, () => hints.push(userId));
+      return trySubscribe(channel).then(async (status) => {
+        if (status !== "SUBSCRIBED") await browser.client.removeChannel(channel);
+        return status;
+      });
+    };
+    /** @type {string[]} */ const noorHints = [];
+    /** @type {string[]} */ const samHints = [];
+    /** @type {string[]} */ const snoopHints = [];
+    const [noorInbox, samInbox, samSnoop, eveInbox] = await Promise.all([
+      inbox(noor, noor.userId, noorHints),
+      inbox(sam, sam.userId, samHints),
+      inbox(sam, noor.userId, snoopHints),
+      inbox(eve, eve.userId, []),
+    ]);
+    check(`${noor.name}: joins her inbox`, noorInbox === "SUBSCRIBED");
+    check(`${sam.name}: joins his inbox`, samInbox === "SUBSCRIBED");
+    check(`${sam.name}: can't join Noor's inbox`, samSnoop !== "SUBSCRIBED");
+    check(`${eve.name}: an anonymous browser has no inbox`, eveInbox !== "SUBSCRIBED");
+
+    must(
+      await server.from("sends").insert({ recipient: noor.userId, sender: sam.userId, link_token: sessionLinkB }),
+      "send B to Noor",
+    );
+    await sleep(SETTLE_MS);
+    check(`${noor.name}: a send to her hints her inbox`, noorHints.length === 1);
+    check(`${sam.name}: the sender's inbox hears nothing`, samHints.length === 0 && snoopHints.length === 0);
+
+    const mine = must(await noor.client.rpc("my_sessions"), "noor: my_sessions");
+    check(`${noor.name}: my_sessions lists session B, joined`, mine.some((s) => s.session_id === b.id && s.joined));
+    must(await noor.client.rpc("needs_me"), "noor: needs_me");
+
+    const omarWatching = await joinPresence(omar, b.id);
+    const listener = noor.client.channel(`presence:${b.id}`, { config: { private: true, presence: { key: noor.userId } } });
+    listener.on("presence", { event: "sync" }, () => {});
+    const listening = await trySubscribe(listener);
+    await sleep(2000);
+    check(`${noor.name}: joins B's presence without tracking`, listening === "SUBSCRIBED");
+    check(`${noor.name}: sees Omar watching`, Object.keys(listener.presenceState()).includes(omar.userId));
+    check(`${omar.name}: never sees Noor (she doesn't track)`, !presentKeys(omarWatching).includes(noor.userId));
 
     for (const { label, ok } of results) console.log(`${ok ? "ok    " : "FAILED"}  ${label}`);
     for (const note of notes) console.log(`note    ${note}`);
