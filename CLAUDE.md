@@ -55,7 +55,8 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The link, code and email reach the host only** (`systemMessage`), never Claude's context. The prompt is never sent as a step, and while shared that turn's reply isn't sent either (`command_prompt_id`): a viewer who got the link could approve it as themselves.
   - **Sending to a teammate or a team (#84, `scripts/teammates.mjs`):** a linked host types `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who> <note>`, where `<who>` is a teammate's name or a team's name (Ali, Dec 11), never a role (#71, Ali, Dec 13: people the host didn't mean may have it).
     - **The lookup:** the UserPromptSubmit hook sends `teammates` with the device key only, and gets the account's teammates (`[{user_id, name, role, team_id, team}]`) and teams (`[{team_id, name, members}]`).
-      - It matches the start of the host's words on the laptop: a whole name, role or team name (up to 4 words), else a unique first name.
+      - It matches the start of the host's words on the laptop: a whole name or team name (up to 4 words), else a unique first name.
+      - Never a role (#71, Ali, Dec 13).
       - A team of one (only the host) can't be sent to.
     - **Where the recipient comes from:** only the host's prompt, kept in the command file (`to`), as #11 keeps the note. Claude's `ask_teammate` arguments can't set it, so a viewer's note can't get anything sent.
     - **What's sent:**
@@ -67,6 +68,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - **Terminal only:** PermissionRequest marks it as shown and never syncs it to the page (`pickShown`).
       - **Picking:** PostToolUse accepts only one of the labels, and only from a question the hook saw shown with no answers filled in (`takePick`). It then sets the brief's recipient, or for `/tap-in:collaborate` starts sharing and sends.
       - **The exception:** the matches' names and roles are in Claude's question, the only place a teammate's name reaches Claude's context.
+      - #71: and `share_with`'s refusal when several match, so Claude can ask the host which.
     - **Teammates' names are untrusted:** apart from that question, they go only on the host's line and the consent prompt (`withHostLine`).
     - **When it falls through:**
       - `/tap-in:collaborate <words>` doesn't start sharing when it can't send: not linked, no match, or the lookup failed.
@@ -77,7 +79,8 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
       - In `-p` runs, plain names aren't resolved as commands, so only the full name works (#2).
       - The skill sets `disable-model-invocation`, so Claude can't run it.
       - Claude can only start sharing through `ask_teammate`, after the host's prompt (#8).
-    - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8), `mcp__plugin_tap-in_tapin__set_context` (#100, Stage 7), and `mcp__plugin_tap-in_tapin__share_with` (#71).
+    - tools: `mcp__plugin_tap-in_tapin__ask_teammate` and `mcp__plugin_tap-in_tapin__set_ask_prompt` (#8), and `mcp__plugin_tap-in_tapin__set_context` (#100, Stage 7).
+    - tool: `mcp__plugin_tap-in_tapin__share_with` (#71).
   - **Settings and secrets** come from the plugin's `userConfig`. Mark secrets `sensitive`. Hooks read `CLAUDE_PLUGIN_OPTION_*` themselves and don't rely on defaults.
     - **`server_url` defaults to the hosted hook function** (#32). A default never reaches hooks (#1), so `share.mjs` repeats it as `DEFAULT_SERVER_URL`, and `server-url.test.mjs` keeps the two the same. `plugin.json`'s `network.hosts` names the host, for `validate` to list; it limits nothing.
     - **To use the local stack instead,** set the value with `--settings` (see "Commands"). A real value reaches hooks (`CLAUDE_PLUGIN_OPTION_SERVER_URL`) and the MCP server (`${user_config.server_url}`) alike. A shell-exported `CLAUDE_PLUGIN_OPTION_SERVER_URL` reaches only the hooks, because `.mcp.json` sets that variable itself.
@@ -90,6 +93,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - The exception (#59): a linked Claude Code sends its device key with `start` (and `link_start` / `link_claim` when linking), so the server knows whose session it is.
     - The key is redacted wherever else it shows up (a known value, like a `.env` value), and the guard keeps Claude out of its file.
   - **Links work without logging in; an account is optional** (Ali, Dec 10, #59; before, teammates never logged in). The page signs in anonymously and calls `join_session(token)`. Row-level security, which Realtime also applies, then shows only sessions joined through a live link. Both `/s/` and `/d/` links open the whole session.
+    - #71: except a `/s/` link sent to a team or people by name, which opens only for them and the host, signed in ("A session sent to someone opens only for them", below).
     - **An account signs in with an email code** (Supabase Auth; hosted emails go through custom SMTP). The page moves the anonymous browser's joins to it with a one-time ticket (`begin_account_move`, then `finish_account_move`). Access still goes through `viewers` rows and live links, so stopping sharing cuts an account off too.
     - **A linked host's account joins its own session** through the `/s/` link when sharing starts (`start_sharing`'s `p_host_user`).
     - **Every account function refuses anonymous users** and users without a confirmed email (`is_account()`), since anyone with a link holds the `authenticated` role. Email confirmations are on, locally and hosted: otherwise an anonymous user could attach anyone's email without proving it.
@@ -394,11 +398,12 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `scripts/share.mjs` — local state and the server call, shared by `hook.mjs`, `mcp.mjs`, `steps.mjs`, `gate.mjs` and `question.mjs`:
     - share files, `startShare`, `settings.json` and `forWhom` (#8), `/ask-teammate`'s command files (#11), and `callFiles`, the one store for per-call files (ask_teammate's `calls/`, #8; #16's prompt notes in `prompts/`; #17's question files in `questions/`);
     - #59's device key (`device.json`), `postStatus` for a reply whose status matters, and (#100, Stage 7) the context Claude keeps (`readContext`, `writeContext`, in `context/`), `KEEP_CONTEXT` and `shareFiles`.
+    - #71: `SHARE_TOOL`; `startShare`'s `open` and `limitedTo` (`audienceFrom`, `audienceLine`); the session's switches (`switchesFrom`, `viewersCan`).
   - `scripts/account.mjs` — `/tap-in:connect` (#59): from the terminal (`link_start`) or with a code from the web (`link_claim`); the link, code and email go to the host's line only. The device key file itself is in `share.mjs` (`readDeviceKey`, `newDeviceKey`, `saveDeviceKey`).
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
-  - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate` and `set_ask_prompt`, hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
-  - `scripts/brief.mjs` — the two tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` (and `HOST_NOTE_MAX` by `hook.mjs`) and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
+  - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate`, `set_ask_prompt`, `set_context` (#100) and `share_with` (#71), hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
+  - `scripts/brief.mjs` — the tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` (and `HOST_NOTE_MAX` by `hook.mjs`) and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
   - `scripts/answers.mjs` — `deliveryOutput`: words a claim's answers (#10) and viewers' steers (#14) for Claude (`additionalContext`, each labelled as not from the host) and the host. Imported by `hook.mjs`.
   - `scripts/guard.mjs` — `touchesTapIn` (#14): does a tool call name Tap In's local folder or its server? `hook.mjs` denies it at PreToolUse.
   - `scripts/gate.mjs` — synced permission prompts (#16): the hard-to-undo list (`gatedBy`), PreToolUse's call notes and forced `ask` (`findCall` finds a prompt's call, for #17 too), PermissionRequest's approval (`approvalFor`) and wait, and PostToolUse's close. Imported by `hook.mjs`.
@@ -414,7 +419,8 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `block`, `TONE`, `bold` and `dim` (#80: the host's coloured blocks, wrapped with the bar on every line);
     - `splitWhy` (#105: a Bash description's "Why:", for `gate.mjs` and `steps.mjs`).
     - `steps.mjs` and `answers.mjs` re-export what they used to define.
-  - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names, roles and teams, on the laptop), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`.
+  - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names and teams, on the laptop; never roles, #71), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`.
+    - #71: `shareWithRecipient`, `share_with`'s match (anyone, one teammate or team by full name, or why not).
     - Imported by `hook.mjs` and `mcp.mjs`.
   - `scripts/redact.mjs` — the redactor (#6): `redact`, `knownValues`, `head`; and (#100) `redactLines`, a whole file with every line kept. Used by `steps.mjs` and `share.mjs`.
   - `scripts/files.mjs` — file changes (#100): `fileChangeFor` (a Write's or Edit's redacted diff and whole file), `briefFiles` (a brief's affected files), `secretFile`, `gitIgnored`, `projectFile`, `applyHunks`, `affectsPath`. Used by `hook.mjs` and `mcp.mjs`; `steps.mjs` gives it `fileCleaner`.
@@ -548,7 +554,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - icons and helpers
     - `Markdown` (Claude's replies, #80)
     - `NameForm`
-    - `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78; one line when the host turned notes off, #71)
+    - `NoteBar` (a note to Claude; asks a viewer with no name for one once they start a note, #14; the `/` button, or a typed `/`, lists the project's skills, and a typed `/command` that isn't one says only the host can run it, #78)
     - `questionCall.ts` (`useOtherQuestions`: the rest of a question's call, from the page's `DecisionsContext`, #17)
     - `TeamOnly` (#71; a session sent to people this browser isn't: sign in, or another account)
     - the `useAnnouncements` and `useStickToBottom` hooks
@@ -625,7 +631,7 @@ supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed; only viewers join presence; a send hints only its recipient's inbox (local; 4 anonymous sign-ins and 2 admin-made fake accounts per run)
 node supabase/tests/account-check.mjs   # signing in with emailed codes keeps a browser's joins (local; reads Mailpit; 2 anonymous sign-ins and 2 emails per run)
-node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, watch, stop, clean)
+node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, watch, limit, stop, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 node scripts/bench/hooks.mjs --server fake   # each hook's time (#107; also local, hosted)
 node scripts/bench/session.mjs --runs 3      # a fixed task with and without Tap In: time, requests, tokens (#107; uses your Claude plan)
