@@ -211,6 +211,16 @@ Then Ali runs `/pre-pr-audit` and `/pr-architecture-review` before the PR.
   - #121's issue body still says email;
   - the Web Push follow-up issue isn't drafted.
 
+**`/pr-architecture-review` (Dec 13).** Two Strong findings, two Worth exploring. Ali: fix the Strong ones, and the others if worth it.
+- **Fixed:**
+  - the notifier read `my_invitations` itself; it now uses `teams.ts`'s `myInvitations`, and `InviteItem` is a `Pick` of its `Invitation`;
+  - `usePermission` had its own `visibilitychange` listener; it now uses `useOnVisible`.
+  - Web 553 passed; typecheck and lint clean.
+- **Not done:**
+  - a shared gather-then-load helper for `connectDashboard` and `connectNotifier`, which might not shrink the code;
+  - a `useSavedSwitches` hook for the settings sections, which touches #71's `ViewerPermissions` and may not fit #117's `PluginSettings`.
+  - Both change other issues' code for little gain, so they're follow-ups if wanted.
+
 
 ## Tests first
 

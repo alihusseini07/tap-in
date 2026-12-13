@@ -38,13 +38,10 @@ export function usePermission(): PermissionState {
   useEffect(() => {
     const check = () => setPermission(notificationPermission())
     window.addEventListener(PERMISSION_EVENT, check)
-    // The browser's own site settings can change it too: look again on return.
-    document.addEventListener('visibilitychange', check)
-    return () => {
-      window.removeEventListener(PERMISSION_EVENT, check)
-      document.removeEventListener('visibilitychange', check)
-    }
+    return () => window.removeEventListener(PERMISSION_EVENT, check)
   }, [])
+  // The browser's own site settings can change it too: look again on return.
+  useOnVisible(() => setPermission(notificationPermission()))
   return permission
 }
 

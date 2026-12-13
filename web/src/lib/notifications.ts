@@ -21,6 +21,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { needsFrom, RELOAD_DELAY_MS, sessionsFrom, type DashSession, type NeedsItem } from './dashboard.ts'
 import type { Database } from './database.types.ts'
 import { listenInbox } from './inbox.ts'
+import { myInvitations, type Invitation } from './teams.ts'
 
 type Client = SupabaseClient<Database>
 
@@ -97,13 +98,8 @@ export async function setNotificationSettings(
   }
 }
 
-/** A pending team invite, as far as a notification needs it. */
-export interface InviteItem {
-  id: string
-  teamName: string
-  invitedBy: string | null
-  role: string | null
-}
+/** A pending team invite (teams.ts reads them), as far as a notification needs it. */
+export type InviteItem = Pick<Invitation, 'id' | 'teamName' | 'invitedBy' | 'role'>
 
 export interface Notice {
   /** Never notified twice: `session:<id>`, `brief:<decision id>` or `invite:<id>`. */
@@ -179,22 +175,6 @@ export function newNotices(seen: Set<string>, now: Notice[], settings: Notificat
   return first ? [] : fresh.filter((n) => settings[n.kind])
 }
 
-function invitationsFrom(rows: unknown): InviteItem[] {
-  if (!Array.isArray(rows)) return []
-  return (rows as Record<string, unknown>[]).flatMap((row) =>
-    row && typeof row.invitation_id === 'string' && typeof row.team_name === 'string' && row.team_name.trim()
-      ? [
-          {
-            id: row.invitation_id,
-            teamName: row.team_name,
-            invitedBy: typeof row.invited_by_name === 'string' && row.invited_by_name.trim() ? row.invited_by_name : null,
-            role: typeof row.role === 'string' && row.role.trim() ? row.role : null,
-          },
-        ]
-      : [],
-  )
-}
-
 export interface Notifier {
   /** Loads again now (the tab came back into view). */
   reload: () => void
@@ -223,14 +203,14 @@ export function connectNotifier(client: Client, show: (notice: Notice) => void):
       const [sessions, needs, invitations, settings] = await Promise.all([
         client.rpc('my_sessions'),
         client.rpc('needs_me'),
-        client.rpc('my_invitations'),
+        myInvitations(client),
         client.from('notification_settings').select(SELECT).maybeSingle(),
       ])
-      if (closed || sessions.error || needs.error || invitations.error) return
+      if (closed || sessions.error || needs.error || !invitations.ok) return
       const now = candidates({
         sessions: sessionsFrom(sessions.data),
         needs: needsFrom(needs.data),
-        invitations: invitationsFrom(invitations.data),
+        invitations: invitations.invitations,
       })
       // Settings that fail to load fall back to the defaults, as with no row.
       const fresh = newNotices(seen, now, settingsFrom(settings.error ? null : settings.data), first)
