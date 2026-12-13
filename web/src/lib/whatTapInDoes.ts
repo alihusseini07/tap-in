@@ -254,13 +254,13 @@ export const SECTIONS: Section[] = [
   {
     id: 'doesnt-do',
     title: 'What Tap In doesn’t do',
-    summary: 'Send anything before you share, send your secrets, keep what’s sent, or let anyone else run things on your laptop.',
+    summary: 'Nothing is sent before you share, your secrets aren’t sent, what’s sent isn’t kept for long, and nobody else runs things on your laptop.',
     items: [
-      'Send anything before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
-      'Look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
-      'Send your whole project. Files Claude only reads, your transcript and Claude’s text between actions never leave your laptop (see “Never sent”).',
+      'Nothing is sent before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
+      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
+      'Your project isn’t sent wholesale. Files Claude only reads, your transcript and Claude’s text between actions never leave your laptop (see “Never sent”).',
       {
-        text: 'Send your secrets.',
+        text: 'Your secrets aren’t sent or kept.',
         items: [
           'Keys, tokens, passwords and `.env` values are redacted on your laptop before anything is sent; secret-named and gitignored files are never sent at all.',
           'Tap In’s server keeps no secret of yours: only a one-way hash of the device key that links your Claude Code, which Disconnect turns off.',
@@ -268,16 +268,16 @@ export const SECTIONS: Section[] = [
         ],
       },
       {
-        text: 'Keep what’s sent.',
+        text: 'What’s sent isn’t kept for long.',
         items: [
           'Nothing from a session is stored until you share it.',
           'The text of the files Claude changed is deleted when sharing stops, and everything else 7\u00a0days later.',
           'Once sharing stops, nobody can open the session through a link.',
         ],
       },
-      'Let in people without the link. Only someone with a session’s link can open it, and once you send it to people by name, only they and you can.',
+      'Nobody gets in without the link. Only someone with a session’s link can open it, and once you send it to people by name, only they and you can.',
       {
-        text: 'Give viewers your laptop.',
+        text: 'Viewers can’t use your laptop.',
         items: [
           'Viewers can’t run commands themselves or look through your files: they see only what’s sent.',
           'Approving one of your permission prompts runs that one call, once, and adds no permission rules.',
@@ -285,16 +285,16 @@ export const SECTIONS: Section[] = [
         ],
       },
       {
-        text: 'Let others run your commands or skills.',
+        text: 'Others can’t run your commands or skills.',
         items: [
           'Nobody but you can type into your Claude Code, or run Claude Code’s commands or Tap In’s commands.',
           'From the live page, a viewer can ask Claude to run one of the project’s own skills, never your personal skills, plugins’ skills or skills only you can run. Tap In checks it on your laptop first.',
           'A request, like any note, reaches Claude as that viewer’s words. Claude follows it only when it fits your task, and asks you first when it goes against your plan. Turning off notes turns requests off too.',
         ],
       },
-      'Change your Claude Code settings. Tap In keeps its own choices in `~/.claude/tap-in/`.',
-      'Let Claude or a viewer share for you. Only you start sharing, stop it, or let more people in.',
-      'Send your session to an AI service, or use anyone else’s Claude login. Claude Code runs under your own plan, and Tap In’s server runs no AI model.',
+      'Your Claude Code settings aren’t changed. Tap In keeps its own choices in `~/.claude/tap-in/`.',
+      'Claude and viewers can’t share for you. Only you start sharing, stop it, or let more people in.',
+      'Your session isn’t sent to an AI service, and nobody else’s Claude login is used. Claude Code runs under your own plan, and Tap In’s server runs no AI model.',
     ],
   },
 ]

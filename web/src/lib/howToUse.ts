@@ -179,8 +179,16 @@ export const SECTIONS: Section[] = [
   {
     id: 'settings',
     title: 'Settings',
-    intro: 'Two ways: in Claude Code, under `/plugin`, then Tap In’s options (leave them empty for the defaults); or, with a linked Claude Code, under “Claude Code settings” on your Settings page, for every Claude Code you link. The stricter of the two wins, and the Settings page’s apply from the next time you start sharing (type `/tap-in:collaborate` again to apply them to a session you’re sharing now). What viewers can do is on your Settings page only.',
+    intro: 'Two ways: under `/plugin` in Claude Code, or on your Settings page. The stricter of the two wins.',
     entries: [
+      {
+        title: 'Two ways to set them',
+        does: 'In Claude Code: `/plugin`, then Tap In’s options; leave them empty for the defaults. On your Settings page, with a linked Claude Code: “Claude Code settings”, for every Claude Code you link.',
+        notes: [
+          'The Settings page’s apply from the next time you start sharing. To apply them to a session you’re sharing now, type `/tap-in:collaborate` in it again.',
+          'What viewers can do is on your Settings page only.',
+        ],
+      },
       {
         title: 'Hard-to-undo commands: `gated_commands`',
         does: 'While shared, Bash commands that contain one of these always ask you first, even in auto mode, and you or a viewer can answer. Comma-separated; empty for Tap In’s own list; `none` turns it off.',

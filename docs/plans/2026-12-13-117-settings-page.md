@@ -270,6 +270,10 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **How to use:** the Settings section gives both ways, and each setting has a note naming its switch on the page.
 - **Elsewhere:** `plugin.json`'s descriptions say the Settings page can tighten a setting; `CLAUDE.md`, `data-model.md`, `status.md` and `plan.md` are updated.
 - **Checks:** `npm test` passes (plugin 479, web 504), as do typecheck, lint and `validate:plugin`.
+- **`/clean-ui review` of the wording, fixed (Ali picked both):**
+  1. Each "doesn't do" line is now a full negative statement ("Nothing is sent before you share.", "Your secrets aren’t sent or kept."), since a lead like "Send your secrets." read as something Tap In does. The page renders plain text, so there's no bold.
+  2. How to use's Settings intro is one sentence; the two ways and when the page's values apply are an entry of their own.
+- **Not this change:** How to use's "On this page" marks the section above the one in view (a scroll-spy offset, from #60).
 
 - **Goal:** everything a host reads says what's true now.
 - **Changes:**
