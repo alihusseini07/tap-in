@@ -533,6 +533,8 @@ test("not shared: starts sharing (start, share file as /collaborate writes it), 
   assert.match(reply, /\/tap-in:stop-sharing/);
   assert.ok(reply.includes(DESCRIBE_COMMANDS), "describe Bash calls from now on (#80)");
   assert.ok(reply.endsWith(KEEP_CONTEXT), "keep the context viewers see current (#100, Stage 7)");
+  // #107, Stage 5: the reply told Claude, so the host's next prompt doesn't again.
+  assert.equal(JSON.parse(readFileSync(shareFile(SESSION), "utf8")).instructed, true);
   const call = JSON.parse(readFileSync(callFile(TOOL_USE_ID), "utf8"));
   assert.deepEqual(call.sent, { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: SHARE_URL });
 });

@@ -545,6 +545,9 @@ isOneToOne: false
               "answer": string,"answered_by": string,"claim_id": string,"decision_id": string,"note": string,"options": (string)[],"question": string,"recommendation": string,"repeat": boolean
             }[]
                            },
+"claim_delivery":
+{ Args: { "p_claude_session_id": string }; Returns: Json
+                           },
 "claim_device_code":
 { Args: { "p_code": string,"p_key_hash": string,"p_platform"?: string }; Returns: {
               "display_name": string,"email": string,"user_id": string
@@ -650,6 +653,9 @@ isOneToOne: false
 { Args: { "p_call_id": string,"p_claude_session_id": string,"p_close"?: string,"p_picks"?: Json }; Returns: {
               "answer": string,"answered_by": string,"closed_reason": string,"decision_id": string,"note": string,"part": number,"picks": (string)[],"status": string
             }[]
+                           },
+"record_and_claim":
+{ Args: { "p_agent_id"?: string,"p_claude_session_id": string,"p_content"?: string,"p_detail"?: string,"p_duration_ms"?: number,"p_event": string,"p_kind"?: string,"p_prompt_id"?: string,"p_summary"?: string,"p_tool_name"?: string,"p_tool_use_id"?: string }; Returns: Json
                            },
 "record_brief_files":
 { Args: { "p_claude_session_id": string,"p_decision_id": string,"p_files": Json }; Returns: number
