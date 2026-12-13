@@ -122,6 +122,18 @@ describe('the Claude Code section (#98)', () => {
     expect(screen.queryByRole('heading', { name: 'Agree to what Tap In does' })).toBeNull()
   })
 
+  test('#117: Claude Code settings show once a Claude Code is linked, below what viewers can do', async () => {
+    showWith(claudeCodeClient({ devices: [device] }).fake)
+    const settings = await screen.findByRole('heading', { level: 2, name: 'Claude Code settings' })
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings.indexOf('Claude Code settings')).toBe(headings.indexOf('What viewers can do') + 1)
+    expect(settings).toBeTruthy()
+    cleanup()
+    showWith(claudeCodeClient().fake)
+    await screen.findByRole('button', { name: 'Set up Claude Code' })
+    expect(screen.queryByRole('heading', { name: 'Claude Code settings' })).toBeNull()
+  })
+
   test('none linked but agreed already: the button says to finish setting up', async () => {
     showWith(claudeCodeClient({ agreement: { terms_version: TERMS_VERSION } }).fake)
     expect(await screen.findByRole('button', { name: 'Finish setting up' })).toBeTruthy()

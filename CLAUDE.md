@@ -50,7 +50,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **`/tap-in:connect` (#59)** links this Claude Code to the host's Tap In account (`scripts/account.mjs`). It's the one command that calls the server before sharing.
     - **From the terminal:** the hook makes a device key and sends it with `link_start`; the server keeps only its SHA-256 hash.
       - The host's line, behind a blue bar (`NO_COLOR` leaves the colour out), shows the link on a line of its own, copied to the clipboard (Ali, Dec 10; `pbcopy`, `wl-copy`/`xclip`/`xsel` or `clip`, best effort; `TAP_IN_CLIPBOARD` replaces it in tests), and a code; they sign in on the page, check the code and approve.
-    - **From the web:** the account page gives a one-time code, and the host types `/tap-in:connect <code>` (`link_claim`). The host's line names the account and its email, since someone else's code would link the laptop to their account.
+    - **From the web:** the Settings page (`/account` until #117) gives a one-time code, and the host types `/tap-in:connect <code>` (`link_claim`). The host's line names the account and its email, since someone else's code would link the laptop to their account.
     - **The key** is kept in `~/.claude/tap-in/device.json` (0600) only once the server took it. `startShare` sends it with `start`, so the session records its host, and the sharing message names the account ("sharing this session as Ali").
     - **The link, code and email reach the host only** (`systemMessage`), never Claude's context. The prompt is never sent as a step, and while shared that turn's reply isn't sent either (`command_prompt_id`): a viewer who got the link could approve it as themselves.
   - **Sending to a teammate or a team (#84, `scripts/teammates.mjs`):** a linked host types `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who> <note>`, where `<who>` is a teammate's name or a team's name (Ali, Dec 11), never a role (#71, Ali, Dec 13: people the host didn't mean may have it).
@@ -123,7 +123,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - (#71) `set_viewer_permissions`.
     - (#117) `set_plugin_settings`.
 - **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
-  - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Account, More with How to use and What Tap In does; a menu on phones).
+  - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Settings (#117; Account before), More with How to use and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
     - Live only: a stop takes a session off at once.
     - Realtime on `sessions`, `decisions` and `steps` (RLS-filtered), #13's `session:<id>` stop topics, and a private Broadcast topic `inbox:<user id>` where triggers hint a send or a sent brief closing, which RLS can't carry; only that account may listen.
@@ -602,7 +602,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/lib/teammates.ts` — your teammates once each across teams, with each team's role (`teammatesFrom`), who's watching which session (`watchingByUser`), `useTeammates`.
   - `src/lib/howToUse.ts` — How to use's one source (#60): sections and entries (what to type, its fields, commands to copy, made-up examples, notes), pinned to the plugin's commands and settings by `howToUse.test.ts`.
   - `src/pages/home/Dashboard.tsx` — the dashboard (#60): the Need you and Live sessions tiles (Need you outlined in amber while anything waits; it jumps to the list, focuses it and rings it), the rail (`Invitations.tsx`, Needs you, `Teammates.tsx`) split by a rule from the sessions (at most three cards to a row), and a skeleton while it loads.
-  - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Account and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
+  - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Settings (#117) and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
   - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
   - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
   - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/settings`; `AgreeStep` is also the Settings page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
@@ -648,7 +648,7 @@ supabase db reset            # rebuild the local database from migrations/
 supabase test db             # pgTAP tests of the access rules (supabase/tests/database/)
 node supabase/tests/realtime-check.mjs  # live updates reach only browsers with a live link; stops are pushed; only viewers join presence; a send hints only its recipient's inbox (local; 4 anonymous sign-ins and 2 admin-made fake accounts per run)
 node supabase/tests/account-check.mjs   # signing in with emailed codes keeps a browser's joins (local; reads Mailpit; 2 anonymous sign-ins and 2 emails per run)
-node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, watch, limit, stop, clean)
+node supabase/tests/seed-brief.mjs      # a fake session with decisions on the local stack; prints its /d/ link (also: minimal, plain, step, steer "…", demo, approvals, approve, reject, questions, answer, approve-device, team, sent, dashboard, watch, limit, settings, stop, clean)
 npm run db:types             # regenerate web/src/lib/database.types.ts from the local schema
 node scripts/bench/hooks.mjs --server fake   # each hook's time (#107; also local, hosted)
 node scripts/bench/session.mjs --runs 3      # a fixed task with and without Tap In: time, requests, tokens (#107; uses your Claude plan)

@@ -1020,6 +1020,16 @@ test("#117: start keeps the account's settings with the share, and the host is t
   assert.equal(out(r.stdout).hookSpecificOutput.additionalContext.includes("From your Tap In settings"), false, "the account line is the host's");
 });
 
+test("#117: /tap-in:collaborate again while shared reloads the account's settings", async () => {
+  freshHome();
+  linkedWith({ files_off: true });
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.equal(readShareFile(SESSION).account.files_off, true);
+  linkedWith({});
+  await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }));
+  assert.equal(readShareFile(SESSION).account.files_off, false);
+});
+
 test("#117: an unlinked start keeps no account settings, even if the reply has some", async () => {
   freshHome();
   startExtra = { settings: { files_off: true, wake_off: true, ask_every_brief: true, gated_default: true, gated_extra: [] } };
@@ -1699,6 +1709,13 @@ test("set_ask_prompt to start (looser): forces the host's prompt", async () => {
   const o = out(r.stdout);
   assert.equal(o.hookSpecificOutput.permissionDecision, "ask");
   assert.match(o.hookSpecificOutput.permissionDecisionReason, /stop asking before each brief/);
+});
+
+test("#117: set_ask_prompt to start, while the Settings page asks before every brief: the prompt says it still will", async () => {
+  freshHome();
+  seedShare(SESSION, { account: { files_off: false, wake_off: false, ask_every_brief: true, gated_default: false, gated_extra: [] } });
+  const r = await runHook("PreToolUse", sampleEvent("PreToolUse", { tool_name: SET_PROMPT_TOOL, tool_input: { prompt: "start" } }));
+  assert.match(out(r.stdout).hookSpecificOutput.permissionDecisionReason, /Settings page still asks before every brief/);
 });
 
 test("set_ask_prompt to always (stricter): no forced prompt", async () => {

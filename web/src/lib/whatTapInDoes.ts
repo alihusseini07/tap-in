@@ -157,9 +157,9 @@ export const SECTIONS: Section[] = [
   {
     id: 'never-sent',
     title: 'Never sent',
-    summary: 'Files Claude only reads, secret and gitignored files, your transcript, or Claude’s text between actions.',
+    summary: 'Files Claude only reads (unless a brief names them), secret and gitignored files, your transcript, or Claude’s text between actions.',
     items: [
-      'The text of files Claude only reads.',
+      'The text of files Claude only reads, unless a brief says it affects them (up to 5, with the same rules as the files Claude changes).',
       'Secret-named files (`.env*`, `*.pem`, `*.key`, `id_rsa` and the like), gitignored files and files outside the project, even when Claude changes them.',
       'Your transcript.',
       'Claude’s text between actions.',
@@ -258,7 +258,7 @@ export const SECTIONS: Section[] = [
     items: [
       'Nothing is sent before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
       'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
-      'Your project isn’t sent wholesale. Files Claude only reads, your transcript and Claude’s text between actions never leave your laptop (see “Never sent”).',
+      'Your project isn’t sent wholesale. Your transcript, Claude’s text between actions and files Claude only reads stay on your laptop, apart from up to 5 files a brief says it affects (see “Never sent”).',
       {
         text: 'Your secrets aren’t sent or kept.',
         items: [
@@ -275,7 +275,7 @@ export const SECTIONS: Section[] = [
           'Once sharing stops, nobody can open the session through a link.',
         ],
       },
-      'Nobody gets in without the link. Only someone with a session’s link can open it, and once you send it to people by name, only they and you can.',
+      'Nobody gets in without a link. Only someone with a session’s link or one of its briefs’ links can open it. Once you send the session to people by name, only they and you can open its session link; a brief’s own link still opens for anyone with it.',
       {
         text: 'Viewers can’t use your laptop.',
         items: [

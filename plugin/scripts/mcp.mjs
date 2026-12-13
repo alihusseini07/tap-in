@@ -267,7 +267,7 @@ function setAskPromptTool(args) {
   return result(
     prompt === "always"
       ? "Tap In will now ask the host before every brief."
-      : "Tap In will now ask the host only when a brief would start sharing this session.",
+      : "Tap In will now ask the host only when a brief would start sharing this session, unless the host's Tap In Settings page asks before every brief.",
   );
 }
 

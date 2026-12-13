@@ -73,6 +73,7 @@ import {
   SET_PROMPT_TOOL,
   SHARE_TOOL,
   UUID,
+  accountOf,
   askPrompt,
   audienceFrom,
   audienceLine,
@@ -447,7 +448,12 @@ function tapInTool(sessionId, name, event) {
   const input = event.tool_input !== null && typeof event.tool_input === "object" ? /** @type {Record<string, unknown>} */ (event.tool_input) : {};
   if (event.tool_name === SET_PROMPT_TOOL) {
     if (name !== "PreToolUse" || input.prompt !== "start") return null;
-    return askHost("Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.");
+    // #117 (pre-PR audit): the Settings page can still ask before every brief,
+    // and it wins, so the prompt mustn't promise fewer prompts.
+    const still = accountOf(sessionId)?.ask_every_brief
+      ? "\n• Your Tap In Settings page still asks before every brief, so you'll keep being asked until you turn that off there."
+      : "";
+    return askHost(`Tap In: Claude wants to stop asking before each brief, and ask only when a brief would start sharing this session.${still}`);
   }
   // #71: share_with's PreToolUse is async (shareWithPre, from handle).
   if (event.tool_name === SHARE_TOOL) return name === "PreToolUse" ? null : shareWithRan(name, event);

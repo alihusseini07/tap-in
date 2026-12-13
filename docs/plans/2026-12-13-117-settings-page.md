@@ -294,6 +294,23 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `/clean-ui review` on the changed pages, then once more across the whole change before the PR;
   - a "see it yourself" walkthrough with fresh seeded links.
 
+## Pre-PR audit
+
+**Round 1 (Dec 13):** no blockers; all gates passed (gitleaks over the branch, lint, typecheck, Deno check, `db:types` unchanged, `validate:plugin`, `npm test`, `supabase test db`, build). Fixed:
+- **An untrue line on the Agree page:** "Nobody gets in without a link" now says a brief's own link still opens for anyone with it (#71's accepted behaviour).
+- **Files Claude only reads:** a brief sends up to 5 it says it affects. "Never sent", its summary, and the new section now say so (the "Never sent" line predates this branch).
+- **`set_ask_prompt("start")` while the Settings page asks before every brief:** the host's prompt now says they'll still be asked, and the tool's reply says the Settings page may still ask. A test failed before the fix.
+- **`CLAUDE.md`:** the top bar says Settings (two lines), `settings` is in the seed list in Commands, and the web code line names the Settings page.
+- **Tests the audit asked for:**
+  - `PluginSettings.test.tsx`: a flip saves every setting and says when it applies; a failed save switches back and says why; commands' problem, save and Cancel.
+  - `Account.test.tsx`: the section shows only once a Claude Code is linked, below what viewers can do.
+  - `hook.test.mjs`: `/tap-in:collaborate` again reloads the account's settings. This pins existing behaviour, so it passed before too.
+- **Left for Ali:**
+  - `share.mjs` grew to 852 lines; the #117 block could be its own module (for `/pr-architecture-review`).
+  - The Edge Function's `start` → `settings` path has no automatic test, only the Stage 1 local check and the real runs.
+
+**No round 2:** round 1's fixes were tests, words and two host-facing strings. A second round would re-check the same contracts, which round 1 found clean.
+
 ## Tests first
 
 - **pgTAP `plugin_settings.test.sql`:**
