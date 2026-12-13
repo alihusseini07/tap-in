@@ -321,6 +321,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 
 **No round 3:** round 2's only code fix is the `useCallback`, which the existing Account tests exercise; the rest is wording.
 
+## Architecture review (Dec 13)
+
+`/pr-architecture-review`: one Strong finding, one Worth exploring.
+- **Fixed (Strong):** the linked count was kept twice, as `Account`'s `linked` and `ClaudeCode`'s `count`, synced through `onCount` and a `useCallback`; that mirror caused round 2's double fetch. `Account` now owns `count` and passes it and `setCount` to `ClaudeCode`, and `Devices` gets the stable `setCount`. Web tests (510), typecheck and lint pass. In the browser, `/settings` still makes two `devices` requests on load, both from StrictMode, and the section still shows below "What viewers can do".
+- **Left for later (Worth exploring):** the stricter-wins rule is split between `share.mjs` and `gate.mjs`. One import-free `settings.mjs` would keep it in one place and trim `share.mjs`; worth doing when another setting is added, e.g. #121's switches.
+
 ## Tests first
 
 - **pgTAP `plugin_settings.test.sql`:**

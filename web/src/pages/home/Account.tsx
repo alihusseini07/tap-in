@@ -35,9 +35,11 @@ export default function Account({
   onChange: () => Promise<void>
   onSignOut: () => void
 }) {
-  // #117: how many Claude Code are linked (the Claude Code section's list), so
-  // their settings show only once there's one to apply to.
-  const [linked, setLinked] = useState<number | null | undefined>(undefined)
+  // How many Claude Code are linked, from the Claude Code section's list
+  // (undefined: loading; null: it couldn't load). #117: kept here, so their
+  // settings show only once there's one to apply to (architecture review:
+  // one owner, not a copy synced by a callback).
+  const [count, setCount] = useState<number | null | undefined>(undefined)
   return (
     <div className="divide-y divide-border pt-4">
       {notice && (
@@ -46,9 +48,9 @@ export default function Account({
         </p>
       )}
       <Profile client={client} account={account} onSaved={onChange} />
-      <ClaudeCode client={client} userId={account.userId} onCount={setLinked} />
+      <ClaudeCode client={client} userId={account.userId} count={count} setCount={setCount} />
       <ViewerPermissions client={client} />
-      {typeof linked === 'number' && linked > 0 && <PluginSettings client={client} />}
+      {typeof count === 'number' && count > 0 && <PluginSettings client={client} />}
       <AccountTeams client={client} />
       <SignOut client={client} onSignedOut={onSignOut} />
     </div>
@@ -205,29 +207,21 @@ const laterKey = (userId: string) => `tap-in:agree-later:${userId}:${TERMS_VERSI
 function ClaudeCode({
   client,
   userId,
-  onCount,
+  count,
+  setCount,
 }: {
   client: SupabaseClient<Database>
   userId: string
-  /** #117: tells the page how many are linked, once the list loads. */
-  onCount: (count: number | null) => void
+  /** How many are linked, from the list; the page owns it (#117). */
+  count: number | null | undefined
+  setCount: (count: number | null | undefined) => void
 }) {
   const [connecting, setConnecting] = useState(false)
   // Bumped when the page links a Claude Code, so the list loads again.
   const [linked, setLinked] = useState(0)
   const reload = useCallback(() => setLinked((n) => n + 1), [])
-  // How many are linked (from the list), and the version agreed to (null: never; undefined: loading).
-  // null: the list couldn't load (it offers Try again; Connect stays, as before #98).
-  const [count, setCount] = useState<number | null | undefined>(undefined)
-  // #117: the list's count, for the page too. Stable, since Devices loads
-  // again whenever its onLoaded changes (pre-PR audit, round 2).
-  const loaded = useCallback(
-    (n: number | null) => {
-      setCount(n)
-      onCount(n)
-    },
-    [onCount],
-  )
+  // The version agreed to (null: never; undefined: loading). A count of null
+  // means the list couldn't load (it offers Try again; Connect stays, as before #98).
   const [agreed, setAgreed] = useState<number | null | undefined>(undefined)
   const [agreedFailed, setAgreedFailed] = useState(false)
   const [later, setLater] = useState(() => localStorage.getItem(laterKey(userId)) === 'yes')
@@ -364,7 +358,7 @@ function ClaudeCode({
               Thanks: you agreed to page version {TERMS_VERSION} of what Tap In does.
             </p>
           )}
-          <Devices key={linked} client={client} onLoaded={loaded} />
+          <Devices key={linked} client={client} onLoaded={setCount} />
           {connecting && <ConnectCode client={client} onConnected={reload} onClose={() => setConnecting(false)} />}
         </>
       )}
