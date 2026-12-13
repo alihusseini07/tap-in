@@ -4,8 +4,8 @@ import { Link } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { leaveTeam, myTeams, type Team } from '../../lib/teams.ts'
 import { Icon } from '../session/icons.tsx'
-import ConfirmDialog from './ConfirmDialog.tsx'
-import { dangerButton, secondaryButton } from './styles.ts'
+import ConfirmDialog from '../ui/ConfirmDialog.tsx'
+import { dangerButton, secondaryButton } from '../ui/styles.ts'
 
 /**
  * The account page's Teams (#84; Ali, Dec 11): your teams as small cards,

@@ -7,13 +7,13 @@ import SetupSteps, { AgreeStep } from '../agree/SetupSteps.tsx'
 import { NAME_KEY } from '../connection.tsx'
 import { Initials } from '../session/Avatar.tsx'
 import AccountTeams from './AccountTeams.tsx'
-import ConfirmDialog from './ConfirmDialog.tsx'
+import ConfirmDialog from '../ui/ConfirmDialog.tsx'
 import ConnectCode from './ConnectCode.tsx'
 import Devices from './Devices.tsx'
 import NotificationSettings from './NotificationSettings.tsx'
 import PluginSettings from './PluginSettings.tsx'
 import ViewerPermissions from './ViewerPermissions.tsx'
-import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from './styles.ts'
+import { dangerButton, primaryButton, quietButton, secondaryButton, textInput } from '../ui/styles.ts'
 
 /**
  * The account page (#59; Ali, Dec 10, after a Mobbin look: one column,

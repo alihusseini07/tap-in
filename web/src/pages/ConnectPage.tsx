@@ -7,7 +7,7 @@ import { useAccount } from '../lib/useAccount.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import { inlineCode, primaryButton, quietButton, secondaryButton } from './home/styles.ts'
+import { inlineCode, primaryButton, quietButton, secondaryButton } from './ui/styles.ts'
 
 const TITLE = 'Connect Claude Code'
 

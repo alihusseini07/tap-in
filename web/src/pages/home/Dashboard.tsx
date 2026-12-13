@@ -12,7 +12,7 @@ import Invitations from './Invitations.tsx'
 import NeedRow from './NeedRow.tsx'
 import NotifyNudge from './NotifyNudge.tsx'
 import SessionCard from './SessionCard.tsx'
-import { card, inlineCode } from './styles.ts'
+import { card, inlineCode } from '../ui/styles.ts'
 import Teammates from './Teammates.tsx'
 
 /** An empty section: a dashed card with one next step. */

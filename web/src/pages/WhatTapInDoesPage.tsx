@@ -1,7 +1,7 @@
 import { Link } from 'react-router'
 import { TERMS_VERSION } from '../lib/whatTapInDoes.ts'
 import Sections from './agree/Sections.tsx'
-import { primaryButton } from './home/styles.ts'
+import { primaryButton } from './ui/styles.ts'
 import Layout from './Layout.tsx'
 import SignedInAware from './SignedInAware.tsx'
 import { Summary } from './session/parts.tsx'

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { createDeviceCode, listDevices } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import CommandBox from './CommandBox.tsx'
-import { primaryButton, quietButton, secondaryButton } from './styles.ts'
+import { primaryButton, quietButton, secondaryButton } from '../ui/styles.ts'
 
 /** How often to look for the newly linked Claude Code while a code is shown. */
 const POLL_MS = 3000

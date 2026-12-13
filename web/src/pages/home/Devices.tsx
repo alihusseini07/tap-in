@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import { disconnectDevice, listDevices, type Device } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
-import ConfirmDialog from './ConfirmDialog.tsx'
-import { inlineCode, quietButton } from './styles.ts'
+import ConfirmDialog from '../ui/ConfirmDialog.tsx'
+import { inlineCode, quietButton } from '../ui/styles.ts'
 
 const PLATFORMS: Record<string, string> = { macos: 'macOS', linux: 'Linux', windows: 'Windows' }
 

@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import { inviteByEmail, inviteLink, ROLE_MAX, type Team } from '../../lib/teams.ts'
 import CommandBox from '../home/CommandBox.tsx'
-import { primaryButton, quietButton, textInput } from '../home/styles.ts'
-import Modal from './Modal.tsx'
+import { primaryButton, quietButton, textInput } from '../ui/styles.ts'
+import Modal from '../ui/Modal.tsx'
 
 /**
  * Inviting someone to a team (#84, Ali, Dec 11; after Toggl Track's and

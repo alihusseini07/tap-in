@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import type { AnswerFailure, AnswerResult } from '../../lib/answer.ts'
+import { accentFill } from '../ui/styles.ts'
 
 /** How the brief answers (#10): passed in by the page, so Brief stays plain props. */
 export interface Answering {
@@ -92,7 +93,7 @@ export default function AnswerForm({
       <button
         type="submit"
         disabled={!ready}
-        className="min-h-11 w-full rounded-control bg-accent px-4 py-2.5 font-medium break-words text-accent-foreground transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle"
+        className={`min-h-11 w-full rounded-control px-4 py-2.5 font-medium break-words ${accentFill} disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle`}
       >
         {sending ? 'Sending…' : `Send: ${label}`}
       </button>

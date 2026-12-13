@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { askPermission, usePermission } from '../../lib/useNotifier.ts'
 import { Icon } from '../session/icons.tsx'
-import { card, secondaryButton } from './styles.ts'
+import { card, secondaryButton } from '../ui/styles.ts'
 
 /** Set once the nudge is dismissed in this browser. */
 export const NUDGE_KEY = 'tap-in:notify-nudge-dismissed'

@@ -13,8 +13,8 @@ import {
   type PluginSettings as Settings,
 } from '../../lib/pluginSettings.ts'
 import { Icon } from '../session/icons.tsx'
-import { inlineCode, primaryButton, quietButton, textInput } from './styles.ts'
-import Switch from './Switch.tsx'
+import { inlineCode, primaryButton, quietButton, textInput } from '../ui/styles.ts'
+import Switch from '../ui/Switch.tsx'
 
 // One line each: a setting's name or a command reads as one word (they're short).
 const code = (text: string) => (

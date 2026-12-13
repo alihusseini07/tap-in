@@ -19,7 +19,7 @@ import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
 import { NEXT_KEY, safeNext } from './auth/next.ts'
 import { NAME_KEY, WithSupabase } from './connection.tsx'
-import { primaryButton, quietButton, textInput } from './home/styles.ts'
+import { primaryButton, quietButton, textInput } from './ui/styles.ts'
 
 // Signing in and signing up, one page (#59, Ali, Dec 10): the email, then
 // the six-digit code from it, then, for a new account, its name. Afterwards

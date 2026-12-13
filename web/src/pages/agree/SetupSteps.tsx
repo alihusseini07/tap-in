@@ -5,7 +5,7 @@ import type { Database } from '../../lib/database.types.ts'
 import { changesSince, isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import CommandBox from '../home/CommandBox.tsx'
 import ConnectCode from '../home/ConnectCode.tsx'
-import { primaryButton, quietButton } from '../home/styles.ts'
+import { primaryButton, quietButton } from '../ui/styles.ts'
 import { Summary } from '../session/parts.tsx'
 import Sections from './Sections.tsx'
 

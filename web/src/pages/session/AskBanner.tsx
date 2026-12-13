@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react'
 import { decisionStatus, kindName } from '../../lib/brief.ts'
 import type { Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
+import { accentFill } from '../ui/styles.ts'
 import { NOTE_BOX_ID } from './NoteBar.tsx'
 import { Summary } from './parts.tsx'
 import { useOtherQuestions } from './questionCall.ts'
@@ -69,7 +70,7 @@ export default function AskBanner({
           <button
             type="button"
             onClick={onAnswer}
-            className="min-h-11 shrink-0 rounded-control bg-accent px-4 text-sm font-medium text-accent-foreground transition-colors duration-150 hover:bg-accent-hover"
+            className={`min-h-11 shrink-0 rounded-control px-4 text-sm font-medium ${accentFill}`}
           >
             Answer
           </button>

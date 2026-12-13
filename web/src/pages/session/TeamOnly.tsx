@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router'
 import { signOut } from '../../lib/account.ts'
 import type { Database } from '../../lib/database.types.ts'
 import { signInPath } from '../auth/next.ts'
-import { primaryButton, quietButton, secondaryButton } from '../home/styles.ts'
+import { primaryButton, quietButton, secondaryButton } from '../ui/styles.ts'
 import Layout from '../Layout.tsx'
 
 /**

@@ -1,9 +1,18 @@
-// The account pages' shared control styles (#59), from the theme's tokens.
+// Every page's shared control styles (#59; shared by every page since #87),
+// from the theme's tokens.
 // Hover is a light Pool, as on the live page (#89).
 // Buttons are at least 44 px tall, so they're easy to tap on phones.
 
-export const primaryButton =
-  'min-h-11 rounded-control bg-accent px-4 py-2 font-semibold text-accent-foreground transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50'
+/**
+ * The Pool fill of a filled button, with its hover (#89). Its focus ring is
+ * the text colour, not Pool: a Pool ring around a Pool fill showed only
+ * through the 2 px gap (#87; WCAG 2.4.7). Buttons with their own size or
+ * disabled look (the live page's) take this and add the rest.
+ */
+export const accentFill =
+  'bg-accent text-accent-foreground transition-colors duration-150 hover:bg-accent-hover focus-visible:outline-foreground'
+
+export const primaryButton = `min-h-11 rounded-control px-4 py-2 font-semibold ${accentFill} disabled:cursor-not-allowed disabled:opacity-50`
 
 export const secondaryButton =
   'min-h-11 rounded-control border border-border-strong px-4 py-2 font-medium text-foreground transition-colors duration-150 hover:bg-brand-soft/50 active:bg-brand-soft disabled:cursor-not-allowed disabled:opacity-50'

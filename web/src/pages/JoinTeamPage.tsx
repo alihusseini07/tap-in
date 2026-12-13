@@ -6,7 +6,7 @@ import { inviteInfo, joinTeam, type Invite } from '../lib/teams.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import { primaryButton, secondaryButton } from './home/styles.ts'
+import { primaryButton, secondaryButton } from './ui/styles.ts'
 import Layout from './Layout.tsx'
 
 const TITLE = 'Join a team'

@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import Layout from '../Layout.tsx'
+import { primaryButton, textInput } from '../ui/styles.ts'
 
 /** Asks a viewer of the live session for a name before joining (#13). */
 export default function NameForm({ initial, onJoin }: { initial: string; onJoin: (name: string) => void }) {
@@ -16,7 +17,7 @@ export default function NameForm({ initial, onJoin }: { initial: string; onJoin:
         <label className="block">
           <span className="text-sm font-medium">Your name</span>
           <input
-            className="mt-1 block w-full rounded-control border border-border-input bg-surface px-3 py-2 text-base placeholder:text-subtle"
+            className={textInput}
             value={value}
             maxLength={60}
             autoFocus
@@ -29,7 +30,7 @@ export default function NameForm({ initial, onJoin }: { initial: string; onJoin:
             onChange={(event) => setValue(event.target.value)}
           />
         </label>
-        <button type="submit" className="rounded-control bg-accent px-4 py-2 font-semibold text-accent-foreground hover:bg-accent-hover">
+        <button type="submit" className={primaryButton}>
           Join
         </button>
         <p className="text-sm text-muted">Leave it blank to join as Guest.</p>

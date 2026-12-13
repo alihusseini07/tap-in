@@ -592,8 +592,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
     - team tabs (`?team=<id>`, wrapping on phones) and "New team";
     - `TeamSection`: the open team's header, with Invite and the owner's Delete; its members with roles and a "…" menu each (`RowMenu`: Change role, Remove, Leave); pending invites; and "Sent to this team";
-    - `InviteDialog`: an email and role, or the link to copy or reset;
-    - `Modal`.
+    - `InviteDialog`: an email and role, or the link to copy or reset.
     - Every change asks first.
   - `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?".
   - `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard).
@@ -627,10 +626,13 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `Devices` (linked Claude Code, Disconnect after one confirm),
     - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
     - `NotificationSettings` (#121: "Desktop notifications", this browser's permission and the account's five switches),
-    - `PluginSettings` (#117: "Claude Code settings", below what viewers can do, once a Claude Code is linked; switches saved as flipped, extra commands saved with a button) and `Switch` (the switch both use),
+    - `PluginSettings` (#117: "Claude Code settings", below what viewers can do, once a Claude Code is linked; switches saved as flipped, extra commands saved with a button),
     - `ConnectCode` (a web code, waiting for it to be used),
-    - `CommandBox` (a command with Copy, #98),
-    - and `styles.ts`.
+    - and `CommandBox` (a command with Copy, #98).
+  - `src/pages/ui/` — what every page shares (#87):
+    - `styles.ts`: the button, input, inline code and card classes (class strings, not components);
+    - `Modal` (the browser's `<dialog>`, #84) and `ConfirmDialog` on it;
+    - `Switch`.
   - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10).
   - `src/pages/connection.tsx` — the settings check and connection messages.
 - `README.md` — what Tap In is, the link to what it does, and how to install it (#98).

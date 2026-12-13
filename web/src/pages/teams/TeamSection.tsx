@@ -15,14 +15,14 @@ import {
 } from '../../lib/teams.ts'
 import { teamSends, type SentItem } from '../../lib/sends.ts'
 import { timeLeft } from '../../lib/time.ts'
-import ConfirmDialog from '../home/ConfirmDialog.tsx'
+import ConfirmDialog from '../ui/ConfirmDialog.tsx'
 import { SentCard } from '../home/SentToYou.tsx'
-import { inlineCode, primaryButton, quietButton, textInput } from '../home/styles.ts'
+import { inlineCode, primaryButton, quietButton, textInput } from '../ui/styles.ts'
 import { Initials } from '../session/Avatar.tsx'
 import { Icon } from '../session/icons.tsx'
 import { useNow } from '../session/useNow.ts'
 import InviteDialog from './InviteDialog.tsx'
-import Modal from './Modal.tsx'
+import Modal from '../ui/Modal.tsx'
 import RowMenu, { type MenuItem } from './RowMenu.tsx'
 
 type Asking = { kind: 'leave' } | { kind: 'delete' } | { kind: 'remove'; member: Member } | { kind: 'cancel'; invite: PendingInvite }

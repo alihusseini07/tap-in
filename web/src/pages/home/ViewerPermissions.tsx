@@ -2,8 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import { myViewerPermissions, setViewerPermissions, type ViewerCan } from '../../lib/permissions.ts'
-import { quietButton } from './styles.ts'
-import Switch from './Switch.tsx'
+import { quietButton } from '../ui/styles.ts'
+import Switch from '../ui/Switch.tsx'
 
 /** The three switches, in the order the live page shows them. */
 const SWITCHES: { key: keyof ViewerCan; label: string; hint: string }[] = [

@@ -8,7 +8,7 @@ import SetupSteps from './agree/SetupSteps.tsx'
 import AuthFrame from './auth/AuthFrame.tsx'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import { primaryButton } from './home/styles.ts'
+import { primaryButton } from './ui/styles.ts'
 
 const TITLE = 'Set up Tap In'
 

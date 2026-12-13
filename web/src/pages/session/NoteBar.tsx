@@ -2,6 +2,7 @@ import { AnimatePresence, motion, useReducedMotion } from 'motion/react'
 import { useEffect, useId, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { hostOnlyCommand, leadingCommand, type Skill } from '../../lib/skills.ts'
 import { STEER_MAX, type SteerFailure, type SteerResult } from '../../lib/steer.ts'
+import { accentFill } from '../ui/styles.ts'
 
 const FAILURES: Record<SteerFailure, string> = {
   empty: 'Write a note first.',
@@ -224,7 +225,7 @@ export default function NoteBar({
               type="submit"
               disabled={!ready}
               aria-label={skill ? `Ask Claude to run ${skill}` : 'Send note'}
-              className="flex size-11 shrink-0 items-center justify-center rounded-control bg-accent text-accent-foreground transition-colors duration-150 hover:bg-accent-hover disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle"
+              className={`flex size-11 shrink-0 items-center justify-center rounded-control ${accentFill} disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle`}
             >
               <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M12 19V5M6 11l6-6 6 6" />

@@ -49,8 +49,9 @@ export default function Switch({
       />
       <span
         aria-hidden
-        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-ring peer-disabled:opacity-60 ${
-          checked ? 'border-accent bg-accent' : 'border-border-input bg-transparent'
+        className={`mt-0.5 flex h-7 w-12 shrink-0 items-center rounded-full border-2 p-0.5 transition-[background-color,border-color,opacity] duration-150 peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-disabled:opacity-60 ${
+          // On, it's filled with Pool, so its focus ring is the text colour, as for filled buttons (accentFill).
+          checked ? 'border-accent bg-accent peer-focus-visible:outline-foreground' : 'border-border-input bg-transparent peer-focus-visible:outline-ring'
         }`}
       >
         <span

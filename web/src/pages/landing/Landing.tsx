@@ -1,5 +1,5 @@
 import { Link } from 'react-router'
-import { primaryButton, quietButton, secondaryButton } from '../home/styles.ts'
+import { primaryButton, quietButton, secondaryButton } from '../ui/styles.ts'
 import { TopBar } from '../Layout.tsx'
 import { Wordmark } from '../Logo.tsx'
 import ThemeToggle from '../ThemeToggle.tsx'
