@@ -430,6 +430,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - against the own stack.
   - **Fixed:** `send.mjs` started its detached sender without `windowsHide`. On Windows a detached child gets its own console window, so one could flash on every shared tool call. The spawn options are now `SENDER_SPAWN`, with `windowsHide: true`; a new test pins them and failed first (no export). Plugin 440/440 and typecheck pass.
   - **Ali's call:** whether "What Tap In does" should name the short-lived background sender, and so bump `TERMS_VERSION`. Nothing new is sent or stored; #43's detached stop-finisher isn't named either.
+    - **Decided (Ali, Dec 12):** add the line, no `TERMS_VERSION` bump. It sits under "Always": "While you share, a hook can hand what it sends to a short-lived background copy of the same script, so Claude doesn’t wait for it: it sends only what the hook would have sent, then exits."
   - **Noted:** #43's stop-finisher (`session-end.mjs`) spawns without `windowsHide` too. That's from before this change and runs only at a launch or session end, so it's left for a follow-up.
 
 - **Round 2:** every section passed again.

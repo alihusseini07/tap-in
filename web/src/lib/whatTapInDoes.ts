@@ -66,6 +66,7 @@ export const SECTIONS: Section[] = [
     summary: 'A small local script runs on Claude Code’s events. Nothing leaves your laptop until you share.',
     items: [
       'Hooks: a small local Node script runs on Claude Code’s events: when a session starts or ends, each prompt you type, before and after each tool call, a tool call that fails, permission prompts, and when Claude finishes a turn.',
+      'While you share, a hook can hand what it sends to a short-lived background copy of the same script, so Claude doesn’t wait for it: it sends only what the hook would have sent, then exits.',
       {
         text: 'Nothing leaves your laptop until you share, with three exceptions:',
         items: [
