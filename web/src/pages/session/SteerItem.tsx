@@ -1,4 +1,5 @@
 import type { Steer } from '../../lib/timeline.ts'
+import { Icon } from './icons.tsx'
 
 /**
  * A viewer's note to Claude, as a bubble on the right like the host's prompts
@@ -22,7 +23,7 @@ export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: b
         {waiting && !stopped && (
           // A word with it, so it reads without hovering (#87 review); the rest is on hover and for screen readers.
           <span title="Waiting for Claude to read it" className="flex items-center gap-0.5">
-            <ClockIcon />
+            <Icon name="clock" className="size-3.5" />
             <span aria-hidden>waiting</span>
             <span className="sr-only">, waiting for Claude to read it</span>
           </span>
@@ -39,14 +40,5 @@ export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: b
       </div>
       {waiting && stopped && <p className="px-1 text-xs text-subtle">Not sent: the host stopped sharing</p>}
     </div>
-  )
-}
-
-function ClockIcon() {
-  return (
-    <svg aria-hidden viewBox="0 0 24 24" className="size-3.5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-      <circle cx="12" cy="12" r="9" />
-      <path d="M12 7v5l3 2" />
-    </svg>
   )
 }
