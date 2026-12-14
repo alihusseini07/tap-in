@@ -17,7 +17,7 @@ import { unwrap } from "./blocks.mjs";
 import { sendLog, sendersDone } from "./senders.mjs";
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -2391,3 +2391,107 @@ for (const name of ALL_EVENTS.filter((e) => e !== "SessionStart")) {
     assert.equal(r.stdout, "");
   });
 }
+
+// ---------------------------------------------------------------------------
+// #127: the links the host passes on go on their clipboard
+// ---------------------------------------------------------------------------
+
+/** A fake clipboard command in this test's home: it writes what it's given to a file. */
+function fakeClipboard() {
+  const script = join(home, "clipboard.sh");
+  writeFileSync(script, `#!/bin/sh\ncat > "${join(home, "clipboard.txt")}"\n`);
+  chmodSync(script, 0o755);
+  return { TAP_IN_CLIPBOARD: script };
+}
+const clipboard = () => (existsSync(join(home, "clipboard.txt")) ? readFileSync(join(home, "clipboard.txt"), "utf8") : null);
+const COPIED = "▌ Copied to your clipboard.";
+
+test("#127 /tap-in:collaborate: copies the /s/ link, says so under it, and tells Claude", async () => {
+  freshHome();
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env: fakeClipboard() });
+  const o = out(r.stdout);
+  const lines = o.systemMessage.split("\n");
+  const at = lines.indexOf(`▌ Link: ${FAKE_URL}`);
+  assert.equal(lines[at + 1], COPIED, "right under the link");
+  assert.equal(clipboard(), FAKE_URL);
+  assert.match(o.hookSpecificOutput.additionalContext, /The link is also in the host's clipboard/);
+});
+
+test("#127 /tap-in:collaborate again while sharing copies the link again, server reachable or not", async () => {
+  for (const url of [undefined, DOWN_URL]) {
+    freshHome();
+    seedShare(SESSION);
+    const env = fakeClipboard();
+    const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env, ...(url ? { url } : {}) });
+    assert.ok(out(r.stdout).systemMessage.split("\n").includes(COPIED), String(url));
+    assert.equal(clipboard(), FAKE_URL, String(url));
+    rmSync(home, { recursive: true, force: true });
+    home = "";
+  }
+});
+
+test("#127 a brief's PostToolUse copies its /d/ link and says so under it", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL } }));
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"), { env: fakeClipboard() });
+  assert.deepEqual(out(r.stdout).systemMessage.split("\n"), [
+    "",
+    "▌ Brief ready for Maya (designer)",
+    `▌ Send them this link: ${BRIEF_URL}`,
+    COPIED,
+    "▌ It goes to nobody: you pass it on. Anyone watching may get a notification.",
+  ]);
+  assert.equal(clipboard(), BRIEF_URL);
+});
+
+test("#127 a brief that started sharing copies only the /d/ link, and says so on the brief's block", async () => {
+  freshHome();
+  seedShare(SESSION);
+  mkdirSync(join(home, "calls"), { recursive: true });
+  writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "Maya (designer)", brief_url: BRIEF_URL, session_url: FAKE_URL } }));
+  const r = await runHook("PostToolUse", askEvent("PostToolUse"), { env: fakeClipboard() });
+  const [sharing, brief] = out(r.stdout).systemMessage.split("\n\n");
+  assert.ok(!sharing.includes("Copied"), "not on the sharing block");
+  assert.ok(brief.split("\n").includes(COPIED));
+  assert.equal(clipboard(), BRIEF_URL);
+});
+
+test("#127 a brief sent to a named teammate copies nothing; one that couldn't be sent copies", async () => {
+  for (const delivered of [true, false]) {
+    freshHome();
+    seedShare(SESSION);
+    mkdirSync(join(home, "calls"), { recursive: true });
+    writeFileSync(callFile(ASK_ID), JSON.stringify({ session_id: SESSION, sent: { who: "a teammate", brief_url: BRIEF_URL, to_name: "Noor Khan, Designer (Design)", delivered } }));
+    const r = await runHook("PostToolUse", askEvent("PostToolUse"), { env: fakeClipboard() });
+    const copied = out(r.stdout).systemMessage.split("\n").includes(COPIED);
+    assert.equal(copied, !delivered, `delivered: ${delivered}`);
+    assert.equal(clipboard(), delivered ? null : BRIEF_URL, `delivered: ${delivered}`);
+    rmSync(home, { recursive: true, force: true });
+    home = "";
+  }
+});
+
+test("#127 nothing is copied in a headless run, or with copy_links off; nothing says it was", async () => {
+  /** @type {Record<string, string>[]} */
+  const cases = [{ CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { CLAUDE_CODE_ENTRYPOINT: "sdk-ts" }, { CLAUDE_PLUGIN_OPTION_COPY_LINKS: " Off " }];
+  for (const extra of cases) {
+    freshHome();
+    const env = { ...fakeClipboard(), ...extra };
+    const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env });
+    const o = out(r.stdout);
+    assert.doesNotMatch(o.systemMessage, /Copied/, JSON.stringify(extra));
+    assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /clipboard/, JSON.stringify(extra));
+    assert.equal(clipboard(), null, JSON.stringify(extra));
+    rmSync(home, { recursive: true, force: true });
+    home = "";
+  }
+});
+
+test("#127 under node --test, without TAP_IN_CLIPBOARD, the real clipboard is never touched", async () => {
+  freshHome();
+  // No fake: the hook must refuse rather than run pbcopy, wl-copy or clip.
+  const r = await runHook("UserPromptSubmit", sampleEvent("UserPromptSubmit", { prompt: "/tap-in:collaborate" }), { env: { TAP_IN_CLIPBOARD: "" } });
+  assert.doesNotMatch(out(r.stdout).systemMessage, /Copied/);
+});

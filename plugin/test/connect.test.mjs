@@ -209,6 +209,17 @@ test("/tap-in:connect with no clipboard: still shows the link, and doesn't claim
   assert.doesNotMatch(o.hookSpecificOutput.additionalContext, /clipboard/);
 });
 
+test("#127 /tap-in:connect copies nothing in a headless run or with copy_links off, and doesn't claim it did", async () => {
+  for (const extra of [{ CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }, { CLAUDE_PLUGIN_OPTION_COPY_LINKS: "off" }]) {
+    freshHome();
+    const r = await runHook("UserPromptSubmit", event("UserPromptSubmit", { prompt: "/tap-in:connect" }), serverUrl, extra);
+    const o = out(r.stdout);
+    assert.ok(o.systemMessage.includes(CONNECT_URL), JSON.stringify(extra));
+    assert.doesNotMatch(o.systemMessage, /Copied/, JSON.stringify(extra));
+    assert.equal(clipboard(), null, JSON.stringify(extra));
+  }
+});
+
 test("/tap-in:connect, server down: keeps the earlier key and says nothing changed", async () => {
   freshHome();
   const earlier = fakeDeviceKey("e");

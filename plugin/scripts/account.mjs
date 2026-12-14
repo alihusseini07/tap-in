@@ -25,7 +25,6 @@
 // sets disable-model-invocation, so Claude can't link anything. The key is
 // in ~/.claude/tap-in/, which the guard (#14) keeps Claude out of.
 
-import { spawnSync } from "node:child_process";
 import {
   COMMAND_TIMEOUT_MS,
   httpUrl,
@@ -38,7 +37,8 @@ import {
   writeShare,
 } from "./share.mjs";
 // Colour as #78 colours notes and answers (Ali, Dec 10); untrusted names made terminal-safe.
-import { TONE, block, bold, dim, viewerName } from "./text.mjs";
+import { TONE, block, bold, copiedLine, viewerName } from "./text.mjs";
+import { FOR_CLAUDE_COPIED, copyToClipboard } from "./clipboard.mjs";
 
 /** The server's code: XXXX-XXXX from 32 unambiguous characters. */
 const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
@@ -46,35 +46,6 @@ const CODE = /^[A-Z2-9]{4}-[A-Z2-9]{4}$/;
 /** What Claude is told, without the link or the code. */
 const FOR_CLAUDE_SHOWN =
   "Tap In: the host's terminal now shows a link and a code for connecting this Claude Code to their Tap In account. You can't see them: never guess or write a link or code. Tell the host to open the link Tap In showed them and approve it, checking the page shows the same code; it works for 10 minutes.";
-const FOR_CLAUDE_COPIED = " The link is also in the host's clipboard, so they can paste it into their browser.";
-
-/**
- * The commands that put text on the clipboard, by platform, tried in order.
- * TAP_IN_CLIPBOARD (one command) replaces them, for tests.
- * @returns {string[][]}
- */
-function clipboardCommands(/** @type {string} */ platform = process.platform) {
-  if (process.env.TAP_IN_CLIPBOARD) return [[process.env.TAP_IN_CLIPBOARD]];
-  if (platform === "darwin") return [["pbcopy"]];
-  if (platform === "win32") return [["clip"]];
-  return [["wl-copy"], ["xclip", "-selection", "clipboard"], ["xsel", "--clipboard", "--input"]];
-}
-
-/**
- * Puts `text` on the host's clipboard (Ali, Dec 10: the link should be ready
- * to paste). Best effort: false if no command worked, and never throws.
- */
-export function copyToClipboard(/** @type {string} */ text) {
-  for (const [command, ...args] of clipboardCommands()) {
-    try {
-      const result = spawnSync(command, args, { input: text, timeout: 1000, stdio: ["pipe", "ignore", "ignore"] });
-      if (result.status === 0) return true;
-    } catch {
-      // Try the next one.
-    }
-  }
-  return false;
-}
 
 /** Blue: something for the host to do. Green: done. (#80: text.mjs's block and TONE.) */
 const TO_DO = TONE.todo;
@@ -127,7 +98,7 @@ export async function connectCommand(sessionId, event, words) {
   const message = block(TO_DO, "Tap In · Connect this Claude Code to your account", [
     [bold(url)],
     // #80: its own line, so the link keeps one of its own whatever the wrapping.
-    ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+    ...copiedLine(copied),
     ["Open it, check the page shows the code ", bold(code), ", then approve."],
     `It works for 10 minutes; don't share it. Until you approve, sessions you share aren't tied to your account.${
       replaced ? " This replaces this Claude Code's earlier link." : ""

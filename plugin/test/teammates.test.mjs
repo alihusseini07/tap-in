@@ -14,7 +14,7 @@
 import { after, afterEach, before, test } from "node:test";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -223,13 +223,13 @@ function event(name, extra = {}) {
 const prompt = (/** @type {string} */ text) => event("UserPromptSubmit", { prompt: text });
 
 /** @returns {Promise<{ status: number | null, stdout: string }>} */
-function runHook(/** @type {string} */ name, /** @type {string} */ input) {
+function runHook(/** @type {string} */ name, /** @type {string} */ input, /** @type {Record<string, string>} */ extraEnv = {}) {
   return new Promise((resolve) => {
     const tapInHome = home || freshHome();
     const child = spawn(process.execPath, [hookMjs, name], {
       // #80's blocks wrap at the terminal's width: wide, so a line stays whole here.
       // #107: TAP_IN_SEND_LOG, so the requests a hook leaves to its detached sender are in before the test looks.
-      env: { ...process.env, TAP_IN_HOME: tapInHome, TAP_IN_SEND_LOG: sendLog(tapInHome), NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484" },
+      env: { ...process.env, TAP_IN_HOME: tapInHome, TAP_IN_SEND_LOG: sendLog(tapInHome), NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: serverUrl, CLAUDE_PID: "8484", ...extraEnv },
     });
     let stdout = "";
     child.stdout.on("data", (c) => (stdout += c));
@@ -267,6 +267,21 @@ test("/tap-in:collaborate Noor Khan: looks up with the device key only, then sha
   assert.match(forClaude(r.stdout), /sent the link to the teammate the host named/);
   assert.match(forClaude(r.stdout), new RegExp(SHARE_URL.replace(/[/.]/g, "\\$&")));
   noNames(forClaude(r.stdout));
+});
+
+test("#127 /tap-in:collaborate <who>: copies the link only when it couldn't be sent to them", async () => {
+  for (const works of [true, false]) {
+    freshHome();
+    sendWorks = works;
+    const script = join(home, "clipboard.sh");
+    writeFileSync(script, `#!/bin/sh\ncat > "${join(home, "clipboard.txt")}"\n`);
+    chmodSync(script, 0o755);
+    const r = await runHook("UserPromptSubmit", prompt("/tap-in:collaborate Kai"), { TAP_IN_CLIPBOARD: script });
+    assert.equal(/Copied to your clipboard\./.test(out(r.stdout).systemMessage), !works, `sent: ${works}`);
+    assert.equal(existsSync(join(home, "clipboard.txt")), !works, `sent: ${works}`);
+    rmSync(home, { recursive: true, force: true });
+    home = "";
+  }
 });
 
 test("/tap-in:collaborate Zed: no one by that name; lists the teammates and doesn't start", async () => {

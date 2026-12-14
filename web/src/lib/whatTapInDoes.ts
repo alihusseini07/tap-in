@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 7
+export const TERMS_VERSION = 8
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -56,6 +56,11 @@ export const CHANGES: Record<number, string[]> = {
     'Your Settings page (it was your account page) has Claude Code settings: don’t send file contents, notes wait for your next prompt, ask before every brief, and commands that always ask you first. When a linked Claude Code starts sharing, Tap In’s server sends it these, and it keeps them with that share on your laptop. They can only make Tap In stricter than its own settings under `/plugin`, never looser.',
     'A new last section, “What Tap In doesn’t do”, answers the usual worries about privacy and safety.',
   ],
+  // #127: more links on the clipboard, and auto-update turned on for Tap In's own plugin source.
+  8: [
+    'Tap In now also puts `/tap-in:collaborate`’s link and a decision brief’s link on your clipboard, ready to pass on, as it already did for `/tap-in:connect`’s. Never in headless runs; turn it off with `copy_links`.',
+    'The first time Claude Code starts with this version, Tap In turns on auto-update for its own plugin source in Claude Code’s settings, once, unless you already chose, and says so. Turn it off in `/plugin` → Marketplaces → `tap-in`.',
+  ],
 }
 
 /** A line, or a line with its own list under it. */
@@ -75,7 +80,7 @@ export const SECTIONS: Section[] = [
   {
     id: 'always',
     title: 'Always, in every Claude Code session',
-    summary: 'A small local script runs on Claude Code’s events. Nothing leaves your laptop until you share.',
+    summary: 'A small local script runs on Claude Code’s events, and the plugin keeps itself up to date. Nothing leaves your laptop until you share.',
     items: [
       'Hooks: a small local Node script runs on Claude Code’s events: when a session starts or ends, each prompt you type, before and after each tool call, a tool call that fails, permission prompts, and when Claude finishes a turn.',
       'While you share, a hook can hand what it sends to a short-lived background copy of the same script, so Claude doesn’t wait for it: it sends only what the hook would have sent, then exits.',
@@ -102,7 +107,8 @@ export const SECTIONS: Section[] = [
           '`device.json`: the device key, once you connect an account.',
         ],
       },
-      '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
+      'The links you pass on go on your clipboard, ready to paste: `/tap-in:collaborate`’s session link, a decision brief’s link (not one Tap In sent to the teammate you named), and `/tap-in:connect`’s link. It uses `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has, never in headless runs (`-p`, the SDKs), and says so each time. `copy_links` set to `off` turns it off. It never reads your clipboard.',
+      'Updates: the first time you start Claude Code with it (not a `-p` run), Tap In turns on auto-update for its own plugin source (`autoUpdate` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code’s `settings.json`), once, only if you never set it, and tells you. Claude Code then fetches new versions itself. It changes no other setting, and never turns it back on once you turn it off.',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
         text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a teammate’s name or a team’s name (never a role):',
@@ -190,17 +196,17 @@ export const SECTIONS: Section[] = [
   {
     id: 'viewers-can',
     title: 'What someone with the link can do',
-    summary: 'Watch, send notes, and answer your permission prompts and Claude’s questions in your place.',
+    summary: 'Watch, send notes, and answer your permission prompts and Claude’s questions in your place. You can turn off notes and both kinds of answers on your Settings page.',
     important: true,
     items: [
-      'Watch every action live, and see who else is watching.',
-      'Send Claude notes, labelled as theirs. Claude asks you before following one that goes against your plan.',
-      'Ask Claude to run one of your project’s skills.',
-      'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win.',
-      'Answer Claude’s multiple-choice questions in your place (5 minutes).',
-      'Answer decision briefs.',
-      'On your Settings page (Live sessions) you can turn off answering permission prompts, answering Claude’s questions and sending notes (skill requests too), for every session you share from a linked Claude Code; the server then refuses them. You, signed in, can always do all of it.',
-      'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`. While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
+      'Everything below is on until you turn it off on your Settings page (Live sessions), for every session you share from a linked Claude Code. The server then refuses it, except from you, signed in.',
+      'Watch every action live, and see who else is watching. Always, while they have a working link.',
+      'Send Claude notes, labelled as theirs. Claude asks you before following one that goes against your plan. You can turn this off on your Settings page.',
+      'Ask Claude to run one of your project’s skills. Turning off notes on your Settings page turns this off too.',
+      'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win. You can turn this off on your Settings page.',
+      'Answer Claude’s multiple-choice questions in your place (5 minutes). You can turn this off on your Settings page.',
+      'Answer decision briefs. Always: a brief is a question you asked them.',
+      'Wake Claude when it’s idle, with a note or an answer. This is on by default; turn it off with `wake_on_notes`, or on your Settings page (“Notes wait for my next prompt”). While a session is shared and idle, a background listener checks for notes for up to 55 minutes.',
     ],
   },
   {
@@ -208,7 +214,7 @@ export const SECTIONS: Section[] = [
     title: 'When sharing stops',
     summary: 'When you stop it, quit, or after an hour with no activity. What was sent is deleted 7\u00a0days later; the text of files as soon as it stops.',
     items: [
-      'You run `/tap-in:stop-sharing`, quit, `/clear` or `/resume`; or 60 minutes pass with no activity from your Claude Code.',
+      'You run `/tap-in:stop-sharing`, quit (`/exit`, Ctrl+C or closing the terminal), `/clear` or `/resume`; or 60 minutes pass with no activity from your Claude Code.',
       'Every link stops working at once. If Tap In’s server can’t be reached just then, the links stay open until the stop goes through (run `/tap-in:stop-sharing` again, or it’s retried when Claude Code next starts) or the hour runs out.',
       'What was sent is kept on Tap In’s server (Supabase, in Canada) until 7\u00a0days after sharing stops, then deleted. Once sharing stops, nobody can open it through a link. Sharing the same session again within those 7\u00a0days keeps it, and the 7\u00a0days start again when sharing next stops.',
       'The text of the files Claude changed is deleted from the server when sharing stops; the line counts stay.',
@@ -240,7 +246,8 @@ export const SECTIONS: Section[] = [
     title: 'Your controls',
     summary: 'Settings, stopping, and removing it.',
     items: [
-      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
+      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes), `copy_links` (`off` puts no links on your clipboard) and `server_url`.',
+      'Updates: auto-update for Tap In’s plugin source is in `/plugin` → Marketplaces → `tap-in`. To update by hand: `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Or, with a linked Claude Code, on your Settings page: no file contents, notes that wait for your next prompt, being asked before every brief, Tap In’s hard-to-undo list and more commands. These apply from the next time you start sharing, and only ever make Tap In stricter than `/plugin`; `server_url` stays in Claude Code.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your Settings page.',
@@ -257,7 +264,7 @@ export const SECTIONS: Section[] = [
     summary: 'Nothing is sent before you share, your secrets aren’t sent, what’s sent isn’t kept for long, and nobody else runs things on your laptop.',
     items: [
       'Nothing is sent before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
-      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
+      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen or other apps, and it never reads your clipboard (it only puts the links you pass on there). The one Claude Code setting it changes is auto-update for its own plugin source, once, if you never set it.',
       'Your project isn’t sent wholesale. Your transcript, Claude’s text between actions and files Claude only reads stay on your laptop, apart from up to 5 files a brief says it affects (see “Never sent”).',
       {
         text: 'Your secrets aren’t sent or kept.',
@@ -315,7 +322,7 @@ export const PINNED = {
     PermissionRequest: 'permission prompts',
     Stop: 'when Claude finishes a turn',
   },
-  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
+  settings: ['copy_links', 'gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
   tools: ['ask_teammate', 'set_ask_prompt', 'set_context', 'share_with'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [

@@ -32,6 +32,10 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **The UserPromptSubmit hook does the work.** It sees the host's `/tap-in:collaborate` or `/tap-in:stop-sharing` prompt before the skill runs. The skill only has Claude repeat the hook's result (#4, Stage 1).
     - **Sharing on is a local file per session:** `~/.claude/tap-in/sharing/<session_id>.json` (`TAP_IN_HOME` overrides it in tests). Without it, a hook makes no network call, except for the host's own `/tap-in:connect` (#59).
     - **While sharing,** every host prompt shows a short line, "● Tap In sharing · stop with /tap-in:stop-sharing", or a note or answer block instead, which already names Tap In (#80). Only `/tap-in:collaborate` shows the link, and run again while sharing, it shows it again.
+    - **The links a host passes on go on their clipboard (#127, `clipboard.mjs`):** `/tap-in:collaborate`'s `/s/` link (each time it shows it), a brief's `/d/` link at its PostToolUse, and `/tap-in:connect`'s (#59). The block says "Copied to your clipboard.".
+      - Not when the send reached the teammate the host named (#84): it's on their pages. With several briefs in a turn, the last one's stays (Ali, Dec 13).
+      - Never headless (`CLAUDE_CODE_ENTRYPOINT=sdk-*`), never with `copy_links` set to `off` (`userConfig`; the Settings page is #128), and never under `node --test` without `TAP_IN_CLIPBOARD`.
+      - Viewers gain nothing from it (a `pbpaste` asked for in a note): Claude's reply already carries the `/d/` link, and the `/s/` link opens only for those who may already watch (#71).
     - **A session stops sharing when it ends (#43):** the host quits (`/exit`, Ctrl+C, closing the terminal, a signal, the end of a `-p` run), clears it (`/clear`), or switches away with `/resume`. All of these fire SessionEnd with the ending conversation's id.
       - SessionEnd hooks share a 1.5 s budget a plugin can't raise, and Claude Code kills the hook's children if it's still running then. So the hook marks the share stop-pending and starts a fully detached `hook.mjs --finish-stop`, which stops every stop-pending share, then exits at once. It passes no session id on the command line, where `ps` would show it to other users.
       - The next launch (SessionStart `startup` or `resume`) retries stops left pending.
@@ -88,6 +92,9 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - **A linked host's Settings page can tighten them (#117, Ali, Dec 13):** no file contents, notes that wait, a prompt before every brief, Tap In's list kept on, more commands that ask. See "Claude Code settings from the Settings page" under Key behaviours.
     - **Stop sharing before switching servers.** A share file doesn't record its server. So a stop left pending is retried, at the next launch, against whichever server that launch uses. The wrong server replies too, so the share file is dropped and the right one never hears the stop. Its links then stay open until the 60-minute idle end (#43). Only the session id goes to the wrong server.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
+    - **An update is a new `version` (#127, Stage 1):** with `version` set, only raising it is an update; with none, every commit to the repo would be, `web/`-only ones too. So every PR that changes `plugin/` raises `plugin.json`'s `version`, and CI's `plugin-validate` checks it (`scripts/check-plugin-version.mjs`).
+    - **Auto-update is on by Tap In's own doing (#127, Ali, Dec 13, as Usage Pilot does):** at SessionStart `startup`, an installed copy (its scripts under `<config>/plugins/cache/tap-in/`) sets `autoUpdate: true` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code's `settings.json` (`auto-update.mjs`).
+      - Once, only when it was never set, and it tells the host; never in a headless run, where nobody would see that. Local only; a host's own on or off stays.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
   - **Hosted project** (#32): `tap-in`, ref `felvhjsudefownltvgub`, Canada (Central), free plan. Its function is `https://felvhjsudefownltvgub.supabase.co/functions/v1/hook`. Development and CI use the local stack. Deploying: "Deploying" below.
   - Only the Edge Function writes, with the secret key. The plugin never holds a Supabase key.
@@ -405,6 +412,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - `.gitattributes` — `docs/status.md merge=union` (#115), so two branches' new status lines are both kept. Never `CLAUDE.md`: there, union would keep both versions of an edited line.
 - `plugin/` — the Claude Code plugin hosts install. Plain JavaScript, no npm dependencies and no build step: installed plugins run as cloned. Hosts need Node 20+.
   - `.claude-plugin/plugin.json` — manifest: `userConfig` (`server_url`, defaulting to the hosted function since #32; `gated_commands`; `wake_on_notes`, #78; `share_files`, #100) and `network.hosts`.
+    - #127: `version`, raised with every change to `plugin/`; and `copy_links` in `userConfig`.
   - `hooks/hooks.json` — the eight hooks, each running `scripts/hook.sh <Event>`.
     - PermissionRequest's `timeout` is 360 s, for its 3-minute wait for a permission prompt (#16) and 5-minute wait for Claude's question (#17).
     - SessionEnd has no `timeout`: a plugin's can't raise its 1.5 s budget.
@@ -417,7 +425,9 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - #71: `SHARE_TOOL`; `startShare`'s `open` and `limitedTo` (`audienceFrom`, `audienceLine`); the session's switches (`switchesFrom`, `viewersCan`).
     - #117: the Settings page's Claude Code settings: `accountSettingsFrom` (`start`'s `settings`, kept as the share's `account`), `accountOf`, the stricter-wins rules (`filesOn`, `wakesOn`, `askPromptFor`) behind `shareFiles`, `wakeOnNotes` and `askPrompt` (each given the session), and `accountLine`.
   - `scripts/account.mjs` — `/tap-in:connect` (#59): from the terminal (`link_start`) or with a code from the web (`link_claim`); the link, code and email go to the host's line only. The device key file itself is in `share.mjs` (`readDeviceKey`, `newDeviceKey`, `saveDeviceKey`).
+  - `scripts/clipboard.mjs` — the host's clipboard (#127, moved from `account.mjs`): `copyToClipboard` (best effort; never headless, with `copy_links=off`, or under `node --test` without `TAP_IN_CLIPBOARD`) and `FOR_CLAUDE_COPIED`. Used by `account.mjs` and `hook.mjs`.
   - `scripts/session-end.mjs` — how a share stops (#4, #43): `stopShare` (local first, then the server), the detached `hook.mjs --finish-stop` that finishes pending stops, `sessionEnd`, and the one-time notices for the host. Imported by `hook.mjs`.
+  - `scripts/auto-update.mjs` — `turnOnAutoUpdate` (#127): SessionStart's once-only `autoUpdate: true` for the `tap-in` marketplace in Claude Code's `settings.json`, and `AUTO_UPDATE_LINE`, the host's line. Imported by `hook.mjs`.
   - `scripts/steps.mjs` — `stepFor`: what each event sends while shared (#5, #6), and `textCleaner`, the same redaction for `ask_teammate`'s brief (#8); also the text helpers `str`, `cut` and `cutBlock`. Imported by `hook.mjs`, `mcp.mjs` and `answers.mjs`.
   - `.mcp.json` and `scripts/mcp.mjs` — the MCP server (#8): `ask_teammate`, `set_ask_prompt`, `set_context` (#100) and `share_with` (#71), hand-written JSON-RPC over stdio with no SDK. It's an entry script, like `hook.mjs`.
   - `scripts/brief.mjs` — the tools' schemas, `prepareAsk`, which checks and redacts a brief, and `prepareHostNote` for the host's note (#11): pure functions, used by `mcp.mjs` (and `HOST_NOTE_MAX` by `hook.mjs`) and tested directly (#8), as `steps.mjs` is for `hook.mjs`.
@@ -435,6 +445,8 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `styled` (terminal colour; `NO_COLOR` leaves it out);
     - `block`, `TONE`, `bold` and `dim` (#80: the host's coloured blocks, wrapped with the bar on every line);
     - `splitWhy` (#105: a Bash description's "Why:", for `gate.mjs` and `steps.mjs`).
+    - `headless` (#127, from `listen.mjs`: a `-p` or SDK run, for `listen.mjs` and `clipboard.mjs`).
+    - `copiedLine` (#127: the "Copied to your clipboard." line under a copied link, for `account.mjs`, `share.mjs` and `hook.mjs`).
     - `steps.mjs` and `answers.mjs` re-export what they used to define.
   - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names and teams, on the laptop; never roles, #71), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`.
     - #71: `shareWithRecipient`, `share_with`'s match (anyone, one teammate or team by full name, or why not).
@@ -445,6 +457,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `skills/connect/` — `/tap-in:connect` (#59): only repeats the hook's result, never the link or code.
   - `skills/ask-teammate/` — `/ask-teammate` (#11): has Claude write the brief and call `ask_teammate`; `$ARGUMENTS` steers it and becomes the host's note.
   - `test/` — `node --test` tests. They pass their own `CLAUDE_PLUGIN_OPTION_SERVER_URL` (a fake local server), so they never reach the hosted project. `TAP_IN_COLUMNS` fixes the terminal width the host's blocks wrap to (#80). `TAP_IN_SEND_LOG` (#107) notes each detached sender started and done, so `test/senders.mjs` lets a test wait for the requests a hook left to it.
+    - #127: `TAP_IN_CLIPBOARD` is a fake clipboard; without it, nothing is copied under `node --test`. `auto-update.test.mjs` uses a temp `CLAUDE_CONFIG_DIR`, and the hook only touches settings from an installed copy, so no test reaches the real `~/.claude`.
 - `supabase/` — Supabase CLI project.
   - `config.toml` — local stack settings. Anonymous sign-ins are on (#3). #59: `site_url` is the dev server, 100 emails an hour, and the sign-in template; read the emails at Mailpit (`supabase status`). Never `supabase config push` it to the hosted project: its `site_url` and rate limits are the local stack's (#32). The hosted project's settings are made in the dashboard (see "Deploying").
   - `templates/invite.html` — the team invite email (#84), sent by the `invite` function to an address with no account. The hosted project's "Invite user" template is set to it by hand (see "Deploying").
@@ -646,6 +659,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - `scripts/bench/` — benchmarks of what Tap In adds to a session (#107), not shipped: `hooks.mjs` times each hook as Claude Code runs it (fake server, local stack or hosted), `session.mjs` runs a fixed task in a fake project (`fixture/`) with and without the plugin and reports time, model requests and tokens.
   - See its README; results go to `results/` (gitignored).
   - Hosted runs are the host's own, outside Claude Code: the guard blocks them here.
+- `scripts/check-plugin-version.mjs` — fails when `plugin/` changed but `plugin.json`'s `version` isn't higher than the base ref's (#127; default `origin/main`; merge `main` in first). Its tests: `scripts/check-plugin-version.test.mjs`. CI's `plugin-validate` runs both on PRs.
 - Root `package.json` — npm workspaces (`plugin`, `web`) and the commands below. One `.env` at the root (copy `.env.example`); Vite reads it. An optional `.env.hosted` (gitignored, like every `.env.*`) points the local web app at the hosted project with `--mode hosted` (#32).
 
 ## Commands
@@ -752,6 +766,7 @@ Every deploy happens on merge to `main`:
 - **`plugin-validate`:** `npm ci`, then `npm run validate:plugin` (no login needed). Runs for `plugin/`, `.claude-plugin/`, `package.json`, `package-lock.json`.
   - `--strict` matters: without it, a misspelled hook event or type passes, and that hook then never runs.
   - The Claude Code CLI is a root devDependency pinned to an exact version, so `npm run validate:plugin` uses the same `claude` locally and in CI, whatever version you have installed globally.
+  - #127, PRs only: `node --test scripts/check-plugin-version.test.mjs`, then `scripts/check-plugin-version.mjs` against the fetched base branch, so a change to `plugin/` must raise `version`. It also runs for `scripts/check-plugin-version*`.
 - **`secret-scan`:** gitleaks over the PR's (or push's) new commits, with the default rules and no allowlist. See Rules for fake keys in tests.
   - It skips merge commits, so a key added only while resolving a conflict isn't scanned. The full-history command below catches it.
   - GitHub's push protection let an all-`x` fake key through (#31), so don't count on it for keys like that.

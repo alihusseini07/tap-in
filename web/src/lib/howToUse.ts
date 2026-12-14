@@ -43,7 +43,19 @@ export const SECTIONS: Section[] = [
         title: 'Install the plugin',
         does: 'Adds Tap In to Claude Code. Nothing is shared until you choose to share a session.',
         copy: ['claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in'],
-        notes: ['Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.'],
+        notes: [
+          'Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.',
+          'Tap In turns on auto-update for itself the first time it runs, so you get its fixes without reinstalling.',
+        ],
+      },
+      {
+        title: 'Keep it up to date',
+        does: 'Tap In turns on auto-update for its plugin source the first time Claude Code starts with it, unless you already chose. Claude Code then fetches new versions a few minutes into a session, says “Plugin updated”, and loads them the next time it starts (or after `/reload-plugins`). To update by hand right now:',
+        copy: ['claude plugin marketplace update tap-in && claude plugin update tap-in@tap-in'],
+        notes: [
+          'Start a new Claude Code session afterwards. A copy older than version 0.2.0 needs this once, to get the version that turns auto-update on.',
+          'To turn auto-update off: `/plugin` → Marketplaces → `tap-in`. Tap In never turns it back on.',
+        ],
       },
       {
         usage: '/tap-in:connect [<code>]',
@@ -68,7 +80,7 @@ export const SECTIONS: Section[] = [
       {
         usage: '/tap-in:collaborate [<who>]',
         title: 'Start sharing',
-        does: 'Shares this session and prints its link. Anyone with the link sees what Claude does as it does it, and can send Claude a note, answer its questions and approve or deny what it asks you, unless you’ve turned those off in your settings. Run it again while sharing to see the link again.',
+        does: 'Shares this session and prints its link. Anyone with the link sees what Claude does as it does it, and can send Claude a note, answer its questions and approve or deny what it asks you, unless you’ve turned those off in your settings. Run it again while sharing to see the link again. The link goes on your clipboard too, ready to paste.',
         fields: [
           {
             name: '<who>',
@@ -107,7 +119,7 @@ export const SECTIONS: Section[] = [
     entries: [
       {
         title: 'Let Claude ask',
-        does: 'Claude writes a decision brief with its `ask_teammate` tool when a choice is someone else’s: the question, the options with their trade-offs, its recommendation, why that person, and what it affects. You get the brief’s link to pass on. Ask for it in your own words, too.',
+        does: 'Claude writes a decision brief with its `ask_teammate` tool when a choice is someone else’s: the question, the options with their trade-offs, its recommendation, why that person, and what it affects. You get the brief’s link to pass on, on your clipboard too. Ask for it in your own words, too.',
         examples: ['Ask the designer whether sign-up should be one page or a wizard.'],
         notes: [
           'The first brief in a session that isn’t shared yet starts sharing it, so Claude Code asks you first.',
@@ -127,6 +139,7 @@ export const SECTIONS: Section[] = [
         ],
         copy: ['/tap-in:ask-teammate'],
         examples: ['/tap-in:ask-teammate Noor mobile drop-off was bad last time', '/tap-in:ask-teammate Design one page or a wizard?'],
+        notes: ['The brief’s link goes on your clipboard, unless Tap In sent it to the teammate or team you named.'],
       },
     ],
   },
@@ -208,6 +221,11 @@ export const SECTIONS: Section[] = [
         title: 'Share file changes: `share_files`',
         does: 'On by default: viewers can open the files Claude changes. `off` sends only line counts.',
         notes: ['On your Settings page: “Don’t send file contents”.'],
+      },
+      {
+        title: 'Copy links to your clipboard: `copy_links`',
+        does: 'On by default: `/tap-in:collaborate`’s link, a brief’s link and `/tap-in:connect`’s link go on your clipboard, ready to paste, and the terminal says so. Never in headless runs. `off` turns it off.',
+        notes: ['Not on your Settings page yet: only under `/plugin`.'],
       },
       {
         title: 'Server: `server_url`',
