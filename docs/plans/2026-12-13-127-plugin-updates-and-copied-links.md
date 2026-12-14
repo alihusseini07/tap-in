@@ -136,6 +136,15 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **The answers go in `docs/claude-code-integration.md`,** under "Distributing the plugin", with the CLI version (2.1.341 today).
 - **Verify:** each check's before and after (`installed_plugins.json`'s `version` and `gitCommitSha`, the cache folder, the hook's printed version) in the stage report.
 - **Then you pick (a) or (b).**
+- **Done (Dec 13).** Answers in `docs/claude-code-integration.md` ("Updates: what counts as one"). Ali's own install was unchanged (`0.1.0`, same `lastUpdated`).
+  - **Deviation:** `claude plugin marketplace add` refuses `file://` URLs. So the scratch marketplace was added as a GitHub source (`spikeowner/spk`), with git's `url.insteadOf` (a scratch `GIT_CONFIG_GLOBAL`) pointing it at a local bare repo. That's the same source type as `alihusseini07/tap-in`, with no push.
+  - **Checks 1–2:** the same version is not an update ("already at the latest version"); a raised one is.
+  - **Checks 3–4:** with no version, every commit is an update, a `web/`-only one too (the repo's commit id). That settles it for **(a)**, the default Ali chose.
+  - **Checks 5–7:**
+    - `marketplace add` writes the `extraKnownMarketplaces` entry, with no `autoUpdate`.
+    - `autoUpdate: true` written there by hand is copied into `known_marketplaces.json` at the next launch, `-p` included.
+    - The CLI's own strings say the settings entry is what counts, and the toggle refuses when "set by another tier", so the toggle writes to settings. The hook still checks both files, as planned.
+  - **Not tested:** the interactive auto-update pass (the scratch config isn't logged in, and there's no `tmux` here). A `-p` launch doesn't run it. Ali's post-merge check covers it.
 
 ### Stage 2: updates (the option you picked)
 

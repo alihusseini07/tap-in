@@ -423,6 +423,26 @@ Tested on the pinned 2.1.337 (Dec 9), with a copy of the plugin, a stub server a
   - Keep the hook script to one file with no npm dependencies, so there's no install step.
   - Note: the MCP server also needs Node.
 - **Company-managed machines:** when a plugin is enabled, its hooks merge with the user's and the project's. But an admin can set `allowManagedHooksOnly` (hooks) so that only hooks the admin approves can run. If any AXL laptops are managed that way, Tap In's hooks would need adding to the approved set.
+
+### Updates: what counts as one (#127, tested on CLI 2.1.341)
+
+Ali found on Dec 13 that his installed copy predated #100: hosts kept the version they installed. Tested with a scratch marketplace shaped like this repo, installed as a GitHub source (`owner/repo`) in a scratch `CLAUDE_CONFIG_DIR`, with git's `url.<base>.insteadOf` pointing that GitHub URL at a local bare repo, so nothing was pushed and Ali's own install wasn't touched:
+
+- **An update is a new version, nothing else.** The installed copy goes to `plugins/cache/<marketplace>/<plugin>/<version>/`, and `plugins/installed_plugins.json` records its `version` and `gitCommitSha`.
+- **With `version` set, only raising it is an update.**
+  - A commit to `plugin/` with the same version: `claude plugin update` says "already at the latest version (1.0.0)", even after `claude plugin marketplace update` fetched the commit.
+  - Raised to `1.1.0`: "updated from 1.0.0 to 1.1.0 … Restart to apply changes", in a new `1.1.0/` folder with the new hooks.
+- **With no `version`, every commit to the repo is an update, even one outside `plugin/`.** The version is the repo's latest commit, cut to 12 characters (`1e240e2d16b2`). A commit that changed only `web/` updated it too, to that commit's id. So without a version, every merge to `main` would tell hosts "Plugin updated".
+  - So Tap In raises `version` with every change to `plugin/`, and CI checks it (#127).
+- **Auto-update is the marketplace's `autoUpdate` in the user's settings.**
+  - **Where it lives:** `claude plugin marketplace add` writes the marketplace's `extraKnownMarketplaces` entry in the user's `settings.json`, with no `autoUpdate`.
+  - **Copied at launch:** setting `"autoUpdate": true` on that entry by hand is copied into `plugins/known_marketplaces.json` at the next launch, even a `-p` run that isn't logged in. `claude plugin marketplace list` and `update` don't copy it.
+  - **The CLI's own text** says the settings entry is what counts ("in extraKnownMarketplaces, the entry … sets autoUpdate to false", and a `syncDeclaredAutoUpdateToJson` step), so `known_marketplaces.json` is a copy.
+  - **Usage Pilot turns it on this way** for itself, only when it isn't set (`_turn_on_auto_update` in its `usage/pilot.py`). Tap In does the same at SessionStart (#127).
+- **A `-p` run doesn't auto-update.** With `autoUpdate` on and a raised version pushed, a `-p` launch left the old copy.
+  - The docs say the pass runs in an interactive session, after the first message and a random wait of up to 10 minutes. It shows "Plugin updated: <name> · Run /reload-plugins to apply", and the new copy loads at `/reload-plugins` or the next launch.
+  - Not tested here: the scratch config wasn't logged in. Ali checks it after #127's merge, with the next plugin change.
+- **By hand:** `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`, then restart.
 - **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. #32 added the hosted project's host (`felvhjsudefownltvgub.supabase.co`), and `validate` now lists it as declared. The CLI's own description: "Shown only: it is not checked, allows no host and limits nothing". So it doesn't block the local stack.
 
 ## Sending text back to Claude: `additionalContext`
