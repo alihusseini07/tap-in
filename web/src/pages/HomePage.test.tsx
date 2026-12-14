@@ -100,7 +100,7 @@ test('signed in, / is the dashboard: teams, settings, what needs you and live se
   ])
 })
 
-test('signed in, the top bar has Dashboard, Teams and Account, with How to use Tap In under More', async () => {
+test('signed in, the top bar has Dashboard, Teams and Settings, with How to use Tap In under More', async () => {
   fake.user = ACCOUNT
   show()
   await screen.findByRole('heading', { level: 2, name: 'Needs you' })

@@ -244,7 +244,7 @@ Empty fields are left out.
 | `skill` | #78. A project skill the viewer asked Claude to run, or null for a plain note. `send_steer` takes only one in the session's `skills`. |
 | `author_name`, `author_user` | display name, browser user id |
 | `created_at` | |
-| `delivered_at` | when the hook acknowledged returning the steer to Claude (#14); null means not yet. The page's bubble reads "Sent to Claude" once it's set. |
+| `delivered_at` | when the hook acknowledged returning the steer to Claude (#14); null means not yet. While it's null, the page shows a clock and "waiting" beside the viewer's name (#87; it said "Sent to Claude" once set until then). |
 | `claim_id`, `claimed_at` | #14. The claim that holds the steer for delivery, and when it was made; the lease runs 60 s. Shares its id with the answers claimed by the same event. |
 
 ### `profiles` and `account_moves`: accounts (#59)
