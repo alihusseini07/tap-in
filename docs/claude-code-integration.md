@@ -103,7 +103,7 @@ Extra fields we saw per event (tested):
 
 | Hook | What Tap In does with it |
 | --- | --- |
-| SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. |
+| SessionStart | Nothing, unless a shared session was resumed: then stop its share (#4), in case Claude Code crashed while sharing. On a new launch (`startup`, `resume`), retry stops left pending in the background (#43). On `clear`, show the note SessionEnd left (#43); after an interactive `/resume`, the next prompt shows it. On `startup`, from an installed copy, turn on auto-update for the `tap-in` marketplace once, if the host never set it, and say so (#127). |
 | UserPromptSubmit | Log the host's prompts, redacted (#6); Claude Code's `<task-notification>` prompts as a notice, without their text. Close stuck steps from earlier prompts. Return teammates' pending answers and viewers' steers as `additionalContext` (#10, #14). For `/tap-in:ask-teammate` (#11): keep the turn and the host's words locally. Timeout is lowered to 30 s here. |
 | PreToolUse | First, on every call, shared or not: deny a call that names Tap In's local folder or its server (#14, the guard; see "Approvals" below). Post "started: <action>" so viewers see each action **while it happens** (since #107 from the detached sender, so Claude doesn't wait for it). While shared, note each call for its prompt (PermissionRequest has no `tool_use_id`) and force a prompt (`ask`) for a Bash command on Tap In's hard-to-undo list, even in auto mode (#16). For `ask_teammate` (#8): record the call's session for the MCP server, and force the host's prompt (`ask`) when the call would start sharing, or for every brief if the host chose that. In the host's `/tap-in:ask-teammate` turn (#11), mark the call `source: "host"` with the host's note. |
 | PermissionRequest (#16, #17) | While shared: put the host's permission prompt on the live page as an approval, and wait up to 3 minutes (timeout 360 s) for a viewer's Approve (`allow`) or Deny (`deny`, naming the viewer). The host can answer in the terminal meanwhile. Nothing: the prompt stays with the host. Tap In's own tools and ExitPlanMode stay terminal-only. For `AskUserQuestion` (#17): put Claude's questions on the page, a card each, and wait up to 5 minutes for viewers to answer all of them (`allow` with `updatedInput.answers`). See "Synced permission prompts" and "Answering Claude's questions" below. |
@@ -443,6 +443,11 @@ Ali found on Dec 13 that his installed copy predated #100: hosts kept the versio
   - The docs say the pass runs in an interactive session, after the first message and a random wait of up to 10 minutes. It shows "Plugin updated: <name> · Run /reload-plugins to apply", and the new copy loads at `/reload-plugins` or the next launch.
   - Not tested here: the scratch config wasn't logged in. Ali checks it after #127's merge, with the next plugin change.
 - **By hand:** `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`, then restart.
+
+### The host's clipboard (#59, #127)
+
+- `/tap-in:connect`'s link (#59), `/tap-in:collaborate`'s `/s/` link and a brief's `/d/` link (#127) go on the clipboard with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, from the hook, best effort (`clipboard.mjs`).
+- Never in a headless run: `-p` and the SDKs set `CLAUDE_CODE_ENTRYPOINT=sdk-*` (as for #78's listener). So a `-p` test run can't show a copy; the hook tests use `TAP_IN_CLIPBOARD`.
 - **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. #32 added the hosted project's host (`felvhjsudefownltvgub.supabase.co`), and `validate` now lists it as declared. The CLI's own description: "Shown only: it is not checked, allows no host and limits nothing". So it doesn't block the local stack.
 
 ## Sending text back to Claude: `additionalContext`

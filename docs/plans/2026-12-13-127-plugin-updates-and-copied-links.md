@@ -233,6 +233,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - `whatTapInDoes.test.ts` and `howToUse.test.ts` pass;
   - the Agree page rendered once with the new version's "What changed".
 - **Then** I suggest you run `/pre-pr-audit` and `/pr-architecture-review`.
+- **Done (Dec 13).**
+  - **`CLAUDE.md`:** bullets for the copies (under `/collaborate`), the update rule and auto-update (under "Distributed"), `plugin.json`'s `version` and `copy_links`, `clipboard.mjs` and `auto-update.mjs` (Repo layout), `headless` (under `text.mjs`), the tests' clipboard and config guards, `scripts/check-plugin-version.mjs`, and the CI step.
+  - **`docs/claude-code-integration.md`:** SessionStart's row, and "The host's clipboard".
+  - **`docs/status.md`:** its line.
+  - **Ali, Dec 13 (mid-run):** "What Tap In does" says at the top that the plugin keeps itself up to date. It's in the first section's summary ("…, and the plugin keeps itself up to date."), which shows on the public page and the Agree step before the section opens.
+  - **Checks:** `npm test` (plugin 497, web 560), typecheck, lint, build, `validate:plugin`, and the version check (0.1.0 → 0.2.0) all pass. The Agree page was checked rendered (dark, desktop), with every new line shown.
 
 ## Tests first
 
