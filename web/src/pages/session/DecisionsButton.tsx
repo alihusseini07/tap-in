@@ -1,3 +1,5 @@
+import { barItem } from '../ui/styles.ts'
+
 /**
  * "Decisions" with a count of the open ones, the count in Pool (#89; it was
  * quiet with no colour, Ali, Dec 9).
@@ -13,9 +15,8 @@ export default function DecisionsButton({ active, open, onOpen }: { active: bool
       onClick={onOpen}
       aria-pressed={active}
       aria-label={open ? `Decisions, ${open} need${open === 1 ? 's' : ''} you` : 'Decisions'}
-      className={`relative inline-flex h-8 shrink-0 items-center gap-2 rounded-control border px-1.5 max-sm:after:absolute max-sm:after:-inset-1.5 text-sm font-medium text-foreground transition-colors duration-150 hover:bg-fill sm:px-2.5 ${
-        active ? 'border-foreground' : 'border-border'
-      }`}
+      // The top bar's button style, as on the other pages (#87, Ali, Dec 13); open, it's the "current" one.
+      className={`relative shrink-0 gap-2 max-sm:px-2 max-sm:after:absolute max-sm:after:-inset-0.5 ${barItem(active)}`}
     >
       <span className="max-sm:hidden">Decisions</span>
       {open > 0 ? (

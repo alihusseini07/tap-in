@@ -72,6 +72,16 @@ export default function NoteBar({
   const length = note.trim().length
   const ready =
     !stopped && !sending && !hostOnly && note.trim() !== '/' && (length > 0 || skill !== null) && length <= STEER_MAX && (!needsName || name.trim() !== '')
+  // Why Send is off once something is written (#87, from #14's review): it used to just go grey.
+  const started = length > 0 || skill !== null
+  const blocked =
+    stopped || sending || hostOnly || !started
+      ? null
+      : length > STEER_MAX
+        ? `Shorten it to ${STEER_MAX.toLocaleString('en-US')} characters to send it.`
+        : needsName && name.trim() === ''
+          ? 'Add your name above to send it.'
+          : null
 
   async function submit(event?: FormEvent) {
     event?.preventDefault()
@@ -224,12 +234,20 @@ export default function NoteBar({
             <button
               type="submit"
               disabled={!ready}
-              aria-label={skill ? `Ask Claude to run ${skill}` : 'Send note'}
-              className={`flex size-11 shrink-0 items-center justify-center rounded-control ${accentFill} disabled:cursor-not-allowed disabled:bg-fill-strong disabled:text-subtle`}
+              aria-busy={sending || undefined}
+              aria-label={sending ? 'Sending' : skill ? `Ask Claude to run ${skill}` : 'Send note'}
+              className={`flex size-11 shrink-0 items-center justify-center rounded-control ${accentFill} disabled:bg-fill-strong disabled:text-subtle ${sending ? 'disabled:cursor-progress' : 'disabled:cursor-not-allowed'}`}
             >
-              <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M12 19V5M6 11l6-6 6 6" />
-              </svg>
+              {sending ? (
+                // While it sends (#87): a turning arc, still under reduced motion.
+                <svg aria-hidden viewBox="0 0 24 24" className="size-4 animate-spin" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <path d="M12 3a9 9 0 1 0 9 9" />
+                </svg>
+              ) : (
+                <svg aria-hidden viewBox="0 0 24 24" className="size-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                  <path d="M12 19V5M6 11l6-6 6 6" />
+                </svg>
+              )}
             </button>
           </div>
         </div>
@@ -239,7 +257,11 @@ export default function NoteBar({
             <p id={hintId} role="alert" className="font-medium text-danger-text">
               {FAILURES[failure]}
             </p>
-          ) : hostOnly ? null : (
+          ) : hostOnly ? null : blocked ? (
+            <p id={hintId} className="font-medium text-attention-text">
+              {blocked}
+            </p>
+          ) : (
             <p id={hintId} className="text-subtle">
               {stopped
                 ? "You can't send notes once the host stops sharing."

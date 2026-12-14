@@ -21,6 +21,7 @@ import { Icon } from './icons.tsx'
 import { LineCounts } from './parts.tsx'
 import { useFileTexts, type TextState } from './useFileTexts.ts'
 import { useNow } from './useNow.ts'
+import { barTint } from '../ui/styles.ts'
 
 /**
  * The file panel (#100, Ali, Dec 11): on the left of the chat on desktop,
@@ -79,11 +80,11 @@ export default function FilePanel({
     chosen?.path === path ? chosen.view : entries.length > 0 && entries.every((e) => e.kind === 'attached') ? 'file' : 'changes'
   return (
     <section ref={root} aria-label="Files" data-file-panel className="flex h-full flex-col bg-surface">
-      {/* Tinted like the decision panel's header (#89). */}
-      <div className="flex h-14 shrink-0 items-center gap-2 border-b border-border bg-brand-wash-bar px-3">
+      {/* Tinted and rounded like the top bar, its title set like the bar's (#87, Ali, Dec 13). */}
+      <div className={`flex h-14 shrink-0 items-center gap-2 rounded-b-control border-b border-border ${barTint} px-3`}>
         {path && files.length > 1 && <IconButton label="All files" onClick={() => onOpen('')} path="M15 6l-6 6 6 6" />}
         <div className={`min-w-0 flex-1 ${path && files.length > 1 ? '' : 'pl-2'}`}>
-          <h2 ref={heading} tabIndex={-1} className="truncate text-sm font-medium text-brand-text outline-none">
+          <h2 ref={heading} tabIndex={-1} className="truncate text-sm font-semibold text-foreground outline-none">
             {path ? (
               <span translate="no" className="font-mono">
                 {path.slice(slash + 1)}

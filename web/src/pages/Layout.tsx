@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import { Wordmark } from './Logo.tsx'
 import SignedInNav from './SignedInNav.tsx'
 import ThemeToggle from './ThemeToggle.tsx'
+import { barTint } from './ui/styles.ts'
 
 /**
  * The full-width bar at the top of every page (#50): the wordmark (#89), then
@@ -19,7 +20,7 @@ export function TopBar({ children, end, compact = false }: { children?: ReactNod
     // is page-coloured, so what scrolls under the bar doesn't show through
     // its rounded corners (#87 review).
     <header className="sticky top-0 z-10 bg-background">
-      <div className="flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-b-control border-b border-border bg-brand-wash-bar bg-linear-[160deg] from-brand-wash-strong from-15% to-brand-wash-bar px-4 py-2 sm:px-6">
+      <div className={`flex min-h-14 flex-wrap items-center gap-x-4 gap-y-2 rounded-b-control border-b border-border ${barTint} px-4 py-2 sm:px-6`}>
         {/* Compact on phones, just the mark (Ali, Dec 9, #15). The link is
             named "Tap In" for screen readers, and the tap area stays 44 px. */}
         <Link

@@ -5,6 +5,7 @@ import { signOut } from '../lib/account.ts'
 import { getSupabase } from '../lib/supabase.ts'
 import { useTheme } from '../lib/theme.ts'
 import ThemeToggle from './ThemeToggle.tsx'
+import { barItem } from './ui/styles.ts'
 
 /** The signed-in pages the bar links to (the dashboard is `/`, #60). */
 const LINKS = [
@@ -19,17 +20,6 @@ const MORE = [
   { to: '/what-tap-in-does', label: 'What Tap In does' },
 ] as const
 
-/**
- * A button in the bar (Ali, Dec 12): a Pool outline on hover, and the current
- * page in a stronger Pool fill, so it's plain which one you're on; its text
- * keeps the usual colour, in semibold (a cue that isn't colour, the review).
- */
-const barItem = (current: boolean) =>
-  `flex min-h-10 items-center gap-1 rounded-control border px-3 text-sm transition-colors duration-150 ${
-    current
-      ? 'border-brand-border bg-brand-selection font-semibold text-foreground'
-      : 'border-transparent font-medium text-muted hover:border-brand-border hover:text-foreground'
-  }`
 
 /**
  * The top bar's controls on signed-in pages (#60, Ali, Dec 12): Dashboard,

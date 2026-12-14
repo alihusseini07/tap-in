@@ -271,7 +271,8 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
 
   const entries = groupMinorSteps(items)
   const stopped = state.status === 'stopped'
-  const host = state.session?.host_name ? `${state.session.host_name} (host)` : 'Host'
+  // "[host]" in square brackets (Ali, Dec 13, #87).
+  const host = state.session?.host_name ? `${state.session.host_name} [host]` : 'Host'
   // An approval past its deadline (#16) no longer counts as open.
   const ordered = decisionOrder(state.timeline.decisions.values(), now)
   const open = ordered.filter((d) => awaitingAnswer(d, now))
@@ -420,12 +421,15 @@ function LiveSession({ client, token }: { client: SupabaseClient<Database>; toke
             compact
             end={
               <>
-                {fileCount > 0 && <FilesButton active={filePath !== null} count={fileCount} onOpen={() => openFile('')} />}
+                {/* Clicked again, each closes its panel (#87, Ali, Dec 13). */}
+                {fileCount > 0 && (
+                  <FilesButton active={filePath !== null} count={fileCount} onOpen={() => (filePath !== null ? closeFile() : openFile(''))} />
+                )}
                 {state.timeline.decisions.size > 0 && (
                   <DecisionsButton
                     active={selected !== undefined}
                     open={state.status === 'live' ? yours.length : 0}
-                    onOpen={() => openPanel(open[0]?.id ?? ordered[0]?.id ?? null)}
+                    onOpen={() => (selected !== undefined ? close() : openPanel(open[0]?.id ?? ordered[0]?.id ?? null))}
                   />
                 )}
                 <ViewerMenu

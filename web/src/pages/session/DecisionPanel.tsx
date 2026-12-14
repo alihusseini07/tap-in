@@ -7,6 +7,7 @@ import DecisionControls from '../brief/DecisionControls.tsx'
 import { DigestInfo } from '../brief/Digest.tsx'
 import { Summary } from './parts.tsx'
 import { useNow } from './useNow.ts'
+import { barTint } from '../ui/styles.ts'
 
 /**
  * The decision panel (#50, Ali, Dec 9): beside the chat on desktop, full
@@ -80,10 +81,10 @@ export default function DecisionPanel({
   if (!decision) return null
   return (
     <section ref={root} aria-label="Decision" data-panel className="flex h-full flex-col bg-surface">
-      {/* Tinted like the top bar beside it, with its title in Pool (#89). */}
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-brand-wash-bar px-5">
+      {/* Tinted and rounded like the top bar beside it, its title set like the bar's (#87, Ali, Dec 13). */}
+      <div className={`flex h-14 shrink-0 items-center justify-between gap-3 rounded-b-control border-b border-border ${barTint} px-5`}>
         <div className="flex items-center gap-3">
-          <p className="text-sm font-medium text-brand-text">{kindName(decision.kind)?.title ?? 'Decision'}</p>
+          <p className="text-sm font-semibold text-foreground">{kindName(decision.kind)?.title ?? 'Decision'}</p>
           {decisions.length > 1 && (
             <div className="flex items-center gap-1">
               <FlipButton label="Previous decision" disabled={index === 0} onClick={() => flip(-1)} path="M15 6l-6 6 6 6" />

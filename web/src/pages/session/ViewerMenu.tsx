@@ -73,7 +73,8 @@ export default function ViewerMenu({
         aria-label={`You: ${shown}`}
         onClick={() => setOpen((o) => !o)}
         // On phones the tap area grows to 44 px without changing the look.
-        className="relative flex size-8 items-center justify-center rounded-full text-muted transition-[box-shadow,background-color] duration-150 max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:hover:bg-fill sm:hover:ring-2 sm:hover:ring-border-strong"
+        // A faint Pool outline, like Files and Decisions beside it (#87, Ali, Dec 13).
+        className="relative flex size-8 items-center justify-center rounded-full text-muted ring-1 ring-brand-border transition-[box-shadow,background-color] duration-150 max-sm:after:absolute max-sm:after:-inset-1.5 max-sm:hover:bg-fill sm:hover:ring-2 sm:hover:ring-border-strong"
       >
         {/* On phones, three dots instead of your initials (Ali, Dec 9, #15),
             leaving the bar's avatars to the other viewers. */}

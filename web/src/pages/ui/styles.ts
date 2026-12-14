@@ -29,5 +29,26 @@ export const textInput =
 /** Inline code, e.g. a command to type (#50: inline code keeps a small radius). */
 export const inlineCode = 'rounded-md bg-fill px-1.5 py-0.5 font-mono text-sm break-words'
 
+/**
+ * The top bar's Pool tint (#89; even across since #87): a little gradient
+ * from the logo's end. The side panels' headers carry it too (#87, Ali,
+ * Dec 13: a flat header beside the bar looked out of place).
+ */
+export const barTint = 'bg-brand-wash-bar bg-linear-[160deg] from-brand-wash-strong from-15% to-brand-wash-bar'
+
+/**
+ * A button in the top bar (Ali, Dec 12): a Pool outline on hover, and the
+ * current page (or the open panel, on the live page, #87) in a stronger Pool
+ * fill, so it's plain which one you're on; its text keeps the usual colour,
+ * in semibold (a cue that isn't colour, the review). The signed-in links, and
+ * the live page's Files and Decisions (#87, Ali, Dec 13).
+ */
+export const barItem = (current: boolean) =>
+  `flex min-h-10 items-center gap-1 rounded-control border px-3 text-sm transition-colors duration-150 ${
+    current
+      ? 'border-brand-border bg-brand-selection font-semibold text-foreground'
+      : 'border-transparent font-medium text-muted hover:border-brand-border hover:text-foreground'
+  }`
+
 /** A card: a soft outline, no fill (the house style, #50; #60's dashboard). */
 export const card = 'rounded-card border border-border'
