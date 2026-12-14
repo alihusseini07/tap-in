@@ -37,7 +37,7 @@ import {
   writeShare,
 } from "./share.mjs";
 // Colour as #78 colours notes and answers (Ali, Dec 10); untrusted names made terminal-safe.
-import { TONE, block, bold, dim, viewerName } from "./text.mjs";
+import { TONE, block, bold, copiedLine, viewerName } from "./text.mjs";
 import { FOR_CLAUDE_COPIED, copyToClipboard } from "./clipboard.mjs";
 
 /** The server's code: XXXX-XXXX from 32 unambiguous characters. */
@@ -98,7 +98,7 @@ export async function connectCommand(sessionId, event, words) {
   const message = block(TO_DO, "Tap In · Connect this Claude Code to your account", [
     [bold(url)],
     // #80: its own line, so the link keeps one of its own whatever the wrapping.
-    ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+    ...copiedLine(copied),
     ["Open it, check the page shows the code ", bold(code), ", then approve."],
     `It works for 10 minutes; don't share it. Until you approve, sessions you share aren't tied to your account.${
       replaced ? " This replaces this Claude Code's earlier link." : ""

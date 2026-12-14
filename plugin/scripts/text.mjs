@@ -57,6 +57,16 @@ export function viewerName(/** @type {unknown} */ value, /** @type {number} */ m
   return s ? cut(s, max) : null;
 }
 
+/**
+ * #127: the line under a link that went on the host's clipboard, for a block
+ * (its own line, as /tap-in:connect's, #80); nothing when it didn't.
+ * @param {boolean} copied
+ * @returns {BlockLine[]}
+ */
+export function copiedLine(copied) {
+  return copied ? [[dim("Copied to your clipboard.")]] : [];
+}
+
 /** A headless run (`-p`, the SDKs): nobody is at the terminal (#78, Stage 1; #127). */
 export function headless() {
   return (process.env.CLAUDE_CODE_ENTRYPOINT ?? "").startsWith("sdk-");

@@ -23,7 +23,7 @@ import { mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync }
 import { homedir } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { redact } from "./redact.mjs";
-import { TONE, block, bold, dim, viewerName } from "./text.mjs";
+import { TONE, block, bold, copiedLine, dim, viewerName } from "./text.mjs";
 
 /** Longest starting or stopping may take (the first call can be a cold start). */
 export const COMMAND_TIMEOUT_MS = 6000;
@@ -493,8 +493,7 @@ export function sharingMessage(url, share, limitedTo = [], copied = false) {
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
-      // #127: its own line, as /tap-in:connect's (#80).
-      ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+      ...copiedLine(copied),
       limited
         ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan(share?.viewers, share?.account)}.`
         : `Anyone with it can ${viewersCan(share?.viewers, share?.account)}.`,

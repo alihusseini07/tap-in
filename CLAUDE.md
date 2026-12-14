@@ -446,6 +446,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `block`, `TONE`, `bold` and `dim` (#80: the host's coloured blocks, wrapped with the bar on every line);
     - `splitWhy` (#105: a Bash description's "Why:", for `gate.mjs` and `steps.mjs`).
     - `headless` (#127, from `listen.mjs`: a `-p` or SDK run, for `listen.mjs` and `clipboard.mjs`).
+    - `copiedLine` (#127: the "Copied to your clipboard." line under a copied link, for `account.mjs`, `share.mjs` and `hook.mjs`).
     - `steps.mjs` and `answers.mjs` re-export what they used to define.
   - `scripts/teammates.mjs` — sending to a teammate or a team (#84): `fetchTeammates` (the `teammates` lookup; `cleanTeammates`, `cleanTeams`), `matchTeammate` (names and teams, on the laptop; never roles, #71), `teammateLabel`, `collaborateRecipient` and `askRecipient` (the two commands' outcomes, with the host's line and Claude's), and the pick question's `pickShown` and `takePick`.
     - #71: `shareWithRecipient`, `share_with`'s match (anyone, one teammate or team by full name, or why not).

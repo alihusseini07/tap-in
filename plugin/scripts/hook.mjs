@@ -110,7 +110,7 @@ import {
   writeNotice,
 } from "./session-end.mjs";
 import { HOST_NOTE_MAX } from "./brief.mjs";
-import { TONE, block, bold, dim, styled } from "./text.mjs";
+import { TONE, block, bold, copiedLine, dim, styled } from "./text.mjs";
 import { connectCommand } from "./account.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { BLOCKED_CLAUDE, BLOCKED_HOST, touchesTapIn } from "./guard.mjs";
@@ -267,7 +267,7 @@ async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
         hookEventName,
         block(TONE.on, "Tap In is already sharing this session", [
           ["Link: ", bold(share.url)],
-          ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+          ...copiedLine(copied),
           [dim(`${reach} Stop with /tap-in:stop-sharing`)],
         ]),
         `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now${to ? ", so it wasn't sent to the teammate the host named" : ""}.)${copied ? FOR_CLAUDE_COPIED : ""}`,
@@ -538,7 +538,6 @@ function tapInTool(sessionId, name, event) {
     // the teammate they named (it's on their pages). With several briefs in a
     // turn, the last one's stays (Ali, Dec 13).
     const copied = !(toName && sent.delivered === true) && copyToClipboard(briefUrl);
-    const copiedLine = copied ? [[dim("Copied to your clipboard.")]] : [];
     if (toName && sent.delivered === true) {
       // #84: sent to a teammate or team the host named, on their pages now.
       lines.push(block(TONE.todo, `Brief sent to ${toName}`, [["It's on their Tap In pages, and their browser can notify them. You can also pass on this link: ", bold(briefUrl)]]));
@@ -547,7 +546,7 @@ function tapInTool(sessionId, name, event) {
         block(TONE.warn, `Brief ready, but it couldn't be sent to ${toName}`, [
           "They may have left the team, or this Claude Code was disconnected.",
           ["Send them this link: ", bold(briefUrl)],
-          ...copiedLine,
+          ...copiedLine(copied),
         ]),
       );
     } else {
@@ -559,7 +558,7 @@ function tapInTool(sessionId, name, event) {
       lines.push(
         block(TONE.todo, `Brief ready for ${who}`, [
           ["Send them this link: ", bold(briefUrl)],
-          ...copiedLine,
+          ...copiedLine(copied),
           [dim(sessionUrl ? "Nobody is notified: you pass it on." : "It goes to nobody: you pass it on. Anyone watching may get a notification.")],
         ]),
       );

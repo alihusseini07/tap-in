@@ -287,6 +287,11 @@ No accessibility findings: the changes are text, and the one new Copy button use
   4. How to use's Install note repeats the "Keep it up to date" entry right under it; drop the note.
   6. Plainer words on How to use: "its plugin source" → "itself", and `copy_links`'s "Never in headless runs" → "Never in `-p` runs".
 
+### Architecture review (`/pr-architecture-review`, Dec 13)
+
+- **Strong, done:** "Copied to your clipboard." was built in four places (`hook.mjs` ×2, `share.mjs`, `account.mjs`). It's now one `copiedLine(copied)` in `text.mjs`, which imports nothing, since `share.mjs` can't import `clipboard.mjs` without a cycle. No behaviour change: plugin tests 499 pass, and typecheck and `validate:plugin` pass.
+- **Speculative, left:** `clipboard.mjs` has two test-only hooks (`TAP_IN_CLIPBOARD` and `NODE_TEST_CONTEXT`). One would do, at the cost of touching each test file's runner.
+
 ## Tests first
 
 - **Stage 1:** no tests; the spike's observations are the check.
