@@ -253,6 +253,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Not run:** the Node 20 job and the gitleaks scan.
   - **Ali's mid-run ask (Dec 13):** "What someone with the link can do" now says which abilities the Settings page can turn off: in its summary, in a first line ("Everything below is on until you turn it off…"), and on each line (notes, skills, approvals, questions; watching and briefs "Always"; waking also from the Settings page). Rewording only, so no version raise.
   - **Round 2,** because round 1 changed code (`auto-update.mjs`).
+- **Round 2 (Dec 13).** Every check passes. It also ran the Node 20 suite (Docker, `node:20`: 498 pass) and gitleaks over the branch's commits (no leaks), the two round 1 had left out.
+  - **Fixed:** `turnOnAutoUpdate` didn't check `headless()`, so a host whose first launch was `-p` or an SDK run would have had `settings.json` changed without seeing the line, which the docs promise. It now waits for an interactive launch.
+    - A new test, which failed before the fix, runs a headless SessionStart and then an interactive one.
+    - The test file clears `CLAUDE_CODE_ENTRYPOINT`, so it passes even when started from a `-p` run.
+    - The wording in `CLAUDE.md` and on the Agree page ("not a `-p` run") is updated.
+  - **Notes, not acted on:**
+    - `hook.mjs` is 900 lines;
+    - `validate` prints a missing LICENSE and icon, both from before this branch;
+    - the `NODE_TEST_CONTEXT` nit from round 1.
+  - **No round 3:** this round's one fix is a single guard with its own test, and every other check was already green, so a third audit would check nothing new.
 
 ## Tests first
 

@@ -108,7 +108,7 @@ export const SECTIONS: Section[] = [
         ],
       },
       'The links you pass on go on your clipboard, ready to paste: `/tap-in:collaborate`’s session link, a decision brief’s link (not one Tap In sent to the teammate you named), and `/tap-in:connect`’s link. It uses `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has, never in headless runs (`-p`, the SDKs), and says so each time. `copy_links` set to `off` turns it off. It never reads your clipboard.',
-      'Updates: the first time Claude Code starts with it, Tap In turns on auto-update for its own plugin source (`autoUpdate` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code’s `settings.json`), once, only if you never set it, and tells you. Claude Code then fetches new versions itself. It changes no other setting, and never turns it back on once you turn it off.',
+      'Updates: the first time you start Claude Code with it (not a `-p` run), Tap In turns on auto-update for its own plugin source (`autoUpdate` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code’s `settings.json`), once, only if you never set it, and tells you. Claude Code then fetches new versions itself. It changes no other setting, and never turns it back on once you turn it off.',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
         text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a teammate’s name or a team’s name (never a role):',

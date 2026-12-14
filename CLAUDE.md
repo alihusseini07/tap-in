@@ -94,7 +94,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
   - **Distributed** from a GitHub repo as a plugin marketplace. Hosts need Node.
     - **An update is a new `version` (#127, Stage 1):** with `version` set, only raising it is an update; with none, every commit to the repo would be, `web/`-only ones too. So every PR that changes `plugin/` raises `plugin.json`'s `version`, and CI's `plugin-validate` checks it (`scripts/check-plugin-version.mjs`).
     - **Auto-update is on by Tap In's own doing (#127, Ali, Dec 13, as Usage Pilot does):** at SessionStart `startup`, an installed copy (its scripts under `<config>/plugins/cache/tap-in/`) sets `autoUpdate: true` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code's `settings.json` (`auto-update.mjs`).
-      - Once, only when it was never set, and it tells the host. Local only; a host's own on or off stays.
+      - Once, only when it was never set, and it tells the host; never in a headless run, where nobody would see that. Local only; a host's own on or off stays.
 - **Supabase:** Postgres (sessions, steps, decisions, steers), Edge Functions (receive hooks, return pending answers/steers), Realtime (push changes to every open browser).
   - **Hosted project** (#32): `tap-in`, ref `felvhjsudefownltvgub`, Canada (Central), free plan. Its function is `https://felvhjsudefownltvgub.supabase.co/functions/v1/hook`. Development and CI use the local stack. Deploying: "Deploying" below.
   - Only the Edge Function writes, with the secret key. The plugin never holds a Supabase key.

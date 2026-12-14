@@ -18,6 +18,9 @@ import { fileURLToPath } from "node:url";
 
 import { AUTO_UPDATE_LINE, turnOnAutoUpdate } from "../scripts/auto-update.mjs";
 
+// These tests run as an interactive launch, even when started from a `-p` run.
+delete process.env.CLAUDE_CODE_ENTRYPOINT;
+
 const SCRIPTS = dirname(fileURLToPath(new URL("../scripts/hook.mjs", import.meta.url)));
 const SESSION = "1b2c3d4e-0000-4000-8000-000000000127";
 
@@ -147,8 +150,9 @@ test("only for a copy installed from the tap-in marketplace: never --plugin-dir 
  * Runs SessionStart from a copy of the plugin's scripts installed in `c`'s cache.
  * @param {{ dir: string, root: string }} c
  * @param {string} source
+ * @param {Record<string, string>} [extraEnv]
  */
-function sessionStart(c, source) {
+function sessionStart(c, source, extraEnv = {}) {
   cpSync(SCRIPTS, join(c.root, "scripts"), { recursive: true });
   const home = mkdtempSync(join(tmpdir(), "tap-in-home-"));
   try {
@@ -156,7 +160,7 @@ function sessionStart(c, source) {
       input: JSON.stringify({ session_id: SESSION, hook_event_name: "SessionStart", source, cwd: home }),
       encoding: "utf8",
       // A server nobody listens on: SessionStart sends nothing anyway.
-      env: { ...process.env, CLAUDE_CONFIG_DIR: c.dir, TAP_IN_HOME: home, NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://127.0.0.1:9/hook" },
+      env: { ...process.env, CLAUDE_CONFIG_DIR: c.dir, TAP_IN_HOME: home, NO_COLOR: "1", TAP_IN_COLUMNS: "400", CLAUDE_PLUGIN_OPTION_SERVER_URL: "http://127.0.0.1:9/hook", ...extraEnv },
     });
     assert.equal(run.status, 0, run.stderr);
     return run.stdout.trim() ? JSON.parse(run.stdout) : null;
@@ -189,5 +193,17 @@ test("SessionStart on resume, clear or compact never touches the settings", () =
     } finally {
       rmSync(c.dir, { recursive: true, force: true });
     }
+  }
+});
+
+test("a headless launch (-p, the SDKs) leaves it for an interactive one, where the host sees the line", () => {
+  const c = config(base());
+  try {
+    const before = c.settings();
+    assert.equal(sessionStart(c, "startup", { CLAUDE_CODE_ENTRYPOINT: "sdk-cli" }), null);
+    assert.equal(c.settings(), before, "unchanged");
+    assert.match(sessionStart(c, "startup")?.systemMessage ?? "", new RegExp(AUTO_UPDATE_LINE.heading));
+  } finally {
+    rmSync(c.dir, { recursive: true, force: true });
   }
 });

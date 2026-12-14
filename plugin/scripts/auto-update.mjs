@@ -10,13 +10,16 @@
 // Pilot sets it for itself the same way.
 //
 // SessionStart (startup) sets it once, from an installed copy only, and only
-// when the host never set it, so their own on or off stays. Local only: no
+// when the host never set it, so their own on or off stays. Never in a
+// headless run (`-p`, the SDKs), where nobody sees the line saying so: the
+// next interactive launch does it (#127, audit). Local only: no
 // network call, so "nothing is sent until sharing starts" holds. Fails open.
 
 import { readFileSync, realpathSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { headless } from "./text.mjs";
 
 /** The marketplace's name, from .claude-plugin/marketplace.json. */
 const MARKETPLACE = "tap-in";
@@ -66,7 +69,7 @@ function knownHasValue(/** @type {string} */ configDir) {
  */
 export function turnOnAutoUpdate({ configDir = claudeConfigDir(), pluginRoot = PLUGIN_ROOT } = {}) {
   try {
-    if (!installedCopy(pluginRoot, configDir)) return false;
+    if (headless() || !installedCopy(pluginRoot, configDir)) return false;
     // The real file, so a symlinked settings.json (dotfiles) stays a link.
     const path = realpathSync(join(configDir, "settings.json"));
     const settings = JSON.parse(readFileSync(path, "utf8"));
