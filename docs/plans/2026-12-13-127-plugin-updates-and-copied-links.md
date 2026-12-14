@@ -262,7 +262,12 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - `hook.mjs` is 900 lines;
     - `validate` prints a missing LICENSE and icon, both from before this branch;
     - the `NODE_TEST_CONTEXT` nit from round 1.
-  - **No round 3:** this round's one fix is a single guard with its own test, and every other check was already green, so a third audit would check nothing new.
+- **Round 3 (Dec 13), the last:**
+  - **Results:** every check passes.
+    - The headless test fails with the guard taken out.
+    - `auto-update.test.mjs` passes on Node 20 with `CLAUDE_CODE_ENTRYPOINT=sdk-cli` set.
+    - gitleaks finds nothing.
+  - **Fixed** (docs only, so no round 4): the SessionStart row in `claude-code-integration.md` now says "not in a headless run".
 
 ## Tests first
 
