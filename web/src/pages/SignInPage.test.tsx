@@ -114,6 +114,9 @@ test('the email, then a pasted code signs in by itself; a new account names itse
   // Not prefilled with the name this browser watched as (#87): it may be someone else's.
   const name = await screen.findByLabelText('Full name')
   expect((name as HTMLInputElement).value).toBe('')
+  // #87 review: Continue with nothing typed says what to do, not the length rule.
+  fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+  expect((await screen.findByRole('alert')).textContent).toBe('Enter your name, or skip for now.')
   fireEvent.change(name, { target: { value: 'Noor Khan' } })
   fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
   expect(await screen.findByText('Approve page')).toBeTruthy()

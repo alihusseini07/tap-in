@@ -556,6 +556,25 @@ describe('the session page', () => {
     expect(button.getAttribute('aria-pressed')).toBe('false')
   })
 
+  test('#87: Files clicked again closes the file panel', async () => {
+    const timeline = merge(emptyTimeline, 'files', {
+      id: 1,
+      session_id: SESSION_ID,
+      step_id: null,
+      decision_id: null,
+      path: 'src/fake.ts',
+      created: true,
+      too_big: false,
+      created_at: '2026-12-09T10:01:00.000Z',
+    })
+    show({ timeline })
+    const button = screen.getByRole('button', { name: 'Files, 1 changed' })
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('false'))
+  })
+
   test('Escape with the viewer menu open closes only the menu', async () => {
     show({ timeline: withRows({ decisions: [decision({})] }) })
     fireEvent.click(screen.getByRole('button', { name: 'Decisions, 1 needs you' }))

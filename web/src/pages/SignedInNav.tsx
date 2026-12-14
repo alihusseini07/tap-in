@@ -20,7 +20,6 @@ const MORE = [
   { to: '/what-tap-in-does', label: 'What Tap In does' },
 ] as const
 
-
 /**
  * The top bar's controls on signed-in pages (#60, Ali, Dec 12): Dashboard,
  * Teams, Account and More (How to use, What Tap In does). On desktop, each a
