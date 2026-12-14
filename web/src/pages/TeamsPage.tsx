@@ -52,7 +52,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
 
   if (account.status === 'loading') {
     return (
-      <Layout title={TITLE} nav>
+      <Layout title={TITLE} nav medium>
         <p className="text-muted">Loading your teams…</p>
       </Layout>
     )
@@ -75,13 +75,14 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
   }
 
   return (
-    <Layout title={TITLE} nav>
+    <Layout title={TITLE} nav medium>
+      {/* By a teammate's or a team's name, never a role (#71; reworded in #87). */}
       <p className="text-pretty text-muted">
-        Send your live session or a decision from Claude Code to a teammate or a whole team, by name, role or team:{' '}
+        Send your live session or a decision from Claude Code to a teammate or a whole team, by name:{' '}
         <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:collaborate &lt;name&gt;</code> or{' '}
-        <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:ask-teammate designer</code>. It shows on their{' '}
+        <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:ask-teammate Design</code>. It shows on their{' '}
         <Link to="/" className="font-medium text-brand-text underline">
-          home page
+          dashboard
         </Link>
         .
       </p>

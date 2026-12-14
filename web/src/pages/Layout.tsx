@@ -52,6 +52,7 @@ export default function Layout({
   children,
   nav = false,
   wide = false,
+  medium = false,
   bare = false,
   large = false,
 }: {
@@ -60,6 +61,8 @@ export default function Layout({
   /** Signed in: the signed-in links; null: not known yet, so the bar's end stays empty. */
   nav?: boolean | null
   wide?: boolean
+  /** A wider centred column (Teams, #87: as wide as Settings' and How to use's text). */
+  medium?: boolean
   /** No heading from the layout: the page places its own `<h1>` (Settings, #87). */
   bare?: boolean
   /** A bigger heading: the page's one most important line (the dashboard's greeting). */
@@ -68,7 +71,7 @@ export default function Layout({
   return (
     <div className="flex min-h-dvh flex-col">
       <TopBar end={nav === null ? null : nav ? <SignedInNav /> : <ThemeToggle />} />
-      <main className={`mx-auto w-full flex-1 py-8 ${wide ? 'px-[clamp(1rem,5vw,8rem)]' : 'max-w-3xl px-4 sm:px-6'}`}>
+      <main className={`mx-auto w-full flex-1 py-8 ${wide ? 'px-[clamp(1rem,5vw,8rem)]' : medium ? 'max-w-[60rem] px-4 sm:px-6' : 'max-w-3xl px-4 sm:px-6'}`}>
         {bare ? (
           children
         ) : (

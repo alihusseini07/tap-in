@@ -176,7 +176,7 @@ export const SECTIONS: Section[] = [
       },
       {
         title: 'What viewers can do',
-        does: 'On your Settings page, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
+        does: 'On your Settings page, under Live sessions, turn off answering permission prompts, answering Claude’s questions or sending notes, for every session you share from a linked Claude Code. A change reaches sessions you’re sharing now. You can always do all of it yourself, signed in.',
       },
     ],
   },
@@ -190,7 +190,7 @@ export const SECTIONS: Section[] = [
         does: 'In Claude Code: `/plugin`, then Tap In’s options; leave them empty for the defaults. On your Settings page, with a linked Claude Code: “Claude Code settings”, for every Claude Code you link.',
         notes: [
           'The Settings page’s apply from the next time you start sharing. To apply them to a session you’re sharing now, type `/tap-in:collaborate` in it again.',
-          'What viewers can do is on your Settings page only.',
+          'What viewers can do is on your Settings page only, under Live sessions.',
         ],
       },
       {
