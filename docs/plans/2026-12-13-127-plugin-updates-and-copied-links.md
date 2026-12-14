@@ -251,6 +251,7 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Not worth acting on:** `clipboard.mjs`'s test guard is `NODE_TEST_CONTEXT`, so running a test file with plain `node` (no `--test`) could still copy. The repo always runs `node --test`.
   - **Ali's call:** the UI look and `/clean-ui review` (the Setup line and How to use's new entry), then `/pr-architecture-review`.
   - **Not run:** the Node 20 job and the gitleaks scan.
+  - **Ali's mid-run ask (Dec 13):** "What someone with the link can do" now says which abilities the Settings page can turn off: in its summary, in a first line ("Everything below is on until you turn it off…"), and on each line (notes, skills, approvals, questions; watching and briefs "Always"; waking also from the Settings page). Rewording only, so no version raise.
   - **Round 2,** because round 1 changed code (`auto-update.mjs`).
 
 ## Tests first
