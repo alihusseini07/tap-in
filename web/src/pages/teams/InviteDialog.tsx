@@ -3,8 +3,8 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import type { Database } from '../../lib/database.types.ts'
 import { inviteByEmail, inviteLink, ROLE_MAX, type Team } from '../../lib/teams.ts'
 import CommandBox from '../home/CommandBox.tsx'
-import { primaryButton, quietButton, textInput } from '../home/styles.ts'
-import Modal from './Modal.tsx'
+import { primaryButton, quietButton, textInput } from '../ui/styles.ts'
+import Modal from '../ui/Modal.tsx'
 
 /**
  * Inviting someone to a team (#84, Ali, Dec 11; after Toggl Track's and
@@ -92,7 +92,7 @@ export default function InviteDialog({
   }
 
   return (
-    <Modal open={open} title={`Invite to ${team.name}`} description="Teammates can send each other live sessions and decisions by name or role from Claude Code." onClose={close} busy={busy}>
+    <Modal open={open} title={`Invite to ${team.name}`} description="Teammates can send each other live sessions and decisions from Claude Code, by name or to a whole team." onClose={close} busy={busy}>
       <form onSubmit={(e) => void submit(e)} className="space-y-4" noValidate>
         <div>
           <label htmlFor={emailId} className="text-sm font-medium">

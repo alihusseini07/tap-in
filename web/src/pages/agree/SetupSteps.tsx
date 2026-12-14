@@ -5,7 +5,8 @@ import type { Database } from '../../lib/database.types.ts'
 import { changesSince, isCurrent, TERMS_VERSION } from '../../lib/whatTapInDoes.ts'
 import CommandBox from '../home/CommandBox.tsx'
 import ConnectCode from '../home/ConnectCode.tsx'
-import { primaryButton, quietButton } from '../home/styles.ts'
+import { primaryButton, quietButton } from '../ui/styles.ts'
+import { Icon } from '../session/icons.tsx'
 import { Summary } from '../session/parts.tsx'
 import Sections from './Sections.tsx'
 
@@ -253,6 +254,7 @@ export function AgreeStep({
   skipLabel = 'Skip for now',
   sectionsLevel = 3,
   intro = 'Read what the plugin does on your laptop and what it sends while you share. Install and connect open once you agree.',
+  folded = false,
 }: {
   client: SupabaseClient<Database>
   agreed: number | null
@@ -262,7 +264,14 @@ export function AgreeStep({
   /** The sections' heading level, one below the heading this sits under. */
   sectionsLevel?: 3 | 4
   intro?: string
+  /**
+   * The sections start folded behind "Read what Tap In does" (#87, Ali,
+   * Dec 13: on the Settings page they pushed the linked Claude Code a long
+   * way down). /welcome shows them open.
+   */
+  folded?: boolean
 }) {
+  const [reading, setReading] = useState(!folded)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const changes = agreed === null ? [] : changesSince(agreed)
@@ -284,7 +293,8 @@ export function AgreeStep({
     <>
       {changes.length > 0 ? (
         <div className="space-y-2">
-          <p className="font-medium">What changed since you agreed</p>
+          {/* A small label under the notice's title, so the two read apart (#87, Ali, Dec 13). */}
+          <p className="text-sm font-medium text-muted">New since you last agreed</p>
           <ul role="list" className="space-y-1.5 text-pretty">
             {changes.map((line, i) => (
               <li key={i} className="relative pl-4 before:absolute before:top-[0.6em] before:left-0 before:size-1.5 before:rounded-full before:bg-border-strong">
@@ -296,7 +306,19 @@ export function AgreeStep({
       ) : (
         <p className="text-pretty text-muted">{intro}</p>
       )}
-      <Sections headingLevel={sectionsLevel} />
+      {reading ? (
+        <Sections headingLevel={sectionsLevel} />
+      ) : (
+        <button
+          type="button"
+          aria-expanded={false}
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-control font-medium text-brand-text underline-offset-4 hover:underline"
+          onClick={() => setReading(true)}
+        >
+          <Icon name="chevron" className="size-4" />
+          Read what Tap In does
+        </button>
+      )}
       <p className="text-sm text-pretty text-muted">
         <Summary
           wrap="words"

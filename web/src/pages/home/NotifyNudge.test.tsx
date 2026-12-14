@@ -65,7 +65,7 @@ test('turned on: says so, links to the switches, and focus moves to the link', a
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Turn on' }))
   const link = await screen.findByRole('link', { name: 'Choose what notifies you' })
-  expect(link.getAttribute('href')).toBe('/settings')
+  expect(link.getAttribute('href')).toBe('/settings?section=notifications')
   expect(screen.getByText(/Desktop notifications are on/)).toBeTruthy()
   await waitFor(() => expect(document.activeElement).toBe(link))
 })

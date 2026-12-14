@@ -7,7 +7,8 @@ import { useAccount } from '../lib/useAccount.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import { inlineCode, primaryButton, quietButton, secondaryButton } from './home/styles.ts'
+import { settingsPath } from './home/settingsSections.ts'
+import { inlineCode, primaryButton, quietButton, secondaryButton } from './ui/styles.ts'
 
 const TITLE = 'Connect Claude Code'
 
@@ -87,7 +88,8 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
       Signed in as <span className="font-medium break-words text-muted">{email}</span>.{' '}
       <button
         type="button"
-        className="font-medium text-foreground underline-offset-4 hover:underline"
+        // A 44 px tap area without changing the line (#87 review, WCAG 2.5.8).
+        className="relative font-medium text-brand-text underline-offset-4 after:absolute after:-inset-x-1 after:-inset-y-3 hover:underline"
         onClick={() => {
           void signOut(client).then(() => navigate(signInPath(`/connect/${token}`), { replace: true }))
         }}
@@ -116,7 +118,7 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
               from it now show your name as the host. You can close this page and go back to your terminal.
             </span>
           </p>
-          <Link to="/settings" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+          <Link to={settingsPath('claude-code')} className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
             Go to Settings
           </Link>
         </div>
@@ -132,7 +134,7 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
             The link stops working in a few minutes. To connect later, run <code className={inlineCode}>/tap-in:connect</code>{' '}
             in Claude Code again.
           </p>
-          <Link to="/settings" className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+          <Link to={settingsPath('claude-code')} className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
             Go to Settings
           </Link>
         </div>
@@ -155,7 +157,11 @@ function Approve({ client, token, email }: { client: SupabaseClient<Database>; t
               FAILURES[view.reason]
             )}
           </p>
-          {!gone && (
+          {gone ? (
+            <Link to={settingsPath('claude-code')} className={`${fullWidth(secondaryButton)} inline-flex items-center justify-center`}>
+              Go to Settings
+            </Link>
+          ) : (
             <button type="button" className={fullWidth(secondaryButton)} onClick={() => setLoads((n) => n + 1)}>
               Try again
             </button>

@@ -24,8 +24,8 @@ function system(): Theme {
   return window.matchMedia?.(DARK_QUERY).matches ? 'dark' : 'light'
 }
 
-/** The browser bar's colour for each theme: the top bar's Pool tint, --brand-wash (index.css, #89). */
-export const THEME_COLORS: Record<Theme, string> = { light: '#ecf7fd', dark: '#091c24' }
+/** The browser bar's colour for each theme: the top bar's Pool tint at its end, --brand-wash-bar (index.css, #89, #87). */
+export const THEME_COLORS: Record<Theme, string> = { light: '#d8f2fe', dark: '#002332' }
 
 function apply(theme: Theme) {
   const root = document.documentElement

@@ -6,10 +6,10 @@ import { createTeam, myTeams, TEAM_NAME_MAX, type Team } from '../lib/teams.ts'
 import { useAccount } from '../lib/useAccount.ts'
 import { signInPath } from './auth/next.ts'
 import { WithSupabase } from './connection.tsx'
-import { inlineCode, primaryButton, quietButton, textInput } from './home/styles.ts'
+import { inlineCode, primaryButton, quietButton, textInput } from './ui/styles.ts'
 import Layout from './Layout.tsx'
 import { Icon } from './session/icons.tsx'
-import Modal from './teams/Modal.tsx'
+import Modal from './ui/Modal.tsx'
 import TeamSection from './teams/TeamSection.tsx'
 
 const TITLE = 'Teams'
@@ -17,8 +17,8 @@ const TITLE = 'Teams'
 /**
  * Your teams (#84; Ali, Dec 11: team tabs, then the open team's members):
  * a team is a group of people, like a project team, each with a role.
- * Teammates send each other live sessions and decisions by name or role from
- * Claude Code. `?team=<id>` keeps the open tab. Signed out, it sends you to
+ * Teammates send each other live sessions and decisions from Claude Code, by
+ * name or to a whole team (#71 removed roles from sending). `?team=<id>` keeps the open tab. Signed out, it sends you to
  * sign in and back.
  */
 export default function TeamsPage() {
@@ -52,7 +52,7 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
 
   if (account.status === 'loading') {
     return (
-      <Layout title={TITLE} nav>
+      <Layout title={TITLE} nav medium>
         <p className="text-muted">Loading your teams…</p>
       </Layout>
     )
@@ -75,13 +75,14 @@ function TeamsView({ client }: { client: SupabaseClient<Database> }) {
   }
 
   return (
-    <Layout title={TITLE} nav>
+    <Layout title={TITLE} nav medium>
+      {/* By a teammate's or a team's name, never a role (#71; reworded in #87). */}
       <p className="text-pretty text-muted">
-        Send your live session or a decision from Claude Code to a teammate or a whole team, by name, role or team:{' '}
+        Send your live session or a decision from Claude Code to a teammate or a whole team, by name:{' '}
         <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:collaborate &lt;name&gt;</code> or{' '}
-        <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:ask-teammate designer</code>. It shows on their{' '}
+        <code className={`${inlineCode} whitespace-nowrap`}>/tap-in:ask-teammate Design</code>. It shows on their{' '}
         <Link to="/" className="font-medium text-brand-text underline">
-          home page
+          dashboard
         </Link>
         .
       </p>

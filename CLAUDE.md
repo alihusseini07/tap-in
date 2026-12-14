@@ -126,7 +126,7 @@ Full plan, schedule and stretch goals: `docs/plan.md`.
     - (#121) `set_notification_settings`.
     - (#117) `set_plugin_settings`.
 - **Web app:** the live session (opened from the `/collaborate` link), with decisions in a panel beside it; a decision's `/d/` link opens that page with the panel on its decision (#50). Every page, with what it does and the issue that added it, is listed once, under `web/` in "Repo layout".
-  - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Settings (#117; Account before), More with How to use and What Tap In does; a menu on phones).
+  - Since #60, the signed-in pages share a top bar (`SignedInNav`: Dashboard, Teams, Settings (#117; Account before), More with How to use Tap In and What Tap In does; a menu on phones).
   - **The dashboard's data (#60):** two account-only functions, `my_sessions()` (live sessions you joined or were sent) and `needs_me()` (open briefs waiting on you, never in your own sessions; `for_me` when sent to you by name).
     - Live only: a stop takes a session off at once.
     - Realtime on `sessions`, `decisions` and `steps` (RLS-filtered), #13's `session:<id>` stop topics, and a private Broadcast topic `inbox:<user id>` where triggers hint a send or a sent brief closing, which RLS can't carry; only that account may listen.
@@ -249,6 +249,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - A page open at the stop never gets its stop step (access goes in the same transaction, pinned by `realtime-check.mjs`), so it ends with its own line, timed when it heard (`stoppedAt`); a later link shows the real one.
 - **Viewers see each action while it's happening.**
   - **The file panel (#100):** a Write or Edit row's file name, a brief's attached file, or the Files button opens it on the left (the decision panel's width; both open from 1280 px, one at a time below; full screen on phones), with `?file=<path>` in the address (empty: the list).
+    - #87: clicked again, Files closes it (Decisions closes its panel the same way).
     - Changes is a unified diff per edit, newest first; File is the whole file with the newest change's lines marked; both with syntax colours (Prism tokens rendered as React text, never HTML).
     - The text is fetched from `file_texts` when a file opens, never pushed by Realtime.
   - PreToolUse posts a running step ("Reading `src/signup.tsx`"); PostToolUse marks it done, with a short result; PostToolUseFailure marks it failed.
@@ -260,6 +261,7 @@ How hooks, answers and approvals work in detail, with the gotchas: `docs/claude-
     - Claude's replies render a safe Markdown subset (#80, `Markdown.tsx`: `react-markdown` and `remark-gfm`, no `rehype-raw`): React elements only, raw HTML shown as its own text, links only if `http(s)` (new tab, no opener or referrer), and images as links, never `<img>`; a single line break shows as one, as in the terminal.
     - Host prompts and viewers' notes stay plain text.
   - **New asks get a banner (#80, Ali, Dec 11):** an approval, decision or question that arrives while the page is open shows in `AskBanner` above the note bar, at every width: "Answer" opens the panel on it, × dismisses it until the next ask. Nothing opens by itself or takes focus. Not on the first load, nor while the panel is open (`newAsk` in `brief.ts`, `useNewAsk`).
+    - #87: two lines (the kind, when to answer by and how many more wait; then the question), and the whole banner opens the panel, with Answer centred in it.
   - **Who's watching (#15):** each page tracks `{ name }` under its user id on the private Realtime channel `presence:<session id>`. Two policies on `realtime.messages` (`can_view_session`) let only viewers with a live link join it.
     - Set a `presence` listener before `subscribe()`: without one, supabase-js joins with presence off and Realtime refuses the private channel.
     - A join is checked once and cached until the token changes, so the page leaves the channel when sharing stops.
@@ -383,6 +385,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
 - **Keep the house style (#50):**
   - rounded everywhere: `rounded-control` and `rounded-card`, with `rounded-full` only for pills, avatars and dots (inline code keeps a small `rounded-md`, or it would look like a pill; a multi-select tick box keeps `rounded-sm`, or it would look like a radio button, Ali, Dec 10, #17);
   - Pool, the one brand colour (#89, Ali, Dec 10), scattered across the app, quiet but visible: the Tee drop mark, the top bar's diagonal tint, filled primary buttons, field edges, the side panel's header, viewers' and the host's bubbles, the selected option, the open card's outline, light Pool on hover, selection and the focus ring (the `brand` tokens, `accent` and `border-input` in `index.css`).
+    - A filled Pool button's (and a switch that's on) focus ring is the text colour, not Pool, so it shows (#87, `accentFill`).
     - Real links (not text buttons) use `text-brand-text`.
     - Status keeps its own colours: the Live pill stays green, and "Sharing stopped" is red (#80).
     - Claude's orange only for its own mark; the Settings page's Sign out is a button with a red accent (Ali, Dec 10, #59);
@@ -533,6 +536,7 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `/join/<token>` (a team's invite link, #84)
   - `/s/<token>` (live session, opened from the `/collaborate` link)
   - `/settings` (the account: its name and linked Claude Code, with the setup steps when none is linked, #59, #98; what viewers can do, #71; Claude Code settings, #117; teams; sign out. `/account` until #117)
+    - #87: in categories, one at a time (`?section=`: Account, Claude Code, Live sessions, Teams, Notifications), from a list beside them (tabs on phones); a dot on Claude Code while an agreement waits.
   - `/sign-in` (sign in or sign up with an email code, then back to `?next=`, or for a new account's first sign-in to `/welcome`, #59, #98)
   - `/teams` (team tabs; each team's members with roles, Invite by email or link, pending invites, "Sent to this team", and the owner's Remove and Delete; #84)
   - `/welcome` (setting up Claude Code, #98)
@@ -592,12 +596,11 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/pages/TeamsPage.tsx` and `teams/` — `/teams` (#84; Ali, Dec 11, after a Mobbin look):
     - team tabs (`?team=<id>`, wrapping on phones) and "New team";
     - `TeamSection`: the open team's header, with Invite and the owner's Delete; its members with roles and a "…" menu each (`RowMenu`: Change role, Remove, Leave); pending invites; and "Sent to this team";
-    - `InviteDialog`: an email and role, or the link to copy or reset;
-    - `Modal`.
+    - `InviteDialog`: an email and role, or the link to copy or reset.
     - Every change asks first.
   - `src/pages/JoinTeamPage.tsx` — `/join/<token>`: sign in if needed, then "Join <team>?".
   - `src/pages/home/SentToYou.tsx` — `SentCard`, a sent session or decision, for a team's "Sent to this team" (the home page's list became #60's dashboard).
-  - `src/pages/home/AccountTeams.tsx` — the Settings page's team cards, with Leave.
+  - `src/pages/home/AccountTeams.tsx` — the Settings page's Teams: full-width rows with Manage and Leave (#87; cards before).
   - `src/lib/whatTapInDoes.ts` — the Agree page's one source (#98): its sections, `TERMS_VERSION`, what changed per version (`CHANGES`), and what it names for each part of the plugin (`PINNED`), which `whatTapInDoes.test.ts` checks against the plugin's own files.
   - `src/lib/welcome.ts` — who is sent to `/welcome` after signing in (`isFirstSignIn`, `goesToWelcome`).
   - `src/lib/dashboard.ts` — the dashboard's data (#60):
@@ -614,9 +617,10 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
   - `src/lib/howToUse.ts` — How to use's one source (#60): sections and entries (what to type, its fields, commands to copy, made-up examples, notes), pinned to the plugin's commands and settings by `howToUse.test.ts`.
   - `src/pages/home/Dashboard.tsx` — the dashboard (#60): the Need you and Live sessions tiles (Need you outlined in amber while anything waits; it jumps to the list, focuses it and rings it), the rail (`Invitations.tsx`, Needs you, `Teammates.tsx`) split by a rule from the sessions (at most three cards to a row), and a skeleton while it loads.
     - #121: `NotifyNudge.tsx` above the tiles, "Get notified when something needs you" with Turn on and ×, until this browser is asked or it's dismissed.
-  - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Settings (#117) and More (How to use, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
+  - `src/pages/SignedInNav.tsx` — the signed-in top bar (#60): Dashboard, Teams, Settings (#117) and More (How to use Tap In, What Tap In does), a Pool outline on hover and a Pool fill on the current page; one menu on phones with Sign out.
   - `src/pages/SignedInAware.tsx` — gives the public pages the signed-in bar once the account is known.
   - `src/pages/HowToUsePage.tsx` — `/how-to-use` (#60): a legend, an "On this page" list that marks the section you're reading, outlined fields that jump to what they mean, and Copy only on commands to run as they are.
+    - #87: centred and wider, as Settings is.
   - `src/pages/agree/` — setting up Claude Code (#98): `Sections` (the Agree page's sections, folding, with Open all), `SetupSteps` (Agree, Install, Connect, Try it; shared by `/welcome` and `/settings`; `AgreeStep` is also the Settings page's notice). `src/pages/WelcomePage.tsx` and `src/pages/WhatTapInDoesPage.tsx` are the two pages.
   - `src/pages/landing/` — the homepage, signed out (#91):
     - `Landing` (the hero, filling the screen and drawn larger on big monitors, and the footer),
@@ -624,13 +628,17 @@ Any change someone will see in `web/` goes through the `clean-ui` skill (Ali, De
     - `ClaudeCode` (Claude Code drawn, with Tap In's blocks in the plugin's colours) and `scene.ts` (the fake decisions, the loop's phases, and when each line of Claude Code shows).
   - `src/pages/home/` — the Settings page's parts (#59; the account page until #117):
     - `Account` (name, Claude Code, sign out; since #98 the Claude Code section shows the setup steps when none is linked, and a notice when a linked account hasn't agreed to this version),
+      - #87: in categories (`settingsSections.ts`'s `SETTINGS_SECTIONS` and `settingsPath`; the list and its pulsing dot in `SectionList.tsx`), with the agree notice folded.
     - `Devices` (linked Claude Code, Disconnect after one confirm),
-    - `ViewerPermissions` (#71: "What viewers can do", three switches saved as they're flipped),
+    - `ViewerPermissions` (#71: what viewers can do, three switches saved as they're flipped; #87: headed "Live sessions", and with no Claude Code linked, "Set up Claude Code" instead of the switches),
     - `NotificationSettings` (#121: "Desktop notifications", this browser's permission and the account's five switches),
-    - `PluginSettings` (#117: "Claude Code settings", below what viewers can do, once a Claude Code is linked; switches saved as flipped, extra commands saved with a button) and `Switch` (the switch both use),
+    - `PluginSettings` (#117: "Claude Code settings", in the Claude Code category since #87, once a Claude Code is linked; switches saved as flipped, extra commands saved with a button),
     - `ConnectCode` (a web code, waiting for it to be used),
-    - `CommandBox` (a command with Copy, #98),
-    - and `styles.ts`.
+    - and `CommandBox` (a command with Copy, #98).
+  - `src/pages/ui/` — what every page shares (#87):
+    - `styles.ts`: the button, input, inline code and card classes (class strings, not components): `accentFill` (a Pool fill with a focus ring in the text colour), `barTint` (the top bar's tint, on the side panels' headers too) and `barItem` (a top bar button: the signed-in links, and the live page's Files and Decisions);
+    - `Modal` (the browser's `<dialog>`, #84) and `ConfirmDialog` on it;
+    - `Switch`.
   - `src/pages/brief/Digest.tsx` — a decision's brief for the panel (#9, #50): `DigestInfo` (why you, small; the status; the host's note as a speech bubble, #11; then context, what it affects, evidence); `DecisionControls.tsx` is the choice pinned under it (the options; with `answering` they're buttons and `AnswerForm.tsx` is the confirm step, #10).
   - `src/pages/connection.tsx` — the settings check and connection messages.
 - `README.md` — what Tap In is, the link to what it does, and how to install it (#98).

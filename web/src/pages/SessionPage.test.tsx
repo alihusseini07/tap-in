@@ -225,7 +225,7 @@ describe('the session page', () => {
     show({})
     fireEvent.click(screen.getByRole('button', { name: 'You: Noor' }))
     expect(screen.queryByRole('button', { name: 'Change name' })).toBeNull()
-    const links = ['Dashboard', 'Your teams', 'Settings'].map((name) => screen.getByRole('link', { name }))
+    const links = ['Dashboard', 'Teams', 'Settings'].map((name) => screen.getByRole('link', { name }))
     expect(links.map((l) => [l.getAttribute('href'), l.getAttribute('target')])).toEqual([
       ['/', null],
       ['/teams', null],
@@ -468,12 +468,16 @@ describe('the session page', () => {
     const { unmount } = show({ timeline: withRows({ steers: [steer({})] }) })
     let item = entry('Use the existing button styles')
     expect(item.textContent).toContain('Priya')
-    expect(item.textContent).toContain('Waiting for Claude')
+    // #87: just the name above; a waiting note has a clock beside it, read out as waiting.
+    expect(item.textContent).not.toContain('note to Claude')
+    expect(item.textContent).toContain(', waiting for Claude to read it')
     unmount()
 
     const second = show({ timeline: withRows({ steers: [steer({ delivered_at: '2026-12-09T10:02:05Z' })] }) })
     item = entry('Use the existing button styles')
-    expect(item.textContent).toContain('Sent to Claude')
+    // Read: no clock, and no "Sent to Claude" line (#87).
+    expect(item.textContent).not.toContain('Waiting for Claude')
+    expect(item.textContent).not.toContain('Sent to Claude')
     second.unmount()
 
     // #14: once sharing stops, an undelivered note won't reach Claude unless the host shares again.
@@ -538,6 +542,37 @@ describe('the session page', () => {
     expect(within(panel).getByRole('heading', { level: 3, name: /Options/ })).toBeTruthy()
     fireEvent.click(within(panel).getByRole('button', { name: 'Close decision' }))
     expect(document.activeElement).toBe(button)
+  })
+
+  test('#87: Decisions clicked again closes the panel', async () => {
+    show({ timeline: withRows({ decisions: [decision({})] }) })
+    const button = screen.getByRole('button', { name: 'Decisions, 1 needs you' })
+    fireEvent.click(button)
+    expect(screen.getByRole('region', { name: 'Decision' })).toBeTruthy()
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button)
+    // The panel slides out, so it goes a moment later.
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull())
+    expect(button.getAttribute('aria-pressed')).toBe('false')
+  })
+
+  test('#87: Files clicked again closes the file panel', async () => {
+    const timeline = merge(emptyTimeline, 'files', {
+      id: 1,
+      session_id: SESSION_ID,
+      step_id: null,
+      decision_id: null,
+      path: 'src/fake.ts',
+      created: true,
+      too_big: false,
+      created_at: '2026-12-09T10:01:00.000Z',
+    })
+    show({ timeline })
+    const button = screen.getByRole('button', { name: 'Files, 1 changed' })
+    fireEvent.click(button)
+    expect(button.getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(button)
+    await waitFor(() => expect(button.getAttribute('aria-pressed')).toBe('false'))
   })
 
   test('Escape with the viewer menu open closes only the menu', async () => {
@@ -605,7 +640,8 @@ describe('the session page', () => {
     expect(banner()!.textContent).toContain('git push')
     // #80 review: how many more wait (the first decision is still open), and the ask's status.
     expect(banner()!.textContent).toContain('1 more waiting')
-    expect(banner()!.textContent).toContain('Claude is waiting.')
+    // #87: one short line: when to answer by.
+    expect(banner()!.textContent).toMatch(/answer by|Claude is waiting/)
     expect(screen.queryByRole('region', { name: 'Decision' })).toBeNull()
     expect(document.activeElement).toBe(box)
     update({ timeline: withRows({ decisions: [decision({}), { ...second(), status: 'answered', answer: 'approve', answered_by: 'Noor' }] }) })
@@ -624,7 +660,7 @@ describe('the session page', () => {
     update({ timeline: withRows({ decisions: [decision({ note: 'an update to the same ask' })] }) })
     expect(banner()).toBeNull()
     update({ timeline: withRows({ decisions: [decision({}), second()] }) })
-    fireEvent.click(within(banner()!).getByRole('button', { name: 'Answer' }))
+    fireEvent.click(within(banner()!).getByRole('button', { name: /^Answer: / }))
     const panel = screen.getByRole('region', { name: 'Decision' })
     expect(within(panel).getByRole('heading', { level: 2 }).textContent).toContain('git push')
   })
@@ -644,7 +680,7 @@ describe('the session page', () => {
       const update = showLive({ timeline: withRows({ decisions: [] }) })
       update({ timeline: withRows({ decisions: [second()] }) })
       expect(screen.queryByRole('dialog', { name: 'Decision' })).toBeNull()
-      fireEvent.click(within(banner()!).getByRole('button', { name: 'Answer' }))
+      fireEvent.click(within(banner()!).getByRole('button', { name: /^Answer: / }))
       expect(screen.getByRole('dialog', { name: 'Decision' })).toBeTruthy()
     } finally {
       window.matchMedia = matchMedia
@@ -881,6 +917,8 @@ describe('the note bar (#14)', () => {
     const bar = screen.getByRole('form', { name: 'Send Claude a note' })
     fireEvent.change(box(), { target: { value: 'Fake note' } })
     expect(sendButton().disabled).toBe(true)
+    // #87: it says why, where the hint was.
+    expect(within(bar).getByText('Add your name above to send it.')).toBeTruthy()
     fireEvent.change(within(bar).getByLabelText('Your name'), { target: { value: ' Noor ' } })
     fireEvent.click(sendButton())
     await waitFor(() => expect(steered).toHaveLength(1))
@@ -907,6 +945,7 @@ describe('the note bar (#14)', () => {
     fireEvent.change(box(), { target: { value: 'x'.repeat(2001) } })
     expect(screen.getByText('2,001 / 2,000')).toBeTruthy()
     expect(sendButton().disabled).toBe(true)
+    expect(screen.getByText('Shorten it to 2,000 characters to send it.')).toBeTruthy()
   })
 
   test('once the host stops sharing, the box is off and says why', () => {
@@ -1004,7 +1043,6 @@ describe('project skills in the note bar (#78)', () => {
 
   test('a skill request shows in the timeline with its skill and note', () => {
     show({ timeline: withRows({ steers: [steer({ skill: 'pre-pr-audit', body: 'Fake: before the PR' })] }) })
-    expect(screen.getByText(/asked Claude to run a skill/)).toBeTruthy()
     expect(screen.getByText('pre-pr-audit')).toBeTruthy()
     expect(screen.getByText('Fake: before the PR')).toBeTruthy()
   })

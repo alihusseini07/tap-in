@@ -5,7 +5,7 @@ import type { Database } from '../../lib/database.types.ts'
 import { answerInvitation, myInvitations, type Invitation } from '../../lib/teams.ts'
 import { useOnVisible } from '../../lib/useOnVisible.ts'
 import { Icon } from '../session/icons.tsx'
-import { primaryButton, quietButton } from './styles.ts'
+import { primaryButton, quietButton } from '../ui/styles.ts'
 
 /** A card: a soft outline, no fill (the house style, #50). */
 const card = 'rounded-card border border-border p-5'

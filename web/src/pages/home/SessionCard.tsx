@@ -4,7 +4,7 @@ import type { Watcher } from '../../lib/presence.ts'
 import { timeAgo } from '../../lib/time.ts'
 import { Initials } from '../session/Avatar.tsx'
 import { Icon } from '../session/icons.tsx'
-import { card } from './styles.ts'
+import { card } from '../ui/styles.ts'
 
 /** How many watchers show as avatars before "+N". */
 const SHOWN = 3

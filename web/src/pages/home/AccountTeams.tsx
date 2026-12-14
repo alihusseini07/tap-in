@@ -4,8 +4,8 @@ import { Link } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { leaveTeam, myTeams, type Team } from '../../lib/teams.ts'
 import { Icon } from '../session/icons.tsx'
-import ConfirmDialog from './ConfirmDialog.tsx'
-import { dangerButton, secondaryButton } from './styles.ts'
+import ConfirmDialog from '../ui/ConfirmDialog.tsx'
+import { dangerButton, quietButton, secondaryButton } from '../ui/styles.ts'
 
 /**
  * The account page's Teams (#84; Ali, Dec 11): your teams as small cards,
@@ -51,7 +51,7 @@ export default function AccountTeams({ client }: { client: SupabaseClient<Databa
         </Link>
       </div>
       <p className="text-pretty text-muted">
-        Teammates can send each other live sessions and decisions by name or role from Claude Code.
+        Teammates can send each other live sessions and decisions from Claude Code, by name or to a whole team.
       </p>
       {teams === null ? (
         <p className="text-muted">Loading your teams…</p>
@@ -71,19 +71,28 @@ export default function AccountTeams({ client }: { client: SupabaseClient<Databa
           , or open an invite a teammate sent you.
         </p>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        // Full-width rows, as the linked Claude Code are (#87).
+        <ul className="divide-y divide-border border-y border-border">
           {teams.map((team) => {
             const me = team.members.find((m) => m.isMe)
             const members = team.members.length === 1 ? '1 member' : `${team.members.length} members`
             const details = [members, me?.role, team.mine ? 'Owner' : null].filter(Boolean).join(' · ')
             return (
-              <li key={team.id} className="flex items-center gap-3 rounded-card border border-border py-3 pr-2 pl-4">
+              <li key={team.id} className="flex items-center gap-3 py-3">
                 <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-control bg-brand-soft text-brand-text">
                   <Icon name="users" className="size-4" />
                 </span>
                 <Link to={`/teams?team=${team.id}`} className="min-w-0 flex-1 rounded-control">
                   <span className="block truncate font-medium">{team.name}</span>
                   <span className="block truncate text-sm text-muted">{details}</span>
+                </Link>
+                {/* Manage on /teams, and Leave beside it, which asks first (#87, Ali, Dec 13). */}
+                <Link
+                  to={`/teams?team=${team.id}`}
+                  className={`${quietButton} inline-flex shrink-0 items-center`}
+                  aria-label={`Manage ${team.name}`}
+                >
+                  Manage
                 </Link>
                 <button
                   type="button"

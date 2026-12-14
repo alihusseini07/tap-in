@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { quietButton } from './styles.ts'
+import { quietButton } from '../ui/styles.ts'
 
 /**
  * A command to type or paste, with Copy (#59; shared with #98's install

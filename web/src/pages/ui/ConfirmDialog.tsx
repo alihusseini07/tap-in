@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import Modal from '../teams/Modal.tsx'
+import Modal from './Modal.tsx'
 import { dangerButton, quietButton } from './styles.ts'
 
 /**

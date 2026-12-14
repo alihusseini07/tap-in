@@ -47,7 +47,8 @@ function AccountView({ client }: { client: SupabaseClient<Database> }) {
   if (state.status === 'signed-out') return <Navigate to={signInPath('/settings')} replace />
 
   return (
-    <Layout title="Settings" nav>
+    // The page's own title sits with its categories (#87), so the layout adds none.
+    <Layout title="Settings" nav wide bare>
       <Account
         client={client}
         account={state.account}

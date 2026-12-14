@@ -17,9 +17,9 @@ import { goesToWelcome, isFirstSignIn } from '../lib/welcome.ts'
 import { isCurrent } from '../lib/whatTapInDoes.ts'
 import AuthFrame from './auth/AuthFrame.tsx'
 import CodeBoxes from './auth/CodeBoxes.tsx'
-import { NEXT_KEY, safeNext } from './auth/next.ts'
+import { NEXT_KEY, safeNext, signInReason } from './auth/next.ts'
 import { NAME_KEY, WithSupabase } from './connection.tsx'
-import { primaryButton, quietButton, textInput } from './home/styles.ts'
+import { primaryButton, quietButton, textInput } from './ui/styles.ts'
 
 // Signing in and signing up, one page (#59, Ali, Dec 10): the email, then
 // the six-digit code from it, then, for a new account, its name. Afterwards
@@ -226,7 +226,7 @@ function EmailAndCode({
     return (
       <AuthFrame
         title="Sign in to Tap In"
-        subtitle="Or create an account. We'll email you a code, so there's no password."
+        subtitle={signInReason(next)}
         footer="Links from teammates work without an account."
       >
         <form onSubmit={submitEmail} className="space-y-4" noValidate>
@@ -327,7 +327,10 @@ function EmailAndCode({
   )
 }
 
-/** A new account's name (Ali, Dec 10: its own step), prefilled with the name this browser used. */
+/**
+ * A new account's name (Ali, Dec 10: its own step). Not prefilled with the
+ * name this browser watched as (#87): on a shared computer that's someone else's.
+ */
 function NameStep({
   client,
   onDone,
@@ -337,13 +340,18 @@ function NameStep({
   onDone: () => void
   onSkip: () => void
 }) {
-  const [value, setValue] = useState(() => localStorage.getItem(NAME_KEY) ?? '')
+  const [value, setValue] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   const save = async (event: FormEvent) => {
     event.preventDefault()
     if (busy) return
+    // Nothing typed: say what to do, not the length rule (#87 review).
+    if (!value.trim()) {
+      setError('Enter your name, or skip for now.')
+      return
+    }
     setBusy(true)
     setError(null)
     const result = await setAccountName(client, value)

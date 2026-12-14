@@ -1,9 +1,11 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router'
 import type { Database } from '../../lib/database.types.ts'
 import { myViewerPermissions, setViewerPermissions, type ViewerCan } from '../../lib/permissions.ts'
-import { quietButton } from './styles.ts'
-import Switch from './Switch.tsx'
+import { quietButton, secondaryButton } from '../ui/styles.ts'
+import { settingsPath } from './settingsSections.ts'
+import Switch from '../ui/Switch.tsx'
 
 /** The three switches, in the order the live page shows them. */
 const SWITCHES: { key: keyof ViewerCan; label: string; hint: string }[] = [
@@ -30,7 +32,18 @@ const SWITCHES: { key: keyof ViewerCan; label: string; hint: string }[] = [
  * you're sharing now at once. The server enforces it; the live page shows
  * viewers what's off.
  */
-export default function ViewerPermissions({ client }: { client: SupabaseClient<Database> }) {
+export default function ViewerPermissions({
+  client,
+  linked,
+}: {
+  client: SupabaseClient<Database>
+  /**
+   * Whether a Claude Code is linked (undefined: not known yet). With none,
+   * the switches would apply to nothing, so the section says so instead
+   * (#87), as Claude Code's settings do.
+   */
+  linked?: boolean
+}) {
   // undefined: loading; null: the read failed.
   const [can, setCan] = useState<ViewerCan | null | undefined>(undefined)
   const [saving, setSaving] = useState<keyof ViewerCan | null>(null)
@@ -72,14 +85,22 @@ export default function ViewerPermissions({ client }: { client: SupabaseClient<D
     <section aria-labelledby="viewers-heading" className="space-y-4 py-8">
       <div className="space-y-1">
         <h2 id="viewers-heading" className="text-lg font-semibold text-brand-text">
-          What viewers can do
+          Live sessions
         </h2>
+        {/* The heading is the category's name (#87 review: the page says what was clicked). */}
         <p className="text-pretty text-muted">
-          On the live page of every session you share from a linked Claude Code. A change reaches sessions you're sharing now
+          What viewers can do on the live page of every session you share from a linked Claude Code. A change reaches sessions you're sharing now
           too. You can always do all of this yourself, signed in here.
         </p>
       </div>
-      {can === undefined ? (
+      {linked === false ? (
+        <div className="space-y-3">
+          <p className="text-pretty">These apply once you link a Claude Code to your account.</p>
+          <Link to={settingsPath('claude-code')} className={`${secondaryButton} inline-flex items-center`}>
+            Set up Claude Code
+          </Link>
+        </div>
+      ) : can === undefined ? (
         <p className="text-muted">Loading what viewers can do…</p>
       ) : can === null ? (
         <div className="space-y-2">
