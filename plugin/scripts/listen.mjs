@@ -96,7 +96,6 @@ export function takeWakeLines(/** @type {string} */ sessionId) {
   return lines.length ? lines.join("\n") : null;
 }
 
-
 const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**

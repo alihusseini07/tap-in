@@ -11,7 +11,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync, chmodSync, readdirSync } from "node:fs";
+import { chmodSync, cpSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,6 +67,23 @@ test("keeps the settings file's mode and leaves no temp file behind", () => {
     assert.deepEqual(readdirSync(c.dir).sort(), ["plugins", "settings.json"]);
   } finally {
     rmSync(c.dir, { recursive: true, force: true });
+  }
+});
+
+test("a symlinked settings.json (dotfiles) stays a symlink, and its target gets the change", () => {
+  const c = config(undefined);
+  const dotfiles = mkdtempSync(join(tmpdir(), "tap-in-dotfiles-"));
+  try {
+    const real = join(dotfiles, "settings.json");
+    writeFileSync(real, JSON.stringify(base(), null, 2));
+    symlinkSync(real, join(c.dir, "settings.json"));
+    assert.equal(turnOnAutoUpdate({ configDir: c.dir, pluginRoot: c.root }), true);
+    assert.ok(lstatSync(join(c.dir, "settings.json")).isSymbolicLink(), "still a link");
+    assert.equal(JSON.parse(readFileSync(real, "utf8")).extraKnownMarketplaces["tap-in"].autoUpdate, true);
+    assert.deepEqual(readdirSync(dotfiles), ["settings.json"], "no temp file left beside the target");
+  } finally {
+    rmSync(c.dir, { recursive: true, force: true });
+    rmSync(dotfiles, { recursive: true, force: true });
   }
 });
 

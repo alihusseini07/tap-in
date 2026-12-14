@@ -240,6 +240,19 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
   - **Ali, Dec 13 (mid-run):** "What Tap In does" says at the top that the plugin keeps itself up to date. It's in the first section's summary ("…, and the plugin keeps itself up to date."), which shows on the public page and the Agree step before the section opens.
   - **Checks:** `npm test` (plugin 497, web 560), typecheck, lint, build, `validate:plugin`, and the version check (0.1.0 → 0.2.0) all pass. The Agree page was checked rendered (dark, desktop), with every new line shown.
 
+### Pre-PR audit
+
+- **Round 1 (Dec 13).**
+  - **Fixed:**
+    - `turnOnAutoUpdate` replaced a symlinked `settings.json` (dotfiles) with a plain file. It now resolves the real file first (`realpathSync`) and writes beside it. A new test, which failed before the fix, keeps the link and checks its target.
+    - The two new sections in `claude-code-integration.md` sat in the middle of the "Distributing" list, above its "Network hosts" bullet. They're now below it.
+    - A double blank line in `listen.mjs`.
+  - **Ali's mid-run asks, done:** "When sharing stops" names `/exit` (also Ctrl+C and closing the terminal) in its first line, besides the summary line from Stage 4.
+  - **Not worth acting on:** `clipboard.mjs`'s test guard is `NODE_TEST_CONTEXT`, so running a test file with plain `node` (no `--test`) could still copy. The repo always runs `node --test`.
+  - **Ali's call:** the UI look and `/clean-ui review` (the Setup line and How to use's new entry), then `/pr-architecture-review`.
+  - **Not run:** the Node 20 job and the gitleaks scan.
+  - **Round 2,** because round 1 changed code (`auto-update.mjs`).
+
 ## Tests first
 
 - **Stage 1:** no tests; the spike's observations are the check.

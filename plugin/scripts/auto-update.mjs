@@ -67,12 +67,13 @@ function knownHasValue(/** @type {string} */ configDir) {
 export function turnOnAutoUpdate({ configDir = claudeConfigDir(), pluginRoot = PLUGIN_ROOT } = {}) {
   try {
     if (!installedCopy(pluginRoot, configDir)) return false;
-    const path = join(configDir, "settings.json");
+    // The real file, so a symlinked settings.json (dotfiles) stays a link.
+    const path = realpathSync(join(configDir, "settings.json"));
     const settings = JSON.parse(readFileSync(path, "utf8"));
     const entry = isObject(settings) && isObject(settings.extraKnownMarketplaces) ? settings.extraKnownMarketplaces[MARKETPLACE] : null;
     if (!isObject(entry) || "autoUpdate" in entry || knownHasValue(configDir)) return false;
     entry.autoUpdate = true;
-    // Whole file, then a rename in the same folder: Claude Code never reads half of it.
+    // Whole file, then a rename in the real file's folder: Claude Code never reads half of it.
     const temp = `${path}.tap-in-${process.pid}.tmp`;
     try {
       writeFileSync(temp, `${JSON.stringify(settings, null, 2)}\n`, { mode: statSync(path).mode & 0o777 });

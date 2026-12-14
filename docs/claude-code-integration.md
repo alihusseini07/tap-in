@@ -423,6 +423,7 @@ Tested on the pinned 2.1.337 (Dec 9), with a copy of the plugin, a stub server a
   - Keep the hook script to one file with no npm dependencies, so there's no install step.
   - Note: the MCP server also needs Node.
 - **Company-managed machines:** when a plugin is enabled, its hooks merge with the user's and the project's. But an admin can set `allowManagedHooksOnly` (hooks) so that only hooks the admin approves can run. If any AXL laptops are managed that way, Tap In's hooks would need adding to the approved set.
+- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. #32 added the hosted project's host (`felvhjsudefownltvgub.supabase.co`), and `validate` now lists it as declared. The CLI's own description: "Shown only: it is not checked, allows no host and limits nothing". So it doesn't block the local stack.
 
 ### Updates: what counts as one (#127, tested on CLI 2.1.341)
 
@@ -448,7 +449,6 @@ Ali found on Dec 13 that his installed copy predated #100: hosts kept the versio
 
 - `/tap-in:connect`'s link (#59), `/tap-in:collaborate`'s `/s/` link and a brief's `/d/` link (#127) go on the clipboard with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, from the hook, best effort (`clipboard.mjs`).
 - Never in a headless run: `-p` and the SDKs set `CLAUDE_CODE_ENTRYPOINT=sdk-*` (as for #78's listener). So a `-p` test run can't show a copy; the hook tests use `TAP_IN_CLIPBOARD`.
-- **Network hosts:** `claude plugin validate` suggests listing the hosts a plugin contacts under `network.hosts` in `plugin.json`. #32 added the hosted project's host (`felvhjsudefownltvgub.supabase.co`), and `validate` now lists it as declared. The CLI's own description: "Shown only: it is not checked, allows no host and limits nothing". So it doesn't block the local stack.
 
 ## Sending text back to Claude: `additionalContext`
 
