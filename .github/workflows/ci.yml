@@ -77,6 +77,7 @@ jobs:
             plugin_validate:
               - plugin/**
               - .claude-plugin/**
+              - scripts/check-plugin-version*
               - package.json
               - package-lock.json
             test:
@@ -156,6 +157,20 @@ jobs:
         run: npm ci
       - name: Validate the plugin and the marketplace
         run: npm run validate:plugin
+      # #127: Claude Code updates an installed plugin only when its version
+      # changes, so a PR that changes plugin/ must raise it. PRs only: HEAD is
+      # the PR merged into main, compared with main's tip (the checkout is
+      # shallow, so fetch it). A push to main was checked as a PR.
+      - name: Test the plugin version check
+        if: github.event_name == 'pull_request'
+        run: node --test scripts/check-plugin-version.test.mjs
+      - name: A change to plugin/ raises its version
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$BASE_REF"
+          node scripts/check-plugin-version.mjs FETCH_HEAD
 
   secret-scan:
     runs-on: ubuntu-latest

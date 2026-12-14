@@ -1,6 +1,6 @@
 {
   "name": "tap-in",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Multiplayer for Claude Code: share this session with /collaborate and send decisions to the right teammate.",
   "author": { "name": "Ali Husseini" },
   "repository": "https://github.com/alihusseini07/tap-in",

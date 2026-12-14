@@ -169,6 +169,16 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Verify:**
   - `npm test`, `npm run typecheck`, `npm run lint`, `npm run validate:plugin`. For (a), the script fails on this branch with the bump taken out, and passes with it.
   - The scratch install from Stage 1, updated to this branch's plugin: its next launch sets `autoUpdate: true` and shows the line once; the launch after shows nothing.
+- **Done (Dec 13), option (a).**
+  - **The version:** `plugin.json` is at `0.2.0`.
+  - **The check:** `scripts/check-plugin-version.mjs` (4 tests in `check-plugin-version.test.mjs`) failed on this branch at `0.1.0` ("plugin/ changed … not higher than main's 0.1.0") and passed at `0.2.0`.
+  - **CI:** `plugin-validate` runs the tests and the check on PRs. It fetches the base branch (`BASE_REF` through `env`, not inlined) and compares with `FETCH_HEAD`. Its filter adds `scripts/check-plugin-version*`, and actionlint is clean.
+  - **Auto-update:** `scripts/auto-update.mjs` (`turnOnAutoUpdate`, `AUTO_UPDATE_LINE`), called at SessionStart `startup`. `auto-update.test.mjs` has 7 tests, seen failing before the module existed. They include two that run `hook.mjs` from a copy laid out like an installed one (`<config>/plugins/cache/tap-in/tap-in/0.2.0/scripts/`).
+  - **Wording:** the README's Install, How to use (a note on Install and a new "Keep it up to date" entry with the command to copy; `HowToUsePage.test.tsx` lists the new Copy button), and Setup's Install step (one muted line).
+  - **Checks:** `npm test` (plugin 488, web 559), `npm run typecheck`, `npm run lint` and `npm run validate:plugin` all pass.
+  - **Deviation:** "an installed copy" is the hook script's own folder (`import.meta.url`), not `CLAUDE_PLUGIN_ROOT`. It's the same folder, and a test run from the repo can never reach the real settings, whatever its environment.
+  - **Deviation:** the scratch-install check became the two hook tests above. The scratch config isn't logged in, and Ali's post-merge check runs the real one.
+  - **For Ali:** How to use was checked rendered (dark, desktop). Setup's line needs a signed-in account on `/welcome`, so it wasn't screenshotted. It sits under the existing "Tap In needs Node 20…" line, in the same style. `/clean-ui review` waits for Ali's look (UI rule, Dec 10).
 
 ### Stage 3: copy the links
 

@@ -43,7 +43,19 @@ export const SECTIONS: Section[] = [
         title: 'Install the plugin',
         does: 'Adds Tap In to Claude Code. Nothing is shared until you choose to share a session.',
         copy: ['claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in'],
-        notes: ['Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.'],
+        notes: [
+          'Inside Claude Code, the same is `/plugin marketplace add alihusseini07/tap-in`, then `/plugin install tap-in@tap-in`.',
+          'Tap In turns on auto-update for itself the first time it runs, so you get its fixes without reinstalling.',
+        ],
+      },
+      {
+        title: 'Keep it up to date',
+        does: 'Tap In turns on auto-update for its plugin source the first time Claude Code starts with it, unless you already chose. Claude Code then fetches new versions a few minutes into a session, says “Plugin updated”, and loads them the next time it starts (or after `/reload-plugins`).',
+        copy: ['claude plugin marketplace update tap-in && claude plugin update tap-in@tap-in'],
+        notes: [
+          'That command updates it by hand, at once; start a new Claude Code session afterwards. A copy older than version 0.2.0 needs it once, to get the version that turns auto-update on.',
+          'To turn auto-update off: `/plugin`, then Marketplaces, then `tap-in`. Tap In never turns it back on.',
+        ],
       },
       {
         usage: '/tap-in:connect [<code>]',

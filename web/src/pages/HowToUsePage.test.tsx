@@ -46,6 +46,7 @@ test('only commands to run as they are have Copy (Ali, Dec 12); made-up examples
   // Each Copy is named for its command, so a screen reader can tell them apart (the review).
   expect(screen.getAllByRole('button', { name: /^Copy / }).map((b) => b.getAttribute('aria-label'))).toEqual([
     'Copy claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-in@tap-in',
+    'Copy claude plugin marketplace update tap-in && claude plugin update tap-in@tap-in',
     'Copy /tap-in:connect',
     'Copy /tap-in:collaborate',
     'Copy /tap-in:stop-sharing',

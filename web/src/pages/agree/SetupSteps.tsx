@@ -354,6 +354,12 @@ function InstallStep({ onInstalled, skip }: { onInstalled: () => void; skip?: ()
       <p className="text-sm text-pretty text-muted">
         Tap In needs Node 20 or later. If Claude Code is already open, start a new session afterwards so it loads Tap In.
       </p>
+      <p className="text-sm text-pretty text-muted">
+        <Summary
+          wrap="words"
+          text="Tap In then turns on auto-update for itself, so you get its fixes without reinstalling; turn it off under `/plugin`, Marketplaces, `tap-in`."
+        />
+      </p>
       <Actions skip={skip}>
         <button type="button" className={primaryButton} onClick={onInstalled}>
           I’ve installed it

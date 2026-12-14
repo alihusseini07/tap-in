@@ -21,6 +21,12 @@ claude plugin marketplace add alihusseini07/tap-in && claude plugin install tap-
 
 Then start Claude Code (or a new session) and type `/tap-in:collaborate` to share it. To stop, type `/tap-in:stop-sharing`.
 
+**Updates.** The first time it runs, Tap In turns on auto-update for its plugin source in Claude Code's settings (unless you already chose), so new versions arrive by themselves: Claude Code fetches them during a session and loads them the next time it starts. Turn it off in `/plugin` → Marketplaces → `tap-in`. To update by hand (a copy older than version 0.2.0 needs this once):
+
+```sh
+claude plugin marketplace update tap-in && claude plugin update tap-in@tap-in
+```
+
 Every command, what to type after it, and what teammates can do on the live page: https://tap-in-live.vercel.app/how-to-use
 
 **Optional: an account.** Sign up at https://tap-in-live.vercel.app/welcome to have the sessions you share show your name. It walks you through agreeing, installing and connecting: the page gives you a code to type as `/tap-in:connect <code>`.

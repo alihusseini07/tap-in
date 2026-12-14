@@ -122,6 +122,7 @@ import { LISTEN, endListener, endSession, listen, takeWakeLines } from "./listen
 import { projectRoot, projectSkills } from "./skills.mjs";
 import { askRecipient, collaborateRecipient, pickCalled, pickShown, shareWithRecipient, takePick, teammateLabel } from "./teammates.mjs";
 import { SEND, SEND_READ_MS, sendAll, sendDetached } from "./send.mjs";
+import { AUTO_UPDATE_LINE, turnOnAutoUpdate } from "./auto-update.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -330,6 +331,8 @@ async function stopSharing(/** @type {string} */ sessionId) {
  *   Claude Code crashed (Ali, Dec 8);
  * - clear shows the note SessionEnd left: Claude Code runs SessionEnd first
  *   and waits for it (#43, Stage 1).
+ * - startup turns on auto-update for Tap In's marketplace, once, when the
+ *   host never set it (#127).
  * @param {string} sessionId
  * @param {Record<string, unknown>} event
  */
@@ -348,6 +351,10 @@ async function sessionStart(sessionId, event) {
   // that share pending too and send its stop twice (seen on Linux).
   if (event.source === "startup" || event.source === "resume") finishStopsDetached();
   if (output) return output;
+  // #127: once, from an installed copy, when the host never set it. Local only.
+  if (event.source === "startup" && turnOnAutoUpdate()) {
+    return { systemMessage: block(TONE.todo, AUTO_UPDATE_LINE.heading, AUTO_UPDATE_LINE.lines) };
+  }
   if (event.source === "clear") {
     const note = takeProcessNotice();
     if (note) return { systemMessage: note };
