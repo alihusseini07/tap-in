@@ -59,7 +59,7 @@ export const CHANGES: Record<number, string[]> = {
   // #127: more links on the clipboard, and auto-update turned on for Tap In's own plugin source.
   8: [
     'Tap In now also puts `/tap-in:collaborate`’s link and a decision brief’s link on your clipboard, ready to pass on, as it already did for `/tap-in:connect`’s. Never in headless runs; turn it off with `copy_links`.',
-    'The first time Claude Code starts with this version, Tap In turns on auto-update for its own plugin source in Claude Code’s settings, once, unless you already chose, and says so. Turn it off under `/plugin`, Marketplaces, `tap-in`.',
+    'The first time Claude Code starts with this version, Tap In turns on auto-update for its own plugin source in Claude Code’s settings, once, unless you already chose, and says so. Turn it off in `/plugin` → Marketplaces → `tap-in`.',
   ],
 }
 
@@ -199,10 +199,10 @@ export const SECTIONS: Section[] = [
     summary: 'Watch, send notes, and answer your permission prompts and Claude’s questions in your place. You can turn off notes and both kinds of answers on your Settings page.',
     important: true,
     items: [
-      'You choose what they can do. Everything below is on until you turn it off: on your Settings page, under Live sessions, you can turn off sending notes (skill requests too), answering permission prompts and answering Claude’s questions. That applies to every session you share from a linked Claude Code, and the server refuses what you turned off. You, signed in, can always do all of it.',
+      'Everything below is on until you turn it off on your Settings page (Live sessions), for every session you share from a linked Claude Code. The server then refuses it, except from you, signed in.',
       'Watch every action live, and see who else is watching. Always, while they have a working link.',
       'Send Claude notes, labelled as theirs. Claude asks you before following one that goes against your plan. You can turn this off on your Settings page.',
-      'Ask Claude to run one of your project’s skills. Off with notes, on your Settings page.',
+      'Ask Claude to run one of your project’s skills. Turning off notes on your Settings page turns this off too.',
       'Approve or deny your permission prompts in your place. The first answer wins, whether it’s theirs or yours; they have 3 minutes. Approve runs that command on your laptop once. Your own deny rules still win. You can turn this off on your Settings page.',
       'Answer Claude’s multiple-choice questions in your place (5 minutes). You can turn this off on your Settings page.',
       'Answer decision briefs. Always: a brief is a question you asked them.',
@@ -247,7 +247,7 @@ export const SECTIONS: Section[] = [
     summary: 'Settings, stopping, and removing it.',
     items: [
       'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes), `copy_links` (`off` puts no links on your clipboard) and `server_url`.',
-      'Updates: auto-update for Tap In’s plugin source is under `/plugin`, Marketplaces, `tap-in`. To update by hand: `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`.',
+      'Updates: auto-update for Tap In’s plugin source is in `/plugin` → Marketplaces → `tap-in`. To update by hand: `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Or, with a linked Claude Code, on your Settings page: no file contents, notes that wait for your next prompt, being asked before every brief, Tap In’s hard-to-undo list and more commands. These apply from the next time you start sharing, and only ever make Tap In stricter than `/plugin`; `server_url` stays in Claude Code.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your Settings page.',

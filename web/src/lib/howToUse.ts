@@ -50,11 +50,11 @@ export const SECTIONS: Section[] = [
       },
       {
         title: 'Keep it up to date',
-        does: 'Tap In turns on auto-update for its plugin source the first time Claude Code starts with it, unless you already chose. Claude Code then fetches new versions a few minutes into a session, says “Plugin updated”, and loads them the next time it starts (or after `/reload-plugins`).',
+        does: 'Tap In turns on auto-update for its plugin source the first time Claude Code starts with it, unless you already chose. Claude Code then fetches new versions a few minutes into a session, says “Plugin updated”, and loads them the next time it starts (or after `/reload-plugins`). To update by hand right now:',
         copy: ['claude plugin marketplace update tap-in && claude plugin update tap-in@tap-in'],
         notes: [
-          'That command updates it by hand, at once; start a new Claude Code session afterwards. A copy older than version 0.2.0 needs it once, to get the version that turns auto-update on.',
-          'To turn auto-update off: `/plugin`, then Marketplaces, then `tap-in`. Tap In never turns it back on.',
+          'Start a new Claude Code session afterwards. A copy older than version 0.2.0 needs this once, to get the version that turns auto-update on.',
+          'To turn auto-update off: `/plugin` → Marketplaces → `tap-in`. Tap In never turns it back on.',
         ],
       },
       {

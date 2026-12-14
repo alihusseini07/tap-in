@@ -269,6 +269,24 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
     - gitleaks finds nothing.
   - **Fixed** (docs only, so no round 4): the SessionStart row in `claude-code-integration.md` now says "not in a headless run".
 
+### UI review (`/clean-ui review`, Dec 13)
+
+Checked rendered in light and dark, at desktop width and at phone width (a 390 × 844 iframe; `scrollWidth` 388 = frame width on each page):
+- How to use;
+- `/welcome`'s Install step, signed in as a fake local account, `fake-review-127@example.com`;
+- the Agree page.
+
+No accessibility findings: the changes are text, and the one new Copy button uses the existing component, named for its command (pinned by `HowToUsePage.test.tsx`).
+
+- **Fixed (Ali's picks):**
+  1. **How to use, "Keep it up to date"** (sev 2, ux-heuristics): the command's purpose only showed in the note under it. The text now ends "To update by hand right now:", and the note keeps the restart and 0.2.0 lines.
+  2. **Agree page, skills line** (sev 2): "Off with notes, on your Settings page" became "Turning off notes on your Settings page turns this off too."
+  3. **Agree page, viewer intro** (sev 1): cut to two sentences ("Everything below is on until you turn it off on your Settings page (Live sessions)…"), since the summary and every line already say which can be turned off.
+  5. **One menu-path style** (sev 1): `/plugin` → Marketplaces → `tap-in` in Setup, How to use and the Agree page, as in the README and the terminal line.
+- **Follow-ups, not picked:**
+  4. How to use's Install note repeats the "Keep it up to date" entry right under it; drop the note.
+  6. Plainer words on How to use: "its plugin source" → "itself", and `copy_links`'s "Never in headless runs" → "Never in `-p` runs".
+
 ## Tests first
 
 - **Stage 1:** no tests; the spike's observations are the check.

@@ -357,7 +357,7 @@ function InstallStep({ onInstalled, skip }: { onInstalled: () => void; skip?: ()
       <p className="text-sm text-pretty text-muted">
         <Summary
           wrap="words"
-          text="Tap In then turns on auto-update for itself, so you get its fixes without reinstalling; turn it off under `/plugin`, Marketplaces, `tap-in`."
+          text="Tap In then turns on auto-update for itself, so you get its fixes without reinstalling; turn it off in `/plugin` → Marketplaces → `tap-in`."
         />
       </p>
       <Actions skip={skip}>
