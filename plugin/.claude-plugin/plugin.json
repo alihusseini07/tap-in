@@ -25,6 +25,12 @@
       "description": "While a session is shared, a viewer's note or a teammate's answer wakes Claude when it's idle, so it acts on it without waiting for your next prompt. Leave empty to keep this on; \"off\" turns it off, and notes then wait for your next prompt. With a linked Tap In account, its Settings page can turn it off too.",
       "default": ""
     },
+    "copy_links": {
+      "type": "string",
+      "title": "Copy links to your clipboard",
+      "description": "Tap In puts the links you pass on on your clipboard, ready to paste: /tap-in:collaborate's session link, a brief's link, and /tap-in:connect's link. Never in headless runs. Leave empty to keep this on; \"off\" turns it off.",
+      "default": ""
+    },
     "share_files": {
       "type": "string",
       "title": "Share file changes",

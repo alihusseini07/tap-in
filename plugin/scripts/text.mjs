@@ -57,6 +57,11 @@ export function viewerName(/** @type {unknown} */ value, /** @type {number} */ m
   return s ? cut(s, max) : null;
 }
 
+/** A headless run (`-p`, the SDKs): nobody is at the terminal (#78, Stage 1; #127). */
+export function headless() {
+  return (process.env.CLAUDE_CODE_ENTRYPOINT ?? "").startsWith("sdk-");
+}
+
 /**
  * Colour for the host's terminal: Claude Code renders these codes in a
  * hook's systemMessage. NO_COLOR (no-color.org) leaves them out.

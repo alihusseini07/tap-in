@@ -196,13 +196,30 @@ Each stage ends in a working, verifiable state; Ali reviews it before the next o
 - **Verify:**
   - `npm test` (plugin on Node 24, and `npm test -w plugin` on Node 20 if it's installed), typecheck, `validate:plugin`;
   - a real session with `--plugin-dir plugin` against the local stack: `/tap-in:collaborate`, then `pbpaste`; `/tap-in:ask-teammate`, then `pbpaste`; and whether Claude's reply carries the `/d/` link (the `pbpaste` reasoning above).
+- **Done (Dec 13).**
+  - **Code:**
+    - `clipboard.mjs` (`copyToClipboard`, `FOR_CLAUDE_COPIED`), moved from `account.mjs`, now refuses in headless runs, with `copy_links=off`, and under `node --test` without `TAP_IN_CLIPBOARD` (`NODE_TEST_CONTEXT`).
+    - `headless()` moved to `text.mjs` (`listen.mjs` imports it), and `share.mjs` exports `optionOff`.
+    - `sharingMessage` takes `copied`.
+    - `hook.mjs` copies as the table says, and Claude's copy of `/tap-in:collaborate`'s message adds the clipboard line.
+    - `plugin.json` has `copy_links`.
+  - **Tests:**
+    - 7 in `hook.test.mjs` (5 failed before the change; the 2 that check nothing is copied passed already);
+    - 1 in `connect.test.mjs` (headless and off);
+    - 1 in `teammates.test.mjs` (`/tap-in:collaborate <who>` copies only when the send failed).
+  - **Results:** plugin 497 and web 560 tests pass, and typecheck, lint and `validate:plugin` pass.
+  - **Deviation:** the "What Tap In does" and How to use wording moved here from Stage 4, since `whatTapInDoes.test.ts` and `howToUse.test.ts` fail on a new `userConfig` key until it's named. So this commit stays green.
+    - `TERMS_VERSION` is 8, and `CHANGES[8]` has two lines: the copies, and auto-update.
+    - The laptop section names the copies and the auto-update change, and the controls name `copy_links` and updates.
+    - "What Tap In doesn't do" now says it never reads the clipboard, and names the one Claude Code setting it changes.
+    - How to use notes the copies on `/tap-in:collaborate` and the brief entries, and adds a `copy_links` entry ("not on your Settings page yet", #128).
+  - **Deviation, not run:** the real-session check. A `-p` run is headless, so it copies nothing, and an interactive session can't be driven here (no `tmux`). The hook tests cover each case. The `/d/` reasoning rests on `mcp.mjs` telling Claude to give the host the brief link. Ali's post-merge check covers "Copied to your clipboard." for real.
 
 ### Stage 4: consent, docs, status
 
 - **Goal:** everything that describes the plugin says what it now does.
 - **Changes:**
-  - **`whatTapInDoes.ts`:** the two clipboard lines, the `copy_links` setting (its test pins every `userConfig` key), the auto-update line and its place in the settings list, `TERMS_VERSION` 8, and the `CHANGES[8]` lines.
-  - **`howToUse.ts`:** notes on `/tap-in:collaborate` and `/tap-in:ask-teammate`, and `copy_links` with the other settings (its test pins them too).
+  - ~~`whatTapInDoes.ts` and `howToUse.ts`~~: done in Stage 3 (see its deviation).
   - **`CLAUDE.md`,** new bullets in their list's order (#115):
     - `clipboard.mjs` in Repo layout;
     - the update rule under "Distributed", and the SessionStart auto-update step;

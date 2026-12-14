@@ -341,7 +341,7 @@ export function accountOf(/** @type {string | null | undefined} */ sessionId) {
 }
 
 /** "off" in a userConfig option, any case or spacing. */
-const optionOff = (/** @type {string | undefined} */ value) => (value ?? "").trim().toLowerCase() === "off";
+export const optionOff = (/** @type {string | undefined} */ value) => (value ?? "").trim().toLowerCase() === "off";
 
 /**
  * #100: whether file contents are sent: the files Claude changes (each change
@@ -481,9 +481,10 @@ export function sharedWhat(account = null) {
  * @param {string} url
  * @param {Share | null} [share] the stored share, for the account
  * @param {Audience[]} [limitedTo] who may open the link, once it was sent to someone (#71)
+ * @param {boolean} [copied] the link is on the host's clipboard (#127)
  * @returns {{ host: string, claude: string }}
  */
-export function sharingMessage(url, share, limitedTo = []) {
+export function sharingMessage(url, share, limitedTo = [], copied = false) {
   const what = sharedWhat(share?.account);
   const as = share?.linked ? ` as ${share.host_name || "your Tap In account"}` : "";
   // #71: once sent to a team or a person, only they (and the host) can open
@@ -492,6 +493,8 @@ export function sharingMessage(url, share, limitedTo = []) {
   return {
     host: block(TONE.on, `Tap In is sharing this session${as}`, [
       ["Link: ", bold(url)],
+      // #127: its own line, as /tap-in:connect's (#80).
+      ...(copied ? [[dim("Copied to your clipboard.")]] : []),
       limited
         ? `Only ${audienceLine(limitedTo)} can open it. They can ${viewersCan(share?.viewers, share?.account)}.`
         : `Anyone with it can ${viewersCan(share?.viewers, share?.account)}.`,

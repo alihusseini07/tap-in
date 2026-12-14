@@ -123,6 +123,7 @@ import { projectRoot, projectSkills } from "./skills.mjs";
 import { askRecipient, collaborateRecipient, pickCalled, pickShown, shareWithRecipient, takePick, teammateLabel } from "./teammates.mjs";
 import { SEND, SEND_READ_MS, sendAll, sendDetached } from "./send.mjs";
 import { AUTO_UPDATE_LINE, turnOnAutoUpdate } from "./auto-update.mjs";
+import { FOR_CLAUDE_COPIED, copyToClipboard } from "./clipboard.mjs";
 
 /** Longest we wait for stdin before giving up (ms). Hooks must stay fast. */
 const STDIN_TIMEOUT_MS = 2000;
@@ -259,11 +260,17 @@ async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
     const share = liveShare(sessionId);
     if (share) {
       const reach = `Tap In couldn't reach its server just now${to ? `, so it wasn't sent to ${teammateLabel(to)}` : ""}.`;
+      // #127: still the live link, so the host can pass it on.
+      const copied = copyToClipboard(share.url);
       // Teammates' names are untrusted (#84): the host's block only.
       return withHostLine(
         hookEventName,
-        block(TONE.on, "Tap In is already sharing this session", [["Link: ", bold(share.url)], [dim(`${reach} Stop with /tap-in:stop-sharing`)]]),
-        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now${to ? ", so it wasn't sent to the teammate the host named" : ""}.)`,
+        block(TONE.on, "Tap In is already sharing this session", [
+          ["Link: ", bold(share.url)],
+          ...(copied ? [[dim("Copied to your clipboard.")]] : []),
+          [dim(`${reach} Stop with /tap-in:stop-sharing`)],
+        ]),
+        `Tap In is already sharing this session: ${share.url} · Stop with /tap-in:stop-sharing (Tap In couldn't reach its server just now${to ? ", so it wasn't sent to the teammate the host named" : ""}.)${copied ? FOR_CLAUDE_COPIED : ""}`,
       );
     }
     const words = "Tap In couldn't reach its server, so sharing did not start. Nothing from this session was shared. Try /tap-in:collaborate again.";
@@ -273,7 +280,11 @@ async function shareAndSend(sessionId, event, hookEventName, to, open = false) {
       words,
     );
   }
-  const message = sharingMessage(url, liveShare(sessionId), limitedTo);
+  // #127: the link the host passes on goes on their clipboard, unless it was
+  // just sent to the teammate they named: it's on their pages already.
+  const copied = (!to || !sent) && copyToClipboard(url);
+  const message = sharingMessage(url, liveShare(sessionId), limitedTo, copied);
+  if (copied) message.claude += FOR_CLAUDE_COPIED;
   if (!to) return withHostLine(hookEventName, message.host, message.claude);
   // Teammates' names are untrusted (#84): the host's block only, never Claude's.
   const origin = new URL(url).origin;
@@ -523,6 +534,11 @@ function tapInTool(sessionId, name, event) {
     const sessionUrl = httpUrl(sent.session_url);
     if (sessionUrl) lines.push(sharingMessage(sessionUrl, liveShare(sessionId)).host);
     const toName = typeof sent.to_name === "string" ? sent.to_name.slice(0, 130) : null;
+    // #127: the brief's link goes on the host's clipboard, unless it reached
+    // the teammate they named (it's on their pages). With several briefs in a
+    // turn, the last one's stays (Ali, Dec 13).
+    const copied = !(toName && sent.delivered === true) && copyToClipboard(briefUrl);
+    const copiedLine = copied ? [[dim("Copied to your clipboard.")]] : [];
     if (toName && sent.delivered === true) {
       // #84: sent to a teammate or team the host named, on their pages now.
       lines.push(block(TONE.todo, `Brief sent to ${toName}`, [["It's on their Tap In pages, and their browser can notify them. You can also pass on this link: ", bold(briefUrl)]]));
@@ -531,6 +547,7 @@ function tapInTool(sessionId, name, event) {
         block(TONE.warn, `Brief ready, but it couldn't be sent to ${toName}`, [
           "They may have left the team, or this Claude Code was disconnected.",
           ["Send them this link: ", bold(briefUrl)],
+          ...copiedLine,
         ]),
       );
     } else {
@@ -539,7 +556,13 @@ function tapInTool(sessionId, name, event) {
       // share this brief just started has nobody watching yet.
       // #80: a blue block, something for the host to do.
       const who = typeof sent.who === "string" ? sent.who.slice(0, 210) : "a teammate";
-      lines.push(block(TONE.todo, `Brief ready for ${who}`, [["Send them this link: ", bold(briefUrl)], [dim(sessionUrl ? "Nobody is notified: you pass it on." : "It goes to nobody: you pass it on. Anyone watching may get a notification.")]]));
+      lines.push(
+        block(TONE.todo, `Brief ready for ${who}`, [
+          ["Send them this link: ", bold(briefUrl)],
+          ...copiedLine,
+          [dim(sessionUrl ? "Nobody is notified: you pass it on." : "It goes to nobody: you pass it on. Anyone watching may get a notification.")],
+        ]),
+      );
     }
     return { systemMessage: lines.join("\n") };
   }

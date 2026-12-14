@@ -15,7 +15,7 @@
 // Text is plain: `backticks` mark code, rendered as text, never HTML.
 
 /** The version of this page an account agrees to. */
-export const TERMS_VERSION = 7
+export const TERMS_VERSION = 8
 
 /** Has an account that agreed to `version` (null: never; undefined: not loaded) agreed to this page? */
 export const isCurrent = (version: number | null | undefined): boolean =>
@@ -55,6 +55,11 @@ export const CHANGES: Record<number, string[]> = {
   7: [
     'Your Settings page (it was your account page) has Claude Code settings: don’t send file contents, notes wait for your next prompt, ask before every brief, and commands that always ask you first. When a linked Claude Code starts sharing, Tap In’s server sends it these, and it keeps them with that share on your laptop. They can only make Tap In stricter than its own settings under `/plugin`, never looser.',
     'A new last section, “What Tap In doesn’t do”, answers the usual worries about privacy and safety.',
+  ],
+  // #127: more links on the clipboard, and auto-update turned on for Tap In's own plugin source.
+  8: [
+    'Tap In now also puts `/tap-in:collaborate`’s link and a decision brief’s link on your clipboard, ready to pass on, as it already did for `/tap-in:connect`’s. Never in headless runs; turn it off with `copy_links`.',
+    'The first time Claude Code starts with this version, Tap In turns on auto-update for its own plugin source in Claude Code’s settings, once, unless you already chose, and says so. Turn it off under `/plugin`, Marketplaces, `tap-in`.',
   ],
 }
 
@@ -102,7 +107,8 @@ export const SECTIONS: Section[] = [
           '`device.json`: the device key, once you connect an account.',
         ],
       },
-      '`/tap-in:connect` also copies the link it prints to your clipboard (with `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has).',
+      'The links you pass on go on your clipboard, ready to paste: `/tap-in:collaborate`’s session link, a decision brief’s link (not one Tap In sent to the teammate you named), and `/tap-in:connect`’s link. It uses `pbcopy`, `wl-copy`, `xclip`, `xsel` or `clip`, whichever your computer has, never in headless runs (`-p`, the SDKs), and says so each time. `copy_links` set to `off` turns it off. It never reads your clipboard.',
+      'Updates: the first time Claude Code starts with it, Tap In turns on auto-update for its own plugin source (`autoUpdate` on the `tap-in` entry under `extraKnownMarketplaces` in Claude Code’s `settings.json`), once, only if you never set it, and tells you. Claude Code then fetches new versions itself. It changes no other setting, and never turns it back on once you turn it off.',
       'Commands it adds: `/tap-in:collaborate`, `/tap-in:stop-sharing`, `/tap-in:ask-teammate` and `/tap-in:connect`. They work only when you type them: Claude can’t run them.',
       {
         text: 'Sending to a teammate or a whole team, with `/tap-in:collaborate <who>` or `/tap-in:ask-teammate <who>`, where <who> is a teammate’s name or a team’s name (never a role):',
@@ -240,7 +246,8 @@ export const SECTIONS: Section[] = [
     title: 'Your controls',
     summary: 'Settings, stopping, and removing it.',
     items: [
-      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes) and `server_url`.',
+      'Settings, under `/plugin`, then Tap In’s options: `gated_commands` (commands that always ask you first), `wake_on_notes`, `share_files` (`off` sends only line counts for the files Claude changes), `copy_links` (`off` puts no links on your clipboard) and `server_url`.',
+      'Updates: auto-update for Tap In’s plugin source is under `/plugin`, Marketplaces, `tap-in`. To update by hand: `claude plugin marketplace update tap-in`, then `claude plugin update tap-in@tap-in`.',
       'Ask Claude to change `set_ask_prompt` if you want to be asked before every brief.',
       'Or, with a linked Claude Code, on your Settings page: no file contents, notes that wait for your next prompt, being asked before every brief, Tap In’s hard-to-undo list and more commands. These apply from the next time you start sharing, and only ever make Tap In stricter than `/plugin`; `server_url` stays in Claude Code.',
       'Stopping: `/tap-in:stop-sharing`, and Disconnect on your Settings page.',
@@ -257,7 +264,7 @@ export const SECTIONS: Section[] = [
     summary: 'Nothing is sent before you share, your secrets aren’t sent, what’s sent isn’t kept for long, and nobody else runs things on your laptop.',
     items: [
       'Nothing is sent before you share. Until you do, nothing from your sessions leaves your laptop, apart from the three exceptions under “Always”.',
-      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen, other apps or your clipboard (it only puts `/tap-in:connect`’s link there).',
+      'It doesn’t look beyond Claude Code. It runs only on Claude Code’s own events: never your screen or other apps, and it never reads your clipboard (it only puts the links you pass on there). The one Claude Code setting it changes is auto-update for its own plugin source, once, if you never set it.',
       'Your project isn’t sent wholesale. Your transcript, Claude’s text between actions and files Claude only reads stay on your laptop, apart from up to 5 files a brief says it affects (see “Never sent”).',
       {
         text: 'Your secrets aren’t sent or kept.',
@@ -315,7 +322,7 @@ export const PINNED = {
     PermissionRequest: 'permission prompts',
     Stop: 'when Claude finishes a turn',
   },
-  settings: ['gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
+  settings: ['copy_links', 'gated_commands', 'server_url', 'set_ask_prompt', 'share_files', 'wake_on_notes'],
   tools: ['ask_teammate', 'set_ask_prompt', 'set_context', 'share_with'],
   commands: ['/tap-in:ask-teammate', '/tap-in:collaborate', '/tap-in:connect', '/tap-in:stop-sharing'],
   localFiles: [

@@ -29,6 +29,8 @@ import { randomUUID } from "node:crypto";
 import { UUID, callFiles, liveShare, post, wakeOnNotes } from "./share.mjs";
 import { deliveryOutput } from "./answers.mjs";
 import { projectRoot } from "./skills.mjs";
+// A headless run (`-p`, the SDKs) runs asyncRewake hooks in line: Stop would wait for the listener (#78, Stage 1).
+import { headless } from "./text.mjs";
 
 /** hook.mjs's argument for this hook (hooks.json). */
 export const LISTEN = "Listen";
@@ -94,10 +96,6 @@ export function takeWakeLines(/** @type {string} */ sessionId) {
   return lines.length ? lines.join("\n") : null;
 }
 
-/** A headless run (`-p`, the SDKs) runs asyncRewake hooks in line: Stop would wait for the listener (#78, Stage 1). */
-function headless() {
-  return (process.env.CLAUDE_CODE_ENTRYPOINT ?? "").startsWith("sdk-");
-}
 
 const sleep = (/** @type {number} */ ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
