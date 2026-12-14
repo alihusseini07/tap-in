@@ -1,5 +1,5 @@
 import { motion, useReducedMotion } from 'motion/react'
-import { useEffect, useRef } from 'react'
+import { useEffect, useId, useRef } from 'react'
 import { decisionStatus, formatClock, kindName } from '../../lib/brief.ts'
 import { codeSpans, type Decision } from '../../lib/timeline.ts'
 import { Dot } from '../brief/Digest.tsx'
@@ -48,6 +48,8 @@ export default function AskBanner({
   // more wait. The dot keeps the status's tone; the full wording is in the panel.
   const by = decision.deadline ? `answer by ${formatClock(decision.deadline, now)}` : status.tone === 'waiting' ? 'Claude is waiting' : null
   const plain = decision.question.replaceAll('`', '')
+  // The short line describes the button, so screen readers hear it too (#87 review).
+  const detailsId = useId()
 
   return (
     <motion.section
@@ -66,10 +68,11 @@ export default function AskBanner({
           type="button"
           onClick={onAnswer}
           aria-label={`Answer: ${plain}`}
+          aria-describedby={detailsId}
           className="flex min-w-0 flex-1 items-center gap-3 rounded-control py-1.5 pr-1.5 pl-2.5 text-left transition-colors duration-150 hover:bg-brand-soft/50"
         >
           <span className="min-w-0 flex-1">
-            <span className="flex items-center gap-1.5 text-xs text-muted">
+            <span id={detailsId} className="flex items-center gap-1.5 text-xs text-muted">
               <Dot tone={status.tone} />
               <span className="truncate">
                 <span className="font-medium text-brand-text">{what}</span>

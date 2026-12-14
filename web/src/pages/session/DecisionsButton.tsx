@@ -2,7 +2,7 @@ import { barItem } from '../ui/styles.ts'
 
 /**
  * "Decisions" with a count of the open ones, the count in Pool (#89; it was
- * quiet with no colour, Ali, Dec 9).
+ * quiet with no colour, Ali, Dec 9), in a soft grey circle since #87.
  * Opens the oldest open decision in the panel, else the first one; outlined
  * while the panel is open. On phones, just the count in the outline (#15), or
  * a check when none are open; the label still names it for screen readers,
@@ -20,7 +20,8 @@ export default function DecisionsButton({ active, open, onOpen }: { active: bool
     >
       <span className="max-sm:hidden">Decisions</span>
       {open > 0 ? (
-        <span className="min-w-5 rounded-full bg-accent px-1.5 text-center text-xs/5 font-semibold text-accent-foreground tabular-nums">
+        // The number in Pool inside a soft grey circle (#87, Ali, Dec 13: the solid Pool one looked out of place).
+        <span className="min-w-5 rounded-full border border-border-strong px-1.5 text-center text-xs/[1.125rem] font-semibold text-brand-text tabular-nums">
           {open}
         </span>
       ) : (

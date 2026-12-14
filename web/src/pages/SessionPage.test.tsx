@@ -470,7 +470,7 @@ describe('the session page', () => {
     expect(item.textContent).toContain('Priya')
     // #87: just the name above; a waiting note has a clock beside it, read out as waiting.
     expect(item.textContent).not.toContain('note to Claude')
-    expect(item.textContent).toContain('Priya, waiting for Claude to read it')
+    expect(item.textContent).toContain(', waiting for Claude to read it')
     unmount()
 
     const second = show({ timeline: withRows({ steers: [steer({ delivered_at: '2026-12-09T10:02:05Z' })] }) })

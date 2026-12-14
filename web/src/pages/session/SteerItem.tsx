@@ -20,8 +20,10 @@ export default function SteerItem({ steer, stopped }: { steer: Steer; stopped: b
       <p className="flex items-center gap-1 px-1 text-xs text-subtle">
         {steer.author_name}
         {waiting && !stopped && (
-          <span title="Waiting for Claude to read it" className="flex items-center">
+          // A word with it, so it reads without hovering (#87 review); the rest is on hover and for screen readers.
+          <span title="Waiting for Claude to read it" className="flex items-center gap-0.5">
             <ClockIcon />
+            <span aria-hidden>waiting</span>
             <span className="sr-only">, waiting for Claude to read it</span>
           </span>
         )}
